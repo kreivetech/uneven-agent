@@ -1,0 +1,43 @@
+/**
+ * Reset command
+ */
+
+import * as fs from 'fs/promises'
+import * as path from 'path'
+import chalk from 'chalk'
+import ora from 'ora'
+
+export async function resetCommand(): Promise<void> {
+  const spinner = ora('Resetting Timoro...').start()
+
+  try {
+    const timroDir = path.join(process.cwd(), '.timoro')
+
+    // Remove cache and vectors
+    try {
+      await fs.rm(path.join(timroDir, 'cache'), { recursive: true, force: true })
+      spinner.text = 'Cleared embeddings cache'
+    } catch {
+      // ignore
+    }
+
+    try {
+      await fs.rm(path.join(timroDir, 'vectors.usearch'), { force: true })
+      spinner.text = 'Cleared vector store'
+    } catch {
+      // ignore
+    }
+
+    // Create fresh log
+    const logPath = path.join(timroDir, 'log.md')
+    const header = `# Timoro Log — ${new Date().toISOString().split('T')[0]}\n\n`
+    await fs.writeFile(logPath, header)
+    spinner.text = 'Reset log file'
+
+    spinner.succeed(chalk.green('✓ Timoro reset successfully'))
+    console.log(chalk.dim('\nNext step: timoro index\n'))
+  } catch (error) {
+    spinner.fail(chalk.red('✗ Reset failed'))
+    throw error
+  }
+}

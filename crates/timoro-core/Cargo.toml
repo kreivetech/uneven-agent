@@ -1,0 +1,50 @@
+[package]
+name = "timoro-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+napi = { version = "2", features = ["tokio_rt"] }
+napi-derive = "2"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+anyhow = "1"
+notify = "6"
+regex = "1"
+similar = "2"
+tracing = "0.1"
+
+# LLM and embeddings
+candle-core = { version = "0.8", optional = true }
+candle-transformers = { version = "0.8", optional = true }
+tokenizers = { version = "0.15", optional = true }
+usearch = { version = "2", optional = true }
+
+# HTTP and async
+reqwest = { version = "0.11", features = ["json"], optional = true }
+
+[dev-dependencies]
+napi-build = "2"
+
+[features]
+default = []
+llm = ["candle-core", "candle-transformers", "tokenizers"]
+vector-store = ["usearch"]
+pentester = ["reqwest"]
+
+[[example]]
+name = "simple"
+path = "examples/simple.rs"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true
