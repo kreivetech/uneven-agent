@@ -1,0 +1,205 @@
+/**
+ * Process watcher for Timoro - Phase 3
+ *
+ * Spawns terminal processes and captures output for error detection
+ */
+
+import { spawn, ChildProcess } from 'child_process'
+import { Logger } from './logger'
+import { ErrorParser, ParsedError } from './error-parser'
+
+export interface WatcherOptions {
+  command: string
+  args?: string[]
+  cwd?: string
+  env?: Record<string, string>
+  autoRestart?: boolean
+  maxRestarts?: number
+}
+
+export interface WatcherEvent {
+  type: 'start' | 'output' | 'error' | 'exit' | 'restart'
+  timestamp: Date
+  data: any
+}
+
+export class ProcessWatcher {
+  private process: ChildProcess | null = null
+  private logger: Logger
+  private options: WatcherOptions
+  private isRunning: boolean = false
+  private restartCount: number = 0
+  private listeners: Map<string, Set<(event: WatcherEvent) => void>> = new Map()
+
+  constructor(options: WatcherOptions, logger: Logger) {
+    this.options = options
+    this.logger = logger
+  }
+
+  /**
+   * Start watching the process
+   */
+  async start(): Promise<void> {
+    this.logger.info(`Process: Starting watcher for "${this.options.command}"`)
+
+    if (this.isRunning) {
+      throw new Error('Watcher already running')
+    }
+
+    this.isRunning = true
+    this.startProcess()
+  }
+
+  /**
+   * Stop watching the process
+   */
+  async stop(): Promise<void> {
+    this.logger.info('Process: Stopping watcher')
+
+    if (this.process) {
+      this.process.kill()
+      this.process = null
+    }
+
+    this.isRunning = false
+  }
+
+  /**
+   * Register event listener
+   */
+  on(eventType: string, listener: (event: WatcherEvent) => void): void {
+    if (!this.listeners.has(eventType)) {
+      this.listeners.set(eventType, new Set())
+    }
+
+    this.listeners.get(eventType)!.add(listener)
+  }
+
+  /**
+   * Emit event to listeners
+   */
+  private emitEvent(type: string, data: any): void {
+    const event: WatcherEvent = {
+      type: type as any,
+      timestamp: new Date(),
+      data,
+    }
+
+    const listeners = this.listeners.get(type)
+
+    if (listeners) {
+      listeners.forEach(listener => {
+        try {
+          listener(event)
+        } catch (error) {
+          this.logger.warning(`Process: Error in event listener: ${error}`)
+        }
+      })
+    }
+  }
+
+  /**
+   * Start the actual process
+   */
+  private startProcess(): void {
+    try {
+      const [command, ...baseArgs] = this.options.command.split(' ')
+      const args = [...baseArgs, ...(this.options.args || [])]
+
+      this.logger.debug(`Process: Spawning ${command} ${args.join(' ')}`)
+
+      this.process = spawn(command, args, {
+        cwd: this.options.cwd || process.cwd(),
+        env: { ...process.env, ...this.options.env },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+
+      this.emitEvent('start', { command: this.options.command })
+
+      let stdoutBuffer = ''
+      let stderrBuffer = ''
+
+      // Handle stdout
+      this.process.stdout?.on('data', (data: Buffer) => {
+        const text = data.toString()
+        stdoutBuffer += text
+
+        this.logger.debug(`Process stdout: ${text.substring(0, 100)}`)
+        this.emitEvent('output', { type: 'stdout', data: text })
+
+        // Check for errors in stdout
+        const errors = ErrorParser.parse(text)
+
+        if (errors.length > 0) {
+          this.logger.warning(`Process: Detected ${errors.length} errors in output`)
+          this.emitEvent('error', { errors })
+        }
+      })
+
+      // Handle stderr
+      this.process.stderr?.on('data', (data: Buffer) => {
+        const text = data.toString()
+        stderrBuffer += text
+
+        this.logger.debug(`Process stderr: ${text.substring(0, 100)}`)
+        this.emitEvent('output', { type: 'stderr', data: text })
+
+        // Check for errors in stderr
+        const errors = ErrorParser.parse(text)
+
+        if (errors.length > 0) {
+          this.logger.warning(`Process: Detected ${errors.length} errors`)
+          this.emitEvent('error', { errors })
+        }
+      })
+
+      // Handle process exit
+      this.process.on('exit', (code: number | null) => {
+        this.logger.info(`Process: Exited with code ${code}`)
+        this.emitEvent('exit', { code, stdout: stdoutBuffer, stderr: stderrBuffer })
+
+        if (this.options.autoRestart && code !== 0) {
+          this.attemptRestart()
+        }
+      })
+
+      // Handle process errors
+      this.process.on('error', (error: Error) => {
+        this.logger.error(`Process: Error: ${error.message}`)
+        this.emitEvent('error', { message: error.message })
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.logger.error(`Process: Failed to start: ${message}`)
+      this.emitEvent('error', { message })
+    }
+  }
+
+  /**
+   * Attempt to restart the process
+   */
+  private attemptRestart(): void {
+    const maxRestarts = this.options.maxRestarts || 3
+
+    if (this.restartCount < maxRestarts) {
+      this.restartCount++
+      this.logger.info(`Process: Restarting (attempt ${this.restartCount}/${maxRestarts})`)
+      this.emitEvent('restart', { attempt: this.restartCount })
+
+      // Wait 2 seconds before restarting
+      setTimeout(() => {
+        this.startProcess()
+      }, 2000)
+    } else {
+      this.logger.warning(`Process: Max restarts exceeded`)
+      this.isRunning = false
+    }
+  }
+
+  /**
+   * Check if watcher is running
+   */
+  getIsRunning(): boolean {
+    return this.isRunning
+  }
+}

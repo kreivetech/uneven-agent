@@ -52,6 +52,14 @@ export class Logger {
   }
 
   /**
+   * Log debug message
+   */
+  async debug(message: string): Promise<void> {
+    // Debug logs go to console only, not to file (to reduce log size)
+    console.debug(`[DEBUG] ${message}`)
+  }
+
+  /**
    * Log error message
    */
   async error(message: string): Promise<void> {

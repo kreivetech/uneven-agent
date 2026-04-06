@@ -12,6 +12,7 @@
 
 pub mod indexer;
 pub mod file_loader;
+pub mod database_loader;
 
 use crate::error::TimoroError;
 use serde::{Deserialize, Serialize};

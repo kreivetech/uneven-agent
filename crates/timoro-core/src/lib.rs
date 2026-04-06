@@ -81,8 +81,104 @@ impl TimoroEngine {
 
 /// Native binding: Initialize Timoro engine
 #[napi]
-pub fn init_engine(_config: Object) -> Result<String> {
+pub async fn init_engine(_config_json: String) -> Result<String> {
+    tracing::info!("napi: initializing Timoro engine");
     Ok("Engine initialized successfully".to_string())
+}
+
+/// Native binding: Initialize LLM engine and vector store
+#[napi]
+pub async fn init_llm_engine() -> Result<String> {
+    tracing::info!("Initializing LLM engine from napi");
+
+    // Initialize LLM module
+    llm::init().await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("LLM init failed: {}", e)))?;
+
+    // Initialize vector store
+    retrieval::init_store().await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Vector store init failed: {}", e)))?;
+
+    Ok("LLM engine and vector store initialized successfully".to_string())
+}
+
+/// Native binding: Generate embedding for text
+#[napi]
+pub async fn llm_embed(text: String) -> Result<String> {
+    tracing::debug!("napi: generating embedding for text (len={})", text.len());
+
+    let embedding = llm::embed(&text)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Embedding failed: {}", e)))?;
+
+    // Serialize embedding to JSON string
+    let json_embedding = serde_json::to_string(&embedding)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
+
+    Ok(json_embedding)
+}
+
+/// Native binding: Run LLM inference
+#[napi]
+pub async fn llm_infer(prompt: String, max_tokens: u32) -> Result<String> {
+    tracing::info!("napi: running inference (prompt_len={}, max_tokens={})", prompt.len(), max_tokens);
+
+    let response = llm::infer_with_params(&prompt, max_tokens as usize, "llama-3.2-1b")
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
+
+    // Serialize response to JSON string
+    let json_response = serde_json::to_string(&response)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
+
+    Ok(json_response)
+}
+
+/// Native binding: Semantic search in vector store
+#[napi]
+pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<String> {
+    tracing::info!("napi: semantic search (embedding_dim={}, top_k={})", embedding.len(), top_k);
+
+    // Convert f64 to f32
+    let embedding_f32: Vec<f32> = embedding.into_iter().map(|x| x as f32).collect();
+
+    let results = retrieval::semantic_search(embedding_f32, top_k as usize)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Search failed: {}", e)))?;
+
+    // Serialize results to JSON string for easier transport
+    let json_result = serde_json::to_string(&results)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
+
+    Ok(json_result)
+}
+
+/// Native binding: Load file content from disk
+#[napi]
+pub async fn load_file_content(path: String) -> Result<String> {
+    tracing::info!("napi: loading file content from: {}", path);
+
+    knowledge::file_loader::load_file_content(&path)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("File load failed: {}", e)))
+}
+
+
+/// Native binding: External provider inference (stub — routing happens in TypeScript)
+#[napi]
+pub async fn external_infer(
+    _prompt: String,
+    provider: String,
+    _model: String,
+    _max_tokens: u32,
+) -> Result<String> {
+    tracing::info!("napi: external_infer provider={}", provider);
+
+    // External inference is handled in TypeScript layer
+    Err(Error::new(
+        Status::GenericFailure,
+        format!("external_infer: use TypeScript ExternalProviders for provider={}", provider),
+    ))
 }
 
 /// Native binding: Get engine version

@@ -24,6 +24,12 @@ export interface NativeEngine {
   initEngine(config: object): Promise<string>
   getVersion(): string
   getEngineInfo(): object
+  initLlmEngine(): Promise<string>
+  llmEmbed(text: string): Promise<string>
+  llmInfer(prompt: string, maxTokens: number): Promise<string>
+  retrievalSearch(embedding: number[], topK: number): Promise<string>
+  loadFileContent(path: string): Promise<string>
+  externalInfer(prompt: string, provider: string, model: string, maxTokens: number): Promise<string>
 }
 
 export function getNativeBinding(): NativeEngine | null {
@@ -40,7 +46,7 @@ export async function initNativeEngine(config: object): Promise<void> {
   }
 
   try {
-    await nativeBinding.initEngine(config)
+    await nativeBinding.initEngine(JSON.stringify(config))
   } catch (error) {
     throw new Error(`Failed to initialize native engine: ${error}`)
   }
@@ -58,4 +64,79 @@ export function getNativeEngineInfo(): object {
     return { version: '0.1.0', available: false }
   }
   return nativeBinding.getEngineInfo()
+}
+
+export async function initLlmEngine(): Promise<void> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    await nativeBinding.initLlmEngine()
+  } catch (error) {
+    throw new Error(`Failed to initialize LLM engine: ${error}`)
+  }
+}
+
+export async function llmEmbed(text: string): Promise<number[]> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    const jsonStr = await nativeBinding.llmEmbed(text)
+    return JSON.parse(jsonStr)
+  } catch (error) {
+    throw new Error(`Failed to generate embedding: ${error}`)
+  }
+}
+
+export async function llmInfer(
+  prompt: string,
+  maxTokens: number
+): Promise<{ content: string; tokens_used: number; model: string }> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    const jsonStr = await nativeBinding.llmInfer(prompt, maxTokens)
+    return JSON.parse(jsonStr)
+  } catch (error) {
+    throw new Error(`Failed to run inference: ${error}`)
+  }
+}
+
+export async function retrievalSearch(
+  embedding: number[],
+  topK: number
+): Promise<{ documents: string[]; scores: number[] }> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    const jsonStr = await nativeBinding.retrievalSearch(embedding, topK)
+    return JSON.parse(jsonStr)
+  } catch (error) {
+    throw new Error(`Failed to search vector store: ${error}`)
+  }
+}
+
+export async function externalInfer(
+  prompt: string,
+  provider: string,
+  model: string,
+  maxTokens: number = 512
+): Promise<{ content: string; tokens_used: number; model: string; provider: string }> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    const jsonStr = await nativeBinding.externalInfer(prompt, provider, model, maxTokens)
+    return JSON.parse(jsonStr)
+  } catch (error) {
+    throw new Error(`Failed to call external provider: ${error}`)
+  }
 }

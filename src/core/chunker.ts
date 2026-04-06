@@ -1,0 +1,223 @@
+/**
+ * Document chunking module
+ *
+ * Splits documents into smaller chunks for individual embeddings.
+ * Uses semantic boundaries (sentences/paragraphs) when possible.
+ */
+
+export interface Chunk {
+  id: string
+  content: string
+  startLine: number
+  endLine: number
+  metadata: Record<string, string>
+}
+
+const TARGET_CHUNK_SIZE = 512 // Tokens (approximately 2000 chars)
+const OVERLAP_SIZE = 100 // Tokens for context overlap between chunks
+
+/**
+ * Split text into chunks
+ */
+export function chunkText(text: string, docId: string, metadata: Record<string, string> = {}): Chunk[] {
+  if (!text || text.length === 0) {
+    return []
+  }
+
+  const chunks: Chunk[] = []
+  const lines = text.split('\n')
+  let currentChunk = ''
+  let currentLines: number[] = []
+  let chunkIndex = 0
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const testChunk = currentChunk ? `${currentChunk}\n${line}` : line
+
+    // Estimate tokens (very rough: 1 token ≈ 4 chars)
+    const estimatedTokens = Math.ceil(testChunk.length / 4)
+
+    if (estimatedTokens > TARGET_CHUNK_SIZE && currentChunk.length > 0) {
+      // Save current chunk
+      chunks.push({
+        id: `${docId}-chunk-${chunkIndex}`,
+        content: currentChunk.trim(),
+        startLine: currentLines[0] || 0,
+        endLine: currentLines[currentLines.length - 1] || i - 1,
+        metadata: {
+          ...metadata,
+          chunk_index: String(chunkIndex),
+          lines: `${currentLines[0]}-${currentLines[currentLines.length - 1]}`,
+        },
+      })
+
+      // Add overlap from previous chunk
+      const overlapLines = Math.ceil(OVERLAP_SIZE / (currentChunk.split('\n').length || 1))
+      const startIndex = Math.max(0, currentLines.length - overlapLines)
+      currentChunk = currentLines
+        .slice(startIndex)
+        .map(idx => lines[idx])
+        .join('\n')
+      currentLines = currentLines.slice(startIndex)
+      chunkIndex++
+    }
+
+    currentChunk = testChunk
+    if (!currentLines.includes(i)) {
+      currentLines.push(i)
+    }
+  }
+
+  // Save final chunk
+  if (currentChunk.trim().length > 0) {
+    chunks.push({
+      id: `${docId}-chunk-${chunkIndex}`,
+      content: currentChunk.trim(),
+      startLine: currentLines[0] || 0,
+      endLine: currentLines[currentLines.length - 1] || lines.length - 1,
+      metadata: {
+        ...metadata,
+        chunk_index: String(chunkIndex),
+        lines: `${currentLines[0]}-${currentLines[currentLines.length - 1]}`,
+      },
+    })
+  }
+
+  return chunks
+}
+
+/**
+ * Chunk code file with better boundaries (by function/class)
+ */
+export function chunkCodeFile(
+  content: string,
+  docId: string,
+  fileType: string,
+  metadata: Record<string, string> = {}
+): Chunk[] {
+  // For code files, try to split by top-level definitions
+  let chunks = chunkText(content, docId, { ...metadata, file_type: fileType })
+
+  // If we have very small chunks from a code file, merge them
+  if (chunks.length > 1 && chunks.every(c => c.content.length < 200)) {
+    chunks = mergeSmallChunks(chunks, docId, metadata)
+  }
+
+  return chunks
+}
+
+/**
+ * Chunk markdown file with better boundaries (by heading)
+ */
+export function chunkMarkdownFile(
+  content: string,
+  docId: string,
+  metadata: Record<string, string> = {}
+): Chunk[] {
+  const chunks: Chunk[] = []
+  const lines = content.split('\n')
+  let currentSection = ''
+  let currentLines: number[] = []
+  let sectionIndex = 0
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // Check if this is a heading
+    const isHeading = line.match(/^#{1,6}\s+/)
+
+    if (isHeading && currentSection.trim().length > 0) {
+      // Save current section
+      chunks.push({
+        id: `${docId}-section-${sectionIndex}`,
+        content: currentSection.trim(),
+        startLine: currentLines[0] || 0,
+        endLine: currentLines[currentLines.length - 1] || i - 1,
+        metadata: {
+          ...metadata,
+          section_index: String(sectionIndex),
+          type: 'markdown_section',
+        },
+      })
+
+      currentSection = ''
+      currentLines = []
+      sectionIndex++
+    }
+
+    currentSection += (currentSection ? '\n' : '') + line
+
+    if (!currentLines.includes(i)) {
+      currentLines.push(i)
+    }
+  }
+
+  // Save final section
+  if (currentSection.trim().length > 0) {
+    chunks.push({
+      id: `${docId}-section-${sectionIndex}`,
+      content: currentSection.trim(),
+      startLine: currentLines[0] || 0,
+      endLine: currentLines[currentLines.length - 1] || lines.length - 1,
+      metadata: {
+        ...metadata,
+        section_index: String(sectionIndex),
+        type: 'markdown_section',
+      },
+    })
+  }
+
+  return chunks
+}
+
+/**
+ * Merge small chunks to reach minimum size
+ */
+function mergeSmallChunks(chunks: Chunk[], docId: string, metadata: Record<string, string>): Chunk[] {
+  const merged: Chunk[] = []
+  let current = chunks[0]
+
+  for (let i = 1; i < chunks.length; i++) {
+    const next = chunks[i]
+
+    // If combined chunks don't exceed target size, merge
+    if ((current.content.length + next.content.length) < TARGET_CHUNK_SIZE * 4) {
+      current = {
+        id: `${docId}-merged-${merged.length}`,
+        content: `${current.content}\n\n${next.content}`,
+        startLine: current.startLine,
+        endLine: next.endLine,
+        metadata: { ...metadata, merged: 'true' },
+      }
+    } else {
+      merged.push(current)
+      current = next
+    }
+  }
+
+  if (current.content.length > 0) {
+    merged.push(current)
+  }
+
+  return merged
+}
+
+/**
+ * Get appropriate chunking strategy based on file type
+ */
+export function chunkDocument(
+  content: string,
+  docId: string,
+  fileType: string,
+  metadata: Record<string, string> = {}
+): Chunk[] {
+  if (fileType === 'markdown' || fileType === 'md') {
+    return chunkMarkdownFile(content, docId, metadata)
+  }
+
+  if (['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'cpp', 'c'].includes(fileType)) {
+    return chunkCodeFile(content, docId, fileType, metadata)
+  }
+
+  return chunkText(content, docId, metadata)
+}
