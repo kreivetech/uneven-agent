@@ -156,3 +156,94 @@ export interface TimoroEvent {
 export interface TimoroEventHandler {
   (event: TimoroEvent): void | Promise<void>
 }
+
+// ─── Chunker ──────────────────────────────────────────────────────────────────
+
+export interface Chunk {
+  id: string
+  content: string
+  startLine: number
+  endLine: number
+  metadata: Record<string, string>
+}
+
+// ─── Database Loader ──────────────────────────────────────────────────────────
+
+export interface DatabaseDocument {
+  id: string
+  path: string
+  content: string
+  metadata: Record<string, string>
+}
+
+// ─── Web Scraper ──────────────────────────────────────────────────────────────
+
+export interface WebDocument {
+  id: string
+  url: string
+  content: string
+  title: string
+  metadata: Record<string, string>
+}
+
+// ─── Process Watcher ──────────────────────────────────────────────────────────
+
+export interface WatcherOptions {
+  command: string
+  args?: string[]
+  cwd?: string
+  env?: Record<string, string>
+  autoRestart?: boolean
+  maxRestarts?: number
+}
+
+export interface WatcherEvent {
+  type: 'start' | 'output' | 'error' | 'exit' | 'restart'
+  timestamp: Date
+  data: unknown
+}
+
+// ─── Error Parser ─────────────────────────────────────────────────────────────
+
+export interface ParsedError {
+  type: 'compiler' | 'runtime' | 'linter' | 'test' | 'unknown'
+  severity: 'error' | 'warning' | 'info'
+  file: string
+  line: number
+  column: number
+  message: string
+  code: string
+  context: string[]
+  fullOutput: string
+}
+
+// ─── Security Analyzer ────────────────────────────────────────────────────────
+
+export interface SecurityAuditFinding {
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
+  type: string
+  file?: string
+  line?: number
+  message: string
+  recommendation: string
+  cvss?: number
+}
+
+// ─── External Providers ───────────────────────────────────────────────────────
+
+export interface ProviderResponse {
+  content: string
+  tokensUsed: number
+  model: string
+  provider: string
+}
+
+export type ExternalProvider = 'openai' | 'claude' | 'gemini' | 'ollama'
+
+// ─── LLM Response ─────────────────────────────────────────────────────────────
+
+export interface LlmResponse {
+  content: string
+  tokensUsed: number
+  model: string
+}
