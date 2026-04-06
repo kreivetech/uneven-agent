@@ -6,18 +6,26 @@
 
 let nativeBinding: any = null
 
-try {
-  nativeBinding = require('../build/Release/timoro_core')
-} catch (error) {
+// Resolve paths relative to the project root (two levels up from dist/core/)
+const projectRoot = require('path').resolve(__dirname, '../../')
+
+const bindingPaths = [
+  require('path').join(projectRoot, 'build/Release/timoro_core.node'),
+  require('path').join(projectRoot, 'build/Debug/timoro_core.node'),
+  require('path').join(projectRoot, 'target/release/libtimoro_core.so'),
+]
+
+for (const bindingPath of bindingPaths) {
   try {
-    // Fallback for development
-    nativeBinding = require('../build/Debug/timoro_core')
-  } catch (fallbackError) {
-    console.warn(
-      'Failed to load native binding. Some features will be unavailable.',
-      error
-    )
+    nativeBinding = require(bindingPath)
+    break
+  } catch (error) {
+    // Try next path
   }
+}
+
+if (!nativeBinding) {
+  console.warn('Failed to load native binding. Some features will be unavailable.')
 }
 
 export interface NativeEngine {
@@ -28,6 +36,8 @@ export interface NativeEngine {
   llmEmbed(text: string): Promise<string>
   llmInfer(prompt: string, maxTokens: number): Promise<string>
   retrievalSearch(embedding: number[], topK: number): Promise<string>
+  storeDocument(docId: string, docPath: string, docContent: string, docType: string, embedding: number[]): Promise<void>
+  flushVectorStore(): Promise<void>
   loadFileContent(path: string): Promise<string>
   externalInfer(prompt: string, provider: string, model: string, maxTokens: number): Promise<string>
 }
@@ -104,6 +114,35 @@ export async function llmInfer(
     return JSON.parse(jsonStr)
   } catch (error) {
     throw new Error(`Failed to run inference: ${error}`)
+  }
+}
+
+export async function flushVectorStore(): Promise<void> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+  try {
+    await nativeBinding.flushVectorStore()
+  } catch (error) {
+    throw new Error(`Failed to flush vector store: ${error}`)
+  }
+}
+
+export async function storeDocument(
+  docId: string,
+  docPath: string,
+  docContent: string,
+  docType: string,
+  embedding: number[]
+): Promise<void> {
+  if (!nativeBinding) {
+    throw new Error('Native binding not available')
+  }
+
+  try {
+    await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
+  } catch (error) {
+    throw new Error(`Failed to store document: ${error}`)
   }
 }
 

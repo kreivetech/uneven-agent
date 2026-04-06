@@ -13,8 +13,8 @@ export interface Chunk {
   metadata: Record<string, string>
 }
 
-const TARGET_CHUNK_SIZE = 512 // Tokens (approximately 2000 chars)
-const OVERLAP_SIZE = 100 // Tokens for context overlap between chunks
+const TARGET_CHUNK_SIZE = 1024 // Tokens (approximately 4096 chars)
+const OVERLAP_SIZE = 50 // Tokens for context overlap between chunks
 
 /**
  * Split text into chunks
@@ -51,20 +51,18 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
         },
       })
 
-      // Add overlap from previous chunk
-      const overlapLines = Math.ceil(OVERLAP_SIZE / (currentChunk.split('\n').length || 1))
-      const startIndex = Math.max(0, currentLines.length - overlapLines)
-      currentChunk = currentLines
-        .slice(startIndex)
-        .map(idx => lines[idx])
-        .join('\n')
-      currentLines = currentLines.slice(startIndex)
+      // Start new chunk with overlap from previous + current line
+      const overlapCount = Math.min(5, Math.ceil(OVERLAP_SIZE / 10))
+      const startIndex = Math.max(0, currentLines.length - overlapCount)
+      const overlapLineNums = currentLines.slice(startIndex)
+      currentChunk = [...overlapLineNums.map(idx => lines[idx]), line].join('\n')
+      currentLines = [...overlapLineNums, i]
       chunkIndex++
-    }
-
-    currentChunk = testChunk
-    if (!currentLines.includes(i)) {
-      currentLines.push(i)
+    } else {
+      currentChunk = testChunk
+      if (!currentLines.includes(i)) {
+        currentLines.push(i)
+      }
     }
   }
 

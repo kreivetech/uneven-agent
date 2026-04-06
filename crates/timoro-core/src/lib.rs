@@ -153,6 +153,39 @@ pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<String>
     Ok(json_result)
 }
 
+/// Native binding: Store document with embedding in vector store
+#[napi]
+pub async fn store_document(
+    doc_id: String,
+    doc_path: String,
+    doc_content: String,
+    doc_type: String,
+    embedding: Vec<f64>,
+) -> Result<()> {
+    tracing::debug!("napi: storing document id={}", doc_id);
+
+    let embedding_f32: Vec<f32> = embedding.into_iter().map(|x| x as f32).collect();
+
+    let doc = retrieval::StoredDocument {
+        id: doc_id,
+        path: doc_path,
+        content: doc_content,
+        doc_type,
+    };
+
+    retrieval::add_documents(vec![(doc, embedding_f32)])
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Store document failed: {}", e)))
+}
+
+/// Native binding: Flush vector store to disk (call after batch indexing)
+#[napi]
+pub async fn flush_vector_store() -> Result<()> {
+    retrieval::flush_store()
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Flush failed: {}", e)))
+}
+
 /// Native binding: Load file content from disk
 #[napi]
 pub async fn load_file_content(path: String) -> Result<String> {

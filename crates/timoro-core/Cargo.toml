@@ -6,6 +6,9 @@ authors.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+crate-type = ["cdylib"]
+
 [dependencies]
 napi = { version = "2", features = ["tokio_rt"] }
 napi-derive = "2"

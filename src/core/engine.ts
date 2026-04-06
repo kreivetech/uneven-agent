@@ -14,6 +14,8 @@ import {
   llmEmbed,
   llmInfer,
   retrievalSearch,
+  storeDocument,
+  flushVectorStore,
   externalInfer,
 } from './bridge'
 import { Logger } from './logger'
@@ -52,7 +54,7 @@ export class Timoro extends EventEmitter {
 
       if (isNativeAvailable()) {
         await initNativeEngine(this.config)
-        // Initialize LLM engine and vector store
+        // Always initialize vector store; local model init may warn if model not found
         await initLlmEngine()
       }
 
@@ -116,10 +118,11 @@ export class Timoro extends EventEmitter {
                 this.logger.debug(`Files: ${filePath} -> ${chunks.length} chunks`)
                 totalChunks += chunks.length
 
-                // Generate embeddings for each chunk
+                // Generate embeddings and store each chunk
                 for (const chunk of chunks) {
                   try {
-                    await llmEmbed(chunk.content)
+                    const embedding = await llmEmbed(chunk.content)
+                    await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
                     totalEmbeddings++
                   } catch (error) {
                     this.logger.warning(`Files: Embedding error for ${filePath}: ${error}`)
@@ -154,7 +157,8 @@ export class Timoro extends EventEmitter {
 
             for (const chunk of chunks) {
               try {
-                await llmEmbed(chunk.content)
+                const embedding = await llmEmbed(chunk.content)
+                await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
                 totalEmbeddings++
               } catch (error) {
                 this.logger.warning(`Files: Embedding error: ${error}`)
@@ -180,7 +184,8 @@ export class Timoro extends EventEmitter {
 
           for (const doc of dbDocs) {
             try {
-              await llmEmbed(doc.content)
+              const embedding = await llmEmbed(doc.content)
+              await storeDocument(doc.id, doc.path, doc.content, 'database', embedding)
               totalEmbeddings++
             } catch (error) {
               this.logger.warning(`Database: Embedding error: ${error}`)
@@ -211,7 +216,8 @@ export class Timoro extends EventEmitter {
 
               for (const chunk of chunks) {
                 try {
-                  await llmEmbed(chunk.content)
+                  const embedding = await llmEmbed(chunk.content)
+                  await storeDocument(chunk.id, doc.url, chunk.content, 'url', embedding)
                   totalEmbeddings++
                 } catch (error) {
                   this.logger.warning(`Web: Embedding error: ${error}`)
@@ -225,6 +231,9 @@ export class Timoro extends EventEmitter {
           this.logger.warning(`Web: Error: ${error}`)
         }
       }
+
+      // Flush all indexed documents to disk
+      await flushVectorStore()
 
       // Summary
       this.emitEvent('indexed', {

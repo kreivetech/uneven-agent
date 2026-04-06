@@ -6,13 +6,15 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Timoro, TimoroConfig } from '../../index'
 
-export async function indexCommand(): Promise<void> {
+export async function indexCommand(options: { dir?: string } = {}): Promise<void> {
   const spinner = ora('Indexing knowledge base...').start()
 
   try {
+    const dirs = options.dir ? [options.dir] : ['./src']
+
     const config: TimoroConfig = {
       brain: { provider: 'local', model: 'llama3.2' },
-      knowledge: { dirs: ['./src'] },
+      knowledge: { dirs },
       log: { path: './.timoro/log.md' },
     }
 

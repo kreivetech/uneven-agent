@@ -40,22 +40,61 @@ struct VectorStoreState {
     index_count: usize,
 }
 
-/// Initialize vector store
+const STORE_PATH: &str = "./.timoro/vectors.json";
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedStore {
+    embeddings: HashMap<String, Vec<f32>>,
+    documents: HashMap<String, StoredDocument>,
+}
+
+/// Initialize vector store — loads from disk if available
 pub async fn init_store() -> Result<(), TimoroError> {
-    tracing::info!("Initializing vector store at ./timoro/vectors.usearch");
+    tracing::info!("Initializing vector store at {}", STORE_PATH);
 
     // Create timoro cache directory if not exists
-    let cache_dir = "./timoro";
+    let cache_dir = "./.timoro";
     std::fs::create_dir_all(cache_dir)
         .map_err(|e| TimoroError::RetrievalError(format!("Failed to create cache dir: {}", e)))?;
 
-    // Load existing index from disk (if implemented)
-    // For now, start fresh
+    // Load existing index from disk
     let mut store = VECTOR_STORE.write().await;
-    store.index_count = 0;
+    if std::path::Path::new(STORE_PATH).exists() {
+        match std::fs::read_to_string(STORE_PATH) {
+            Ok(json) => {
+                match serde_json::from_str::<PersistedStore>(&json) {
+                    Ok(persisted) => {
+                        let count = persisted.documents.len();
+                        store.embeddings = persisted.embeddings;
+                        store.documents = persisted.documents;
+                        store.index_count = count;
+                        tracing::info!("Loaded {} documents from disk", count);
+                    }
+                    Err(e) => tracing::warn!("Failed to parse vector store: {} — starting fresh", e),
+                }
+            }
+            Err(e) => tracing::warn!("Failed to read vector store: {} — starting fresh", e),
+        }
+    }
 
-    tracing::info!("Vector store initialized successfully");
+    tracing::info!("Vector store initialized with {} documents", store.index_count);
+    Ok(())
+}
 
+/// Persist vector store to disk
+async fn persist_store(store: &VectorStoreState) -> Result<(), TimoroError> {
+    let persisted = PersistedStore {
+        embeddings: store.embeddings.clone(),
+        documents: store.documents.clone(),
+    };
+
+    let json = serde_json::to_string(&persisted)
+        .map_err(|e| TimoroError::RetrievalError(format!("Serialize failed: {}", e)))?;
+
+    std::fs::write(STORE_PATH, json)
+        .map_err(|e| TimoroError::RetrievalError(format!("Write failed: {}", e)))?;
+
+    tracing::debug!("Vector store persisted to {}", STORE_PATH);
     Ok(())
 }
 
@@ -88,6 +127,12 @@ pub async fn add_documents(
     tracing::info!("Vector store now contains {} documents", store.index_count);
 
     Ok(())
+}
+
+/// Flush vector store to disk explicitly (call after batch indexing)
+pub async fn flush_store() -> Result<(), TimoroError> {
+    let store = VECTOR_STORE.read().await;
+    persist_store(&store).await
 }
 
 /// Semantic search in vector store
@@ -153,6 +198,11 @@ pub async fn clear_index() -> Result<(), TimoroError> {
     store.embeddings.clear();
     store.documents.clear();
     store.index_count = 0;
+
+    // Remove persisted file
+    if std::path::Path::new(STORE_PATH).exists() {
+        let _ = std::fs::remove_file(STORE_PATH);
+    }
 
     tracing::info!("Vector store cleared");
 

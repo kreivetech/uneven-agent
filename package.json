@@ -8,8 +8,9 @@
     "timoro": "dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc && npm run build:rust",
+    "build": "tsc && npm run build:rust && npm run build:copy",
     "build:rust": "cargo build --release -p timoro-core",
+    "build:copy": "mkdir -p build/Release && cp target/release/libtimoro_core.so build/Release/timoro_core.node",
     "build:napi": "napi build --release -p crates/timoro-core",
     "dev": "tsc --watch",
     "test": "jest",

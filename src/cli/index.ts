@@ -53,9 +53,10 @@ program
 program
   .command('index')
   .description('Index all knowledge sources')
-  .action(async () => {
+  .option('-d, --dir <path>', 'Directory to index (overrides config)')
+  .action(async (options: { dir?: string }) => {
     const { indexCommand } = await import('./commands/index')
-    await indexCommand()
+    await indexCommand(options)
   })
 
 // Ask command

@@ -19,14 +19,20 @@ pub struct LlmResponse {
 
 /// Initialize LLM module
 ///
-/// Loads default model and prepares inference engine
+/// Loads default model if available. Gracefully skips if model file not found
+/// (external provider will be used instead).
 pub async fn init() -> Result<(), TimoroError> {
     tracing::info!("Initializing LLM module");
 
-    // Load the default model
-    inference::load_model("llama-3.2-1b-q8").await?;
+    // Try to load the default model — skip gracefully if not found
+    match inference::load_model("llama-3.2-1b-q8").await {
+        Ok(()) => tracing::info!("LLM module initialized with local model"),
+        Err(TimoroError::LlmError(ref msg)) if msg.contains("not found") => {
+            tracing::warn!("Local model not found — local inference unavailable. Use external provider.");
+        }
+        Err(e) => return Err(e),
+    }
 
-    tracing::info!("LLM module initialized");
     Ok(())
 }
 
@@ -72,8 +78,14 @@ pub async fn infer_with_params(
         max_tokens
     );
 
-    // Load model if different from default
-    inference::load_model(model).await?;
+    // Load model if different from default — warn if not found
+    match inference::load_model(model).await {
+        Ok(()) => {}
+        Err(TimoroError::LlmError(ref msg)) if msg.contains("not found") => {
+            tracing::warn!("Model '{}' not found — using stub inference", model);
+        }
+        Err(e) => return Err(e),
+    }
 
     let content = inference::run_inference(prompt, max_tokens).await?;
 
