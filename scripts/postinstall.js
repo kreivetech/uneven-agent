@@ -1,37 +1,66 @@
 /**
- * Postinstall script
+ * postinstall.js
  *
- * Downloads default LLM model after npm install
- * (This is a placeholder - actual model downloading to be implemented)
+ * Runs after `npm install timoro`.
+ *
+ * Responsibilities:
+ * - Verify the native binary exists for the current platform
+ * - Print a helpful message about the LLM model (optional download)
+ *
+ * The native binary is bundled in prebuilds/ — no Rust toolchain needed.
+ * The LLM model (~1.4 GB) is NOT bundled — too large for npm.
+ * Users can run `timoro init` to set up and configure a provider.
  */
 
 const fs = require('fs')
 const path = require('path')
 
-async function postinstall() {
-  console.log('Timoro postinstall: Setting up default LLM model...')
+const platform = process.platform
+const arch = process.arch
+const platformKey = `${platform}-${arch}`
 
-  try {
-    // Create models directory
-    const modelsDir = path.join(__dirname, '..', 'models')
-    if (!fs.existsSync(modelsDir)) {
-      fs.mkdirSync(modelsDir, { recursive: true })
-    }
+const root = path.resolve(__dirname, '..')
+const prebuildPath = path.join(root, `prebuilds/${platformKey}/timoro_core.node`)
 
-    // TODO: Download default LLM model (llama3.2 or similar)
-    // For now, just create a placeholder
-    const placeholderPath = path.join(modelsDir, '.gitkeep')
-    fs.writeFileSync(placeholderPath, '')
+// ─── Check native binary ──────────────────────────────────────────────────────
 
-    console.log('✓ Timoro setup complete')
-    console.log('Run "timoro init" to start using Timoro\n')
-  } catch (error) {
-    console.error('Postinstall error:', error.message)
-    // Don't fail the install
+const binaryExists = fs.existsSync(prebuildPath)
+
+if (!binaryExists) {
+  const supported = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'win32-x64']
+
+  if (!supported.includes(platformKey)) {
+    console.warn(`\n[timoro] ⚠ Platform '${platformKey}' is not officially supported.`)
+    console.warn(`         Supported platforms: ${supported.join(', ')}`)
+    console.warn(`         You can build from source: cargo build --release -p timoro-core\n`)
+  } else {
+    console.warn(`\n[timoro] ⚠ Native binary for ${platformKey} not found.`)
+    console.warn(`         This is unexpected for a supported platform.`)
+    console.warn(`         Please report this at https://github.com/kreivesler/timoro-llm/issues\n`)
   }
+} else {
+  const size = (fs.statSync(prebuildPath).size / 1024 / 1024).toFixed(1)
+  console.log(`\n[timoro] ✓ Native binary loaded for ${platformKey} (${size} MB)`)
 }
 
-postinstall().catch((error) => {
-  console.error('Fatal postinstall error:', error)
-  process.exit(1)
-})
+// ─── Welcome message ──────────────────────────────────────────────────────────
+
+console.log(`
+╔══════════════════════════════════════════════════════════════╗
+║  Timoro — Autonomous Local Development Agent                 ║
+╠══════════════════════════════════════════════════════════════╣
+║                                                              ║
+║  Quick start:                                                ║
+║    timoro init          Initialize in your project           ║
+║    timoro index         Index your codebase                  ║
+║    timoro ask "..."     Ask about your code                  ║
+║                                                              ║
+║  Configure your AI provider in timoro.config.ts:            ║
+║    provider: 'local'    -> use local LLM (download ~1.4 GB)  ║
+║    provider: 'claude'   -> set ANTHROPIC_API_KEY             ║
+║    provider: 'openai'   -> set OPENAI_API_KEY                ║
+║    provider: 'ollama'   -> start Ollama locally              ║
+║                                                              ║
+║  Docs: https://github.com/kreivesler/timoro-llm              ║
+╚══════════════════════════════════════════════════════════════╝
+`)

@@ -1,0 +1,35 @@
+# Development files — not needed by end users
+src/
+crates/
+target/
+build/
+.github/
+.claude/
+.timoro/
+models/
+node_modules/
+
+# Config files
+tsconfig.json
+Cargo.toml
+Cargo.lock
+timoro.config.ts
+.gitignore
+.eslintrc*
+.prettierrc*
+
+# Dev docs
+CONTRIBUTING.md
+timoro-context.md
+
+# Tests
+**/*.test.ts
+**/*.spec.ts
+jest.config*
+
+# Scripts (except postinstall)
+scripts/copy-prebuild.js
+
+# Misc
+*.tgz
+*.log

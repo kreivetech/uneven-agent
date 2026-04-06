@@ -8,17 +8,27 @@
     "timoro": "dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc && npm run build:rust && npm run build:copy",
+    "build": "tsc && npm run build:rust && npm run build:prebuild",
     "build:rust": "cargo build --release -p timoro-core",
-    "build:copy": "mkdir -p build/Release && cp target/release/libtimoro_core.so build/Release/timoro_core.node",
+    "build:prebuild": "node scripts/copy-prebuild.js",
     "build:napi": "napi build --release -p crates/timoro-core",
     "dev": "tsc --watch",
     "test": "jest",
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write src/**/*.ts",
-    "prepublishOnly": "npm run build && npm run build:napi",
+    "release": "npm run build && npm publish --access public",
     "postinstall": "node scripts/postinstall.js"
   },
+  "files": [
+    "dist/",
+    "prebuilds/",
+    "types/",
+    "scripts/postinstall.js",
+    "examples/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "keywords": [
     "ai",
     "llm",

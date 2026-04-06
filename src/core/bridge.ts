@@ -2,30 +2,60 @@
  * Native bridge to Rust core via napi-rs
  *
  * Loads the compiled .node binary and exposes Rust functions.
+ * Binary resolution order:
+ *   1. prebuilds/{platform}-{arch}/timoro_core.node  ← npm install (no Rust needed)
+ *   2. build/Release/timoro_core.node                ← local build (napi build)
+ *   3. build/Debug/timoro_core.node                  ← local debug build
+ *   4. target/release/libtimoro_core.so              ← cargo build (dev)
  */
+
+const path = require('path') as typeof import('path')
 
 let nativeBinding: any = null
 
-// Resolve paths relative to the project root (two levels up from dist/core/)
-const projectRoot = require('path').resolve(__dirname, '../../')
+// Detect current platform + arch
+const platform: string = process.platform   // 'linux' | 'darwin' | 'win32'
+const arch: string = process.arch           // 'x64' | 'arm64'
+const platformKey = `${platform}-${arch}`   // e.g. 'linux-x64', 'darwin-arm64'
+
+// Project root is two levels up from dist/core/ (or src/core/ in dev)
+const projectRoot = path.resolve(__dirname, '../../')
 
 const bindingPaths = [
-  require('path').join(projectRoot, 'build/Release/timoro_core.node'),
-  require('path').join(projectRoot, 'build/Debug/timoro_core.node'),
-  require('path').join(projectRoot, 'target/release/libtimoro_core.so'),
+  // 1. Pre-built binary bundled in npm package (primary — no Rust required)
+  path.join(projectRoot, `prebuilds/${platformKey}/timoro_core.node`),
+  // 2. napi build output
+  path.join(projectRoot, 'build/Release/timoro_core.node'),
+  path.join(projectRoot, 'build/Debug/timoro_core.node'),
+  // 3. cargo build output (development)
+  path.join(projectRoot, 'target/release/libtimoro_core.so'),
+  path.join(projectRoot, 'target/release/libtimoro_core.dylib'),
+  path.join(projectRoot, 'target/release/timoro_core.dll'),
 ]
+
+let loadedFrom: string | null = null
 
 for (const bindingPath of bindingPaths) {
   try {
     nativeBinding = require(bindingPath)
+    loadedFrom = bindingPath
     break
-  } catch (error) {
+  } catch {
     // Try next path
   }
 }
 
-if (!nativeBinding) {
-  console.warn('Failed to load native binding. Some features will be unavailable.')
+if (nativeBinding) {
+  // Only log in debug mode to avoid noise
+  if (process.env.TIMORO_DEBUG) {
+    console.debug(`[timoro] Native binding loaded from: ${loadedFrom}`)
+  }
+} else {
+  console.warn(
+    `[timoro] Native binding not found for ${platformKey}. ` +
+    `Run 'cargo build --release -p timoro-core' to build locally, ` +
+    `or check https://github.com/kreivesler/timoro-llm/releases for prebuilds.`
+  )
 }
 
 export interface NativeEngine {
