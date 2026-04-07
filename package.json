@@ -1,6 +1,6 @@
 {
   "name": "timoro",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Autonomous local development agent for Node.js. Rust-powered core. Zero cloud. Zero API keys required.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
