@@ -1,0 +1,25 @@
+/**
+ * Bridge mock for tests — simulates native binding unavailable.
+ * Tests that need LLM responses mock llmInfer directly.
+ */
+
+export const isNativeAvailable = jest.fn(() => false)
+export const getNativeVersion = jest.fn(() => '0.1.0-test')
+export const getNativeBinding = jest.fn(() => null)
+export const initNativeEngine = jest.fn(async () => {})
+export const initLlmEngine = jest.fn(async () => {})
+export const llmEmbed = jest.fn(async (_text: string) => new Array(1024).fill(0.1))
+export const llmInfer = jest.fn(async (_prompt: string, _maxTokens: number) => ({
+  content: 'EXPLANATION: Type mismatch\nFIX: Use correct type\nAFTER_CODE: const x: number = 0',
+  tokens_used: 50,
+  model: 'llama3.2-mock',
+}))
+export const retrievalSearch = jest.fn(async () => ({ documents: [], scores: [] }))
+export const storeDocument = jest.fn(async () => {})
+export const flushVectorStore = jest.fn(async () => {})
+export const externalInfer = jest.fn(async () => ({
+  content: 'mock response',
+  tokens_used: 10,
+  model: 'mock',
+  provider: 'mock',
+}))
