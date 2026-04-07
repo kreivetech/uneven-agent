@@ -6,12 +6,21 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
+import { SessionManager } from '../../core/session'
+import { IncrementalIndex } from '../../core/incremental-index'
 
 export async function resetCommand(): Promise<void> {
   const spinner = ora('Resetting Timoro...').start()
 
   try {
     const timroDir = path.join(process.cwd(), '.timoro')
+
+    // Emergency lock release (per TIMORO_WRITE_LOCK_PROTOCOL.md)
+    const session = new SessionManager()
+    session.emergencyReleaseLock()
+
+    // Clear incremental index state
+    new IncrementalIndex().clear()
 
     // Remove cache and vectors
     try {
@@ -22,11 +31,14 @@ export async function resetCommand(): Promise<void> {
     }
 
     try {
-      await fs.rm(path.join(timroDir, 'vectors.usearch'), { force: true })
+      await fs.rm(path.join(timroDir, 'vectors.json'), { force: true })
       spinner.text = 'Cleared vector store'
     } catch {
       // ignore
     }
+
+    // Destroy session (staleness reset to unknown)
+    session.destroy()
 
     // Create fresh log
     const logPath = path.join(timroDir, 'log.md')

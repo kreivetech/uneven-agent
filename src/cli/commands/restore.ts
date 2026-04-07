@@ -1,0 +1,94 @@
+/**
+ * Restore command
+ *
+ * Reverts a file to its state before Timoro applied a fix.
+ * Uses the snapshot system to restore from .timoro/snapshots/.
+ */
+
+import chalk from 'chalk'
+import ora from 'ora'
+import { SnapshotManager } from '../../core/snapshot'
+
+export async function restoreCommand(options: {
+  file?: string
+  id?: string
+  list?: boolean
+}): Promise<void> {
+  const snapshots = new SnapshotManager()
+
+  // ── List mode ──────────────────────────────────────────────────────────────
+  if (options.list) {
+    const all = snapshots.list(options.file)
+
+    if (all.length === 0) {
+      console.log(chalk.yellow('No snapshots found.'))
+      if (options.file) {
+        console.log(chalk.dim(`  File: ${options.file}`))
+      }
+      return
+    }
+
+    console.log('')
+    console.log(chalk.bold(`Snapshots (${all.length})`))
+    console.log(chalk.dim('─'.repeat(60)))
+
+    for (const snap of all) {
+      const date = new Date(snap.createdAt).toLocaleString()
+      const sizeKb = (snap.size / 1024).toFixed(1)
+      console.log(`  ${chalk.cyan(snap.id.slice(0, 8))}  ${chalk.dim(date)}  ${chalk.dim(sizeKb + 'KB')}`)
+      console.log(`    ${chalk.dim('File:')}   ${snap.originalPath}`)
+      console.log(`    ${chalk.dim('Reason:')} ${snap.reason}`)
+      console.log('')
+    }
+
+    const usageMb = (snapshots.diskUsage() / 1024 / 1024).toFixed(2)
+    console.log(chalk.dim(`Total: ${all.length} snapshots, ${usageMb} MB`))
+    console.log('')
+    console.log(chalk.dim(`Restore with: timoro restore --id <id>`))
+    console.log(chalk.dim(`Restore latest for a file: timoro restore --file <path>`))
+    return
+  }
+
+  // ── Restore by ID ──────────────────────────────────────────────────────────
+  if (options.id) {
+    const spinner = ora(`Restoring snapshot ${options.id.slice(0, 8)}...`).start()
+    try {
+      const snapshot = snapshots.restore(options.id)
+      spinner.succeed(chalk.green(`✓ Restored: ${snapshot.originalPath}`))
+      console.log(chalk.dim(`  From snapshot taken at ${new Date(snapshot.createdAt).toLocaleString()}`))
+      console.log(chalk.dim(`  Reason: ${snapshot.reason}`))
+    } catch (error) {
+      spinner.fail(chalk.red(`✗ Restore failed: ${error instanceof Error ? error.message : String(error)}`))
+      process.exit(1)
+    }
+    return
+  }
+
+  // ── Restore latest for a file ──────────────────────────────────────────────
+  if (options.file) {
+    const spinner = ora(`Restoring latest snapshot for ${options.file}...`).start()
+    try {
+      const snapshot = snapshots.restoreLatest(options.file)
+      spinner.succeed(chalk.green(`✓ Restored: ${snapshot.originalPath}`))
+      console.log(chalk.dim(`  Snapshot taken at ${new Date(snapshot.createdAt).toLocaleString()}`))
+      console.log(chalk.dim(`  Reason: ${snapshot.reason}`))
+      console.log('')
+      console.log(chalk.dim(`To see all snapshots for this file: timoro restore --file ${options.file} --list`))
+    } catch (error) {
+      spinner.fail(chalk.red(`✗ Restore failed: ${error instanceof Error ? error.message : String(error)}`))
+      process.exit(1)
+    }
+    return
+  }
+
+  // ── No option — show help ──────────────────────────────────────────────────
+  console.log('')
+  console.log(chalk.bold('timoro restore — Revert files to pre-fix state'))
+  console.log('')
+  console.log('Usage:')
+  console.log(`  ${chalk.cyan('timoro restore --list')}              List all snapshots`)
+  console.log(`  ${chalk.cyan('timoro restore --list --file <path>')} List snapshots for a file`)
+  console.log(`  ${chalk.cyan('timoro restore --file <path>')}       Restore latest snapshot for file`)
+  console.log(`  ${chalk.cyan('timoro restore --id <id>')}           Restore specific snapshot by ID`)
+  console.log('')
+}

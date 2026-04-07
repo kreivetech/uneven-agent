@@ -1,0 +1,272 @@
+/**
+ * Git Manager
+ *
+ * Handles Git operations for Timoro's auto-fix workflow:
+ * - Creates branches per fix (timoro-fix-{code}-{hash})
+ * - Commits with descriptive messages
+ * - Supports undo via revert
+ * - Detects if project is a Git repository
+ */
+
+import { execSync, exec } from 'child_process'
+import * as path from 'path'
+import * as crypto from 'crypto'
+import { promisify } from 'util'
+import { Logger } from './logger'
+
+const execAsync = promisify(exec)
+
+export interface GitCommitResult {
+  branch: string
+  commitHash: string
+  message: string
+  filesChanged: string[]
+}
+
+export interface GitUndoResult {
+  revertedCommit: string
+  revertCommit: string
+  branch: string
+}
+
+export class GitManager {
+  private logger: Logger
+  private projectRoot: string
+
+  constructor(logger: Logger, projectRoot: string = process.cwd()) {
+    this.logger = logger
+    this.projectRoot = projectRoot
+  }
+
+  // ── Detection ───────────────────────────────────────────────────────────────
+
+  /**
+   * Returns true if the project root is inside a Git repository.
+   */
+  isGitRepo(): boolean {
+    try {
+      execSync('git rev-parse --is-inside-work-tree', {
+        cwd: this.projectRoot,
+        stdio: 'pipe',
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Returns the current branch name.
+   */
+  currentBranch(): string {
+    try {
+      return execSync('git rev-parse --abbrev-ref HEAD', {
+        cwd: this.projectRoot,
+        stdio: 'pipe',
+      }).toString().trim()
+    } catch {
+      return 'unknown'
+    }
+  }
+
+  /**
+   * Returns true if the working tree is clean.
+   */
+  isClean(): boolean {
+    try {
+      const output = execSync('git status --porcelain', {
+        cwd: this.projectRoot,
+        stdio: 'pipe',
+      }).toString().trim()
+      return output.length === 0
+    } catch {
+      return false
+    }
+  }
+
+  // ── Branch Management ───────────────────────────────────────────────────────
+
+  /**
+   * Create and switch to a new fix branch.
+   * Branch name: timoro-fix-{errorCode}-{shortHash}
+   */
+  async createFixBranch(errorCode: string): Promise<string> {
+    const shortHash = crypto.randomBytes(3).toString('hex')
+    const safeName = errorCode
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '-')
+      .replace(/-+/g, '-')
+      .slice(0, 30)
+    const branchName = `timoro-fix-${safeName}-${shortHash}`
+
+    await this.git(`checkout -b ${branchName}`)
+    this.logger.debug(`Git: Created branch ${branchName}`)
+
+    return branchName
+  }
+
+  /**
+   * Switch back to a branch.
+   */
+  async checkout(branch: string): Promise<void> {
+    await this.git(`checkout ${branch}`)
+    this.logger.debug(`Git: Switched to ${branch}`)
+  }
+
+  /**
+   * Delete a branch (after merge or abandon).
+   */
+  async deleteBranch(branch: string, force = false): Promise<void> {
+    const flag = force ? '-D' : '-d'
+    await this.git(`branch ${flag} ${branch}`)
+    this.logger.debug(`Git: Deleted branch ${branch}`)
+  }
+
+  // ── Commit ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Stage specific files and commit with a descriptive message.
+   */
+  async commitFix(opts: {
+    files: string[]
+    errorCode: string
+    errorMessage: string
+    filePath: string
+    line?: number
+    confidence?: number
+  }): Promise<GitCommitResult> {
+    const { files, errorCode, errorMessage, filePath, line, confidence } = opts
+
+    // Stage files
+    for (const file of files) {
+      await this.git(`add ${JSON.stringify(file)}`)
+    }
+
+    // Build commit message
+    const relPath = path.relative(this.projectRoot, filePath)
+    const location = line ? `${relPath}:${line}` : relPath
+    const confidenceLine = confidence !== undefined
+      ? `\nConfidence: ${Math.round(confidence * 100)}%`
+      : ''
+
+    const message = [
+      `fix(timoro): ${errorCode} in ${relPath}`,
+      '',
+      `Error: ${errorMessage.slice(0, 120)}`,
+      `Location: ${location}${confidenceLine}`,
+      '',
+      'Applied by Timoro auto-fix engine.',
+      'Revert with: timoro undo',
+    ].join('\n')
+
+    // Commit
+    const { stdout } = await this.git(
+      `commit -m ${JSON.stringify(message)}`
+    )
+
+    const commitHash = await this.getLastCommitHash()
+
+    this.logger.info(`Git: Committed fix ${commitHash.slice(0, 8)} on branch ${this.currentBranch()}`)
+
+    return {
+      branch: this.currentBranch(),
+      commitHash,
+      message,
+      filesChanged: files,
+    }
+  }
+
+  // ── Undo / Revert ───────────────────────────────────────────────────────────
+
+  /**
+   * Revert the last Timoro commit on the current branch.
+   * Creates a revert commit (non-destructive).
+   */
+  async undoLastFix(): Promise<GitUndoResult> {
+    const lastHash = await this.getLastCommitHash()
+    const lastMessage = await this.getCommitMessage(lastHash)
+
+    if (!lastMessage.includes('timoro')) {
+      throw new Error(
+        `Last commit does not appear to be a Timoro fix:\n"${lastMessage.slice(0, 80)}"\n` +
+        `Use 'git revert' manually if you still want to undo it.`
+      )
+    }
+
+    const branch = this.currentBranch()
+    const { stdout } = await this.git(
+      `revert --no-edit ${lastHash}`
+    )
+
+    const revertHash = await this.getLastCommitHash()
+
+    this.logger.info(`Git: Reverted ${lastHash.slice(0, 8)} → ${revertHash.slice(0, 8)}`)
+
+    return {
+      revertedCommit: lastHash,
+      revertCommit: revertHash,
+      branch,
+    }
+  }
+
+  /**
+   * Revert a specific commit by hash.
+   */
+  async revertCommit(commitHash: string): Promise<GitUndoResult> {
+    const branch = this.currentBranch()
+    await this.git(`revert --no-edit ${commitHash}`)
+    const revertHash = await this.getLastCommitHash()
+
+    this.logger.info(`Git: Reverted ${commitHash.slice(0, 8)} → ${revertHash.slice(0, 8)}`)
+
+    return {
+      revertedCommit: commitHash,
+      revertCommit: revertHash,
+      branch,
+    }
+  }
+
+  // ── Log ─────────────────────────────────────────────────────────────────────
+
+  /**
+   * List recent Timoro commits on the current branch.
+   */
+  async listFixCommits(limit = 10): Promise<Array<{ hash: string; date: string; message: string }>> {
+    try {
+      const { stdout } = await this.git(
+        `log --oneline --format="%H|%ai|%s" -${limit} --grep="timoro"`
+      )
+      return stdout
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map(line => {
+          const [hash, date, ...rest] = line.split('|')
+          return { hash: hash.trim(), date: date.trim(), message: rest.join('|').trim() }
+        })
+    } catch {
+      return []
+    }
+  }
+
+  // ── Internal ─────────────────────────────────────────────────────────────────
+
+  private async git(args: string): Promise<{ stdout: string; stderr: string }> {
+    try {
+      return await execAsync(`git ${args}`, { cwd: this.projectRoot })
+    } catch (err: any) {
+      const msg = err.stderr || err.message || String(err)
+      throw new Error(`Git error: ${msg.trim()}`)
+    }
+  }
+
+  private async getLastCommitHash(): Promise<string> {
+    const { stdout } = await this.git('rev-parse HEAD')
+    return stdout.trim()
+  }
+
+  private async getCommitMessage(hash: string): Promise<string> {
+    const { stdout } = await this.git(`log -1 --format=%B ${hash}`)
+    return stdout.trim()
+  }
+}

@@ -26,10 +26,15 @@ import { ProcessWatcher } from './process-watcher'
 import { FixEngine } from './fix-engine'
 import { SecurityAnalyzer } from './security-analyzer'
 import { ExternalProviders } from './external-providers'
+import { SessionManager } from './session'
+import { IncrementalIndex } from './incremental-index'
+import { KnowledgeRetriever } from './knowledge-retriever'
 
 export class Timoro extends EventEmitter {
   private config: TimoroConfig
   private logger: Logger
+  private session: SessionManager
+  private incrementalIndex: IncrementalIndex
   private initialized: boolean = false
   private running: boolean = false
 
@@ -37,6 +42,8 @@ export class Timoro extends EventEmitter {
     super()
     this.config = config
     this.logger = new Logger(config.log?.path || './.timoro/log.md')
+    this.session = new SessionManager()
+    this.incrementalIndex = new IncrementalIndex()
   }
 
   /**
@@ -60,6 +67,25 @@ export class Timoro extends EventEmitter {
 
       this.logger.info('Timoro engine initialized successfully')
       this.initialized = true
+
+      // Create session snapshot
+      const provider = this.config.brain?.provider ?? 'local'
+      const model = this.config.brain?.model ?? 'llama3.2'
+      this.session.create({
+        mode: (this.config.watch?.autoFix === false || (this.config.watch as any)?.alertOnly)
+          ? 'production' : 'development',
+        autoFix: this.config.watch?.autoFix ?? true,
+        confirmBeforeFix: (this.config.watch as any)?.confirmBeforeFix ?? false,
+        alertOnly: (this.config.watch as any)?.alertOnly ?? false,
+        brain: { provider, model },
+        knowledge: {
+          dirs: this.config.knowledge?.dirs ?? [],
+          files: this.config.knowledge?.files ?? [],
+          urls: this.config.knowledge?.urls ?? [],
+        },
+      })
+      this.session.brainReady(provider, model)
+
       this.emitEvent('info', { version: getNativeVersion() })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -92,24 +118,30 @@ export class Timoro extends EventEmitter {
       let totalChunks = 0
       let totalEmbeddings = 0
 
-      // Phase 2A: Index files from directories
+      // Phase 2A: Index files from directories (incremental)
       if (dirs.length > 0) {
         this.logger.info(`Files: Scanning ${dirs.length} directories`)
 
         for (const dir of dirs) {
           try {
             const fileList = await this.getFilesRecursive(dir)
-            this.logger.debug(`Files: Found ${fileList.length} files in ${dir}`)
             totalFiles += fileList.length
 
-            // Read, chunk, and embed each file
-            for (const filePath of fileList) {
+            // Compute which files actually need (re-)indexing
+            const toIndex = this.incrementalIndex.needsIndexing(fileList)
+            const skipped = fileList.length - toIndex.length
+
+            this.logger.debug(
+              `Files: ${fileList.length} found in ${dir} — ` +
+              `${toIndex.length} to index, ${skipped} unchanged (skipped)`
+            )
+
+            for (const filePath of toIndex) {
               try {
                 const content = await this.readFile(filePath)
                 const ext = filePath.split('.').pop() || 'txt'
                 const docId = `file_${this.hashPath(filePath)}`
 
-                // Chunk the file
                 const chunks = chunkDocument(content, docId, ext, {
                   path: filePath,
                   source: 'file',
@@ -118,16 +150,20 @@ export class Timoro extends EventEmitter {
                 this.logger.debug(`Files: ${filePath} -> ${chunks.length} chunks`)
                 totalChunks += chunks.length
 
-                // Generate embeddings and store each chunk
+                const chunkIds: string[] = []
                 for (const chunk of chunks) {
                   try {
                     const embedding = await llmEmbed(chunk.content)
                     await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
+                    chunkIds.push(chunk.id)
                     totalEmbeddings++
                   } catch (error) {
                     this.logger.warning(`Files: Embedding error for ${filePath}: ${error}`)
                   }
                 }
+
+                // Record file as indexed with its chunk IDs
+                this.incrementalIndex.markIndexed(filePath, chunkIds)
               } catch (error) {
                 this.logger.warning(`Files: Error processing ${filePath}: ${error}`)
               }
@@ -138,11 +174,15 @@ export class Timoro extends EventEmitter {
         }
       }
 
-      // Phase 2B: Index specific files
+      // Phase 2B: Index specific files (incremental)
       if (files.length > 0) {
-        this.logger.info(`Files: Indexing ${files.length} specific files`)
+        const toIndex = this.incrementalIndex.needsIndexing(files)
+        const skipped = files.length - toIndex.length
+        this.logger.info(
+          `Files: ${files.length} specific files — ${toIndex.length} to index, ${skipped} unchanged`
+        )
 
-        for (const filePath of files) {
+        for (const filePath of toIndex) {
           try {
             const content = await this.readFile(filePath)
             const ext = filePath.split('.').pop() || 'txt'
@@ -154,16 +194,20 @@ export class Timoro extends EventEmitter {
             })
 
             totalChunks += chunks.length
+            const chunkIds: string[] = []
 
             for (const chunk of chunks) {
               try {
                 const embedding = await llmEmbed(chunk.content)
                 await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
+                chunkIds.push(chunk.id)
                 totalEmbeddings++
               } catch (error) {
                 this.logger.warning(`Files: Embedding error: ${error}`)
               }
             }
+
+            this.incrementalIndex.markIndexed(filePath, chunkIds)
           } catch (error) {
             this.logger.warning(`Files: Error loading ${filePath}: ${error}`)
           }
@@ -232,8 +276,17 @@ export class Timoro extends EventEmitter {
         }
       }
 
-      // Flush all indexed documents to disk
+      // Flush vector store and incremental index state to disk
       await flushVectorStore()
+      this.incrementalIndex.save()
+
+      // Update session staleness
+      this.session.markIndexed({
+        dirs: this.config.knowledge?.dirs ?? [],
+        files: this.config.knowledge?.files ?? [],
+        urls: this.config.knowledge?.urls ?? [],
+        dbConnected: !!this.config.knowledge?.db,
+      })
 
       // Summary
       this.emitEvent('indexed', {
@@ -405,12 +458,16 @@ export class Timoro extends EventEmitter {
       this.logger.info(`Auto-fix: ${autoFix}`)
       this.logger.info(`Confirm before fix: ${confirmBeforeFix}`)
 
+      // Update session
+      this.session.watcherStarted(command, process.pid)
+
       const watcher = new ProcessWatcher(
         { command, autoRestart: true, maxRestarts: 3 },
         this.logger
       )
 
-      const fixEngine = new FixEngine(this.logger)
+      const retriever = new KnowledgeRetriever(this.logger)
+      const fixEngine = new FixEngine(this.logger, retriever)
       let errorCount = 0
 
       // Handle process errors
@@ -533,6 +590,9 @@ export class Timoro extends EventEmitter {
 
       this.logger.info(`Mode: ${mode}`)
 
+      // Update session
+      this.session.pentesterStarted(mode as 'static' | 'active', this.config.pentester.target)
+
       const analyzer = new SecurityAnalyzer(this.logger)
       const findings: any[] = []
 
@@ -566,24 +626,24 @@ export class Timoro extends EventEmitter {
           this.logger.error(`⚠️  CRITICAL: ${critical} critical vulnerabilities found`)
         }
 
-        for (const finding of findings.slice(0, 10)) {
+        for (const finding of findings) {
           this.logger.info(
             `[${finding.severity.toUpperCase()}] ${finding.type}: ${finding.message}`
           )
           this.emitEvent('pentest-finding', finding)
         }
 
-        if (findings.length > 10) {
-          this.logger.info(`... and ${findings.length - 10} more findings`)
-        }
+
       } else {
         this.logger.info('✓ No security issues found')
       }
 
       this.logger.info(`=== SECURITY ANALYSIS COMPLETE ===`)
+      this.session.pentesterDone()
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error(`Pentester failed: ${message}`)
+      this.session.pentesterDone()
       throw error
     }
   }
