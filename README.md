@@ -395,6 +395,14 @@ eval(atob('aGVsbG8gd29ybGQ='))
 
 Read the full [LICENSE](./LICENSE) file.
 
+## Testing Guide
+
+New to Timoro? Follow the step-by-step guide to verify each feature works correctly on your machine — no external services required:
+
+**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 9 scenarios: indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
+
+---
+
 ## Contributing
 
 ```bash
