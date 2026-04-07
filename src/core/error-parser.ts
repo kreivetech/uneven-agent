@@ -28,6 +28,10 @@ export class ErrorParser {
     errors.push(...parseTypeScriptErrors(lines))
     errors.push(...parseRustErrors(lines))
     errors.push(...parsePythonErrors(lines))
+    errors.push(...parseGoErrors(lines))
+    errors.push(...parseJavaErrors(lines))
+    errors.push(...parsePHPErrors(lines))
+    errors.push(...parseRubyErrors(lines))
     errors.push(...parseGenericErrors(lines))
 
     return errors
@@ -151,6 +155,239 @@ function parsePythonErrors(lines: string[]): ParsedError[] {
           fullOutput: `${line}\n${errorLine}`,
         })
       }
+    }
+  }
+
+  return errors
+}
+
+/**
+ * Parse Go errors
+ * Formats:
+ *   ./main.go:10:5: undefined: myFunc
+ *   ./main.go:15:1: syntax error: unexpected }
+ */
+function parseGoErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    // go build / go vet: file.go:line:col: message
+    const match = line.match(/^(.+\.go):(\d+):(\d+):\s+(.+)$/)
+    if (match) {
+      const [, file, lineNum, colNum, message] = match
+
+      // Classify code from message keywords
+      let code = 'GO'
+      if (message.includes('undefined:') || message.includes('declared and not used') || message.includes('imported and not used')) {
+        code = 'GO_UNDEF'
+      } else if (message.startsWith('syntax error')) {
+        code = 'GO_SYNTAX'
+      } else if (message.includes('cannot use') || message.includes('cannot convert')) {
+        code = 'GO_TYPE'
+      } else if (message.includes('declared but not used')) {
+        code = 'GO_UNUSED'
+      }
+
+      errors.push({
+        type: 'compiler',
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: parseInt(colNum),
+        message,
+        code,
+        context: getContext(lines, parseInt(lineNum)),
+        fullOutput: line,
+      })
+    }
+  }
+
+  return errors
+}
+
+/**
+ * Parse Java errors
+ * Formats:
+ *   Main.java:10: error: cannot find symbol
+ *   Exception in thread "main" java.lang.NullPointerException
+ *     at Main.main(Main.java:10)
+ */
+function parseJavaErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // javac: file.java:line: error: message
+    const compileMatch = line.match(/^(.+\.java):(\d+):\s+error:\s+(.+)$/)
+    if (compileMatch) {
+      const [, file, lineNum, message] = compileMatch
+
+      let code = 'JAVA'
+      if (message.includes('cannot find symbol')) code = 'JAVA_UNDEF'
+      else if (message.includes("';' expected") || message.includes("'(' expected")) code = 'JAVA_SYNTAX'
+      else if (message.includes('incompatible types') || message.includes('cannot be converted')) code = 'JAVA_TYPE'
+      else if (message.includes('unreachable statement')) code = 'JAVA_UNREACHABLE'
+      else if (message.includes('missing return')) code = 'JAVA_RETURN'
+
+      errors.push({
+        type: 'compiler',
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code,
+        context: getContext(lines, parseInt(lineNum)),
+        fullOutput: line,
+      })
+      continue
+    }
+
+    // Runtime: Exception in thread "main" SomeException: message
+    const runtimeMatch = line.match(/^Exception in thread ".+?"\s+([\w.]+(?:Exception|Error))(?::\s*(.+))?$/)
+    if (runtimeMatch) {
+      const [, exceptionType, exMessage] = runtimeMatch
+
+      // Find at ... (Main.java:line) for location
+      let file = 'unknown'
+      let lineNum = 0
+      for (let j = i + 1; j < Math.min(lines.length, i + 10); j++) {
+        const atMatch = lines[j].match(/\s+at\s+[\w.]+\((.+\.java):(\d+)\)/)
+        if (atMatch) {
+          file = atMatch[1]
+          lineNum = parseInt(atMatch[2])
+          break
+        }
+      }
+
+      errors.push({
+        type: 'runtime',
+        severity: 'error',
+        file,
+        line: lineNum,
+        column: 0,
+        message: exMessage || exceptionType,
+        code: exceptionType.split('.').pop() || 'JAVA_RUNTIME',
+        context: getContext(lines, lineNum),
+        fullOutput: line,
+      })
+    }
+  }
+
+  return errors
+}
+
+/**
+ * Parse PHP errors
+ * Formats:
+ *   PHP Fatal error:  Call to undefined function foo() in /path/file.php on line 10
+ *   PHP Parse error:  syntax error, unexpected '}' in /path/file.php on line 15
+ *   PHP Warning:  Undefined variable $x in /path/file.php on line 20
+ */
+function parsePHPErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // PHP Fatal/Parse/Warning/Notice
+    const match = line.match(/^PHP\s+(Fatal error|Parse error|Warning|Notice|Deprecated):\s+(.+?)\s+in\s+(.+?)\s+on\s+line\s+(\d+)/)
+    if (match) {
+      const [, level, message, file, lineNum] = match
+
+      let code = 'PHP'
+      let type: ParsedError['type'] = 'runtime'
+      if (level === 'Fatal error') {
+        type = 'runtime'
+        if (message.includes('Call to undefined')) code = 'PHP_UNDEF_FUNC'
+        else if (message.includes('Class') && message.includes('not found')) code = 'PHP_UNDEF_CLASS'
+        else code = 'PHP_FATAL'
+      } else if (level === 'Parse error') {
+        type = 'compiler'
+        code = 'PHP_SYNTAX'
+      } else if (level === 'Warning') {
+        type = 'runtime'
+        if (message.includes('Undefined variable')) code = 'PHP_UNDEF_VAR'
+        else code = 'PHP_WARN'
+      } else if (level === 'Notice') {
+        type = 'runtime'
+        code = 'PHP_NOTICE'
+      } else {
+        type = 'runtime'
+        code = 'PHP_DEPRECATED'
+      }
+
+      errors.push({
+        type,
+        severity: level === 'Fatal error' || level === 'Parse error' ? 'error' : 'warning',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code,
+        context: getContext(lines, parseInt(lineNum)),
+        fullOutput: line,
+      })
+    }
+  }
+
+  return errors
+}
+
+/**
+ * Parse Ruby errors
+ * Formats:
+ *   /path/file.rb:10:in `method': undefined local variable or method `x' (NameError)
+ *   /path/file.rb:15: syntax error, unexpected end-of-input
+ *   file.rb:10:in `method': undefined method `foo' for nil (NoMethodError)
+ */
+function parseRubyErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // Ruby error with exception class: file:line:in 'method': message (ExceptionClass)
+    const withException = line.match(/^(.+\.rb):(\d+):(?:in\s+`.+?':\s*)?(.+?)\s+\((\w+Error|\w+Exception)\)\s*$/)
+    if (withException) {
+      const [, file, lineNum, message, exceptionClass] = withException
+
+      let code = exceptionClass
+      let type: ParsedError['type'] = 'runtime'
+      if (exceptionClass === 'SyntaxError') type = 'compiler'
+
+      errors.push({
+        type,
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code,
+        context: getContext(lines, parseInt(lineNum)),
+        fullOutput: line,
+      })
+      continue
+    }
+
+    // Ruby syntax error without exception class: file:line: syntax error, message
+    const syntaxMatch = line.match(/^(.+\.rb):(\d+):\s*(syntax error.+)$/)
+    if (syntaxMatch) {
+      const [, file, lineNum, message] = syntaxMatch
+
+      errors.push({
+        type: 'compiler',
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code: 'SyntaxError',
+        context: getContext(lines, parseInt(lineNum)),
+        fullOutput: line,
+      })
     }
   }
 
