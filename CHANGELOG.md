@@ -5,121 +5,173 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-04-11
 
-### Planned
+### Added — Data Analyst
 
-- [ ] Local LLM inference via Candle
-- [ ] Embedding generation with tokenizers
-- [ ] Vector store via usearch
-- [ ] Terminal watcher with tokio
-- [ ] Error parser with regex extraction
-- [ ] Auto-fix engine with surgical diffs
-- [ ] Database indexing (knex, mongodb)
-- [ ] URL fetching and scraping
-- [ ] Static security analysis
-- [ ] Active security testing
-- [ ] External brain providers (OpenAI, Claude, Gemini, Ollama)
-- [ ] Full test coverage
+- `timoro analyze --db <url>` — interactive REPL for AI-powered data analysis
+- Natural language → SQL generation via local LLM (grounded in real schema)
+- Human approval gate: `[A]pprove / [E]dit / [S]kip` before every query executes
+- Schema introspection for PostgreSQL, MySQL, SQLite, MongoDB
+- Excel export (`.xlsx`) with dark blue headers, alternating rows, auto-filter, auto-fit columns
+- HTML dashboard generation with Chart.js — auto-detects chart type (line, bar, doughnut, scatter, table)
+- Combined workbook: all session queries merged into a single Excel file at session end
+- `--package-exe` flag: packages HTML dashboard as a self-contained Windows `.exe` via `pkg`
+  - Fully offline — Chart.js inlined from local cache
+  - HTTP server on `127.0.0.1` only (not network-accessible)
+  - Security headers: `Content-Security-Policy: connect-src 'none'`, `X-Frame-Options: DENY`
+  - Targets: win-x64, win-arm64, macos-x64, macos-arm64, linux-x64
 
-## [0.1.0] - 2025-01-15
+### Added — Data Security Context (3-layer defense)
 
-### Added
+- **Layer 1 — Schema Filter**: removes blocked tables and columns before LLM generates SQL
+- **Layer 2 — SQL Audit**: blocks DML/DDL (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `GRANT`, `EXEC`) and references to sensitive tables/columns
+- **Layer 3 — Result Masking**: redacts sensitive values by column name patterns and value regex (bcrypt, argon2, JWT, AWS keys, CPF, private keys)
+- Default policy blocks 42 column patterns (passwords, tokens, API keys, CPF, CVV, etc.) and 11 table patterns (sessions, oauth_tokens, audit_logs, etc.)
+- `SECURITY_BLOCKED` escape hatch — LLM signals when requested data falls outside security policy
+- `buildPromptRules()` — injects security constraints into every LLM prompt
+- Custom policy extension: `new DataSecurityContext({ blockedColumns: [...], blockedTables: [...] })`
+- Exported `isSafeQuery(sql)` — pure function, safe to use anywhere
 
-- Initial project scaffold
-- Rust core structure with napi-rs bridge
-- TypeScript public API
-- CLI framework with all commands
-- Configuration system (timoro.config.ts)
-- Logger with Markdown output
-- Type definitions for all interfaces
-- Documentation (README, CONTRIBUTING, LICENSE, llms.txt, llms-full.txt)
-- Examples and postinstall script
-- Pentester module structure
-- Knowledge base module structure
-- Agent module structure
-- Watcher module structure
-- File loader for various formats
+### Added — Malware Scanner
 
-### Not Yet Implemented
+- `timoro scan` — scans project files and dependencies for malicious code
+- Static rule engine: 8 categories with confidence scores
+  - `remote-shell` (critical) — `/dev/tcp`, `nc -e`, `bash -i >&`
+  - `data-exfiltration` (high) — credential harvesting + network upload patterns
+  - `obfuscation` (high) — `eval(atob())`, `eval(Buffer.from(..., 'base64'))`, large `String.fromCharCode` arrays
+  - `supply-chain` (critical) — network download in postinstall scripts
+  - `credential-theft` (high) — reading SSH keys, `/etc/passwd`, `~/.aws/credentials`
+  - `persistence` (high) — writing crontab, systemd units, shell profile modification
+  - `crypto-mining` (high) — stratum+tcp URLs, xmrig/cryptonight references
+  - `typosquatting` (medium) — Levenshtein distance ≤2 against 50 popular packages
+- Dependency audit: scans `package.json` dependencies and `node_modules` postinstall hooks
+- LLM evaluation for ambiguous patterns (local model, no cloud)
+- Risk level: `none | low | medium | high | critical`
+- `--report` flag: HTML + Markdown report via SecurityReporter
+- `--json` flag: raw JSON output for CI integration
+- Exit code 1 on critical/high findings
 
-- Native LLM inference (placeholder)
-- Vector store operations (placeholder)
-- Real terminal watching (placeholder)
-- Error fixing (placeholder)
-- Security analysis (placeholder)
-- Database connectors (placeholder)
-- URL scraping (placeholder)
+### Added — Pentest Security Context
+
+- `PentestSecurityContext` — authorization scope enforcement for active testing
+- `declareScope(authorizedBy, targets, allowedModes, durationHours)` — creates signed scope file
+- SHA-256 integrity check on scope file — tampering detected on next load
+- Scope expiry — automatically invalidated after declared duration
+- `checkTarget(ip | hostname | cidr)` — CIDR matching, blocks public internet IPs without authorization
+- `checkCommand(cmd)` — blocks DoS tools (`hping3 --flood`, `slowloris`, `loic`, `hoic`, `slowhttptest`), mass scans (`/16`+), destructive flags (`--dump-all`), exfiltration
+- `buildPromptConstraints(mode)` — injects scope + FORBIDDEN rules into LLM system prompt
+- Interactive `--declare-scope` in CLI with `I AUTHORIZE` confirmation prompt
+- Scope status shown before any active test run
+
+### Added — CI/CD Command
+
+- `timoro ci` — headless pipeline (TypeScript typecheck → security scan → test suite)
+- Exit code 0 = pass, 1 = fail (CI-compatible)
+- Flags: `--skip-security`, `--skip-tests`, `--strict-security`, `--github`, `--output <path>`
+- Writes `ci-summary.json` to `.timoro/` with step results and timestamps
+- GitHub Actions integration: writes to `$GITHUB_STEP_SUMMARY` when `--github` flag is set
+
+### Added — Retrieval-Augmented Fix (RAF)
+
+- Error fixes are now grounded in the indexed knowledge base before pattern-match fallback
+- `KnowledgeRetriever` — semantic vector search with similarity threshold 0.60
+- `buildErrorQuery()` — constructs optimized search query from error code, message, language, and context
+- `suggestRAFFix()` — structured LLM prompt with KB context, returns `null` on `INSUFFICIENT_CONTEXT`
+- `buildContextOnlySuggestion()` — KB-grounded suggestion without LLM inference (confidence ≤ 0.70)
+- Fix suggestions extended with `groundedInKB` and `kbSources` fields
+- Anti-hallucination: LLM only sees schema/chunks that were actually retrieved; out-of-scope requests return `INSUFFICIENT_CONTEXT`
+
+### Added — Multi-Language Error Parsing
+
+- Go error parser: `file.go:line:col: message` — codes GO_UNDEF, GO_SYNTAX, GO_TYPE
+- Java error parser: javac compile errors + `Exception in thread` runtime stack traces
+- PHP error parser: Fatal/Parse errors, Warnings, Notices from PHP CLI output
+- Ruby error parser: `file.rb:line:in 'method': message (ExceptionClass)` + syntax errors
+- Language-specific fix suggestions: `suggestGoFix`, `suggestJavaFix`, `suggestPHPFix`, `suggestRubyFix`
+- All parsers return `ParsedError[]` with consistent schema
+
+### Added — Security Report Generator
+
+- `SecurityReporter` — generates HTML and Markdown reports from `SecurityFinding[]`
+- HTML: severity-colored badges (red/orange/yellow/blue), summary cards, remediation section
+- `timoro pentest --report [md|html|both]`
+- Findings collection via `pentest-finding` events during test run
+
+### Added — Test Suite
+
+- Jest + ts-jest configuration with native bridge mocked (bridge unavailable → graceful degradation)
+- `__tests__/__mocks__/bridge.ts` — all napi exports stubbed
+- `__tests__/error-parser.test.ts` — 20 tests (TS, Go, Java, PHP, Ruby, Python)
+- `__tests__/data-security-context.test.ts` — 25 tests (schema filter, SQL audit, result masking, custom policy)
+- `__tests__/pentest-security-context.test.ts` — 22 tests (scope lifecycle, target validation, command safety, prompt constraints)
+- `__tests__/data-analyst-safe-query.test.ts` — 20 tests (`isSafeQuery` allowed/blocked SQL patterns)
+- `__tests__/knowledge-retriever.test.ts` — 12 tests (query builder, graceful degradation)
+- `__tests__/malware-scanner.test.ts` — 15 tests (clean files, obfuscation, reverse shell, mining, persistence, typosquatting, supply chain, risk levels)
 
 ---
 
-## Version 0.2 (Planned)
+## [0.3.0] - 2026-03-15
 
-### Planned
+### Added — Knowledge Indexing
 
-- [ ] LLM Inference — Full Candle integration
-- [ ] Embeddings — Generate real embeddings
-- [ ] Vector Store — usearch CRUD operations
-- [ ] Model Downloads — Automatic model downloading
-- [ ] Testing — Jest and Rust test suite
+- File/directory recursive indexing with text extraction
+- Document chunking (500 tokens per chunk, 100-token overlap)
+- Database connectors: PostgreSQL, MySQL, SQLite, MongoDB
+- URL fetching and HTML scraping via undici + cheerio
+- PDF and DOCX parsing via pdf-parse, mammoth
+- Incremental indexing — only re-indexes changed files
+- `FileLoader`, `DatabaseLoader`, `WebScraper` classes
+- `timoro index --incremental` flag
 
-## Version 0.3 (Planned)
+### Added — Snapshot & Git Manager
 
-### Planned
+- `.timoro/snapshots/` — file snapshots before each auto-fix
+- Git integration: creates commit after each applied fix (optional)
+- Rollback: `timoro reset --snapshot <id>`
 
-- [ ] File Indexing — Recursively index directories
-- [ ] Database Indexing — Support all major databases
-- [ ] Chunking — Intelligent text chunking
+### Added — Test Runner Integration
 
-## Version 0.4 (Planned)
+- `timoro watch --run-tests` — runs test suite after each auto-fix
+- Fix reverted automatically if tests fail after application
 
-### Planned
+---
 
-- [ ] Terminal Watcher — Real process spawning
-- [ ] Error Parser — Extract errors from stderr
-- [ ] Auto-Fix Engine — Apply patches to files
+## [0.2.0] - 2026-02-15
 
-## Version 0.5 (Planned)
+### Added — LLM Inference + Vector Store
 
-### Planned
+- Local LLM inference via Candle (LLaMA 3.2 1B Q8)
+- Embedding generation (1024-dimensional, L2 normalized)
+- Vector store via usearch HNSW index — persists to `.timoro/vectors.usearch`
+- napi-rs exports: `llmEmbed`, `llmInfer`, `retrievalSearch`, `initLlmEngine`
+- TypeScript bridge: `llmEmbed()`, `llmInfer()`, `retrievalSearch()` functions
+- `timoro ask` — semantic knowledge base query via CLI
 
-- [ ] URL Loader — Fetch and parse URLs
-- [ ] Web Scraping — Extract text with cheerio
+### Added — Terminal Watcher + Auto-Fix
 
-## Version 0.6 (Planned)
+- Process spawning via tokio with stdout/stderr capture
+- Error parser: TypeScript/JavaScript, Python, Rust compiler errors
+- Auto-fix engine with surgical diff application
+- `FixSuggestion` with confidence score, explanation, before/after code
+- Structured logging to `.timoro/log.md`
 
-### Planned
+---
 
-- [ ] Static Security Analysis — OWASP, secrets, deps
+## [0.1.0] - 2026-01-15
 
-## Version 0.7 (Planned)
+### Added — Project Scaffold
 
-### Planned
-
-- [ ] Active Security Testing — Real attacks
-
-## Version 0.8 (Planned)
-
-### Planned
-
-- [ ] Production Mode — Monitoring only
-
-## Version 0.9 (Planned)
-
-### Planned
-
-- [ ] OpenAI Integration
-- [ ] Claude Integration
-- [ ] Gemini Integration
-- [ ] Ollama Integration
-
-## Version 1.0 (Planned)
-
-### Planned
-
-- [ ] Stable Release
-- [ ] Full Documentation
-- [ ] Public npm Release
+- Rust workspace with napi-rs bridge structure
+- TypeScript public API (`Timoro` class)
+- CLI framework with `init`, `start`, `watch`, `index`, `ask`, `pentest`, `log`, `reset` commands
+- Configuration system (`timoro.config.ts`) with cosmiconfig loader
+- Logger with Markdown output
+- Type definitions for all interfaces (`BrainConfig`, `PentesterConfig`, etc.)
+- Error handling foundation
+- Module structure for all features
+- Documentation: README, CONTRIBUTING, LICENSE (BSL 1.1), llms.txt, llms-full.txt
+- Postinstall script for model downloading
 
 ---
 

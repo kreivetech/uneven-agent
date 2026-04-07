@@ -1,20 +1,25 @@
 # timoro
 
-> Autonomous local development agent for Node.js. Runs 100% on the user's machine with no cloud dependencies. Embeds a local LLM, indexes knowledge sources (files, databases, external URLs), watches running terminals, auto-fixes errors, monitors production APIs and performs active security testing — all configured via a single object.
+> Autonomous local development agent for Node.js. Runs 100% on the user's machine with no cloud dependencies. Embeds a local LLM, indexes knowledge sources (files, databases, external URLs), watches running terminals, auto-fixes errors, scans for malware and supply chain attacks, runs an AI data analyst with shareable reports, performs scoped security testing, and runs a headless CI pipeline — all configured via a single object.
 
 ## Core Capabilities
 
-- Embedded local LLM via Candle (no API key required by default)
+- Embedded local LLM via Candle (LLaMA 3.2 1B Q8) — no API key required by default
 - Supports external brain providers: OpenAI, Anthropic Claude, Google Gemini, Ollama
-- Knowledge base from local files (MD, TXT, PDF, DOCX, code), databases (PostgreSQL, MySQL, SQLite, MongoDB) and external URLs
-- Real-time terminal watcher: reads stdout/stderr of any running process
-- Autonomous error detection with file/line/column precision
-- Auto-fix: applies surgical corrections directly to source files
+- Knowledge base from local files (code, MD, PDF, DOCX), databases (PostgreSQL, MySQL, SQLite, MongoDB) and external URLs
+- Retrieval-Augmented Fix (RAF): semantic KB search grounded error fixes before pattern-match fallback
+- Real-time terminal watcher — reads stdout/stderr of any running process
+- Autonomous error detection and fix: TypeScript, JavaScript, Python, Rust, Go, Java, PHP, Ruby
+- Auto-fix: applies surgical corrections directly to source files with snapshot/rollback
 - Structured Markdown log at .timoro/log.md with diffs, timestamps and findings
-- Pentester mode: static code analysis + active security testing (brute force, port scan, SQL injection, XSS, IDOR, CORS, SSL)
+- Malware scanner: reverse shells, obfuscation, crypto mining, supply chain attacks, typosquatting, credential theft, persistence mechanisms
+- Data analyst: natural language → SQL → Excel export → HTML dashboard → optional portable .exe
+- 3-layer data security: schema filter, SQL audit, result masking — sensitive data never reaches LLM or output
+- Pentester mode: OWASP static analysis + active testing with SHA-256 signed authorization scope
+- CI/CD command: headless typecheck → scan → test pipeline with GitHub Actions integration
+- Security report generator: HTML + Markdown reports from findings
 - Production mode: monitoring only, autoFix disabled
 - TypeScript support with full type declarations
-- CLI: timoro init | start | watch | index | ask | pentest | log | reset
 - BSL 1.1 license: free for personal use, paid license for commercial use
 
 ## Installation
@@ -50,31 +55,30 @@ await ai.watch()
 
 ## Configuration Object
 
-The full configuration object accepts: brain, knowledge, watch, pentester, log.
-
 ```typescript
 interface TimoroConfig {
-  brain: BrainConfig                // LLM configuration
-  knowledge?: KnowledgeConfig       // Knowledge sources to index
-  watch?: WatchConfig               // Terminal watching + auto fix
-  pentester?: PentesterConfig       // Security analysis
-  log?: LogConfig                   // Logging settings
+  brain: BrainConfig           // LLM configuration
+  knowledge?: KnowledgeConfig  // Knowledge sources to index
+  watch?: WatchConfig          // Terminal watching + auto fix
+  pentester?: PentesterConfig  // Security analysis
+  log?: LogConfig              // Logging settings
 }
 ```
-
-See full reference at: https://github.com/kreivesler/timoro-llm#configuration
 
 ## CLI Commands
 
 ```
-timoro init         — initialize timoro in current project
-timoro start        — start the full agent
-timoro watch        — start terminal watcher
-timoro index        — index all knowledge sources
-timoro ask "query"  — query the knowledge base directly
-timoro pentest      — run security analysis
-timoro log          — display current log
-timoro reset        — clear vector store and re-index
+timoro init                   — initialize timoro in current project
+timoro start                  — start the full agent
+timoro watch                  — start terminal watcher
+timoro index                  — index all knowledge sources
+timoro ask "query"            — query the knowledge base directly
+timoro scan                   — scan for malware and compromised deps
+timoro analyze --db <url>     — AI data analyst REPL
+timoro pentest                — run security analysis
+timoro ci                     — headless CI pipeline
+timoro log                    — display current log
+timoro reset                  — clear vector store and re-index
 ```
 
 ## Events
@@ -97,98 +101,103 @@ ai.on('indexed', handler)           // Indexing completed
 
 | Provider | Model | Requires |
 |---|---|---|
-| local | llama3.2, mistral | nothing |
+| local | llama3.2 | nothing |
 | openai | gpt-4, gpt-4o | openai package + API key |
 | claude | sonnet, opus | @anthropic-ai/sdk + API key |
 | gemini | pro, flash | @google/generative-ai + API key |
 | ollama | any local model | ollama running locally |
 
+## Malware Scanner
+
+```
+timoro scan [--report] [--json]
+```
+
+Categories detected: remote-shell, data-exfiltration, obfuscation, supply-chain, credential-theft, persistence, crypto-mining, typosquatting.
+Risk levels: none | low | medium | high | critical.
+Exit code 1 on critical/high findings (CI-compatible).
+
+## Data Analyst
+
+```
+timoro analyze --db <database-url> [--package-exe]
+```
+
+Interactive REPL: natural language → LLM-generated SQL → human approval → execute → Excel/dashboard export.
+Security: 3-layer defense (schema filter → SQL audit → result masking). LLM never sees sensitive tables or columns.
+--package-exe: bundles HTML dashboard as a self-contained .exe (win-x64, win-arm64, macos-x64, macos-arm64, linux-x64). Fully offline, Chart.js inlined.
+
 ## Pentester Mode
 
-Two modes available:
-
-### Static (`mode: 'static'`)
-Source code analysis only — no network calls:
+### Static (mode: 'static')
+Source code analysis — no network calls:
 - OWASP Top 10 patterns
 - Hardcoded secrets (API keys, tokens, passwords)
 - Vulnerable dependencies (CVE database)
 - Injection vulnerabilities (SQL, XSS, path traversal)
 - Insecure HTTP headers
 
-### Active (`mode: 'active'`)
-Real attack testing against your running app (requires: pentester.target):
-- Brute force on authentication endpoints
-- Rate limiting bypass
-- Port scanning for exposed services
-- SQL injection payloads
-- Cross-site scripting (XSS)
-- Insecure Direct Object References (IDOR)
-- CORS misconfiguration
-- SSL/TLS analysis
+### Active (mode: 'active')
+Real attack testing — requires declared authorization scope:
+- Scope declaration with SHA-256 integrity and "I AUTHORIZE" confirmation
+- CIDR matching for target validation — public IPs blocked without explicit scope
+- DoS tools blocked at command level (hping3, slowloris, loic, hoic)
+- Mass scans blocked (/16+ CIDR)
+- Brute force, port scan, SQL injection, XSS, IDOR, CORS, SSL/TLS
 
-**WARNING**: Use active mode only on systems you own or have explicit authorization to test.
+**WARNING**: Active mode requires explicit authorization. Use only on systems you own or have written permission to test.
 
-## Log Format
+## CI/CD Pipeline
 
-All findings are written to .timoro/log.md with:
-- Timestamp (HH:MM:SS)
-- Category (error, fix, pentest finding, indexed)
-- File path, line, column (when applicable)
-- Before/after diff (when autoFix applied)
-- Severity: low | medium | high | critical
-- Recommendation for fixing
+```
+timoro ci [--skip-security] [--skip-tests] [--strict-security] [--github]
+```
+
+Steps: TypeScript typecheck → malware scan → test suite.
+Exit code 0 = pass, 1 = fail. GitHub Actions step summary via $GITHUB_STEP_SUMMARY.
+
+## Data Security (3-layer)
+
+Layer 1 — Schema Filter: removes blocked tables/columns before LLM generates SQL.
+Layer 2 — SQL Audit: blocks INSERT/UPDATE/DELETE/DROP/GRANT/EXEC, references to sensitive tables.
+Layer 3 — Result Masking: redacts values matching sensitive patterns (bcrypt, argon2, JWT, AWS keys, CPF, private keys).
+Default blocks 42 column patterns and 11 table patterns.
+
+## Session State Protocol
+
+Timoro writes a machine-readable session snapshot at `.timoro/session.json` on every `timoro start`.
+Key fields: mode, autoFix, knowledge.staleness, writeLock.active, pendingDiffs.
+
+## Write Lock Protocol
+
+Prevents race conditions between external LLM agent writes and Timoro's auto-fix engine.
+When writing files: check writeLock.active, acquire lock with UUID, write, release in finally block.
+Lock auto-releases after timeoutMs (default: 30s).
+
+## LLM Agent Division of Labor
+
+| Responsibility | Owner |
+|---|---|
+| New code, features, logic | LLM agent |
+| Runtime and compile-time error detection | Timoro |
+| Surgical corrections to existing files | Timoro |
+| Security analysis and vulnerability patching | Timoro |
+| Diff approval | User |
 
 ## Architecture
 
-Timoro consists of three layers:
-
-1. **TypeScript Layer** — Public API + CLI (index.ts, cli/index.ts)
-2. **napi-rs Bridge** — Native binding to Rust (bridge.ts)
-3. **Rust Core** — High-performance engine (crates/timoro-core/)
-   - LLM inference via Candle
-   - Embeddings generation
-   - Vector store (usearch)
-   - Terminal spawning and monitoring
-   - File system watching
-   - Error parsing
-   - Auto-fix patching
-   - Pentester analysis
-
-## Production vs Development
-
-**Development** (default):
-```typescript
-watch: { autoFix: true, confirmBeforeFix: false }
-```
-
-**Production**:
-```typescript
-watch: { autoFix: false, alertOnly: true }
-```
-
-In production, Timoro monitors and logs issues but does not modify code.
+Three layers:
+1. TypeScript Layer — Public API + CLI (src/)
+2. napi-rs Bridge — Native Rust binding (no subprocess overhead)
+3. Rust Core — LLM inference (Candle), embeddings (1024-dim), vector store (usearch HNSW), terminal spawning (tokio), file watching (notify), error parser (7 languages), auto-fix (similar crate), pentester
 
 ## Technology Stack
 
-### Rust (crates/timoro-core/)
-- Candle: LLM inference
-- tokenizers: Text encoding
-- usearch: Vector database
-- tokio: Async runtime
-- notify: File watching
-- reqwest: HTTP client
-- similar: Diff engine
-- napi-rs: Node.js bridge
+### Rust
+Candle, tokenizers, usearch, tokio, notify, reqwest, similar, napi-rs, thiserror
 
-### TypeScript (src/)
-- commander: CLI
-- knex: Database query builder
-- mongodb: NoSQL driver
-- undici: HTTP client
-- cheerio: Web scraping
-- pdf-parse: PDF reading
-- mammoth: DOCX reading
-- cosmiconfig: Config loading
+### TypeScript
+commander, knex, mongodb, undici, cheerio, pdf-parse, mammoth, exceljs, pkg, cosmiconfig, chalk, ora
 
 ## License
 
@@ -202,5 +211,4 @@ Business Source License 1.1
 - **npm**: https://www.npmjs.com/package/timoro
 - **GitHub**: https://github.com/kreivesler/timoro-llm
 - **Documentation**: https://timoro.dev/docs
-- **License**: https://timoro.dev/license
 - **Support**: contato@rileysolucoes.com.br
