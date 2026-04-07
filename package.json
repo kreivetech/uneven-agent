@@ -66,9 +66,15 @@
     "ora": "^7.0.1",
     "pdf-parse": "^1.1.1",
     "pg": "^8.20.0",
-    "undici": "^5.29.0"
+    "undici": "^5.29.0",
+    "exceljs": "^4.4.0",
+    "better-sqlite3": "^9.2.0"
+  },
+  "optionalDependencies": {
+    "pkg": "^5.8.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.0",
     "@types/jest": "^29.0.0",
     "@types/node": "^20.0.0",
     "@typescript-eslint/eslint-plugin": "^6.0.0",

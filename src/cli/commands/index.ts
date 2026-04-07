@@ -6,10 +6,17 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Timoro, TimoroConfig } from '../../index'
 
-export async function indexCommand(options: { dir?: string } = {}): Promise<void> {
+export async function indexCommand(options: { dir?: string; full?: boolean } = {}): Promise<void> {
   const spinner = ora('Indexing knowledge base...').start()
 
   try {
+    // --full: clear incremental state first, forcing complete re-index
+    if (options.full) {
+      const { IncrementalIndex } = await import('../../core/incremental-index')
+      new IncrementalIndex().clear()
+      spinner.text = 'Full re-index: cleared incremental state'
+    }
+
     const dirs = options.dir ? [options.dir] : ['./src']
 
     const config: TimoroConfig = {

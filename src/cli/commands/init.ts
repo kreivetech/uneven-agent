@@ -21,7 +21,13 @@ const config: TimoroConfig = {
 
   knowledge: {
     dirs: ['./src', './docs'],
-    files: ['./README.md'],
+    // TIMORO_SECURITY_CONTEXT.md must be the first entry — loaded with highest priority
+    // TIMORO_FOR_LLM_AGENTS.md teaches external agents (Claude, Copilot) how to coexist
+    files: [
+      './TIMORO_SECURITY_CONTEXT.md',
+      './TIMORO_FOR_LLM_AGENTS.md',
+      './README.md',
+    ],
     urls: [],
   },
 
@@ -80,7 +86,7 @@ export async function initCommand(): Promise<void> {
     try {
       const gitignore = await fs.readFile(gitignorePath, 'utf-8')
       if (!gitignore.includes('.timoro')) {
-        await fs.appendFile(gitignorePath, '\n# Timoro files\n.timoro/\nmodels/\n')
+        await fs.appendFile(gitignorePath, '\n# Timoro files\n.timoro/\nmodels/\n# Session state — machine-generated, not for version control\n.timoro/session.json\n')
         spinner.text = 'Updated .gitignore'
       }
     } catch {

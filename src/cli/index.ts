@@ -54,7 +54,8 @@ program
   .command('index')
   .description('Index all knowledge sources')
   .option('-d, --dir <path>', 'Directory to index (overrides config)')
-  .action(async (options: { dir?: string }) => {
+  .option('--full', 'Force full re-index (ignore incremental state)')
+  .action(async (options: { dir?: string; full?: boolean }) => {
     const { indexCommand } = await import('./commands/index')
     await indexCommand(options)
   })
@@ -73,9 +74,38 @@ program
   .command('pentest')
   .description('Run security analysis')
   .option('-m, --mode <mode>', 'Mode: static or active', 'static')
+  .option('-r, --report [format]', 'Generate security report (format: md, html, both)', false)
+  .option('--declare-scope', 'Interactively declare authorized targets before testing')
   .action(async (options) => {
     const { pentestCommand } = await import('./commands/pentest')
-    await pentestCommand(options.mode)
+    await pentestCommand(options.mode, { report: options.report, declareScope: options.declareScope })
+  })
+
+// Analyze command
+program
+  .command('analyze')
+  .description('Interactive data analyst: connect to DB, generate SQL with AI, export to Excel/Dashboard')
+  .option('--db <url>', 'Database URL (or set DATABASE_URL env var)')
+  .option('--package-exe', 'Offer to bundle dashboards as portable Windows .exe files')
+  .action(async (options) => {
+    const { analyzeCommand } = await import('./commands/analyze')
+    await analyzeCommand({ db: options.db, packageExe: options.packageExe })
+  })
+
+// Scan command
+program
+  .command('scan')
+  .description('Scan project for malicious code patterns and compromised dependencies')
+  .option('-d, --dir <path>', 'Directory to scan', './src')
+  .option('-r, --report', 'Generate HTML + Markdown report in .timoro/')
+  .option('--json', 'Output findings as JSON (for CI integration)')
+  .action(async (options) => {
+    const { scanCommand } = await import('./commands/scan')
+    await scanCommand({
+      dir: options.dir,
+      report: options.report,
+      json: options.json,
+    })
   })
 
 // Log command
@@ -94,6 +124,61 @@ program
   .action(async () => {
     const { resetCommand } = await import('./commands/reset')
     await resetCommand()
+  })
+
+// Test command
+program
+  .command('test')
+  .description('Run project tests (auto-detects Jest, Vitest, Mocha, Pytest, Cargo, Go, etc.)')
+  .option('-f, --file <path>', 'Run only tests related to this file')
+  .action(async (options: { file?: string }) => {
+    const { testCommand } = await import('./commands/test-cmd')
+    await testCommand(options)
+  })
+
+// Undo command
+program
+  .command('undo')
+  .description('Revert the last Timoro fix (git revert)')
+  .option('-c, --commit <hash>', 'Revert a specific commit by hash')
+  .option('-l, --list', 'List recent Timoro fix commits')
+  .action(async (options: { commit?: string; list?: boolean }) => {
+    const { undoCommand } = await import('./commands/undo')
+    await undoCommand(options)
+  })
+
+// Restore command
+program
+  .command('restore')
+  .description('Restore a file to its state before Timoro applied a fix')
+  .option('-f, --file <path>', 'File to restore (restores latest snapshot)')
+  .option('-i, --id <id>', 'Restore specific snapshot by ID')
+  .option('-l, --list', 'List available snapshots')
+  .action(async (options: { file?: string; id?: string; list?: boolean }) => {
+    const { restoreCommand } = await import('./commands/restore')
+    await restoreCommand(options)
+  })
+
+// CI command
+program
+  .command('ci')
+  .description('Run headless CI pipeline: typecheck → security → tests')
+  .option('-d, --dir <path>', 'Directory to scan for security findings', './src')
+  .option('--skip-security', 'Skip security scan step')
+  .option('--skip-tests', 'Skip test suite step')
+  .option('--strict-security', 'Fail on medium severity findings (default: critical/high only)')
+  .option('-o, --output <path>', 'Write JSON summary to this path')
+  .option('--github', 'Emit GitHub Actions step summary')
+  .action(async (options) => {
+    const { ciCommand } = await import('./commands/ci')
+    await ciCommand({
+      dir: options.dir,
+      skipSecurity: options.skipSecurity,
+      skipTests: options.skipTests,
+      strictSecurity: options.strictSecurity,
+      output: options.output,
+      github: options.github,
+    })
   })
 
 program.parse(process.argv)
