@@ -30,12 +30,42 @@
 
 ## Requirements
 
+Requirements vary significantly depending on the **brain provider** you choose.
+
+### API providers (OpenAI, Claude, Gemini)
+
+| Item | Minimum | Notes |
+|---|---|---|
+| Node.js | v18 (ESM required) | v20+ recommended |
+| RAM | 256 MB | Only embeddings model loaded (~300 MB peak) |
+| Disk | 200 MB | Embeddings model only |
+| OS | Linux, macOS, Windows (WSL2) | |
+
+> API providers send requests to the cloud. Timoro only loads a small local embeddings model (`all-MiniLM-L6-v2`, ~90 MB) for semantic search — the LLM itself runs remotely. This is the most memory-efficient way to run Timoro.
+
+### Ollama (local via Ollama daemon)
+
+| Item | Minimum | Notes |
+|---|---|---|
+| Node.js | v18 (ESM required) | v20+ recommended |
+| RAM | 512 MB (Timoro) | Ollama manages model memory separately |
+| Disk | 200 MB + model size | Ollama stores models in its own directory |
+| OS | Linux, macOS, Windows (WSL2) | |
+
+> Timoro itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
+
+### Local brain (LLaMA via Candle — no API, no cloud)
+
 | Item | Minimum | Recommended |
 |---|---|---|
 | Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
 | Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
 | OS | Linux, macOS, Windows (WSL2) | Linux / macOS |
+
+> The local brain loads a full LLM into process memory via Candle (Rust). This is the only mode that requires 4-8 GB RAM — and the only mode that runs completely offline with no API keys.
+
+---
 
 > **ESM package** — Timoro uses `"type": "module"`. Your project must use ESM (`import/export`) or use dynamic `import('timoro')` in CommonJS.
 
@@ -91,6 +121,37 @@ timoro ci
   export OPENAI_API_KEY=sk-...          # OpenAI
   export GOOGLE_API_KEY=AI...           # Gemini
   ```
+
+### Running Timoro via API with minimal memory
+
+If you are on a machine with limited RAM (VPS, CI, container, low-end laptop), use an API provider. Timoro in API mode loads only the embeddings model and stays well under 512 MB:
+
+```typescript
+// timoro.config.ts — optimized for API + low memory
+const config: TimoroConfig = {
+  brain: {
+    provider: 'claude',                        // or 'openai' / 'gemini'
+    model: 'claude-haiku-4-5-20251001',        // smaller/cheaper model = lower latency
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    maxTokens: 1024,                           // keep responses focused
+  },
+  knowledge: {
+    dirs: ['./src'],                           // index only what matters
+    chunkSize: 512,                            // smaller chunks = smaller vector index
+    maxChunks: 2000,                           // cap total vectors in memory
+  },
+  watch: {
+    terminal: 'npm run dev',
+    autoFix: true,
+  },
+}
+```
+
+**Tips for API mode:**
+- Use `chunkSize: 512` + `maxChunks: 2000` to keep the vector store small
+- Prefer smaller/faster models (e.g. `claude-haiku`, `gpt-4o-mini`, `gemini-flash`) — they handle dev-agent tasks just as well as large models
+- Run `timoro index --include src` to index only source dirs, skip `node_modules`, `dist`, etc.
+- The embeddings model is always loaded locally (needed for semantic search) — this is unavoidable but costs only ~300 MB
 
 ## Configuration
 

@@ -6,22 +6,25 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig, TimoroEvent } from '../../index.js'
+import { Timoro, TimoroEvent } from '../../index.js'
+import { loadConfig, brainLabel } from '../../core/config-loader.js'
 
 export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Timoro...').start()
 
   try {
-    const config: TimoroConfig = {
-      brain: { provider: 'local', model: 'llama3.2' },
-      knowledge: { dirs: ['./src'] },
-      watch: { terminal: 'npm run dev' },
-      log: { path: './.timoro/log.md' },
-    }
-
+    const config = await loadConfig()
     const timoro = new Timoro(config)
+
+    timoro.on('brain-ready', (event: TimoroEvent) => {
+      const { provider, model } = event.data as { provider: string; model: string; mode: string }
+      spinner.succeed(
+        chalk.green('✓ Timoro started') +
+        chalk.dim(`  brain: ${brainLabel(provider, model)}`)
+      )
+    })
+
     await timoro.init()
-    spinner.succeed(chalk.green('✓ Timoro started'))
 
     // Register event handlers
     timoro.on('error-detected', (event: TimoroEvent) => {

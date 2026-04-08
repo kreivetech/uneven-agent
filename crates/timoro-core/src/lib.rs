@@ -84,20 +84,35 @@ pub async fn init_engine(_config_json: String) -> Result<String> {
     Ok("Engine initialized successfully".to_string())
 }
 
-/// Native binding: Initialize LLM engine and vector store
+/// Native binding: Initialize LLM engine and vector store.
+///
+/// `provider` controls whether the local model is loaded:
+/// - "local"  → loads LLaMA from disk (~1.4 GB RAM)
+/// - anything else → embeddings only (~300 MB RAM), LLM via external API
 #[napi]
-pub async fn init_llm_engine() -> Result<String> {
-    tracing::info!("Initializing LLM engine from napi");
+pub async fn init_llm_engine(provider: String) -> Result<String> {
+    tracing::info!("Initializing LLM engine from napi (provider={})", provider);
 
-    // Initialize LLM module
-    llm::init().await
+    // Initialize LLM module — only loads local model when provider == "local"
+    llm::init(&provider).await
         .map_err(|e| Error::new(Status::GenericFailure, format!("LLM init failed: {}", e)))?;
 
     // Initialize vector store
     retrieval::init_store().await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Vector store init failed: {}", e)))?;
 
-    Ok("LLM engine and vector store initialized successfully".to_string())
+    Ok(format!("LLM engine initialized (provider={})", provider))
+}
+
+/// Native binding: Unload local model from memory.
+///
+/// Call this when the user switches from `local` to an API provider so the
+/// LLaMA weights are released from RAM immediately.
+#[napi]
+pub async fn unload_local_model() -> Result<()> {
+    tracing::info!("napi: unloading local model from memory");
+    llm::unload_local_model().await;
+    Ok(())
 }
 
 /// Native binding: Generate embedding for text

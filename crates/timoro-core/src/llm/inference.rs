@@ -226,3 +226,20 @@ pub fn is_model_loaded() -> bool {
         .map(|g| g.is_some())
         .unwrap_or(false)
 }
+
+/// Drop the local LLaMA model from memory.
+///
+/// Call this when switching to an API provider so the loaded model stops
+/// consuming RAM. Safe to call even if no model is currently loaded.
+pub async fn unload_model() {
+    #[cfg(feature = "llm")]
+    {
+        let mut guard = LLAMA.lock().await;
+        *guard = None;
+    }
+
+    let mut current = LOADED_MODEL.write().await;
+    *current = None;
+
+    tracing::info!("Inference: local model unloaded from memory");
+}

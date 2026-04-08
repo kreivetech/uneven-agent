@@ -5,6 +5,29 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-04-08
+
+### Fixed — local model stays loaded after switching to API provider
+
+- `llm/mod.rs`: `init()` now accepts the `provider` string — local LLaMA model is only loaded when `provider == "local"`; API providers (claude, openai, gemini, ollama) skip model loading entirely
+- `llm/inference.rs`: added `unload_model()` to drop the LLaMA state from the `LLAMA` mutex and free RAM immediately
+- `lib.rs`: `init_llm_engine(provider)` passes provider to the Rust init chain; new `unload_local_model()` NAPI binding exposed for TypeScript
+- `bridge.ts`: `initLlmEngine(provider)` and `unloadLocalModel()` updated/added
+- `engine.ts`: provider resolved before `initLlmEngine()` call so it is never passed as `undefined`
+
+### Added — runtime config loader and provider-aware CLI
+
+- `src/core/config-loader.ts`: new module reads `.timoro/config.json` (written by `timoro init`) so all commands use the provider actually configured by the user — no more hardcoded `provider: 'local'` across commands
+- `init.ts`: writes `.timoro/config.json` at the end of init so the selected provider is persisted for future commands
+- All commands (`start`, `watch`, `ask`, `askf`, `index`, `pentest`, `ci`) now call `loadConfig()` instead of hardcoding the brain
+- CLI displays the active brain after startup: `brain: claude (claude-sonnet-4-6) — API` or `brain: local (llama-3.2-1b-q8) — offline`
+- `EventType` includes new `brain-ready` event emitted after engine init
+
+### Fixed — clarified RAM requirements in README
+
+- Requirements section now split into three tables: API providers (~256 MB), Ollama (~512 MB), local brain (4-8 GB)
+- New section "Running Timoro via API with minimal memory" with optimized config example and tips (`chunkSize`, `maxChunks`, smaller models)
+
 ## [0.5.9] - 2026-04-08
 
 ### Added — `timoro askf` command

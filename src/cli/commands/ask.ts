@@ -4,18 +4,14 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig } from '../../index.js'
+import { Timoro } from '../../index.js'
+import { loadConfig } from '../../core/config-loader.js'
 
 export async function askCommand(question: string): Promise<void> {
   const spinner = ora('Thinking...').start()
 
   try {
-    const config: TimoroConfig = {
-      brain: { provider: 'local', model: 'llama3.2' },
-      knowledge: { dirs: ['./src'] },
-      log: { path: './.timoro/log.md' },
-    }
-
+    const config = await loadConfig()
     const timoro = new Timoro(config)
     await timoro.init()
 

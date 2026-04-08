@@ -17,26 +17,42 @@ pub struct LlmResponse {
     pub model: String,
 }
 
-/// Initialize LLM module — embeddings + optional local inference model
-pub async fn init() -> Result<(), TimoroError> {
-    tracing::info!("Initializing LLM module");
+/// Initialize LLM module.
+///
+/// Always initializes the embedding model (small, always needed for semantic
+/// search). Only loads the local LLaMA model when `provider == "local"`.
+/// For API providers (claude, openai, gemini, ollama) the local model is
+/// never loaded, keeping RAM usage below 512 MB.
+pub async fn init(provider: &str) -> Result<(), TimoroError> {
+    tracing::info!("Initializing LLM module (provider={})", provider);
 
     // Always initialize the embedding model (gracefully degrades if files missing)
     embeddings::init_embeddings().await?;
 
-    // Try to load the default inference model — skip gracefully if not found
-    match inference::load_model("llama-3.2-1b-q8").await {
-        Ok(()) => tracing::info!("LLM: local inference model loaded"),
-        Err(TimoroError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!(
-                "LLM: local model not found — \
-                 configure an external provider or run `timoro init` to download."
-            );
+    if provider == "local" {
+        // Load local LLaMA model — warn gracefully if file not downloaded yet
+        match inference::load_model("llama-3.2-1b-q8").await {
+            Ok(()) => tracing::info!("LLM: local inference model loaded"),
+            Err(TimoroError::LlmError(ref msg)) if msg.contains("not found") => {
+                tracing::warn!(
+                    "LLM: local model not found — \
+                     run `timoro init` to download it."
+                );
+            }
+            Err(e) => return Err(e),
         }
-        Err(e) => return Err(e),
+    } else {
+        // API provider — ensure no local model is hogging RAM
+        inference::unload_model().await;
+        tracing::info!("LLM: provider='{}' — local model not loaded", provider);
     }
 
     Ok(())
+}
+
+/// Unload the local model from memory (e.g. after switching to an API provider)
+pub async fn unload_local_model() {
+    inference::unload_model().await;
 }
 
 /// Return true if local inference is available (model loaded)

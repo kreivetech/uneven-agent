@@ -67,7 +67,8 @@ export interface NativeEngine {
   initEngine(config: object): Promise<string>
   getVersion(): string
   getEngineInfo(): object
-  initLlmEngine(): Promise<string>
+  initLlmEngine(provider: string): Promise<string>
+  unloadLocalModel(): Promise<void>
   llmEmbed(text: string): Promise<string>
   llmInfer(prompt: string, maxTokens: number): Promise<string>
   retrievalSearch(embedding: number[], topK: number): Promise<string>
@@ -104,12 +105,21 @@ export function getNativeEngineInfo(): object {
   return nativeBinding.getEngineInfo()
 }
 
-export async function initLlmEngine(): Promise<void> {
+export async function initLlmEngine(provider: string): Promise<void> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    await nativeBinding.initLlmEngine()
+    await nativeBinding.initLlmEngine(provider)
   } catch (error) {
     throw new Error(`Failed to initialize LLM engine: ${error}`)
+  }
+}
+
+export async function unloadLocalModel(): Promise<void> {
+  if (!nativeBinding) return
+  try {
+    await nativeBinding.unloadLocalModel()
+  } catch {
+    // Non-fatal — if native binding unavailable, nothing to unload
   }
 }
 

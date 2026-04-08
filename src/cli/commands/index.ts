@@ -4,7 +4,8 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig } from '../../index.js'
+import { Timoro } from '../../index.js'
+import { loadConfig } from '../../core/config-loader.js'
 
 export async function indexCommand(options: { dir?: string; full?: boolean } = {}): Promise<void> {
   const spinner = ora('Indexing knowledge base...').start()
@@ -19,11 +20,8 @@ export async function indexCommand(options: { dir?: string; full?: boolean } = {
 
     const dirs = options.dir ? [options.dir] : ['./src']
 
-    const config: TimoroConfig = {
-      brain: { provider: 'local', model: 'llama3.2' },
-      knowledge: { dirs },
-      log: { path: './.timoro/log.md' },
-    }
+    const config = await loadConfig()
+    config.knowledge = { ...config.knowledge, dirs }
 
     const timoro = new Timoro(config)
     await timoro.init()

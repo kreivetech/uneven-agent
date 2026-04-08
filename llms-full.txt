@@ -986,5 +986,5 @@ try {
 ---
 
 Generated: 2026-04-08
-Version: 0.5.5
+Version: 0.6.0
 License: BSL 1.1

@@ -7,19 +7,26 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig, TimoroEvent } from '../../index.js'
+import { Timoro, TimoroEvent } from '../../index.js'
+import { loadConfig, brainLabel } from '../../core/config-loader.js'
 
 export async function watchCommand(command: string): Promise<void> {
   const spinner = ora(`Starting terminal watcher for: ${command}`).start()
 
-  const config: TimoroConfig = {
-    brain:    { provider: 'local', model: 'llama-3.2-1b-q8', temperature: 0.3, maxTokens: 512 },
-    knowledge: { dirs: ['./src'], files: [], urls: [] },
-    watch:    { terminal: command, autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
-    log:      { path: './.timoro/log.md' },
-  }
+  const config = await loadConfig()
+  // Override the watch terminal command with the one passed on CLI
+  config.watch = { ...config.watch, terminal: command }
 
   const timoro = new Timoro(config)
+
+  timoro.on('brain-ready', (event: TimoroEvent) => {
+    const { provider, model } = event.data as { provider: string; model: string; mode: string }
+    spinner.succeed(
+      chalk.green(`✓ Watching: ${command}`) +
+      chalk.dim(`  brain: ${brainLabel(provider, model)}`)
+    )
+    console.log(chalk.dim('  Press Ctrl+C to stop\n'))
+  })
 
   timoro.on('error-detected', (event: TimoroEvent) => {
     const e = event.data as any
@@ -40,8 +47,6 @@ export async function watchCommand(command: string): Promise<void> {
 
   try {
     await timoro.init()
-    spinner.succeed(chalk.green(`✓ Watching: ${command}`))
-    console.log(chalk.dim('  Press Ctrl+C to stop\n'))
     await timoro.watch()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ERR_USE_AFTER_CLOSE') return

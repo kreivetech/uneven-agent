@@ -11,6 +11,7 @@ import {
   getNativeVersion,
   isNativeAvailable,
   initLlmEngine,
+  unloadLocalModel,
   llmEmbed,
   llmInfer,
   retrievalSearch,
@@ -60,18 +61,21 @@ export class Timoro extends EventEmitter {
       this.logger.info(`Native binding available: ${isNativeAvailable()}`)
       this.logger.info(`Engine version: ${getNativeVersion()}`)
 
+      const provider = this.config.brain?.provider ?? 'local'
+      const model = this.config.brain?.model ?? 'llama3.2'
+
       if (isNativeAvailable()) {
         await initNativeEngine(this.config)
-        // Always initialize vector store; local model init may warn if model not found
-        await initLlmEngine()
+        // Pass provider so local model is only loaded when explicitly configured.
+        // API providers (claude, openai, gemini, ollama) skip local model loading
+        // and stay under 512 MB RAM — only the embeddings model is loaded.
+        await initLlmEngine(provider)
       }
 
       this.logger.info('Timoro engine initialized successfully')
       this.initialized = true
 
       // Create session snapshot
-      const provider = this.config.brain?.provider ?? 'local'
-      const model = this.config.brain?.model ?? 'llama3.2'
       this.session.create({
         mode: (this.config.watch?.autoFix === false || (this.config.watch as any)?.alertOnly)
           ? 'production' : 'development',
@@ -87,6 +91,12 @@ export class Timoro extends EventEmitter {
       })
       this.session.brainReady(provider, model)
 
+      // Emit brain-ready event so CLI can display which brain is active
+      this.emitEvent('brain-ready', {
+        provider,
+        model,
+        mode: provider === 'local' ? 'offline' : 'api',
+      })
       this.emitEvent('info', { version: getNativeVersion() })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

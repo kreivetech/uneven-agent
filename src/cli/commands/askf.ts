@@ -14,7 +14,8 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig } from '../../index.js'
+import { Timoro } from '../../index.js'
+import { loadConfig } from '../../core/config-loader.js'
 
 // ─── File block parser ────────────────────────────────────────────────────────
 
@@ -111,11 +112,7 @@ export async function askfCommand(question: string): Promise<void> {
   const spinner = ora('Thinking...').start()
 
   try {
-    const config: TimoroConfig = {
-      brain:     { provider: 'local', model: 'llama-3.2-1b-q8' },
-      knowledge: { dirs: ['./src'] },
-      log:       { path: './.timoro/log.md' },
-    }
+    const config = await loadConfig()
 
     const timoro = new Timoro(config)
     await timoro.init()

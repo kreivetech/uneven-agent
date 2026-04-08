@@ -143,6 +143,7 @@ export type EventType =
   | 'indexed'
   | 'warning'
   | 'info'
+  | 'brain-ready'
   | 'watch-started'
   | 'stopped'
   | 'initialized'

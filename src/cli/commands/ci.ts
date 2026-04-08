@@ -8,7 +8,8 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { execSync } from 'child_process'
-import { Timoro, TimoroConfig } from '../../index.js'
+import { Timoro } from '../../index.js'
+import { loadConfig } from '../../core/config-loader.js'
 import { SecurityReporter } from '../../core/security-reporter.js'
 import { TestRunner } from '../../core/test-runner.js'
 import { Logger } from '../../core/logger/index.js'
@@ -133,16 +134,14 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
       step('⊙', name, 'skipped')
     } else {
       try {
-        const config: TimoroConfig = {
-          brain: { provider: 'local', model: 'llama3.2' },
-          knowledge: { dirs: [scanDir] },
-          pentester: {
-            enabled: true,
-            mode: 'static',
-            static: { owasp: true, secrets: true, dependencies: true, injections: true, headers: true },
-          },
-          log: { path: path.join(timoro_dir, 'ci.log.md') },
+        const config = await loadConfig()
+        config.knowledge = { ...config.knowledge, dirs: [scanDir] }
+        config.pentester = {
+          enabled: true,
+          mode: 'static',
+          static: { owasp: true, secrets: true, dependencies: true, injections: true, headers: true },
         }
+        config.log = { path: path.join(timoro_dir, 'ci.log.md') }
 
         const timoro = new Timoro(config)
         await timoro.init()
