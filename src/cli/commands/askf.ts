@@ -109,6 +109,9 @@ User request: ${userRequest}`
 // ─── Command ──────────────────────────────────────────────────────────────────
 
 export async function askfCommand(question: string): Promise<void> {
+  const { requirePro } = await import('../../core/license/gate.js')
+  await requirePro()
+
   const spinner = ora('Thinking...').start()
 
   try {

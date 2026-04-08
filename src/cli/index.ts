@@ -193,6 +193,35 @@ program
     })
   })
 
+// License command
+const licenseCmd = program
+  .command('license')
+  .description('Manage your Timoro license')
+
+licenseCmd
+  .command('activate <key>')
+  .description('Activate a Timoro Pro license key')
+  .action(async (key: string) => {
+    const { licenseActivateCommand } = await import('./commands/license.js')
+    await licenseActivateCommand(key)
+  })
+
+licenseCmd
+  .command('status')
+  .description('Show current license status')
+  .action(async () => {
+    const { licenseStatusCommand } = await import('./commands/license.js')
+    await licenseStatusCommand()
+  })
+
+licenseCmd
+  .command('deactivate')
+  .description('Deactivate license on this machine')
+  .action(async () => {
+    const { licenseDeactivateCommand } = await import('./commands/license.js')
+    await licenseDeactivateCommand()
+  })
+
 program.parse(process.argv)
 
 // Show help if no command

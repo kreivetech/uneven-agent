@@ -1,0 +1,21 @@
+/**
+ * Pro feature gate — call at the top of every pro-gated command.
+ * Exits the process with a friendly message if the user is on free tier.
+ */
+
+import chalk from 'chalk'
+import { check } from './manager.js'
+
+export async function requirePro(): Promise<void> {
+  const license = await check()
+
+  if (license.tier === 'free') {
+    console.log()
+    console.log(chalk.yellow('  This feature requires Timoro Pro.'))
+    console.log()
+    console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://timoro.dev/pricing'))
+    console.log(chalk.dim('  Activate:    ') + chalk.cyan('timoro license activate <your-key>'))
+    console.log()
+    process.exit(0)
+  }
+}

@@ -71,6 +71,9 @@ function ms(n: number) {
 // ─── Command ─────────────────────────────────────────────────────────────────
 
 export async function ciCommand(options: CiOptions = {}): Promise<void> {
+  const { requirePro } = await import('../../core/license/gate.js')
+  await requirePro()
+
   const startedAt = Date.now()
   const projectName = path.basename(process.cwd())
   const scanDir = options.dir ?? './src'

@@ -28,6 +28,9 @@ export interface AnalyzeOptions {
 }
 
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
+  const { requirePro } = await import('../../core/license/gate.js')
+  await requirePro()
+
   const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.TIMORO_DB_URL
 
   if (!dbUrl) {

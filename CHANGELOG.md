@@ -5,6 +5,24 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-04-08
+
+### Added — license system and Pro feature gates
+
+- `src/core/license/` module: machine fingerprinting (SHA256 of platform+arch+hostname+homedir), encrypted local cache (`~/.config/timoro/license.json`), offline grace period (7-day extension, max 30 days cumulative)
+- License key format: `TMR-{TIER}-{payload_b64}-{hmac}` — payload parsed locally, HMAC verified server-side
+- `timoro license activate <key>` — activates key against `api.timoro.dev`, caches result locally
+- `timoro license status` — shows tier, seats, expiry, machine ID
+- `timoro license deactivate` — removes machine from seat count
+- Pro feature gate (`src/core/license/gate.ts`): commands blocked on free tier show upgrade message and exit cleanly
+
+### Changed — Pro-only commands now require license
+
+- `timoro analyze` — requires Pro
+- `timoro ci` — requires Pro
+- `timoro askf` — requires Pro
+- `timoro pentest -m active` — requires Pro (static mode remains free)
+
 ## [0.6.0] - 2026-04-08
 
 ### Fixed — local model stays loaded after switching to API provider
