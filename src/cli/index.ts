@@ -72,6 +72,15 @@ program
     await askCommand(question)
   })
 
+// Askf command — ask with file creation enabled
+program
+  .command('askf <question>')
+  .description('Ask the LLM to create files in the current directory')
+  .action(async (question) => {
+    const { askfCommand } = await import('./commands/askf.js')
+    await askfCommand(question)
+  })
+
 // Pentest command
 program
   .command('pentest')

@@ -5,6 +5,16 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.9] - 2026-04-08
+
+### Added — `timoro askf` command
+
+- New `askf <question>` command: same as `ask` but instructs the LLM to declare files using `FILE:/END_FILE` markers and writes them to the current directory
+- Parser handles 3 formats: explicit `FILE:/END_FILE` blocks, plain markers, and markdown code blocks with filename hint in first-line comment
+- Creates parent directories automatically (`mkdir -p`)
+- Prints each created file with size in KB
+- Falls back to plain answer with a hint if LLM produces no file blocks
+
 ## [0.5.8] - 2026-04-08
 
 ### Fixed — LLaMA inference argmax crash

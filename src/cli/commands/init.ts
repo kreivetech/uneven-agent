@@ -107,7 +107,7 @@ async function downloadFile(
   await fs.mkdir(path.dirname(destPath), { recursive: true })
 
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'timoro-init/0.5.8' },
+    headers: { 'User-Agent': 'timoro-init/0.5.9' },
   })
 
   if (!res.ok) {
