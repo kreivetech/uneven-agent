@@ -93,10 +93,16 @@ mod candle_infer {
             let input = Tensor::new(input_slice, &state.device)?.unsqueeze(0)?;
             let logits = state.model.forward(&input, pos)?;
 
-            // logits: [1, seq, vocab] — take last position
-            let logits = logits.squeeze(0)?;
-            let last_pos = logits.dim(0)? - 1;
-            let last_logits = logits.get(last_pos)?;
+            // logits may be [1, seq, vocab] or [1, vocab] depending on candle version
+            // normalize to 1-D [vocab] before argmax
+            let last_logits = {
+                let l = logits.squeeze(0)?; // [seq, vocab] or [vocab]
+                if l.dims().len() == 2 {
+                    l.get(l.dim(0)? - 1)? // [seq, vocab] → [vocab]
+                } else {
+                    l // already [vocab]
+                }
+            };
 
             // Greedy decode
             let next = last_logits

@@ -5,6 +5,12 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.8] - 2026-04-08
+
+### Fixed — LLaMA inference argmax crash
+
+- `inference.rs`: candle's `quantized_llama::forward` returns `[1, vocab]` (not `[1, seq, vocab]`) — code now handles both shapes before calling argmax, preventing "dimension index -1 out of range for shape []" panic
+
 ## [0.5.7] - 2026-04-08
 
 ### Fixed — LLaMA tokenizer download
