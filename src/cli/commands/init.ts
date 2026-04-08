@@ -49,12 +49,30 @@ const LLAMA_FILES = [
 // ─── Default config template ──────────────────────────────────────────────────
 
 function makeConfig(provider: string): string {
-  return `import { TimoroConfig } from 'timoro'
+  const model =
+    provider === 'local'  ? 'llama-3.2-1b-q8' :
+    provider === 'ollama' ? 'llama3.2' :
+    provider === 'claude' ? 'claude-sonnet-4-6' :
+    provider === 'openai' ? 'gpt-4o-mini' :
+    'gemini-2.0-flash'
+
+  const envVar =
+    provider === 'claude' ? 'ANTHROPIC_API_KEY' :
+    provider === 'openai' ? 'OPENAI_API_KEY' :
+    provider === 'gemini' ? 'GOOGLE_API_KEY' :
+    null
+
+  const apiKeyLine = envVar
+    ? `\n    apiKey: process.env.${envVar},  // export ${envVar}=...`
+    : ''
+
+  return `/// <reference types="node" />
+import { TimoroConfig } from 'timoro'
 
 const config: TimoroConfig = {
   brain: {
     provider: '${provider}',
-    model: ${provider === 'local' ? "'llama-3.2-1b-q8'" : provider === 'ollama' ? "'llama3.2'" : provider === 'claude' ? "'claude-sonnet-4-6'" : provider === 'openai' ? "'gpt-4o-mini'" : "'gemini-2.0-flash'"},
+    model: '${model}',${apiKeyLine}
     temperature: 0.3,
     maxTokens: 2048,
   },
