@@ -370,10 +370,10 @@ SQL:`
 /** Block any non-SELECT SQL before it reaches the database */
 export function isSafeQuery(sql: string): boolean {
   const normalized = sql.trim().replace(/\s+/g, ' ').toUpperCase()
-  // Allow only statements starting with SELECT or WITH (CTEs)
-  if (!/^(SELECT|WITH\s)/.test(normalized)) return false
-  // Block dangerous keywords even inside CTEs
-  const dangerous = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|PRAGMA\s+(?!table_info|index_list|foreign_key_list))\b/
+  // Allow SELECT, WITH (CTEs), and PRAGMA (SQLite read-only introspection)
+  if (!/^(SELECT|WITH\s|PRAGMA\s)/.test(normalized)) return false
+  // Block dangerous keywords; PRAGMA is allowed only for safe introspection commands
+  const dangerous = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|PRAGMA\s+(?!TABLE_INFO|INDEX_LIST|FOREIGN_KEY_LIST))\b/
   return !dangerous.test(normalized)
 }
 

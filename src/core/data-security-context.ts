@@ -95,7 +95,7 @@ export const DEFAULT_POLICY: Required<SecurityPolicy> = {
 
   sensitiveValuePatterns: [
     // bcrypt / argon2 / scrypt hashes
-    /^\$2[aby]\$\d{2}\$.{53}$/,
+    /^\$2[aby]\$\d{2}\$.{20,}$/,
     /^\$argon2/,
     /^\$s0\$/,
     // JWT
