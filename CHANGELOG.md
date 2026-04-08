@@ -5,6 +5,14 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-04-08
+
+### Fixed — CI/CD Pipeline
+
+- `package-lock.json` removed from `.gitignore` and committed — `npm ci` was failing on macOS/Windows runners with "lock file not found"
+- GitHub Actions updated to Node.js 24 (avoids Node.js 20 deprecation warnings)
+- `npm ci` → `npm install` in release workflow for compatibility
+
 ## [0.5.1] - 2026-04-08
 
 ### Added — Real LLM Engine
