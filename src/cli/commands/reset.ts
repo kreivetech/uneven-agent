@@ -6,8 +6,8 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
-import { SessionManager } from '../../core/session'
-import { IncrementalIndex } from '../../core/incremental-index'
+import { SessionManager } from '../../core/session.js'
+import { IncrementalIndex } from '../../core/incremental-index.js'
 
 export async function resetCommand(): Promise<void> {
   const spinner = ora('Resetting Timoro...').start()

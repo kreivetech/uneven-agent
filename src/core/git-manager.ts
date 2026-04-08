@@ -12,7 +12,7 @@ import { execSync, exec } from 'child_process'
 import * as path from 'path'
 import * as crypto from 'crypto'
 import { promisify } from 'util'
-import { Logger } from './logger'
+import { Logger } from './logger/index.js'
 
 const execAsync = promisify(exec)
 

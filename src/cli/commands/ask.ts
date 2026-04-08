@@ -4,7 +4,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig } from '../../index'
+import { Timoro, TimoroConfig } from '../../index.js'
 
 export async function askCommand(question: string): Promise<void> {
   const spinner = ora('Thinking...').start()

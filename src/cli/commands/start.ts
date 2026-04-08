@@ -6,7 +6,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig, TimoroEvent } from '../../index'
+import { Timoro, TimoroConfig, TimoroEvent } from '../../index.js'
 
 export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Timoro...').start()

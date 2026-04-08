@@ -16,11 +16,11 @@ import ora from 'ora'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as readline from 'readline/promises'
-import { DataAnalyst, isSafeQuery } from '../../core/data-analyst'
-import { ExcelExporter } from '../../core/excel-exporter'
-import { DashboardGenerator } from '../../core/dashboard-generator'
-import { ReportPackager } from '../../core/report-packager'
-import { Logger } from '../../core/logger'
+import { DataAnalyst, isSafeQuery } from '../../core/data-analyst.js'
+import { ExcelExporter } from '../../core/excel-exporter.js'
+import { DashboardGenerator } from '../../core/dashboard-generator.js'
+import { ReportPackager } from '../../core/report-packager.js'
+import { Logger } from '../../core/logger/index.js'
 
 export interface AnalyzeOptions {
   db?: string

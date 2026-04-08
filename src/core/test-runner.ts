@@ -11,7 +11,7 @@
 import { execSync, spawn } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import { Logger } from './logger'
+import { Logger } from './logger/index.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

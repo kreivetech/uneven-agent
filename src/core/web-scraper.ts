@@ -4,7 +4,7 @@
  * Fetches web content and converts to clean text/markdown
  */
 
-import { Logger } from './logger'
+import { Logger } from './logger/index.js'
 
 export interface WebDocument {
   id: string

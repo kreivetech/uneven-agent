@@ -8,10 +8,10 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { execSync } from 'child_process'
-import { Timoro, TimoroConfig } from '../../index'
-import { SecurityReporter } from '../../core/security-reporter'
-import { TestRunner } from '../../core/test-runner'
-import { Logger } from '../../core/logger'
+import { Timoro, TimoroConfig } from '../../index.js'
+import { SecurityReporter } from '../../core/security-reporter.js'
+import { TestRunner } from '../../core/test-runner.js'
+import { Logger } from '../../core/logger/index.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

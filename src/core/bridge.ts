@@ -1,7 +1,9 @@
 /**
  * Native bridge to Rust core via napi-rs
  *
- * Loads the compiled .node binary and exposes Rust functions.
+ * ESM-compatible: uses createRequire to load the .node binary
+ * (Node.js native addons are CommonJS by nature and cannot be dynamic import()'d).
+ *
  * Binary resolution order:
  *   1. prebuilds/{platform}-{arch}/timoro_core.node  ← npm install (no Rust needed)
  *   2. build/Release/timoro_core.node                ← local build (napi build)
@@ -9,28 +11,32 @@
  *   4. target/release/libtimoro_core.so              ← cargo build (dev)
  */
 
-const path = require('path') as typeof import('path')
+import { createRequire } from 'module'
+import { resolve, dirname, join } from 'path'
+import { fileURLToPath } from 'url'
+
+const require = createRequire(import.meta.url)
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 let nativeBinding: any = null
 
-// Detect current platform + arch
-const platform: string = process.platform   // 'linux' | 'darwin' | 'win32'
-const arch: string = process.arch           // 'x64' | 'arm64'
-const platformKey = `${platform}-${arch}`   // e.g. 'linux-x64', 'darwin-arm64'
+const platform: string = process.platform  // 'linux' | 'darwin' | 'win32'
+const arch: string = process.arch          // 'x64' | 'arm64'
+const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 
 // Project root is two levels up from dist/core/ (or src/core/ in dev)
-const projectRoot = path.resolve(__dirname, '../../')
+const projectRoot = resolve(__dirname, '../../')
 
 const bindingPaths = [
   // 1. Pre-built binary bundled in npm package (primary — no Rust required)
-  path.join(projectRoot, `prebuilds/${platformKey}/timoro_core.node`),
+  join(projectRoot, `prebuilds/${platformKey}/timoro_core.node`),
   // 2. napi build output
-  path.join(projectRoot, 'build/Release/timoro_core.node'),
-  path.join(projectRoot, 'build/Debug/timoro_core.node'),
+  join(projectRoot, 'build/Release/timoro_core.node'),
+  join(projectRoot, 'build/Debug/timoro_core.node'),
   // 3. cargo build output (development)
-  path.join(projectRoot, 'target/release/libtimoro_core.so'),
-  path.join(projectRoot, 'target/release/libtimoro_core.dylib'),
-  path.join(projectRoot, 'target/release/timoro_core.dll'),
+  join(projectRoot, 'target/release/libtimoro_core.so'),
+  join(projectRoot, 'target/release/libtimoro_core.dylib'),
+  join(projectRoot, 'target/release/timoro_core.dll'),
 ]
 
 let loadedFrom: string | null = null
@@ -46,7 +52,6 @@ for (const bindingPath of bindingPaths) {
 }
 
 if (nativeBinding) {
-  // Only log in debug mode to avoid noise
   if (process.env.TIMORO_DEBUG) {
     console.debug(`[timoro] Native binding loaded from: ${loadedFrom}`)
   }
@@ -81,10 +86,7 @@ export function isNativeAvailable(): boolean {
 }
 
 export async function initNativeEngine(config: object): Promise<void> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
     await nativeBinding.initEngine(JSON.stringify(config))
   } catch (error) {
@@ -93,24 +95,17 @@ export async function initNativeEngine(config: object): Promise<void> {
 }
 
 export function getNativeVersion(): string {
-  if (!nativeBinding) {
-    return '0.1.0 (no native binding)'
-  }
+  if (!nativeBinding) return '0.1.0 (no native binding)'
   return nativeBinding.getVersion()
 }
 
 export function getNativeEngineInfo(): object {
-  if (!nativeBinding) {
-    return { version: '0.1.0', available: false }
-  }
+  if (!nativeBinding) return { version: '0.1.0', available: false }
   return nativeBinding.getEngineInfo()
 }
 
 export async function initLlmEngine(): Promise<void> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
     await nativeBinding.initLlmEngine()
   } catch (error) {
@@ -119,13 +114,9 @@ export async function initLlmEngine(): Promise<void> {
 }
 
 export async function llmEmbed(text: string): Promise<number[]> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    const jsonStr = await nativeBinding.llmEmbed(text)
-    return JSON.parse(jsonStr)
+    return JSON.parse(await nativeBinding.llmEmbed(text))
   } catch (error) {
     throw new Error(`Failed to generate embedding: ${error}`)
   }
@@ -135,22 +126,16 @@ export async function llmInfer(
   prompt: string,
   maxTokens: number
 ): Promise<{ content: string; tokens_used: number; model: string }> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    const jsonStr = await nativeBinding.llmInfer(prompt, maxTokens)
-    return JSON.parse(jsonStr)
+    return JSON.parse(await nativeBinding.llmInfer(prompt, maxTokens))
   } catch (error) {
     throw new Error(`Failed to run inference: ${error}`)
   }
 }
 
 export async function flushVectorStore(): Promise<void> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
     await nativeBinding.flushVectorStore()
   } catch (error) {
@@ -165,10 +150,7 @@ export async function storeDocument(
   docType: string,
   embedding: number[]
 ): Promise<void> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
     await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
   } catch (error) {
@@ -180,13 +162,9 @@ export async function retrievalSearch(
   embedding: number[],
   topK: number
 ): Promise<{ documents: string[]; scores: number[] }> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    const jsonStr = await nativeBinding.retrievalSearch(embedding, topK)
-    return JSON.parse(jsonStr)
+    return JSON.parse(await nativeBinding.retrievalSearch(embedding, topK))
   } catch (error) {
     throw new Error(`Failed to search vector store: ${error}`)
   }
@@ -198,13 +176,9 @@ export async function externalInfer(
   model: string,
   maxTokens: number = 512
 ): Promise<{ content: string; tokens_used: number; model: string; provider: string }> {
-  if (!nativeBinding) {
-    throw new Error('Native binding not available')
-  }
-
+  if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    const jsonStr = await nativeBinding.externalInfer(prompt, provider, model, maxTokens)
-    return JSON.parse(jsonStr)
+    return JSON.parse(await nativeBinding.externalInfer(prompt, provider, model, maxTokens))
   } catch (error) {
     throw new Error(`Failed to call external provider: ${error}`)
   }

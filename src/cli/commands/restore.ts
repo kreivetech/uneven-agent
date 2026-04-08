@@ -7,7 +7,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { SnapshotManager } from '../../core/snapshot'
+import { SnapshotManager } from '../../core/snapshot.js'
 
 export async function restoreCommand(options: {
   file?: string

@@ -9,9 +9,9 @@
  * the RetrievalContext without knowing how it was produced.
  */
 
-import { llmEmbed, retrievalSearch, isNativeAvailable } from './bridge'
-import { Logger } from './logger'
-import type { ParsedError } from './error-parser'
+import { llmEmbed, retrievalSearch, isNativeAvailable } from './bridge.js'
+import { Logger } from './logger/index.js'
+import type { ParsedError } from './error-parser.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

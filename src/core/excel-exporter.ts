@@ -5,7 +5,7 @@
  */
 
 import * as path from 'path'
-import type { QueryResult } from './data-analyst'
+import type { QueryResult } from './data-analyst.js'
 
 // exceljs is loaded dynamically so this file compiles even before npm install.
 

@@ -8,7 +8,10 @@
 
 import { Command } from 'commander'
 import { readFileSync } from 'fs'
-import { join } from 'path'
+import { join, dirname } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const pkg = JSON.parse(
   readFileSync(join(__dirname, '../../package.json'), 'utf-8')
@@ -26,7 +29,7 @@ program
   .command('init')
   .description('Initialize Timoro in current project')
   .action(async () => {
-    const { initCommand } = await import('./commands/init')
+    const { initCommand } = await import('./commands/init.js')
     await initCommand()
   })
 
@@ -35,7 +38,7 @@ program
   .command('start')
   .description('Start the full Timoro agent (watch + pentester)')
   .action(async () => {
-    const { startCommand } = await import('./commands/start')
+    const { startCommand } = await import('./commands/start.js')
     await startCommand()
   })
 
@@ -45,7 +48,7 @@ program
   .description('Start terminal watcher')
   .option('-c, --command <cmd>', 'Command to watch', 'npm run dev')
   .action(async (options) => {
-    const { watchCommand } = await import('./commands/watch')
+    const { watchCommand } = await import('./commands/watch.js')
     await watchCommand(options.command)
   })
 
@@ -56,7 +59,7 @@ program
   .option('-d, --dir <path>', 'Directory to index (overrides config)')
   .option('--full', 'Force full re-index (ignore incremental state)')
   .action(async (options: { dir?: string; full?: boolean }) => {
-    const { indexCommand } = await import('./commands/index')
+    const { indexCommand } = await import('./commands/index.js')
     await indexCommand(options)
   })
 
@@ -65,7 +68,7 @@ program
   .command('ask <question>')
   .description('Ask a question to the knowledge base')
   .action(async (question) => {
-    const { askCommand } = await import('./commands/ask')
+    const { askCommand } = await import('./commands/ask.js')
     await askCommand(question)
   })
 
@@ -77,7 +80,7 @@ program
   .option('-r, --report [format]', 'Generate security report (format: md, html, both)', false)
   .option('--declare-scope', 'Interactively declare authorized targets before testing')
   .action(async (options) => {
-    const { pentestCommand } = await import('./commands/pentest')
+    const { pentestCommand } = await import('./commands/pentest.js')
     await pentestCommand(options.mode, { report: options.report, declareScope: options.declareScope })
   })
 
@@ -88,7 +91,7 @@ program
   .option('--db <url>', 'Database URL (or set DATABASE_URL env var)')
   .option('--package-exe', 'Offer to bundle dashboards as portable Windows .exe files')
   .action(async (options) => {
-    const { analyzeCommand } = await import('./commands/analyze')
+    const { analyzeCommand } = await import('./commands/analyze.js')
     await analyzeCommand({ db: options.db, packageExe: options.packageExe })
   })
 
@@ -100,7 +103,7 @@ program
   .option('-r, --report', 'Generate HTML + Markdown report in .timoro/')
   .option('--json', 'Output findings as JSON (for CI integration)')
   .action(async (options) => {
-    const { scanCommand } = await import('./commands/scan')
+    const { scanCommand } = await import('./commands/scan.js')
     await scanCommand({
       dir: options.dir,
       report: options.report,
@@ -113,7 +116,7 @@ program
   .command('log')
   .description('Display current log')
   .action(async () => {
-    const { logCommand } = await import('./commands/log')
+    const { logCommand } = await import('./commands/log.js')
     await logCommand()
   })
 
@@ -122,7 +125,7 @@ program
   .command('reset')
   .description('Clear vector store and re-index')
   .action(async () => {
-    const { resetCommand } = await import('./commands/reset')
+    const { resetCommand } = await import('./commands/reset.js')
     await resetCommand()
   })
 
@@ -132,7 +135,7 @@ program
   .description('Run project tests (auto-detects Jest, Vitest, Mocha, Pytest, Cargo, Go, etc.)')
   .option('-f, --file <path>', 'Run only tests related to this file')
   .action(async (options: { file?: string }) => {
-    const { testCommand } = await import('./commands/test-cmd')
+    const { testCommand } = await import('./commands/test-cmd.js')
     await testCommand(options)
   })
 
@@ -143,7 +146,7 @@ program
   .option('-c, --commit <hash>', 'Revert a specific commit by hash')
   .option('-l, --list', 'List recent Timoro fix commits')
   .action(async (options: { commit?: string; list?: boolean }) => {
-    const { undoCommand } = await import('./commands/undo')
+    const { undoCommand } = await import('./commands/undo.js')
     await undoCommand(options)
   })
 
@@ -155,7 +158,7 @@ program
   .option('-i, --id <id>', 'Restore specific snapshot by ID')
   .option('-l, --list', 'List available snapshots')
   .action(async (options: { file?: string; id?: string; list?: boolean }) => {
-    const { restoreCommand } = await import('./commands/restore')
+    const { restoreCommand } = await import('./commands/restore.js')
     await restoreCommand(options)
   })
 
@@ -170,7 +173,7 @@ program
   .option('-o, --output <path>', 'Write JSON summary to this path')
   .option('--github', 'Emit GitHub Actions step summary')
   .action(async (options) => {
-    const { ciCommand } = await import('./commands/ci')
+    const { ciCommand } = await import('./commands/ci.js')
     await ciCommand({
       dir: options.dir,
       skipSecurity: options.skipSecurity,

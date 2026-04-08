@@ -5,7 +5,7 @@
  */
 
 import { EventEmitter } from 'events'
-import { TimoroConfig, TimoroEvent, TimoroEventHandler, EventType } from '../../types'
+import type { TimoroConfig, TimoroEvent, TimoroEventHandler, EventType } from '../../types/index.js'
 import {
   initNativeEngine,
   getNativeVersion,
@@ -17,18 +17,19 @@ import {
   storeDocument,
   flushVectorStore,
   externalInfer,
-} from './bridge'
-import { Logger } from './logger'
-import { chunkDocument } from './chunker'
-import { DatabaseLoader } from './db-loader'
-import { WebScraper } from './web-scraper'
-import { ProcessWatcher } from './process-watcher'
-import { FixEngine } from './fix-engine'
-import { SecurityAnalyzer } from './security-analyzer'
-import { ExternalProviders } from './external-providers'
-import { SessionManager } from './session'
-import { IncrementalIndex } from './incremental-index'
-import { KnowledgeRetriever } from './knowledge-retriever'
+} from './bridge.js'
+import { Logger } from './logger/index.js'
+import { chunkDocument } from './chunker.js'
+import { DatabaseLoader } from './db-loader.js'
+import { WebScraper } from './web-scraper.js'
+import { ProcessWatcher } from './process-watcher.js'
+import { FileWatcher } from './file-watcher.js'
+import { FixEngine } from './fix-engine.js'
+import { SecurityAnalyzer } from './security-analyzer.js'
+import { ExternalProviders } from './external-providers.js'
+import { SessionManager } from './session.js'
+import { IncrementalIndex } from './incremental-index.js'
+import { KnowledgeRetriever } from './knowledge-retriever.js'
 
 export class Timoro extends EventEmitter {
   private config: TimoroConfig
@@ -466,6 +467,36 @@ export class Timoro extends EventEmitter {
         this.logger
       )
 
+      // File watcher: re-index source files as they change
+      const watchDirs = this.config.knowledge?.dirs?.length
+        ? this.config.knowledge.dirs
+        : [process.cwd()]
+
+      const fileWatcher = new FileWatcher(
+        {
+          paths: watchDirs,
+          extensions: ['.ts', '.js', '.tsx', '.jsx', '.py', '.go', '.rs', '.md'],
+        },
+        this.logger
+      )
+
+      fileWatcher.on('change', (filePath) => {
+        this.logger.info(`FileWatcher: change detected — ${filePath}`)
+        this.emitEvent('file-changed', { path: filePath })
+      })
+
+      fileWatcher.on('add', (filePath) => {
+        this.logger.debug(`FileWatcher: new file — ${filePath}`)
+        this.emitEvent('file-added', { path: filePath })
+      })
+
+      fileWatcher.on('unlink', (filePath) => {
+        this.logger.debug(`FileWatcher: removed — ${filePath}`)
+        this.emitEvent('file-removed', { path: filePath })
+      })
+
+      await fileWatcher.start()
+
       const retriever = new KnowledgeRetriever(this.logger)
       const fixEngine = new FixEngine(this.logger, retriever)
       let errorCount = 0
@@ -508,6 +539,7 @@ export class Timoro extends EventEmitter {
       }
 
       await watcher.stop()
+      await fileWatcher.stop()
       this.logger.info(`=== TERMINAL WATCHER STOPPED ===`)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

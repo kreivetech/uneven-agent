@@ -4,13 +4,13 @@
  * Generates and applies fixes for detected errors
  */
 
-import { Logger } from './logger'
-import { ParsedError } from './error-parser'
-import { SnapshotManager } from './snapshot'
-import { GitManager } from './git-manager'
-import { TestRunner, TestResult } from './test-runner'
-import { KnowledgeRetriever, RetrievalContext } from './knowledge-retriever'
-import { llmInfer, isNativeAvailable } from './bridge'
+import { Logger } from './logger/index.js'
+import { ParsedError } from './error-parser.js'
+import { SnapshotManager } from './snapshot.js'
+import { GitManager } from './git-manager.js'
+import { TestRunner, TestResult } from './test-runner.js'
+import { KnowledgeRetriever, RetrievalContext } from './knowledge-retriever.js'
+import { llmInfer, isNativeAvailable } from './bridge.js'
 
 export interface FixSuggestion {
   error: ParsedError

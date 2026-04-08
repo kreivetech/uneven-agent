@@ -9,9 +9,9 @@
  *  - All destructive SQL is blocked even if user manually edits the query
  */
 
-import { Logger } from './logger'
-import { llmInfer, isNativeAvailable } from './bridge'
-import { DataSecurityContext, SecurityPolicy } from './data-security-context'
+import { Logger } from './logger/index.js'
+import { llmInfer, isNativeAvailable } from './bridge.js'
+import { DataSecurityContext, SecurityPolicy } from './data-security-context.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

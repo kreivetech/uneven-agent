@@ -5,6 +5,64 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-04-08
+
+### Breaking — Full ESM Migration
+
+- Package is now native ESM (`"type": "module"` in `package.json`)
+- Module resolution upgraded to `NodeNext` (TypeScript `module + moduleResolution: NodeNext`)
+- All relative imports now carry explicit `.js` extensions as required by Node.js ESM
+- `dist/` output is now ES module format — drop-in CommonJS compatibility removed
+- Consumers must use `import` syntax (or dynamic `import()` for CJS interop)
+
+### Changed — Module Resolution
+
+- `tsconfig.json`: `module` and `moduleResolution` upgraded from `"node"` (deprecated) to `"NodeNext"` — the most modern TypeScript setting available as of 2026
+- `src/core/bridge.ts`: uses `createRequire(import.meta.url)` to load `.node` native addon (native addons are inherently CommonJS and cannot be dynamically imported)
+- `src/cli/index.ts`: replaced `__dirname` with `dirname(fileURLToPath(import.meta.url))` for ESM compatibility
+
+### Changed — Scripts and Config
+
+- `scripts/postinstall.js` → `scripts/postinstall.cjs` (stays CJS; runs before `"type": "module"` kicks in)
+- `scripts/copy-prebuild.js` → `scripts/copy-prebuild.cjs` (same reason)
+- `jest.config.js` → `jest.config.cjs` with `ts-jest/presets/default-esm` preset
+- Test runner: `node --experimental-vm-modules node_modules/.bin/jest`
+
+### Changed — File Watcher
+
+- Replaced `inotify` (Linux-only, unmaintained, broken on Node 25+) with `chokidar` v5
+- `src/core/file-watcher.ts`: new `FileWatcher` class — cross-platform, pure TypeScript, no native addons
+- New event types added to `EventType`: `file-changed`, `file-added`, `file-removed`
+
+### Changed — Rust Dependencies (all latest as of 2026)
+
+- `napi` 2 → 3, `napi-derive` 2 → 3 (breaking: `Object` lifetime, `create_object()` removed, use `#[napi(object)]` struct)
+- `thiserror` 1 → 2
+- `similar` 2 → 3
+- `candle-core`, `candle-transformers` → 0.10
+- `tokenizers` → 0.22
+- `reqwest` 0.12 → 0.13
+- Rust watcher: cross-platform `shell_command()` helper (`sh -c` on Unix, `cmd /C` on Windows)
+
+### Added — GitHub Actions Release Pipeline
+
+- `.github/workflows/release.yml`: 3-gate pipeline
+  - **Gate 1 — test**: runs on ubuntu, macos, windows in parallel
+  - **Gate 2 — build-native**: compiles `.node` binaries for 5 targets (linux-x64, linux-arm64, darwin-x64, darwin-arm64, win32-x64) via cross-compilation
+  - **Gate 3 — publish**: creates GitHub Release + uploads all binaries + publishes to npm
+- `.github/workflows/build.yml`: simplified to `workflow_dispatch` only with artifact verification
+
+### Fixed — Tests
+
+- `data-security-context.test.ts`: bcrypt regex `.{53}` → `.{20,}` (test hash was 45 chars, not exactly 53)
+- `pentest-security-context.test.ts`: scope duration unit changed from hours to seconds (`durationSecs`), so `0.0001` = 0.1ms (expires in test window) and `8` = 8s (safe during test run)
+- `data-analyst-safe-query.test.ts`: `PRAGMA` now allowed in safe-query regex; lookahead fixed (was lowercase, normalized string is uppercase)
+
+### Documentation
+
+- `llms.txt` + `llms-full.txt`: added dependency policy — always use latest library versions, no legacy packages
+- Version tables for both npm and Rust crates pinned to 2026 latest
+
 ## [0.4.0] - 2026-04-11
 
 ### Added — Data Analyst

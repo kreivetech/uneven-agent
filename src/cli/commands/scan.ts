@@ -6,8 +6,8 @@ import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
 import * as fs from 'fs/promises'
-import { MalwareScanner, MaliciousFinding, ScanResult } from '../../core/malware-scanner'
-import { Logger } from '../../core/logger'
+import { MalwareScanner, MaliciousFinding, ScanResult } from '../../core/malware-scanner.js'
+import { Logger } from '../../core/logger/index.js'
 
 type ChalkFn = (s: string) => string
 
@@ -142,7 +142,7 @@ async function generateMalwareReport(
   const date = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
 
   // Convert to SecurityFinding format for SecurityReporter reuse
-  const { SecurityReporter } = await import('../../core/security-reporter')
+  const { SecurityReporter } = await import('../../core/security-reporter.js')
   const reporter = new SecurityReporter(outputDir)
 
   const secFindings = result.findings.map(f => ({

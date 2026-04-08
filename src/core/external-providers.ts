@@ -4,7 +4,7 @@
  * Supports: OpenAI, Claude, Gemini, Ollama
  */
 
-import { Logger } from './logger'
+import { Logger } from './logger/index.js'
 
 export interface ProviderResponse {
   content: string

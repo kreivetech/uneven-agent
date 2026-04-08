@@ -18,7 +18,7 @@
  * it per-project without writing code.
  */
 
-import type { TableSchema, QueryResult } from './data-analyst'
+import type { TableSchema, QueryResult } from './data-analyst.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

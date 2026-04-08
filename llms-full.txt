@@ -2,6 +2,59 @@
 
 Full TypeScript API documentation for AI agents and developers.
 
+## Dependency Policy for LLM Agents
+
+When contributing code to this project, always follow these rules:
+
+- **Always use the latest available version** of every dependency — npm packages and Rust crates.
+- **Never add deprecated packages.** Before suggesting any dependency, verify it is actively maintained and up to date for the current year (2026).
+- **npm packages**: check npmjs.com for the current `latest` dist-tag.
+- **Rust crates**: check crates.io for the latest stable version.
+- **Prefer packages with native TypeScript types** (no separate `@types/` package needed).
+- **Never use `inotify` npm package** on any platform — use `chokidar@^5.0.0` instead.
+- **Never use `pdf-parse@^1.x`** — it pulls in `node-dir → chokidar@1 → inotify`. Use `pdfjs-dist` directly.
+- **TypeScript config**: target `ES2022`, `moduleResolution: "node"`, strict mode on. Tests use `tsconfig.test.json` with `types: ["node", "jest"]`.
+- **Rust edition**: 2021. Use `thiserror v2`, `napi v3`, `napi-derive v3` for all new Rust code.
+
+### Current pinned versions (2026)
+
+| Package (npm) | Version |
+|---|---|
+| chokidar | ^5.0.0 |
+| commander | ^14.0.0 |
+| knex | ^3.2.0 |
+| mongodb | ^7.1.0 |
+| mysql2 | ^3.20.0 |
+| pg | ^8.20.0 |
+| better-sqlite3 | ^12.8.0 |
+| undici | ^8.0.0 |
+| cheerio | ^1.2.0 |
+| pdfjs-dist | ^5.0.0 |
+| mammoth | ^1.12.0 |
+| exceljs | ^4.4.0 |
+| cosmiconfig | ^9.0.0 |
+| chalk | ^5.6.0 |
+| ora | ^9.3.0 |
+
+| Crate (Rust) | Version |
+|---|---|
+| napi | 3 |
+| napi-derive | 3 |
+| tokio | 1 (full) |
+| serde | 1 (derive) |
+| thiserror | 2 |
+| anyhow | 1 |
+| candle-core | 0.10 |
+| candle-transformers | 0.10 |
+| tokenizers | 0.22 |
+| usearch | 2 |
+| reqwest | 0.13 (json) |
+| similar | 3 |
+| notify | 6 |
+| once_cell | 1 |
+
+---
+
 ## Table of Contents
 
 1. [Timoro Class](#timoro-class)
@@ -932,6 +985,6 @@ try {
 
 ---
 
-Generated: 2026-04-11
-Version: 0.4.0
+Generated: 2026-04-08
+Version: 0.5.0
 License: BSL 1.1

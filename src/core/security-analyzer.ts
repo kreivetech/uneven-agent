@@ -4,7 +4,7 @@
  * Performs static and active security testing
  */
 
-import { Logger } from './logger'
+import { Logger } from './logger/index.js'
 
 export interface SecurityFinding {
   severity: 'critical' | 'high' | 'medium' | 'low' | 'info'

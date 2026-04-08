@@ -4,7 +4,7 @@
 
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { SecurityFinding } from './security-analyzer'
+import { SecurityFinding } from './security-analyzer.js'
 
 export type ReportFormat = 'md' | 'html' | 'both'
 

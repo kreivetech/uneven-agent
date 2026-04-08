@@ -146,6 +146,9 @@ export type EventType =
   | 'watch-started'
   | 'stopped'
   | 'initialized'
+  | 'file-changed'
+  | 'file-added'
+  | 'file-removed'
 
 export interface TimoroEvent {
   type: EventType

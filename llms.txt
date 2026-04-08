@@ -193,11 +193,19 @@ Three layers:
 
 ## Technology Stack
 
-### Rust
-Candle, tokenizers, usearch, tokio, notify, reqwest, similar, napi-rs, thiserror
+### Rust (always use latest stable versions)
+napi v3, napi-derive v3, candle-core v0.10, candle-transformers v0.10, tokenizers v0.22, usearch v2, tokio v1, notify v6, reqwest v0.13, similar v3, thiserror v2, serde v1, anyhow v1, once_cell v1, tracing v0.1
 
-### TypeScript
-commander, knex, mongodb, undici, cheerio, pdf-parse, mammoth, exceljs, pkg, cosmiconfig, chalk, ora
+### TypeScript / Node.js (always use latest versions)
+chokidar v5, commander v14, knex v3, mongodb v7, mysql2 v3, pg v8, better-sqlite3 v12, undici v8, cheerio v1, pdfjs-dist v5, mammoth v1, exceljs v4, cosmiconfig v9, chalk v5, ora v9
+
+## Dependency Policy
+
+ALWAYS use the latest available version of every library — both npm and Rust crates.
+Never add deprecated packages. Before suggesting any dependency, verify it is actively maintained and up to date for the current year (2026).
+Check npm for Node.js packages and crates.io for Rust crates.
+Prefer packages with native TypeScript support (no separate @types needed when possible).
+On Linux, never use the `inotify` npm package — use chokidar v5+ instead.
 
 ## License
 

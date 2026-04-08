@@ -4,8 +4,8 @@
  * Supports: PostgreSQL, MySQL, MongoDB
  */
 
-import { DbConfig } from '../../types'
-import { Logger } from './logger'
+import type { DbConfig } from '../../types/index.js'
+import { Logger } from './logger/index.js'
 
 export interface DatabaseDocument {
   id: string

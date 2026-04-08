@@ -4,7 +4,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroConfig } from '../../index'
+import { Timoro, TimoroConfig } from '../../index.js'
 
 export async function indexCommand(options: { dir?: string; full?: boolean } = {}): Promise<void> {
   const spinner = ora('Indexing knowledge base...').start()
@@ -12,7 +12,7 @@ export async function indexCommand(options: { dir?: string; full?: boolean } = {
   try {
     // --full: clear incremental state first, forcing complete re-index
     if (options.full) {
-      const { IncrementalIndex } = await import('../../core/incremental-index')
+      const { IncrementalIndex } = await import('../../core/incremental-index.js')
       new IncrementalIndex().clear()
       spinner.text = 'Full re-index: cleared incremental state'
     }

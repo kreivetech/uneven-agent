@@ -7,8 +7,8 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { TestRunner } from '../../core/test-runner'
-import { Logger } from '../../core/logger'
+import { TestRunner } from '../../core/test-runner.js'
+import { Logger } from '../../core/logger/index.js'
 
 export async function testCommand(options: { file?: string }): Promise<void> {
   const logger = new Logger('.timoro/log.md')

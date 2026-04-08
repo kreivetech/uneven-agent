@@ -1,8 +1,6 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
-use napi::{
-    bindgen_prelude::*,
-};
+use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -220,11 +218,17 @@ pub fn get_version() -> String {
     "0.1.0".to_string()
 }
 
+#[napi(object)]
+pub struct EngineInfo {
+    pub version: String,
+    pub platform: String,
+}
+
 /// Native binding: Get engine info
 #[napi]
-pub fn get_engine_info(env: Env) -> Result<Object> {
-    let mut obj = env.create_object()?;
-    obj.set_named_property("version", env.create_string("0.1.0")?)?;
-    obj.set_named_property("platform", env.create_string(std::env::consts::OS)?)?;
-    Ok(obj)
+pub fn get_engine_info() -> EngineInfo {
+    EngineInfo {
+        version: "0.1.0".to_string(),
+        platform: std::env::consts::OS.to_string(),
+    }
 }

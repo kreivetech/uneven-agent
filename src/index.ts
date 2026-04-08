@@ -4,8 +4,8 @@
  * Main entry point for using Timoro programmatically
  */
 
-export { Timoro } from './core/engine'
-export { Logger } from './core/logger'
+export { Timoro } from './core/engine.js'
+export { Logger } from './core/logger/index.js'
 export type {
   BrainConfig,
   KnowledgeConfig,
@@ -21,7 +21,9 @@ export type {
   EventType,
   TimoroEvent,
   TimoroEventHandler,
-} from '../types'
+} from '../types/index.js'
 
 // Re-export commonly used classes and types
-export { getNativeVersion, isNativeAvailable } from './core/bridge'
+export { getNativeVersion, isNativeAvailable } from './core/bridge.js'
+export { FileWatcher } from './core/file-watcher.js'
+export type { FileEvent, FileWatcherOptions } from './core/file-watcher.js'

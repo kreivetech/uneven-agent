@@ -14,7 +14,7 @@
 
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import type { QueryResult } from './data-analyst'
+import type { QueryResult } from './data-analyst.js'
 
 export type ChartType = 'line' | 'bar' | 'doughnut' | 'scatter' | 'table'
 
