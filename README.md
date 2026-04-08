@@ -423,8 +423,8 @@ New to Timoro? Follow the step-by-step guide to verify each feature works correc
 ## Contributing
 
 ```bash
-git clone https://github.com/kreivesler/timoro-llm
-cd timoro-llm
+git clone https://github.com/kreivesler/timoro-ai
+cd timoro-ai
 npm install
 npm run build
 npm test
@@ -434,9 +434,9 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide.
 
 ## Support & Issues
 
-- 🐛 [Report issues](https://github.com/kreivesler/timoro-llm/issues)
+- 🐛 [Report issues](https://github.com/kreivesler/timoro-ai/issues)
 - 📧 [Email support](mailto:contato@rileysolucoes.com.br)
-- 💬 [Discussions](https://github.com/kreivesler/timoro-llm/discussions)
+- 💬 [Discussions](https://github.com/kreivesler/timoro-ai/discussions)
 
 ---
 

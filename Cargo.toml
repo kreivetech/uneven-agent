@@ -8,4 +8,4 @@ edition = "2021"
 authors = ["KR Riley Soluções <contato@rileysolucoes.com.br>"]
 license = "BSL-1.1"
 homepage = "https://timoro.dev"
-repository = "https://github.com/kreivesler/timoro-llm"
+repository = "https://github.com/kreivesler/timoro-ai"

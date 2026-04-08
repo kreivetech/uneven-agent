@@ -15,8 +15,8 @@ Thank you for your interest in contributing! Timoro is an open-source project un
 
 ```bash
 # Clone the repository
-git clone https://github.com/kreivesler/timoro-llm.git
-cd timoro-llm
+git clone https://github.com/kreivesler/timoro-ai.git
+cd timoro-ai
 
 # Install dependencies
 npm install
@@ -31,7 +31,7 @@ npm run build
 ## Project Structure
 
 ```
-timoro-llm/
+timoro-ai/
 ├── crates/timoro-core/       # Rust core (napi-rs)
 ├── src/                       # TypeScript layer
 │   ├── core/                  # Engine, bridge, logger
@@ -190,9 +190,9 @@ By contributing, you agree that your contributions will be licensed under the BS
 
 ## Questions?
 
-- 💬 [Discussions](https://github.com/kreivesler/timoro-llm/discussions)
+- 💬 [Discussions](https://github.com/kreivesler/timoro-ai/discussions)
 - 📧 [Email](mailto:contato@rileysolucoes.com.br)
-- 🐙 [GitHub Issues](https://github.com/kreivesler/timoro-llm/issues)
+- 🐙 [GitHub Issues](https://github.com/kreivesler/timoro-ai/issues)
 
 ---
 

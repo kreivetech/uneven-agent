@@ -59,7 +59,7 @@ if (nativeBinding) {
   console.warn(
     `[timoro] Native binding not found for ${platformKey}. ` +
     `Run 'cargo build --release -p timoro-core' to build locally, ` +
-    `or check https://github.com/kreivesler/timoro-llm/releases for prebuilds.`
+    `or check https://github.com/kreivesler/timoro-ai/releases for prebuilds.`
   )
 }
 

@@ -36,7 +36,7 @@ if (!binaryExists) {
   } else {
     console.warn(`\n[timoro] ⚠ Native binary for ${platformKey} not found.`)
     console.warn(`         This is unexpected for a supported platform.`)
-    console.warn(`         Please report this at https://github.com/kreivesler/timoro-llm/issues\n`)
+    console.warn(`         Please report this at https://github.com/kreivesler/timoro-ai/issues\n`)
   }
 } else {
   const size = (fs.statSync(prebuildPath).size / 1024 / 1024).toFixed(1)
@@ -61,6 +61,6 @@ console.log(`
 ║    provider: 'openai'   -> set OPENAI_API_KEY                ║
 ║    provider: 'ollama'   -> start Ollama locally              ║
 ║                                                              ║
-║  Docs: https://github.com/kreivesler/timoro-llm              ║
+║  Docs: https://github.com/kreivesler/timoro-ai              ║
 ╚══════════════════════════════════════════════════════════════╝
 `)

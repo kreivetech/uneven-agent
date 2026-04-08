@@ -438,5 +438,5 @@ npm install better-sqlite3
 
 Found a bug or unexpected behavior? Open an issue:
 
-- [GitHub Issues](https://github.com/kreivesler/timoro-llm/issues)
+- [GitHub Issues](https://github.com/kreivesler/timoro-ai/issues)
 - [Email](mailto:contato@rileysolucoes.com.br)

@@ -46,10 +46,10 @@
   "homepage": "https://timoro.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kreivesler/timoro-llm"
+    "url": "https://github.com/kreivesler/timoro-ai"
   },
   "bugs": {
-    "url": "https://github.com/kreivesler/timoro-llm/issues",
+    "url": "https://github.com/kreivesler/timoro-ai/issues",
     "email": "contato@rileysolucoes.com.br"
   },
   "engines": {

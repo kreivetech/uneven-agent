@@ -217,6 +217,6 @@ Business Source License 1.1
 ## Links
 
 - **npm**: https://www.npmjs.com/package/timoro
-- **GitHub**: https://github.com/kreivesler/timoro-llm
+- **GitHub**: https://github.com/kreivesler/timoro-ai
 - **Documentation**: https://timoro.dev/docs
 - **Support**: contato@rileysolucoes.com.br
