@@ -70,8 +70,7 @@ mod candle_state {
 
         let ids:      Vec<u32> = encoding.get_ids().to_vec();
         let type_ids: Vec<u32> = vec![0u32; ids.len()];
-        let mask:     Vec<u32> = encoding.get_attention_mask()
-            .iter().map(|&m| m as u32).collect();
+        let mask:     Vec<u32> = encoding.get_attention_mask().to_vec();
 
         let dev = &state.device;
 

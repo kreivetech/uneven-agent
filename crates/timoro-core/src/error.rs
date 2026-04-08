@@ -39,11 +39,6 @@ pub enum TimoroError {
     Unknown(String),
 }
 
-impl TimoroError {
-    pub fn to_string(&self) -> String {
-        format!("{}", self)
-    }
-}
 
 impl AsRef<str> for TimoroError {
     fn as_ref(&self) -> &str {
