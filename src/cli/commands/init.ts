@@ -224,7 +224,7 @@ export async function initCommand(): Promise<void> {
     : 'gemini-2.0-flash'
 
   await saveConfig({
-    brain: { provider, model: defaultModel, temperature: 0.3, maxTokens: 2048 },
+    brain: { provider: provider as 'local' | 'openai' | 'claude' | 'gemini' | 'ollama', model: defaultModel, temperature: 0.3, maxTokens: 2048 },
     knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
     log: { path: './.timoro/log.md' },
