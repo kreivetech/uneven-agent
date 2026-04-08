@@ -76,7 +76,7 @@ jobs:
         if: matrix.cross == true
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y gcc-aarch64-linux-gnu
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
 
       - name: Configure cross linker (linux-arm64)
         if: matrix.cross == true
