@@ -1,6 +1,6 @@
 {
   "name": "timoro",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Autonomous local development agent for Node.js. Rust-powered core. Zero cloud. Zero API keys required.",
   "type": "module",
   "main": "dist/index.js",
@@ -14,7 +14,7 @@
     "build:prebuild": "node scripts/copy-prebuild.cjs",
     "build:napi": "napi build --release -p crates/timoro-core",
     "dev": "tsc --watch",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write src/**/*.ts",
     "release": "npm run build && npm publish --access public",
