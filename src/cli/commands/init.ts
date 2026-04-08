@@ -39,7 +39,7 @@ const LLAMA_FILES = [
     size: '~1.4 GB',
   },
   {
-    url: 'https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct/resolve/main/tokenizer.json',
+    url: 'https://huggingface.co/unsloth/Llama-3.2-1B-Instruct/resolve/main/tokenizer.json',
     dest: 'models/llama-3.2-1b-q8-tokenizer.json',
     size: '~1.7 MB',
   },
@@ -107,7 +107,7 @@ async function downloadFile(
   await fs.mkdir(path.dirname(destPath), { recursive: true })
 
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'timoro-init/0.5.6' },
+    headers: { 'User-Agent': 'timoro-init/0.5.7' },
   })
 
   if (!res.ok) {

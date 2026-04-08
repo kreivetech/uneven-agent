@@ -5,6 +5,13 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.7] - 2026-04-08
+
+### Fixed — LLaMA tokenizer download
+
+- Changed tokenizer.json source from `meta-llama` (gated, requires HuggingFace login) to `unsloth/Llama-3.2-1B-Instruct` (public, no auth required)
+- `inference.rs`: EOS token now read from GGUF metadata (`tokenizer.ggml.eos_token_id`) before falling back to vocab lookup — correct default for LLaMA 3 is `128009` (`<|eot_id|>`)
+
 ## [0.5.6] - 2026-04-08
 
 ### Fixed — Release pipeline

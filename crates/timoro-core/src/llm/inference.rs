@@ -42,19 +42,31 @@ mod candle_infer {
         let content = gguf_file::Content::read(&mut file)
             .map_err(|e| anyhow::anyhow!("GGUF read failed: {e}"))?;
 
+        // Extract EOS token id from GGUF metadata before consuming content
+        let eos_from_gguf = content.metadata.get("tokenizer.ggml.eos_token_id")
+            .and_then(|v| match v {
+                gguf_file::Value::U32(n) => Some(*n),
+                gguf_file::Value::I32(n) => Some(*n as u32),
+                _ => None,
+            });
+
         let model = ModelWeights::from_gguf(content, &mut file, &device)
             .map_err(|e| anyhow::anyhow!("ModelWeights::from_gguf failed: {e}"))?;
 
-        // Tokenizer (same base name, different suffix)
+        // Tokenizer — prefer tokenizer.json, fall back gracefully
         let tokenizer_path = format!("./models/{model_name}-tokenizer.json");
         let tokenizer = Tokenizer::from_file(&tokenizer_path)
-            .map_err(|e| anyhow::anyhow!("Tokenizer load from {tokenizer_path}: {e}"))?;
+            .map_err(|e| anyhow::anyhow!(
+                "Tokenizer not found at {tokenizer_path}: {e}\n\
+                 Run `timoro init` to download it, or manually place tokenizer.json there."
+            ))?;
 
-        // Determine EOS token for this family
-        let eos_token = tokenizer.token_to_id("</s>")
-            .or_else(|| tokenizer.token_to_id("<|end_of_text|>"))
+        // EOS: prefer GGUF metadata, then tokenizer vocab lookup, then default
+        let eos_token = eos_from_gguf
             .or_else(|| tokenizer.token_to_id("<|eot_id|>"))
-            .unwrap_or(2);
+            .or_else(|| tokenizer.token_to_id("<|end_of_text|>"))
+            .or_else(|| tokenizer.token_to_id("</s>"))
+            .unwrap_or(128009); // LLaMA 3 default eot_id
 
         Ok(LlamaState { model, tokenizer, device, eos_token })
     }
