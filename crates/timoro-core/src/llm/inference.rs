@@ -1,89 +1,210 @@
-//! Local LLM inference via Candle
+//! Local LLM inference — Candle quantized LLaMA (GGUF)
 //!
-//! This module provides local LLM inference capabilities using the Candle library.
-//! Supports various models like LLaMA, Mistral, and others.
+//! Loads a GGUF-quantized LLaMA model from disk and runs text generation.
+//! Falls back to a clear error message when no model file is found, guiding
+//! the user to run `timoro init` or configure an external provider.
+//!
+//! Expected files (created by `timoro init`):
+//!   ./models/{model_name}.gguf
+//!   ./models/{model_name}-tokenizer.json
 
 use crate::error::TimoroError;
+use once_cell::sync::Lazy;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use once_cell::sync::Lazy;
 
-/// Global model cache to avoid reloading (async-safe)
-static MODEL_CACHE: Lazy<Arc<RwLock<Option<String>>>> = Lazy::new(|| Arc::new(RwLock::new(None)));
+// ─── Candle inference (feature = "llm") ──────────────────────────────────────
 
-/// Load LLM model from disk
-///
-/// Models are expected to be in GGUF format at ./models/{model_name}.gguf
+#[cfg(feature = "llm")]
+mod candle_infer {
+    use candle_core::{Device, Tensor};
+    use candle_core::quantized::gguf_file;
+    use candle_transformers::models::quantized_llama::ModelWeights;
+    use tokenizers::Tokenizer;
+
+    pub struct LlamaState {
+        pub model:     ModelWeights,
+        pub tokenizer: Tokenizer,
+        pub device:    Device,
+        pub eos_token: u32,
+    }
+
+    pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState> {
+        let device = Device::Cpu;
+
+        // Model file
+        let model_path = format!("./models/{model_name}.gguf");
+        tracing::info!("Inference: loading GGUF from {model_path}");
+
+        let mut file = std::fs::File::open(&model_path)
+            .map_err(|e| anyhow::anyhow!("Cannot open {model_path}: {e}"))?;
+
+        let content = gguf_file::Content::read(&mut file)
+            .map_err(|e| anyhow::anyhow!("GGUF read failed: {e}"))?;
+
+        let model = ModelWeights::from_gguf(content, &mut file, &device)
+            .map_err(|e| anyhow::anyhow!("ModelWeights::from_gguf failed: {e}"))?;
+
+        // Tokenizer (same base name, different suffix)
+        let tokenizer_path = format!("./models/{model_name}-tokenizer.json");
+        let tokenizer = Tokenizer::from_file(&tokenizer_path)
+            .map_err(|e| anyhow::anyhow!("Tokenizer load from {tokenizer_path}: {e}"))?;
+
+        // Determine EOS token for this family
+        let eos_token = tokenizer.token_to_id("</s>")
+            .or_else(|| tokenizer.token_to_id("<|end_of_text|>"))
+            .or_else(|| tokenizer.token_to_id("<|eot_id|>"))
+            .unwrap_or(2);
+
+        Ok(LlamaState { model, tokenizer, device, eos_token })
+    }
+
+    pub fn generate(
+        state: &mut LlamaState,
+        prompt: &str,
+        max_tokens: usize,
+    ) -> anyhow::Result<String> {
+        let encoding = state.tokenizer
+            .encode(prompt, true)
+            .map_err(|e| anyhow::anyhow!("Tokenize: {e}"))?;
+
+        let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
+        let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
+        let prompt_len = tokens.len();
+
+        for step in 0..max_tokens {
+            // On first step feed full prompt; subsequent steps feed single new token
+            let context_start = if step == 0 { 0 } else { tokens.len() - 1 };
+            let input_slice = &tokens[context_start..];
+            let pos = context_start;
+
+            let input = Tensor::new(input_slice, &state.device)?.unsqueeze(0)?;
+            let logits = state.model.forward(&input, pos)?;
+
+            // logits: [1, seq, vocab] — take last position
+            let logits = logits.squeeze(0)?;
+            let last_pos = logits.dim(0)? - 1;
+            let last_logits = logits.get(last_pos)?;
+
+            // Greedy decode
+            let next = last_logits
+                .argmax(candle_core::D::Minus1)?
+                .to_scalar::<u32>()?;
+
+            if next == state.eos_token { break; }
+
+            tokens.push(next);
+            generated.push(next);
+        }
+
+        let _ = prompt_len; // suppress unused warning
+        let text = state.tokenizer
+            .decode(&generated, true)
+            .map_err(|e| anyhow::anyhow!("Decode: {e}"))?;
+
+        Ok(text)
+    }
+}
+
+// ─── Global state ─────────────────────────────────────────────────────────────
+
+#[cfg(feature = "llm")]
+static LLAMA: Lazy<Arc<tokio::sync::Mutex<Option<candle_infer::LlamaState>>>> =
+    Lazy::new(|| Arc::new(tokio::sync::Mutex::new(None)));
+
+static LOADED_MODEL: Lazy<Arc<RwLock<Option<String>>>> =
+    Lazy::new(|| Arc::new(RwLock::new(None)));
+
+// ─── Public API ───────────────────────────────────────────────────────────────
+
+/// Load (or re-load) the LLaMA model from disk.
+/// Safe to call multiple times — uses cached state if already loaded.
 pub async fn load_model(model_name: &str) -> Result<(), TimoroError> {
-    tracing::info!("Loading model: {}", model_name);
-
-    // Check if model already cached
-    let cache = MODEL_CACHE.read().await;
-
-    if let Some(cached) = cache.as_ref() {
-        if cached == model_name {
-            tracing::debug!("Using cached model: {}", model_name);
+    // Return early if the same model is already loaded
+    {
+        let current = LOADED_MODEL.read().await;
+        if current.as_deref() == Some(model_name) {
+            tracing::debug!("Inference: model '{model_name}' already loaded");
             return Ok(());
         }
     }
-    drop(cache);
 
-    // Model file path
-    let model_path = format!("./models/{}.gguf", model_name);
+    tracing::info!("Inference: initializing model '{model_name}'");
 
-    // Check if model file exists
+    let model_path = format!("./models/{model_name}.gguf");
     if !std::path::Path::new(&model_path).exists() {
-        return Err(TimoroError::LlmError(
-            format!("Model file not found: {}", model_path)
-        ));
+        return Err(TimoroError::LlmError(format!(
+            "Model not found: {model_path}. \
+             Run `timoro init` to download a model, \
+             or configure an external provider (claude, openai, gemini, ollama)."
+        )));
     }
 
-    tracing::info!("Model loaded successfully from: {}", model_path);
+    #[cfg(feature = "llm")]
+    {
+        match candle_infer::try_load(model_name) {
+            Ok(state) => {
+                let mut guard = LLAMA.lock().await;
+                *guard = Some(state);
+                let mut current = LOADED_MODEL.write().await;
+                *current = Some(model_name.to_string());
+                tracing::info!("Inference: model '{model_name}' ready");
+            }
+            Err(e) => {
+                return Err(TimoroError::LlmError(format!(
+                    "Failed to load model '{model_name}': {e}"
+                )));
+            }
+        }
+    }
 
-    // Cache the model name
-    let mut cache = MODEL_CACHE.write().await;
-    *cache = Some(model_name.to_string());
+    #[cfg(not(feature = "llm"))]
+    return Err(TimoroError::LlmError(
+        "LLM feature is disabled. Rebuild with feature 'llm'.".to_string()
+    ));
 
     Ok(())
 }
 
-/// Run inference on the loaded model
-///
-/// Returns generated text based on the prompt
+/// Run text generation on the currently-loaded model.
 pub async fn run_inference(
     prompt: &str,
     max_tokens: usize,
 ) -> Result<String, TimoroError> {
     tracing::info!(
-        "Running inference with prompt length: {}, max_tokens: {}",
+        "Inference: prompt_len={} max_tokens={}",
         prompt.len(),
         max_tokens
     );
 
-    // Check if a model is loaded — proceed with stub if not (no local model file)
-    let cache = MODEL_CACHE.read().await;
-    let model_name = cache.clone().unwrap_or_else(|| "stub".to_string());
-    drop(cache);
-
-    if model_name == "stub" {
-        tracing::warn!("No local model loaded — returning stub inference response");
+    #[cfg(feature = "llm")]
+    {
+        let mut guard = LLAMA.lock().await;
+        if let Some(state) = guard.as_mut() {
+            return candle_infer::generate(state, prompt, max_tokens)
+                .map_err(|e| TimoroError::LlmError(format!("Generation failed: {e}")));
+        }
     }
 
-    // For now, return a placeholder response
-    // Full Candle implementation requires:
-    // 1. Load tokenizer
-    // 2. Tokenize prompt
-    // 3. Initialize model forward pass
-    // 4. Generate tokens with sampling
-    // 5. Detokenize output
+    // No model loaded
+    let current = LOADED_MODEL.read().await;
+    if current.is_none() {
+        return Err(TimoroError::LlmError(
+            "No local model loaded. Run `timoro init` or set provider to \
+             'claude', 'openai', 'gemini', or 'ollama' in timoro.config.ts."
+                .to_string(),
+        ));
+    }
 
-    let response = format!(
-        "Response based on: {}... (generated {} tokens)",
-        &prompt[..std::cmp::min(50, prompt.len())],
-        max_tokens
-    );
+    Err(TimoroError::LlmError(
+        "LLM feature not enabled in this build.".to_string()
+    ))
+}
 
-    tracing::debug!("Inference completed: {} chars generated", response.len());
-
-    Ok(response)
+/// Returns true when a local model is loaded and ready for inference
+pub fn is_model_loaded() -> bool {
+    LOADED_MODEL
+        .try_read()
+        .map(|g| g.is_some())
+        .unwrap_or(false)
 }

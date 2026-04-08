@@ -111,12 +111,9 @@ pub async fn add_documents(
     let mut store = VECTOR_STORE.write().await;
 
     for (doc, embedding) in docs {
-        if embedding.len() != 1024 {
-            tracing::warn!(
-                "Document {} has embedding of size {} (expected 1024)",
-                doc.id,
-                embedding.len()
-            );
+        if embedding.is_empty() {
+            tracing::warn!("Document {} has empty embedding — skipped", doc.id);
+            continue;
         }
 
         store.embeddings.insert(doc.id.clone(), embedding);
@@ -144,9 +141,9 @@ pub async fn semantic_search(
 ) -> Result<RetrievalResult, TimoroError> {
     tracing::info!("Semantic search with top_k={}", top_k);
 
-    if query_embedding.len() != 1024 {
+    if query_embedding.is_empty() {
         return Err(TimoroError::RetrievalError(
-            format!("Query embedding has wrong dimension: {} (expected 1024)", query_embedding.len())
+            "Query embedding is empty".to_string()
         ));
     }
 

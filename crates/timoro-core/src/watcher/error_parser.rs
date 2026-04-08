@@ -7,7 +7,6 @@
 //! - Rust panics
 //! - Generic format: file:line:column
 
-use crate::error::TimoroError;
 use regex::Regex;
 
 pub struct ErrorParser;

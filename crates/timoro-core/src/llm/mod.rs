@@ -17,18 +17,21 @@ pub struct LlmResponse {
     pub model: String,
 }
 
-/// Initialize LLM module
-///
-/// Loads default model if available. Gracefully skips if model file not found
-/// (external provider will be used instead).
+/// Initialize LLM module — embeddings + optional local inference model
 pub async fn init() -> Result<(), TimoroError> {
     tracing::info!("Initializing LLM module");
 
-    // Try to load the default model — skip gracefully if not found
+    // Always initialize the embedding model (gracefully degrades if files missing)
+    embeddings::init_embeddings().await?;
+
+    // Try to load the default inference model — skip gracefully if not found
     match inference::load_model("llama-3.2-1b-q8").await {
-        Ok(()) => tracing::info!("LLM module initialized with local model"),
+        Ok(()) => tracing::info!("LLM: local inference model loaded"),
         Err(TimoroError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!("Local model not found — local inference unavailable. Use external provider.");
+            tracing::warn!(
+                "LLM: local model not found — \
+                 configure an external provider or run `timoro init` to download."
+            );
         }
         Err(e) => return Err(e),
     }
@@ -36,11 +39,19 @@ pub async fn init() -> Result<(), TimoroError> {
     Ok(())
 }
 
-/// Generate embeddings for text
-///
-/// Returns a 1024-dimensional vector
+/// Return true if local inference is available (model loaded)
+pub fn is_local_inference_ready() -> bool {
+    inference::is_model_loaded()
+}
+
+/// Return true if real BERT embeddings are active
+pub fn is_real_embeddings_ready() -> bool {
+    embeddings::is_real_model_loaded()
+}
+
+/// Generate embedding for text ({EMBEDDING_DIM}-dim)
 pub async fn embed(text: &str) -> Result<Vec<f32>, TimoroError> {
-    tracing::debug!("Generating embedding for text (len={})", text.len());
+    tracing::debug!("Embedding: text len={}", text.len());
     embeddings::generate_embedding(text).await
 }
 

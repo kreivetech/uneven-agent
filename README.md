@@ -32,10 +32,12 @@
 
 | Item | Minimum | Recommended |
 |---|---|---|
-| Node.js | v18 | v20+ |
+| Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
-| Disk | 2 GB (model) | 4 GB+ |
+| Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
 | OS | Linux, macOS, Windows (WSL2) | Linux / macOS |
+
+> **ESM package** — Timoro uses `"type": "module"`. Your project must use ESM (`import/export`) or use dynamic `import('timoro')` in CommonJS.
 
 ## Installation
 
@@ -52,7 +54,7 @@ npx timoro init
 ## Quick Start
 
 ```bash
-# 1. Initialize
+# 1. Initialize — choose AI provider, download models interactively
 timoro init
 
 # 2. Index your knowledge base
@@ -77,6 +79,19 @@ timoro pentest
 timoro ci
 ```
 
+### Provider Setup
+
+`timoro init` walks you through selecting a provider and downloading required models:
+
+- **Local** — downloads `all-MiniLM-L6-v2` embeddings (~90 MB) + `Llama-3.2-1B-Instruct-Q8` (~1.4 GB)
+- **Ollama** — downloads embeddings only; run `ollama pull llama3.2` separately
+- **Cloud providers** — downloads embeddings only; set the corresponding env var:
+  ```bash
+  export ANTHROPIC_API_KEY=sk-ant-...   # Claude
+  export OPENAI_API_KEY=sk-...          # OpenAI
+  export GOOGLE_API_KEY=AI...           # Gemini
+  ```
+
 ## Configuration
 
 Create `timoro.config.ts` in your project root:
@@ -87,8 +102,8 @@ import { TimoroConfig } from 'timoro'
 const config: TimoroConfig = {
   brain: {
     provider: 'local',          // 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
-    model: 'llama3.2',
-    apiKey: process.env.AI_KEY, // only for external providers
+    model: 'llama-3.2-1b-q8',  // local: 'llama-3.2-1b-q8' | ollama: 'llama3.2' | cloud: model id
+    apiKey: process.env.AI_KEY, // only for cloud providers (openai, claude, gemini)
     temperature: 0.3,
     maxTokens: 2048,
   },
@@ -124,13 +139,15 @@ export default config
 ### Core
 
 ```bash
-timoro init                      # Initialize project
-timoro start                     # Start full agent (watch + fixes)
-timoro watch --cmd "npm run dev" # Watch terminal only
-timoro index                     # Index knowledge base
-timoro ask "query"               # Query knowledge base
-timoro log                       # View log
-timoro reset                     # Clear cache and re-index
+timoro init                    # Initialize project (interactive provider setup + model download)
+timoro start                   # Start full agent (watch + fixes)
+timoro watch "npm run dev"     # Watch terminal only
+timoro index                   # Index knowledge base
+timoro ask "query"             # Query knowledge base
+timoro log                     # View log
+timoro reset                   # Clear cache and re-index
+timoro undo                    # Undo last applied fix
+timoro restore                 # Restore file from backup
 ```
 
 ### Malware Scanner
@@ -229,7 +246,7 @@ Exit code 0 = pass, exit code 1 = fail. Writes `.timoro/ci-summary.json`.
 import { Timoro } from 'timoro'
 
 const ai = new Timoro({
-  brain: { provider: 'local', model: 'llama3.2' },
+  brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'npm run dev', autoFix: true },
 })
@@ -274,10 +291,10 @@ await ai.stop()
 | Provider | Config | Requires |
 |---|---|---|
 | **Local (default)** | `provider: 'local'` | Nothing — model downloads automatically |
-| **OpenAI** | `provider: 'openai'` | `openai` package + API key |
-| **Anthropic Claude** | `provider: 'claude'` | `@anthropic-ai/sdk` + API key |
-| **Google Gemini** | `provider: 'gemini'` | `@google/generative-ai` + API key |
-| **Ollama** | `provider: 'ollama'` | Ollama running locally |
+| **OpenAI** | `provider: 'openai'` | `OPENAI_API_KEY` env var |
+| **Anthropic Claude** | `provider: 'claude'` | `ANTHROPIC_API_KEY` env var |
+| **Google Gemini** | `provider: 'gemini'` | `GOOGLE_API_KEY` env var |
+| **Ollama** | `provider: 'ollama'` | Ollama running locally (`ollama pull llama3.2`) |
 
 ## Architecture
 
@@ -292,7 +309,7 @@ Your machine
 │
 └── Rust core (high-performance engine)
     ├── LLM inference    (Candle — LLaMA 3.2)
-    ├── Embeddings       (Candle + tokenizers, 1024-dim)
+    ├── Embeddings       (Candle + tokenizers, 384-dim, all-MiniLM-L6-v2)
     ├── Vector store     (usearch HNSW, persists to .timoro/vectors.usearch)
     ├── Terminal watcher (tokio::process)
     ├── File watcher     (notify crate)
@@ -320,7 +337,7 @@ Your machine
 - **CLI**: Commander.js
 - **Database**: knex (PostgreSQL, MySQL, SQLite), mongodb driver
 - **Document Parsing**: pdf-parse, mammoth
-- **HTTP**: undici
+- **HTTP**: native `fetch` (Node.js 18+)
 - **Web Scraping**: cheerio
 - **Spreadsheets**: exceljs
 - **Executable packaging**: pkg

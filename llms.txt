@@ -41,7 +41,7 @@ timoro init
 import { Timoro } from 'timoro'
 
 const ai = new Timoro({
-  brain: { provider: 'local', model: 'llama3.2' },
+  brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
   knowledge: { dirs: ['./src'], db: { url: process.env.DATABASE_URL } },
   watch: { terminal: 'npm run dev', autoFix: true },
   pentester: { enabled: true, mode: 'static' },
@@ -70,7 +70,7 @@ interface TimoroConfig {
 ```
 timoro init                   — initialize timoro in current project
 timoro start                  — start the full agent
-timoro watch                  — start terminal watcher
+timoro watch "npm run dev"    — start terminal watcher for a specific command
 timoro index                  — index all knowledge sources
 timoro ask "query"            — query the knowledge base directly
 timoro scan                   — scan for malware and compromised deps
@@ -101,11 +101,11 @@ ai.on('indexed', handler)           // Indexing completed
 
 | Provider | Model | Requires |
 |---|---|---|
-| local | llama3.2 | nothing |
-| openai | gpt-4, gpt-4o | openai package + API key |
-| claude | sonnet, opus | @anthropic-ai/sdk + API key |
-| gemini | pro, flash | @google/generative-ai + API key |
-| ollama | any local model | ollama running locally |
+| local | llama-3.2-1b-q8 | nothing — model downloaded via `timoro init` |
+| openai | gpt-4o, gpt-4o-mini | `OPENAI_API_KEY` env var |
+| claude | claude-sonnet-4-6 | `ANTHROPIC_API_KEY` env var |
+| gemini | gemini-2.0-flash | `GOOGLE_API_KEY` env var |
+| ollama | any local model | ollama running locally (`ollama pull llama3.2`) |
 
 ## Malware Scanner
 
@@ -189,7 +189,7 @@ Lock auto-releases after timeoutMs (default: 30s).
 Three layers:
 1. TypeScript Layer — Public API + CLI (src/)
 2. napi-rs Bridge — Native Rust binding (no subprocess overhead)
-3. Rust Core — LLM inference (Candle), embeddings (1024-dim), vector store (usearch HNSW), terminal spawning (tokio), file watching (notify), error parser (7 languages), auto-fix (similar crate), pentester
+3. Rust Core — LLM inference (Candle GGUF), embeddings (384-dim, all-MiniLM-L6-v2), vector store (usearch HNSW), terminal spawning (tokio), file watching (notify), error parser (7 languages), auto-fix (similar crate), pentester
 
 ## Technology Stack
 

@@ -320,7 +320,7 @@ interface PentestScope {
 
 ```typescript
 const config: TimoroConfig = {
-  brain: { provider: 'local', model: 'llama3.2' },
+  brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
 }
 ```
 
@@ -411,13 +411,13 @@ Clears vector store and cache. `--snapshot` rolls back to a specific file snapsh
 
 ## Brain Providers
 
-| Provider | Package | Config |
+| Provider | Requires | Config |
 |---|---|---|
-| local | built-in | `provider: 'local', model: 'llama3.2'` |
-| openai | `npm i openai` | `provider: 'openai', model: 'gpt-4', apiKey: ...` |
-| claude | `npm i @anthropic-ai/sdk` | `provider: 'claude', model: 'claude-opus', apiKey: ...` |
-| gemini | `npm i @google/generative-ai` | `provider: 'gemini', model: 'gemini-pro', apiKey: ...` |
-| ollama | ollama running locally | `provider: 'ollama', model: 'llama2'` |
+| local | model downloaded via `timoro init` | `provider: 'local', model: 'llama-3.2-1b-q8'` |
+| openai | `OPENAI_API_KEY` env var | `provider: 'openai', model: 'gpt-4o-mini', apiKey: ...` |
+| claude | `ANTHROPIC_API_KEY` env var | `provider: 'claude', model: 'claude-sonnet-4-6', apiKey: ...` |
+| gemini | `GOOGLE_API_KEY` env var | `provider: 'gemini', model: 'gemini-2.0-flash', apiKey: ...` |
+| ollama | ollama running locally | `provider: 'ollama', model: 'llama3.2'` |
 
 ---
 

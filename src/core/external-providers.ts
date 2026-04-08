@@ -1,7 +1,8 @@
 /**
  * External LLM provider integrations - Phase 5
  *
- * Supports: OpenAI, Claude, Gemini, Ollama
+ * Supports: OpenAI, Claude (Anthropic), Gemini (Google), Ollama
+ * Uses native Node.js fetch — no extra packages required.
  */
 
 import { Logger } from './logger/index.js'
@@ -13,6 +14,47 @@ export interface ProviderResponse {
   provider: string
 }
 
+// ─── Response shapes ─────────────────────────────────────────────────────────
+
+interface OpenAIResponse {
+  choices: Array<{ message: { content: string } }>
+  usage: { total_tokens: number }
+  model: string
+}
+
+interface ClaudeResponse {
+  content: Array<{ type: string; text: string }>
+  usage: { input_tokens: number; output_tokens: number }
+  model: string
+}
+
+interface GeminiCandidate {
+  content: { parts: Array<{ text: string }> }
+}
+
+interface GeminiResponse {
+  candidates: GeminiCandidate[]
+  usageMetadata?: { totalTokenCount: number }
+}
+
+interface OllamaResponse {
+  response: string
+  model: string
+  eval_count?: number
+  prompt_eval_count?: number
+}
+
+// ─── Defaults ─────────────────────────────────────────────────────────────────
+
+const DEFAULT_MODELS: Record<string, string> = {
+  openai: 'gpt-4o-mini',
+  claude: 'claude-sonnet-4-6',
+  gemini: 'gemini-2.0-flash',
+  ollama: 'llama3.2',
+}
+
+// ─── Main class ──────────────────────────────────────────────────────────────
+
 export class ExternalProviders {
   private logger: Logger
 
@@ -21,7 +63,7 @@ export class ExternalProviders {
   }
 
   /**
-   * Route inference to appropriate external provider
+   * Route inference to the configured external provider
    */
   async infer(
     prompt: string,
@@ -29,148 +71,213 @@ export class ExternalProviders {
     model: string,
     maxTokens: number = 512
   ): Promise<ProviderResponse> {
-    this.logger.info(`External: Routing to ${provider} (model: ${model})`)
+    const resolvedModel = model || DEFAULT_MODELS[provider] || 'default'
+    this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens`)
 
     try {
       switch (provider) {
-        case 'openai':
-          return await this.inferOpenAI(prompt, model, maxTokens)
-
-        case 'claude':
-          return await this.inferClaude(prompt, model, maxTokens)
-
-        case 'gemini':
-          return await this.inferGemini(prompt, model, maxTokens)
-
-        case 'ollama':
-          return await this.inferOllama(prompt, model, maxTokens)
-
-        default:
-          throw new Error(`Unknown provider: ${provider}`)
+        case 'openai':  return await this.inferOpenAI(prompt, resolvedModel, maxTokens)
+        case 'claude':  return await this.inferClaude(prompt, resolvedModel, maxTokens)
+        case 'gemini':  return await this.inferGemini(prompt, resolvedModel, maxTokens)
+        case 'ollama':  return await this.inferOllama(prompt, resolvedModel, maxTokens)
+        default:        throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      this.logger.error(`External provider ${provider} failed: ${message}`)
       throw new Error(`Provider ${provider} failed: ${message}`)
     }
   }
 
-  /**
-   * OpenAI API integration
-   */
+  // ─── OpenAI ────────────────────────────────────────────────────────────────
+
   private async inferOpenAI(
     prompt: string,
     model: string,
     maxTokens: number
   ): Promise<ProviderResponse> {
     const apiKey = process.env.OPENAI_API_KEY
+    if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
 
-    if (!apiKey) {
-      throw new Error('OPENAI_API_KEY environment variable not set')
+    this.logger.debug(`OpenAI: POST /v1/chat/completions model=${model}`)
+
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: maxTokens,
+        temperature: 0.3,
+      }),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      throw new Error(`OpenAI HTTP ${res.status}: ${err}`)
     }
 
-    this.logger.debug(`OpenAI: Sending request to ${model}`)
+    const data = await res.json() as OpenAIResponse
+    const content = data.choices[0]?.message?.content ?? ''
 
-    // Stub implementation - would use openai package in production
+    this.logger.debug(`OpenAI: ${data.usage?.total_tokens ?? 0} tokens used`)
+
     return {
-      content: `[OpenAI ${model}] Stub response to: ${prompt.substring(0, 50)}...`,
-      tokensUsed: maxTokens,
-      model,
+      content,
+      tokensUsed: data.usage?.total_tokens ?? 0,
+      model: data.model ?? model,
       provider: 'openai',
     }
   }
 
-  /**
-   * Claude (Anthropic) API integration
-   */
+  // ─── Claude (Anthropic) ────────────────────────────────────────────────────
+
   private async inferClaude(
     prompt: string,
     model: string,
     maxTokens: number
   ): Promise<ProviderResponse> {
     const apiKey = process.env.ANTHROPIC_API_KEY
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set')
 
-    if (!apiKey) {
-      throw new Error('ANTHROPIC_API_KEY environment variable not set')
+    this.logger.debug(`Claude: POST /v1/messages model=${model}`)
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      throw new Error(`Anthropic HTTP ${res.status}: ${err}`)
     }
 
-    this.logger.debug(`Claude: Sending request to ${model}`)
+    const data = await res.json() as ClaudeResponse
+    const content = data.content
+      .filter(b => b.type === 'text')
+      .map(b => b.text)
+      .join('')
 
-    // Stub implementation - would use @anthropic-ai/sdk in production
-    return {
-      content: `[Claude ${model}] Stub response to: ${prompt.substring(0, 50)}...`,
-      tokensUsed: maxTokens,
-      model,
-      provider: 'claude',
-    }
+    const tokensUsed = (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
+    this.logger.debug(`Claude: ${tokensUsed} tokens used`)
+
+    return { content, tokensUsed, model: data.model ?? model, provider: 'claude' }
   }
 
-  /**
-   * Google Gemini API integration
-   */
+  // ─── Google Gemini ─────────────────────────────────────────────────────────
+
   private async inferGemini(
     prompt: string,
     model: string,
     maxTokens: number
   ): Promise<ProviderResponse> {
     const apiKey = process.env.GOOGLE_API_KEY
+    if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
 
-    if (!apiKey) {
-      throw new Error('GOOGLE_API_KEY environment variable not set')
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
+    this.logger.debug(`Gemini: POST models/${model}:generateContent`)
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          maxOutputTokens: maxTokens,
+          temperature: 0.3,
+        },
+      }),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      throw new Error(`Gemini HTTP ${res.status}: ${err}`)
     }
 
-    this.logger.debug(`Gemini: Sending request to ${model}`)
+    const data = await res.json() as GeminiResponse
+    const content = data.candidates
+      .flatMap(c => c.content.parts)
+      .map(p => p.text)
+      .join('')
 
-    // Stub implementation - would use @google/generative-ai in production
-    return {
-      content: `[Gemini ${model}] Stub response to: ${prompt.substring(0, 50)}...`,
-      tokensUsed: maxTokens,
-      model,
-      provider: 'gemini',
-    }
+    const tokensUsed = data.usageMetadata?.totalTokenCount ?? 0
+    this.logger.debug(`Gemini: ${tokensUsed} tokens used`)
+
+    return { content, tokensUsed, model, provider: 'gemini' }
   }
 
-  /**
-   * Ollama local LLM integration
-   */
+  // ─── Ollama (local) ────────────────────────────────────────────────────────
+
   private async inferOllama(
     prompt: string,
     model: string,
     maxTokens: number
   ): Promise<ProviderResponse> {
-    const ollamaUrl = process.env.OLLAMA_API || 'http://localhost:11434'
+    const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
+    const endpoint = `${baseUrl}/api/generate`
 
-    this.logger.debug(`Ollama: Connecting to ${ollamaUrl}`)
+    this.logger.debug(`Ollama: POST ${endpoint} model=${model}`)
 
-    // Stub implementation - would use HTTP to Ollama API in production
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        prompt,
+        stream: false,
+        options: { num_predict: maxTokens, temperature: 0.3 },
+      }),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      if (res.status === 404) {
+        throw new Error(`Ollama model '${model}' not found. Run: ollama pull ${model}`)
+      }
+      throw new Error(`Ollama HTTP ${res.status}: ${err}`)
+    }
+
+    const data = await res.json() as OllamaResponse
+    const tokensUsed = (data.eval_count ?? 0) + (data.prompt_eval_count ?? 0)
+    this.logger.debug(`Ollama: ${tokensUsed} tokens generated`)
+
     return {
-      content: `[Ollama ${model}] Stub response to: ${prompt.substring(0, 50)}...`,
-      tokensUsed: maxTokens,
-      model,
+      content: data.response,
+      tokensUsed,
+      model: data.model ?? model,
       provider: 'ollama',
     }
   }
 
+  // ─── Utilities ─────────────────────────────────────────────────────────────
+
   /**
-   * Check provider availability
+   * Check if a provider is available (API key present or service reachable)
    */
   async checkProviderAvailability(provider: string): Promise<boolean> {
     try {
       switch (provider) {
-        case 'openai':
-          return !!process.env.OPENAI_API_KEY
-
-        case 'claude':
-          return !!process.env.ANTHROPIC_API_KEY
-
-        case 'gemini':
-          return !!process.env.GOOGLE_API_KEY
-
-        case 'ollama':
-          // Would check HTTP connectivity to Ollama in production
-          return true
-
-        default:
-          return false
+        case 'openai':  return !!process.env.OPENAI_API_KEY
+        case 'claude':  return !!process.env.ANTHROPIC_API_KEY
+        case 'gemini':  return !!process.env.GOOGLE_API_KEY
+        case 'ollama': {
+          const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
+          const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(2000) })
+          return res.ok
+        }
+        default: return false
       }
     } catch {
       return false
@@ -178,21 +285,17 @@ export class ExternalProviders {
   }
 
   /**
-   * List available providers
+   * List all currently available external providers
    */
   async getAvailableProviders(): Promise<string[]> {
-    const providers = ['openai', 'claude', 'gemini', 'ollama']
-    const available: string[] = []
-
-    for (const provider of providers) {
-      const isAvailable = await this.checkProviderAvailability(provider)
-
-      if (isAvailable) {
-        available.push(provider)
-      }
-    }
-
-    this.logger.info(`Available external providers: ${available.join(', ')}`)
+    const checks = await Promise.all(
+      ['openai', 'claude', 'gemini', 'ollama'].map(async p => ({
+        p,
+        ok: await this.checkProviderAvailability(p),
+      }))
+    )
+    const available = checks.filter(c => c.ok).map(c => c.p)
+    this.logger.info(`Available external providers: ${available.join(', ') || 'none'}`)
     return available
   }
 }

@@ -5,6 +5,32 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-04-08
+
+### Added — Real LLM Engine
+
+- **Candle BERT embeddings**: real 384-dim sentence vectors via `all-MiniLM-L6-v2` (safetensors + tokenizer.json). Replaces hash-based fallback for semantic search.
+- **Candle GGUF inference**: real LLaMA 3.2 1B Q8 local inference via `candle-transformers`. Greedy decoding, configurable max-tokens.
+- **Real terminal watcher**: `tokio::process::Command` spawns dev server, `tokio::sync::mpsc` channel streams stdout + stderr concurrently to TypeScript layer.
+- **Real external providers**: `OpenAI`, `Anthropic Claude`, `Google Gemini`, `Ollama` — all use native Node.js `fetch` (no extra SDK packages required).
+- **Interactive `timoro init`**: prompts provider choice (1–5), downloads embedding model (~90 MB) and optionally LLaMA 3.2 1B Q8 (~1.4 GB) from HuggingFace with progress bars.
+- **`timoro watch <cmd>`**: command now fully wired to Timoro engine (was a no-op stub).
+- `FileWatcher` class exported from public API for programmatic use.
+
+### Fixed
+
+- `retrieval/mod.rs`: removed hardcoded 1024-dim assertion — now compatible with 384-dim BERT vectors.
+- `port_scanner.rs`: removed unused `ToSocketAddrs` import.
+- `error_parser.rs`: removed unused `TimoroError` import.
+- Brain providers table in docs: removed incorrect `openai`/`@anthropic-ai/sdk`/`@google/generative-ai` package requirements.
+
+### Changed
+
+- Embedding dimension: 1024 → **384** (all-MiniLM-L6-v2 output size).
+- Local model name: `llama3.2` → `llama-3.2-1b-q8` (matches GGUF filename).
+- Rust `llm` feature enabled by default (`default = ["llm"]`).
+- `crate-type = ["cdylib", "rlib"]` — enables both Node.js addon and Rust library builds.
+
 ## [0.5.0] - 2026-04-08
 
 ### Breaking — Full ESM Migration
