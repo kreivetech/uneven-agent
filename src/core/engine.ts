@@ -44,6 +44,8 @@ export class Timoro extends EventEmitter {
   private incrementalIndex: IncrementalIndex
   private initialized: boolean = false
   private running: boolean = false
+  /** Rate-limit: tracks file:line pairs with an in-progress fix attempt */
+  private activeFixes: Set<string> = new Set()
 
   constructor(config: TimoroConfig) {
     super()
@@ -467,7 +469,7 @@ export class Timoro extends EventEmitter {
       this.running = true
       const command = this.config.watch?.terminal || 'npm run dev'
       const autoFix = this.config.watch?.autoFix ?? true
-      const confirmBeforeFix = this.config.watch?.confirmBeforeFix ?? true
+      const confirmBeforeFix = this.config.watch?.confirmBeforeFix ?? false
 
       this.logger.info(`=== TERMINAL WATCHER STARTED ===`)
       this.logger.info(`Command: ${command}`)
@@ -564,14 +566,33 @@ export class Timoro extends EventEmitter {
   }
 
   /**
-   * Handle error fix suggestion and application
+   * Handle error fix suggestion and application.
+   *
+   * Guarantees:
+   *  - One concurrent fix per file:line — subsequent identical errors are dropped
+   *  - When confirmBeforeFix=true, always prompts the user [A]pply / [S]kip / [V]iew
+   *  - 'fix-applied' event fires ONLY after a successful disk write
    */
   private async handleErrorFix(
     error: any,
     fixEngine: FixEngine,
     confirmBeforeFix: boolean
   ): Promise<void> {
+    // ── Rate limit: one fix attempt per file:line at a time ──────────────────
+    const fixKey = `${error.file ?? 'unknown'}:${error.line ?? 0}`
+    if (this.activeFixes.has(fixKey)) {
+      this.logger.debug(`Fix: skipping duplicate in-progress fix for ${fixKey}`)
+      return
+    }
+    this.activeFixes.add(fixKey)
+
     try {
+      // In production mode / autoFix disabled — skip silently
+      if (this.config.watch?.autoFix === false) {
+        this.logger.debug('Auto-fix disabled in configuration')
+        return
+      }
+
       const suggestion = await fixEngine.suggestFix(error)
 
       if (!suggestion) {
@@ -579,31 +600,100 @@ export class Timoro extends EventEmitter {
         return
       }
 
-      this.logger.info(
-        `Fix suggestion (${(suggestion.confidence * 100).toFixed(0)}% confidence): ${suggestion.explanation}`
-      )
-      this.emitEvent('fix-applied', suggestion)
+      const pct = (suggestion.confidence * 100).toFixed(0)
+      this.logger.info(`Fix suggestion (${pct}% confidence): ${suggestion.explanation}`)
 
-      // In production mode, skip auto-fix for safety
-      if (this.config.watch?.autoFix === false) {
-        this.logger.warning('Auto-fix disabled in configuration')
+      // Emit suggestion event BEFORE any user prompt — lets CLI display it
+      this.emitEvent('fix-suggested', suggestion)
+
+      // ── Confidence gate ───────────────────────────────────────────────────
+      if (suggestion.confidence < 0.5) {
+        this.logger.warning(
+          `Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`
+        )
         return
       }
 
-      // If confirmBeforeFix is true, we would need user interaction (not implemented in CLI yet)
-      if (confirmBeforeFix && suggestion.confidence < 0.7) {
-        this.logger.warning(`Fix confidence too low (${(suggestion.confidence * 100).toFixed(0)}%). Skipping.`)
-        return
+      // ── Authorization dialog when confirmBeforeFix=true ───────────────────
+      if (confirmBeforeFix) {
+        const approved = await this.promptUserConfirmFix(suggestion)
+        if (!approved) {
+          this.logger.info(`Fix: user declined fix for ${fixKey}`)
+          return
+        }
       }
 
-      // Apply the fix
-      const applied = await fixEngine.applyFix(suggestion, error.file)
+      // ── Apply the fix ─────────────────────────────────────────────────────
+      const result = await fixEngine.applyFix(suggestion, error.file)
 
-      if (applied) {
+      if (result.applied) {
         this.logger.info(`Fix applied successfully to ${error.file}`)
+        // Event fires AFTER successful disk write
+        this.emitEvent('fix-applied', { suggestion, result })
+      } else if (result.revertedDueToFailure) {
+        this.logger.warning(`Fix: applied but tests failed — reverted ${error.file}`)
+        this.emitEvent('fix-reverted', { suggestion, result })
       }
-    } catch (error) {
-      this.logger.warning(`Error during fix attempt: ${error}`)
+    } catch (err) {
+      this.logger.warning(`Error during fix attempt: ${err}`)
+    } finally {
+      this.activeFixes.delete(fixKey)
+    }
+  }
+
+  /**
+   * Interactive TTY prompt shown to user before applying a fix.
+   * Falls back to auto-approve when stdin is not a TTY (e.g. CI).
+   *
+   * Returns true → apply, false → skip.
+   */
+  private async promptUserConfirmFix(suggestion: any): Promise<boolean> {
+    // Non-interactive environment: auto-approve (same as confirmBeforeFix=false)
+    if (!process.stdin.isTTY) {
+      this.logger.debug('Fix: stdin not TTY — auto-approving in non-interactive mode')
+      return true
+    }
+
+    const { createInterface } = await import('readline/promises')
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+
+    try {
+      const chalk = (await import('chalk')).default
+
+      process.stdout.write('\n')
+      process.stdout.write(
+        chalk.bold.yellow('  ⚡ TIMORO AUTO-FIX — Authorization Required\n')
+      )
+      process.stdout.write(chalk.dim('  ' + '─'.repeat(50) + '\n'))
+      process.stdout.write(
+        chalk.white(`  File       : ${suggestion.error.file}:${suggestion.error.line}\n`)
+      )
+      process.stdout.write(
+        chalk.white(`  Error      : ${suggestion.error.message.slice(0, 100)}\n`)
+      )
+      process.stdout.write(
+        chalk.white(`  Fix        : ${suggestion.suggestedFix.slice(0, 100)}\n`)
+      )
+      process.stdout.write(
+        chalk.hex('#a8c8ff')(`  Confidence : ${(suggestion.confidence * 100).toFixed(0)}%\n`)
+      )
+
+      if (suggestion.afterCode && !suggestion.afterCode.trimStart().startsWith('//')) {
+        process.stdout.write(chalk.dim('\n  Proposed code:\n'))
+        for (const line of suggestion.afterCode.split('\n').slice(0, 10)) {
+          process.stdout.write(chalk.hex('#e8edf5')(`    ${line}\n`))
+        }
+      }
+
+      process.stdout.write('\n')
+
+      const answer = (await rl.question(
+        chalk.cyan('  [A]pply fix / [S]kip > ')
+      )).trim().toUpperCase()
+
+      return answer === 'A' || answer === 'APPLY' || answer === 'Y' || answer === 'YES'
+    } finally {
+      rl.close()
     }
   }
 

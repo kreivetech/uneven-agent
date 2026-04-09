@@ -427,13 +427,94 @@ function parseGenericErrors(lines: string[]): ParsedError[] {
 }
 
 /**
- * Get surrounding context lines
+ * Get surrounding context lines from terminal output
  */
 function getContext(lines: string[], lineNum: number, contextLines = 2): string[] {
   const start = Math.max(0, lineNum - 1 - contextLines)
   const end = Math.min(lines.length, lineNum + contextLines)
 
   return lines.slice(start, end)
+}
+
+/**
+ * Read the enclosing code block from the actual source file on disk.
+ *
+ * Strategy:
+ *  1. Walk backwards from errorLine to find the start of the enclosing
+ *     function/class/method (keyword boundary or brace depth reset).
+ *  2. Walk forwards to find the matching closing brace.
+ *  3. Fall back to ±30 lines if no block boundary is found.
+ *
+ * Returns { lines, startLine } where startLine is 1-indexed.
+ */
+export async function readCodeBlockFromFile(
+  filePath: string,
+  errorLine: number,
+  maxBlockLines = 80
+): Promise<{ lines: string[]; startLine: number } | null> {
+  try {
+    const { readFile } = await import('fs/promises')
+    const content = await readFile(filePath, 'utf-8')
+    const all = content.split('\n')
+
+    if (all.length === 0) return null
+
+    const errIdx = Math.min(Math.max(errorLine - 1, 0), all.length - 1)
+
+    // ── Walk backwards to find block start ────────────────────────────────────
+    // Look for a function/class/method declaration within 60 lines above
+    const BLOCK_START_PATTERN =
+      /^\s*(export\s+)?(default\s+)?(async\s+)?function\s+\w+|^\s*(export\s+)?(abstract\s+)?class\s+\w+|^\s*(private|public|protected|static|async|override)?\s*(async\s+)?\w+\s*\(.*\)\s*(:\s*\S+)?\s*\{/
+
+    let blockStart = errIdx
+    let braceDepth = 0
+
+    for (let i = errIdx; i >= Math.max(0, errIdx - 60); i--) {
+      const line = all[i]
+      // Count braces on this line
+      for (const ch of line) {
+        if (ch === '}') braceDepth++
+        else if (ch === '{') braceDepth--
+      }
+      // If we went below 0 depth, this line opens an enclosing block
+      if (braceDepth < 0) {
+        blockStart = i
+        break
+      }
+      // Explicit function/class keyword is a reliable start signal
+      if (BLOCK_START_PATTERN.test(line) && i < errIdx) {
+        blockStart = i
+        break
+      }
+    }
+
+    // ── Walk forwards to find block end ───────────────────────────────────────
+    braceDepth = 0
+    let blockEnd = errIdx
+
+    for (let i = blockStart; i < Math.min(all.length, blockStart + maxBlockLines); i++) {
+      const line = all[i]
+      for (const ch of line) {
+        if (ch === '{') braceDepth++
+        else if (ch === '}') braceDepth--
+      }
+      blockEnd = i
+      if (braceDepth <= 0 && i > blockStart) break
+    }
+
+    // ── Fallback: ±30 lines if block detection found nothing useful ───────────
+    if (blockEnd - blockStart < 2) {
+      blockStart = Math.max(0, errIdx - 30)
+      blockEnd   = Math.min(all.length - 1, errIdx + 30)
+    }
+
+    return {
+      lines: all.slice(blockStart, blockEnd + 1),
+      startLine: blockStart + 1,
+    }
+  } catch {
+    return null
+  }
 }
 
 /**

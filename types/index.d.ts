@@ -140,7 +140,9 @@ export interface RetrievalResult {
 
 export type EventType =
   | 'error-detected'
+  | 'fix-suggested'
   | 'fix-applied'
+  | 'fix-reverted'
   | 'pentest-finding'
   | 'indexed'
   | 'warning'

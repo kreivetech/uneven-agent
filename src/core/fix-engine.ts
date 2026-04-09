@@ -5,7 +5,7 @@
  */
 
 import { Logger } from './logger/index.js'
-import { ParsedError } from './error-parser.js'
+import { ParsedError, readCodeBlockFromFile } from './error-parser.js'
 import { SnapshotManager } from './snapshot.js'
 import { GitManager } from './git-manager.js'
 import { TestRunner, TestResult } from './test-runner.js'
@@ -118,13 +118,25 @@ export class FixEngine {
       })
       .join('\n\n')
 
+    // Prefer real code block from disk over the 2-line terminal context
+    let codeContextLines = error.context
+    let contextStartLine = Math.max(1, error.line - error.context.length)
+
+    if (error.file) {
+      const block = await readCodeBlockFromFile(error.file, error.line)
+      if (block) {
+        codeContextLines = block.lines
+        contextStartLine = block.startLine
+      }
+    }
+
     const errorBlock = [
       `Error code   : ${error.code}`,
       `Error type   : ${error.type}`,
       `File         : ${error.file}:${error.line}`,
       `Message      : ${error.message}`,
-      error.context.length > 0
-        ? `Code context :\n${error.context.map((l, i) => `  ${error.line - error.context.length + 1 + i} | ${l}`).join('\n')}`
+      codeContextLines.length > 0
+        ? `Code context :\n${codeContextLines.map((l, i) => `  ${contextStartLine + i} | ${l}`).join('\n')}`
         : '',
     ].filter(Boolean).join('\n')
 
@@ -729,16 +741,28 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
       }
 
       // 4. Write fix
-      const fixedContent = content
-        .split('\n')
-        .map((line, i) =>
-          i === errorLine ? line + ' // TODO: Apply fix: ' + fix.suggestedFix : line
+      //    - RAF + LLM fix with real afterCode → replace the error line
+      //    - Heuristic fix with comment-only afterCode → skip file write (suggestion is logged)
+      const isRealCode = fix.afterCode
+        && !fix.afterCode.trimStart().startsWith('//')
+        && fix.afterCode.trim() !== ''
+
+      if (!isRealCode) {
+        // No executable code to apply — surface suggestion without touching the file
+        this.logger.info(
+          `Fix: Suggestion available but no auto-apply code — manual action needed: ${fix.suggestedFix}`
         )
-        .join('\n')
+        await this.rollbackBranch(result.branch, originalBranch)
+        return result
+      }
+
+      const contentLines = content.split('\n')
+      contentLines[errorLine] = fix.afterCode
+      const fixedContent = contentLines.join('\n')
 
       await fs.writeFile(filePath, fixedContent, 'utf-8')
       result.applied = true
-      this.logger.info(`Fix: Applied to ${filePath}`)
+      this.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced)`)
 
       // 5. Run tests
       if (runTests) {
