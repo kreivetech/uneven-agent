@@ -14,6 +14,15 @@
 import { createRequire } from 'module'
 import { resolve, dirname, join } from 'path'
 import { fileURLToPath } from 'url'
+import { withTimeout } from './timeout.js'
+
+// ─── Timeout budgets ──────────────────────────────────────────────────────────
+// Embedding: fast pass through the model — 2 min covers cold-start on CPU
+const LLM_EMBED_TIMEOUT_MS  = 120_000
+// Inference: generating 300-500 tokens on CPU — 3 min
+const LLM_INFER_TIMEOUT_MS  = 180_000
+// External API calls: network round-trip + generation — 60 s
+const LLM_EXTERNAL_TIMEOUT_MS = 60_000
 
 const require = createRequire(import.meta.url)
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -126,7 +135,12 @@ export async function unloadLocalModel(): Promise<void> {
 export async function llmEmbed(text: string): Promise<number[]> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return JSON.parse(await nativeBinding.llmEmbed(text))
+    const raw = await withTimeout(
+      nativeBinding.llmEmbed(text) as Promise<string>,
+      LLM_EMBED_TIMEOUT_MS,
+      'llmEmbed',
+    )
+    return JSON.parse(raw)
   } catch (error) {
     throw new Error(`Failed to generate embedding: ${error}`)
   }
@@ -134,11 +148,16 @@ export async function llmEmbed(text: string): Promise<number[]> {
 
 export async function llmInfer(
   prompt: string,
-  maxTokens: number
+  maxTokens: number,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return JSON.parse(await nativeBinding.llmInfer(prompt, maxTokens))
+    const raw = await withTimeout(
+      nativeBinding.llmInfer(prompt, maxTokens) as Promise<string>,
+      LLM_INFER_TIMEOUT_MS,
+      'llmInfer',
+    )
+    return JSON.parse(raw)
   } catch (error) {
     throw new Error(`Failed to run inference: ${error}`)
   }
@@ -184,11 +203,16 @@ export async function externalInfer(
   prompt: string,
   provider: string,
   model: string,
-  maxTokens: number = 512
+  maxTokens: number = 512,
 ): Promise<{ content: string; tokens_used: number; model: string; provider: string }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return JSON.parse(await nativeBinding.externalInfer(prompt, provider, model, maxTokens))
+    const raw = await withTimeout(
+      nativeBinding.externalInfer(prompt, provider, model, maxTokens) as Promise<string>,
+      LLM_EXTERNAL_TIMEOUT_MS,
+      `externalInfer(${provider})`,
+    )
+    return JSON.parse(raw)
   } catch (error) {
     throw new Error(`Failed to call external provider: ${error}`)
   }

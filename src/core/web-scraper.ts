@@ -96,7 +96,12 @@ export class WebScraper {
   }
 
   /**
-   * Fetch wrapper with retry logic
+   * Fetch wrapper with retry logic.
+   *
+   * connectTimeout: TCP handshake deadline
+   * bodyTimeout:    time allowed to receive the full response body after headers
+   *                 (prevents slow-loris style hangs where the server sends 1 byte/s)
+   * headersTimeout: time allowed to receive response headers after the request is sent
    */
   private async fetch(url: string, retries = 2): Promise<any> {
     try {
@@ -106,7 +111,11 @@ export class WebScraper {
         headers: {
           'User-Agent': this.userAgent,
         },
-        dispatcher: new Agent({ connectTimeout: 10000 }),
+        dispatcher: new Agent({
+          connectTimeout:  10_000,
+          headersTimeout:  15_000,
+          bodyTimeout:     30_000,
+        }),
       } as any)
 
       return response

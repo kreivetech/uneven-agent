@@ -12,6 +12,12 @@
 import { Logger } from './logger/index.js'
 import { llmInfer, isNativeAvailable } from './bridge.js'
 import { DataSecurityContext, SecurityPolicy } from './data-security-context.js'
+import { withTimeout, TimeoutError } from './timeout.js'
+
+// ─── Timeout budgets ──────────────────────────────────────────────────────────
+const DB_CONNECT_TIMEOUT_MS = 10_000   // initial connection + ping
+const DB_QUERY_TIMEOUT_MS   = 30_000   // any single SELECT
+const DB_SCHEMA_TIMEOUT_MS  = 20_000   // schema introspection (many tables)
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -66,37 +72,48 @@ export class DataAnalyst {
   async connect(url: string): Promise<DbType> {
     this.logger.info(`DataAnalyst: Connecting to ${sanitizeUrl(url)}`)
 
-    if (url.startsWith('mongodb')) {
-      this.dbType = 'mongodb'
-      const { MongoClient } = await import('mongodb')
-      this.connection = new MongoClient(url)
-      await this.connection.connect()
+    try {
+      if (url.startsWith('mongodb')) {
+        this.dbType = 'mongodb'
+        const { MongoClient } = await import('mongodb')
+        // serverSelectionTimeoutMS covers the full connection + server selection phase
+        this.connection = new MongoClient(url, {
+          serverSelectionTimeoutMS: DB_CONNECT_TIMEOUT_MS,
+          connectTimeoutMS: DB_CONNECT_TIMEOUT_MS,
+        })
+        await this.connection.connect()
 
-    } else if (url.startsWith('postgres') || url.startsWith('pg')) {
-      this.dbType = 'postgresql'
-      const knex = (await import('knex')).default
-      this.connection = knex({ client: 'pg', connection: url })
-      await this.connection.raw('SELECT 1')
+      } else if (url.startsWith('postgres') || url.startsWith('pg')) {
+        this.dbType = 'postgresql'
+        const knex = (await import('knex')).default
+        this.connection = knex({ client: 'pg', connection: url })
+        await withTimeout(this.connection.raw('SELECT 1'), DB_CONNECT_TIMEOUT_MS, 'PostgreSQL connect')
 
-    } else if (url.startsWith('mysql')) {
-      this.dbType = 'mysql'
-      const knex = (await import('knex')).default
-      this.connection = knex({ client: 'mysql2', connection: url })
-      await this.connection.raw('SELECT 1')
+      } else if (url.startsWith('mysql')) {
+        this.dbType = 'mysql'
+        const knex = (await import('knex')).default
+        this.connection = knex({ client: 'mysql2', connection: url })
+        await withTimeout(this.connection.raw('SELECT 1'), DB_CONNECT_TIMEOUT_MS, 'MySQL connect')
 
-    } else if (url.startsWith('sqlite') || url.endsWith('.db') || url.endsWith('.sqlite')) {
-      this.dbType = 'sqlite'
-      const filePath = url.replace(/^sqlite:\/\/\//, '')
-      const knex = (await import('knex')).default
-      this.connection = knex({ client: 'better-sqlite3', connection: { filename: filePath }, useNullAsDefault: true })
-      await this.connection.raw('SELECT 1')
+      } else if (url.startsWith('sqlite') || url.endsWith('.db') || url.endsWith('.sqlite')) {
+        this.dbType = 'sqlite'
+        const filePath = url.replace(/^sqlite:\/\/\//, '')
+        const knex = (await import('knex')).default
+        this.connection = knex({ client: 'better-sqlite3', connection: { filename: filePath }, useNullAsDefault: true })
+        await withTimeout(this.connection.raw('SELECT 1'), DB_CONNECT_TIMEOUT_MS, 'SQLite connect')
 
-    } else {
-      throw new Error(`Unsupported database URL scheme. Supported: postgresql://, mysql://, sqlite:///, mongodb://`)
+      } else {
+        throw new Error(`Unsupported database URL scheme. Supported: postgresql://, mysql://, sqlite:///, mongodb://`)
+      }
+    } catch (err) {
+      if (err instanceof TimeoutError) {
+        throw new Error(`Database connection timed out after ${DB_CONNECT_TIMEOUT_MS / 1000}s — check the URL and network reachability`)
+      }
+      throw err
     }
 
     this.logger.info(`DataAnalyst: Connected to ${this.dbType}`)
-    return this.dbType
+    return this.dbType!
   }
 
   async disconnect(): Promise<void> {
@@ -127,11 +144,18 @@ export class DataAnalyst {
     this.logger.info('DataAnalyst: Introspecting schema...')
 
     let raw: TableSchema[]
-    switch (this.dbType) {
-      case 'postgresql': raw = await this.introspectPostgres(); break
-      case 'mysql':      raw = await this.introspectMySQL();    break
-      case 'sqlite':     raw = await this.introspectSQLite();   break
-      case 'mongodb':    raw = await this.introspectMongo();    break
+    try {
+      switch (this.dbType) {
+        case 'postgresql': raw = await withTimeout(this.introspectPostgres(), DB_SCHEMA_TIMEOUT_MS, 'schema introspection (postgresql)'); break
+        case 'mysql':      raw = await withTimeout(this.introspectMySQL(),    DB_SCHEMA_TIMEOUT_MS, 'schema introspection (mysql)');      break
+        case 'sqlite':     raw = await withTimeout(this.introspectSQLite(),   DB_SCHEMA_TIMEOUT_MS, 'schema introspection (sqlite)');     break
+        case 'mongodb':    raw = await withTimeout(this.introspectMongo(),    DB_SCHEMA_TIMEOUT_MS, 'schema introspection (mongodb)');    break
+      }
+    } catch (err) {
+      if (err instanceof TimeoutError) {
+        throw new Error(`Schema introspection timed out after ${DB_SCHEMA_TIMEOUT_MS / 1000}s — the database may be under heavy load`)
+      }
+      throw err
     }
 
     // ── User table filter ─────────────────────────────────────────────────────
@@ -424,33 +448,47 @@ SQL:`
 
     let rows: Record<string, unknown>[] = []
 
-    if (this.dbType === 'postgresql') {
-      const res = await this.connection.raw(sql)
-      rows = res.rows
-    } else if (this.dbType === 'mysql') {
-      const [res] = await this.connection.raw(sql)
-      rows = res
-    } else if (this.dbType === 'sqlite') {
-      rows = await this.connection.raw(sql)
-    } else if (this.dbType === 'mongodb') {
-      // MongoDB: parse the pseudo-SQL to extract collection name and run a find()
-      // Supports "SELECT ... FROM <collection> [WHERE ...] [LIMIT n]"
-      const fromMatch = /FROM\s+(\w+)/i.exec(sql)
-      const limitMatch = /LIMIT\s+(\d+)/i.exec(sql)
-      if (!fromMatch) {
-        throw new Error('MongoDB: could not extract collection name from query — use "SELECT ... FROM <collection>"')
-      }
-      const collName = fromMatch[1]
-      const limit = limitMatch ? parseInt(limitMatch[1]) : 100
-      const db = this.connection.db()
-      const docs = await db.collection(collName).find({}).limit(limit).toArray()
-      rows = docs.map((d: any) => {
-        const flat: Record<string, unknown> = {}
-        for (const [k, v] of Object.entries(d)) {
-          flat[k] = typeof v === 'object' && v !== null && !Array.isArray(v) ? JSON.stringify(v) : v
+    try {
+      if (this.dbType === 'postgresql') {
+        const res = await withTimeout<any>(this.connection.raw(sql), DB_QUERY_TIMEOUT_MS, 'SQL query')
+        rows = res.rows
+      } else if (this.dbType === 'mysql') {
+        const [res] = await withTimeout<any[]>(this.connection.raw(sql), DB_QUERY_TIMEOUT_MS, 'SQL query')
+        rows = res
+      } else if (this.dbType === 'sqlite') {
+        rows = await withTimeout<Record<string, unknown>[]>(this.connection.raw(sql), DB_QUERY_TIMEOUT_MS, 'SQL query')
+      } else if (this.dbType === 'mongodb') {
+        // MongoDB: parse the pseudo-SQL to extract collection name and run a find()
+        // Supports "SELECT ... FROM <collection> [WHERE ...] [LIMIT n]"
+        const fromMatch = /FROM\s+(\w+)/i.exec(sql)
+        const limitMatch = /LIMIT\s+(\d+)/i.exec(sql)
+        if (!fromMatch) {
+          throw new Error('MongoDB: could not extract collection name from query — use "SELECT ... FROM <collection>"')
         }
-        return flat
-      })
+        const collName = fromMatch[1]
+        const limit = limitMatch ? parseInt(limitMatch[1]) : 100
+        const db = this.connection.db()
+        const docs = await withTimeout<any[]>(
+          db.collection(collName).find({}).limit(limit).toArray(),
+          DB_QUERY_TIMEOUT_MS,
+          'MongoDB find',
+        )
+        rows = docs.map((d: any) => {
+          const flat: Record<string, unknown> = {}
+          for (const [k, v] of Object.entries(d)) {
+            flat[k] = typeof v === 'object' && v !== null && !Array.isArray(v) ? JSON.stringify(v) : v
+          }
+          return flat
+        })
+      }
+    } catch (err) {
+      if (err instanceof TimeoutError) {
+        throw new Error(
+          `Query timed out after ${DB_QUERY_TIMEOUT_MS / 1000}s — the query may need an index or a LIMIT clause.\n` +
+          `  Tip: add "LIMIT 1000" to avoid full-table scans on large datasets.`
+        )
+      }
+      throw err
     }
 
     const columns = rows.length > 0 ? Object.keys(rows[0]) : []
