@@ -29,8 +29,14 @@ export class WebScraper {
     this.logger.debug(`Web: Fetching ${url}`)
 
     try {
-      // Validate URL
-      new URL(url) // Will throw if invalid
+      // Validate URL and scheme — only http/https are fetchable
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error(
+          `Unsupported URL scheme "${parsed.protocol}" — only http:// and https:// can be fetched. ` +
+          `Database URLs (${parsed.protocol}//) belong in the "db" config section, not "urls".`
+        )
+      }
 
       // Fetch content
       const response = await this.fetch(url)

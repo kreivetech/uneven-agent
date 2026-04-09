@@ -156,23 +156,32 @@ export class Timoro extends EventEmitter {
 
             for (const filePath of toIndex) {
               try {
-                const content = await this.readFile(filePath)
-                const ext = filePath.split('.').pop() || 'txt'
-                const docId = `file_${this.hashPath(filePath)}`
+                const ext = filePath.split('.').pop()?.toLowerCase() || 'txt'
+                const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(ext)
+                const content = isSpreadsheet
+                  ? await this.readExcelFile(filePath)
+                  : await this.readFile(filePath)
 
-                const chunks = chunkDocument(content, docId, ext, {
+                if (!content.trim()) {
+                  this.logger.debug(`Files: ${filePath} — empty content, skipping`)
+                  continue
+                }
+
+                const docId = `file_${this.hashPath(filePath)}`
+                const chunkExt = isSpreadsheet ? 'md' : ext  // treat as markdown for chunking
+                const chunks = chunkDocument(content, docId, chunkExt, {
                   path: filePath,
-                  source: 'file',
+                  source: isSpreadsheet ? 'spreadsheet' : 'file',
                 })
 
-                this.logger.debug(`Files: ${filePath} -> ${chunks.length} chunks`)
+                this.logger.debug(`Files: ${filePath} -> ${chunks.length} chunks${isSpreadsheet ? ' (spreadsheet)' : ''}`)
                 totalChunks += chunks.length
 
                 const chunkIds: string[] = []
                 for (const chunk of chunks) {
                   try {
                     const embedding = await llmEmbed(chunk.content)
-                    await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
+                    await storeDocument(chunk.id, filePath, chunk.content, isSpreadsheet ? 'spreadsheet' : 'file', embedding)
                     chunkIds.push(chunk.id)
                     totalEmbeddings++
                   } catch (error) {
@@ -242,15 +251,28 @@ export class Timoro extends EventEmitter {
           await loader.initialize()
           const dbDocs = await loader.loadDocuments(dbConfig.tables)
 
-          totalChunks += dbDocs.length
-
           for (const doc of dbDocs) {
             try {
-              const embedding = await llmEmbed(doc.content)
-              await storeDocument(doc.id, doc.path, doc.content, 'database', embedding)
-              totalEmbeddings++
+              // Chunk each DB document before embedding — large rows benefit from
+              // semantic chunking rather than one giant embedding per row
+              const chunks = chunkDocument(doc.content, doc.id, 'json', {
+                path: doc.path,
+                source: 'database',
+                ...doc.metadata,
+              })
+              totalChunks += chunks.length
+
+              for (const chunk of chunks) {
+                try {
+                  const embedding = await llmEmbed(chunk.content)
+                  await storeDocument(chunk.id, doc.path, chunk.content, 'database', embedding)
+                  totalEmbeddings++
+                } catch (error) {
+                  this.logger.warning(`Database: Embedding error: ${error}`)
+                }
+              }
             } catch (error) {
-              this.logger.warning(`Database: Embedding error: ${error}`)
+              this.logger.warning(`Database: Chunking error for ${doc.id}: ${error}`)
             }
           }
 
@@ -361,24 +383,92 @@ export class Timoro extends EventEmitter {
    */
   private isSupportedFile(ext: string): boolean {
     const supported = [
-      '.ts',
-      '.tsx',
-      '.js',
-      '.jsx',
-      '.json',
-      '.md',
-      '.txt',
-      '.yaml',
-      '.yml',
-      '.rs',
-      '.py',
-      '.go',
-      '.java',
-      '.cpp',
-      '.c',
-      '.toml',
+      '.ts', '.tsx', '.js', '.jsx',
+      '.json', '.md', '.txt', '.yaml', '.yml',
+      '.rs', '.py', '.go', '.java', '.cpp', '.c', '.toml',
+      // Spreadsheets — handled by readExcelFile()
+      '.xlsx', '.xls', '.csv',
     ]
     return supported.includes(ext)
+  }
+
+  /**
+   * Read an Excel (.xlsx/.xls) or CSV file and convert it to plain text
+   * suitable for chunking and embedding.
+   *
+   * Each sheet becomes a markdown table block with its name as heading.
+   * CSV files are read as a single sheet named "Sheet1".
+   */
+  private async readExcelFile(filePath: string): Promise<string> {
+    const ext = filePath.split('.').pop()?.toLowerCase()
+
+    if (ext === 'csv') {
+      const { readFile } = await import('fs/promises')
+      const raw = await readFile(filePath, 'utf-8')
+      const lines = raw.split('\n').filter(l => l.trim())
+      if (lines.length === 0) return ''
+
+      const header = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''))
+      const rows = lines.slice(1, 201).map(l =>
+        l.split(',').map(v => v.trim().replace(/^"|"$/g, ''))
+      )
+      const md = [
+        `## Sheet1`,
+        '',
+        `| ${header.join(' | ')} |`,
+        `| ${header.map(() => '---').join(' | ')} |`,
+        ...rows.map(r => `| ${r.join(' | ')} |`),
+      ].join('\n')
+      return md
+    }
+
+    // .xlsx / .xls — use exceljs
+    try {
+      const ExcelJS: any = await import('exceljs').then(m => m.default ?? m).catch(() => null)
+      if (!ExcelJS) {
+        this.logger.warning(`Excel: exceljs not available — skipping ${filePath}`)
+        return ''
+      }
+
+      const workbook = new ExcelJS.Workbook()
+      await workbook.xlsx.readFile(filePath)
+
+      const sections: string[] = []
+
+      workbook.eachSheet((sheet: any) => {
+        const rows: string[][] = []
+        let header: string[] = []
+
+        sheet.eachRow((row: any, rowNum: number) => {
+          const cells: string[] = row.values.slice(1).map((v: any) =>
+            v === null || v === undefined ? '' : String(v)
+          )
+          if (rowNum === 1) {
+            header = cells
+          } else {
+            rows.push(cells)
+            if (rows.length >= 500) return false // limit rows per sheet
+          }
+        })
+
+        if (header.length === 0 && rows.length === 0) return
+
+        const md = [
+          `## ${sheet.name}`,
+          '',
+          `| ${header.join(' | ')} |`,
+          `| ${header.map(() => '---').join(' | ')} |`,
+          ...rows.map(r => `| ${r.join(' | ')} |`),
+        ].join('\n')
+
+        sections.push(md)
+      })
+
+      return sections.join('\n\n')
+    } catch (err) {
+      this.logger.warning(`Excel: Failed to read ${filePath}: ${err}`)
+      return ''
+    }
   }
 
   /**

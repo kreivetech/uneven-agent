@@ -44,6 +44,9 @@ export interface GeneratedQuery {
   cannotGenerate: boolean
 }
 
+// Maximum tables to introspect — prevents token overflow on large databases
+const SCHEMA_TABLE_LIMIT = 80
+
 // ─── DataAnalyst ──────────────────────────────────────────────────────────────
 
 export class DataAnalyst {
@@ -108,33 +111,49 @@ export class DataAnalyst {
 
   // ── Schema introspection ────────────────────────────────────────────────────
 
-  async introspectSchema(): Promise<TableSchema[]> {
+  /**
+   * Introspect the database schema.
+   *
+   * @param allowedTables — if provided, only these tables are loaded and
+   *                        returned; useful when the user picks a subset.
+   *                        If undefined, all tables up to SCHEMA_TABLE_LIMIT
+   *                        are loaded.
+   */
+  async introspectSchema(allowedTables?: string[]): Promise<TableSchema[]> {
     if (!this.connection || !this.dbType) {
       throw new Error('Not connected')
     }
 
     this.logger.info('DataAnalyst: Introspecting schema...')
 
+    let raw: TableSchema[]
     switch (this.dbType) {
-      case 'postgresql':
-        this.schema = await this.introspectPostgres()
-        break
-      case 'mysql':
-        this.schema = await this.introspectMySQL()
-        break
-      case 'sqlite':
-        this.schema = await this.introspectSQLite()
-        break
-      case 'mongodb':
-        this.schema = await this.introspectMongo()
-        break
+      case 'postgresql': raw = await this.introspectPostgres(); break
+      case 'mysql':      raw = await this.introspectMySQL();    break
+      case 'sqlite':     raw = await this.introspectSQLite();   break
+      case 'mongodb':    raw = await this.introspectMongo();    break
     }
 
-    this.logger.info(`DataAnalyst: Found ${this.schema.length} tables/collections`)
+    // ── User table filter ─────────────────────────────────────────────────────
+    if (allowedTables && allowedTables.length > 0) {
+      const allowed = new Set(allowedTables.map(t => t.toLowerCase()))
+      raw = raw.filter(t => allowed.has(t.name.toLowerCase()))
+      this.logger.info(`DataAnalyst: Filtered to ${raw.length}/${raw.length + (raw.length - raw.length)} tables per user selection`)
+    }
 
-    // Layer 1: remove sensitive columns/tables from the stored schema so the
-    // LLM and the caller never see them
-    const { filtered, audit } = this.security.filterSchema(this.schema)
+    // ── Table count safety cap ────────────────────────────────────────────────
+    if (raw.length > SCHEMA_TABLE_LIMIT) {
+      this.logger.warning(
+        `DataAnalyst: Schema has ${raw.length} tables — capped at ${SCHEMA_TABLE_LIMIT} to avoid token overflow. ` +
+        `Use table selection to pick the tables you need.`
+      )
+      raw = raw.slice(0, SCHEMA_TABLE_LIMIT)
+    }
+
+    this.logger.info(`DataAnalyst: Found ${raw.length} tables/collections`)
+
+    // Layer 1: remove sensitive columns/tables from the stored schema
+    const { filtered, audit } = this.security.filterSchema(raw)
     if (audit.wasBlocked) {
       for (const reason of audit.reasons) {
         this.logger.info(`Security[L1]: ${reason}`)
@@ -143,6 +162,78 @@ export class DataAnalyst {
     this.schema = filtered
 
     return this.schema
+  }
+
+  /**
+   * Discover all table/collection names without loading column metadata.
+   * Used to populate the table picker before the user selects a subset.
+   */
+  async discoverTableNames(): Promise<string[]> {
+    if (!this.connection || !this.dbType) throw new Error('Not connected')
+
+    switch (this.dbType) {
+      case 'postgresql': {
+        const { rows } = await this.connection.raw(
+          `SELECT table_name FROM information_schema.tables
+           WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+           ORDER BY table_name`
+        )
+        return rows.map((r: any) => r.table_name as string)
+      }
+      case 'mysql': {
+        const dbName = await this.connection.raw('SELECT DATABASE() AS db')
+        const db = dbName[0][0].db
+        const [rows] = await this.connection.raw(
+          `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`,
+          [db]
+        )
+        return rows.map((r: any) => r.TABLE_NAME as string)
+      }
+      case 'sqlite': {
+        const rows = await this.connection
+          .select('name')
+          .from('sqlite_master')
+          .where({ type: 'table' })
+          .whereNot('name', 'like', 'sqlite_%')
+        return rows.map((r: any) => r.name as string)
+      }
+      case 'mongodb': {
+        const db = this.connection.db()
+        const cols: { name: string }[] = await db.listCollections().toArray()
+        return cols.map(c => c.name)
+      }
+    }
+  }
+
+  /**
+   * Ask the LLM to propose 5 analysis ideas grounded in the current schema.
+   * Returns an empty array if LLM is unavailable.
+   */
+  async suggestAnalyses(): Promise<string[]> {
+    if (!isNativeAvailable() || this.schema.length === 0) return []
+
+    const schemaText = this.schema
+      .slice(0, 20) // keep prompt small
+      .map(t => `  ${t.name}(${t.columns.map(c => c.name).join(', ')})`)
+      .join('\n')
+
+    const prompt = `You are a data analyst. Based on the following database schema, suggest exactly 5 concise analysis questions a business user would find valuable. Each on its own line, starting with "•".
+
+Schema:
+${schemaText}
+
+Suggestions:`
+
+    try {
+      const response = await llmInfer(prompt, 200)
+      return response.content
+        .split('\n')
+        .map(l => l.replace(/^[•\-\d.]+\s*/, '').trim())
+        .filter(l => l.length > 10)
+        .slice(0, 5)
+    } catch {
+      return []
+    }
   }
 
   private async introspectPostgres(): Promise<TableSchema[]> {
@@ -342,7 +433,24 @@ SQL:`
     } else if (this.dbType === 'sqlite') {
       rows = await this.connection.raw(sql)
     } else if (this.dbType === 'mongodb') {
-      throw new Error('Use generateSQL for MongoDB — raw SQL is not supported on MongoDB')
+      // MongoDB: parse the pseudo-SQL to extract collection name and run a find()
+      // Supports "SELECT ... FROM <collection> [WHERE ...] [LIMIT n]"
+      const fromMatch = /FROM\s+(\w+)/i.exec(sql)
+      const limitMatch = /LIMIT\s+(\d+)/i.exec(sql)
+      if (!fromMatch) {
+        throw new Error('MongoDB: could not extract collection name from query — use "SELECT ... FROM <collection>"')
+      }
+      const collName = fromMatch[1]
+      const limit = limitMatch ? parseInt(limitMatch[1]) : 100
+      const db = this.connection.db()
+      const docs = await db.collection(collName).find({}).limit(limit).toArray()
+      rows = docs.map((d: any) => {
+        const flat: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(d)) {
+          flat[k] = typeof v === 'object' && v !== null && !Array.isArray(v) ? JSON.stringify(v) : v
+        }
+        return flat
+      })
     }
 
     const columns = rows.length > 0 ? Object.keys(rows[0]) : []

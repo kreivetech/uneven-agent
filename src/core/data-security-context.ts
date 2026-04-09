@@ -121,6 +121,9 @@ export const DEFAULT_POLICY: Required<SecurityPolicy> = {
 
 export class DataSecurityContext {
   private policy: Required<SecurityPolicy>
+  /** Compiled once at construction — never re-compiled per query */
+  private columnPatterns: Array<{ col: string; rx: RegExp }> = []
+  private tablePatterns: Array<{ table: string; rx: RegExp }> = []
 
   constructor(policy: Partial<SecurityPolicy> = {}) {
     this.policy = {
@@ -137,6 +140,19 @@ export class DataSecurityContext {
         ...(policy.sensitiveValuePatterns ?? []),
       ],
       reportRedactions: policy.reportRedactions ?? DEFAULT_POLICY.reportRedactions,
+    }
+
+    // Pre-compile all patterns once
+    for (const col of this.policy.blockedColumns) {
+      if (col.startsWith('*')) {
+        const suffix = col.slice(1)
+        this.columnPatterns.push({ col, rx: new RegExp(`\\w+${escapeRegex(suffix)}\\b`, 'i') })
+      } else {
+        this.columnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
+      }
+    }
+    for (const table of this.policy.blockedTables) {
+      this.tablePatterns.push({ table, rx: new RegExp(`\\b${escapeRegex(table)}\\b`, 'i') })
     }
   }
 
@@ -195,28 +211,20 @@ export class DataSecurityContext {
       reasons.push('SQL contains a DML/DDL keyword — execution blocked')
     }
 
-    // Check for blocked table names
-    for (const table of this.policy.blockedTables) {
-      const pattern = new RegExp(`\\b${escapeRegex(table)}\\b`, 'i')
-      if (pattern.test(sql)) {
+    // Check for blocked table names (pre-compiled)
+    for (const { table, rx } of this.tablePatterns) {
+      if (rx.test(sql)) {
         reasons.push(`SQL references blocked table '${table}'`)
       }
     }
 
-    // Check for blocked column names
-    for (const col of this.policy.blockedColumns) {
-      if (col.startsWith('*')) {
-        // Wildcard suffix: *_password → check if any word ending in _password appears
-        const suffix = col.slice(1) // e.g. "_password"
-        const pattern = new RegExp(`\\w+${escapeRegex(suffix)}\\b`, 'i')
-        const match = sql.match(pattern)
-        if (match) {
+    // Check for blocked column names (pre-compiled)
+    for (const { col, rx } of this.columnPatterns) {
+      const match = sql.match(rx)
+      if (match) {
+        if (col.startsWith('*')) {
           reasons.push(`SQL references column matching blocked pattern '${col}': found '${match[0]}'`)
-        }
-      } else {
-        // Exact column name — match as word boundary
-        const pattern = new RegExp(`\\b${escapeRegex(col)}\\b`, 'i')
-        if (pattern.test(sql)) {
+        } else {
           reasons.push(`SQL references blocked column '${col}'`)
         }
       }

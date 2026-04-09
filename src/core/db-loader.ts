@@ -143,8 +143,43 @@ export class DatabaseLoader {
             this.logger.warning(`${this.dbType}: Failed to load ${table}: ${error}`)
           }
         }
-      } else if (!tables) {
-        this.logger.warning('Database: No tables configured in db.tables')
+      } else if (!tables || tables.length === 0) {
+        // Auto-discover table names and emit a clear warning instead of silently returning []
+        let discovered: string[] = []
+        try {
+          if (this.dbType === 'mongodb') {
+            const db = this.connection.db()
+            const cols: { name: string }[] = await db.listCollections().toArray()
+            discovered = cols.map((c: any) => c.name)
+          } else {
+            // Knex: list tables via INFORMATION_SCHEMA or sqlite_master
+            if (this.dbType === 'postgresql') {
+              const { rows } = await this.connection.raw(
+                `SELECT table_name FROM information_schema.tables
+                 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+                 ORDER BY table_name LIMIT 50`
+              )
+              discovered = rows.map((r: any) => r.table_name)
+            } else if (this.dbType === 'mysql') {
+              const dbName = await this.connection.raw('SELECT DATABASE() AS db')
+              const db = dbName[0][0].db
+              const [rows] = await this.connection.raw(
+                `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? LIMIT 50`,
+                [db]
+              )
+              discovered = rows.map((r: any) => r.TABLE_NAME)
+            }
+          }
+        } catch { /* ignore discovery errors */ }
+
+        const hint = discovered.length > 0
+          ? `Available tables: ${discovered.join(', ')}`
+          : 'Could not auto-discover tables.'
+
+        this.logger.warning(
+          `Database: No tables configured in db.tables — zero documents indexed. ` +
+          `Add table names to your config to index database content. ${hint}`
+        )
       }
 
       this.logger.info(`Database: Loaded ${documents.length} documents`)
