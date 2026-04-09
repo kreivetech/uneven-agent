@@ -253,7 +253,9 @@ export class GitManager {
 
   private async git(args: string): Promise<{ stdout: string; stderr: string }> {
     try {
-      return await execAsync(`git ${args}`, { cwd: this.projectRoot })
+      // 30 s is enough for any local git operation; network-touching commands
+      // (push, pull, fetch) are not used by the auto-fix workflow.
+      return await execAsync(`git ${args}`, { cwd: this.projectRoot, timeout: 30_000 })
     } catch (err: any) {
       const msg = err.stderr || err.message || String(err)
       throw new Error(`Git error: ${msg.trim()}`)

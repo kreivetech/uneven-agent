@@ -199,6 +199,10 @@ export class TestRunner {
       const timer = setTimeout(() => {
         timedOut = true
         child.kill('SIGTERM')
+        // Give the process 5 s to exit gracefully after SIGTERM, then force-kill
+        setTimeout(() => {
+          if (!child.killed) child.kill('SIGKILL')
+        }, 5_000)
       }, timeoutMs)
 
       child.on('close', exitCode => {

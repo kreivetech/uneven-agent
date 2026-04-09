@@ -5,6 +5,55 @@ All notable changes to Timoro will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3] - 2026-04-09
+
+### Fixed — complete audit of unreviewed modules
+
+- `external-providers.ts`: all four provider fetch calls (OpenAI, Claude, Gemini, Ollama)
+  now carry `AbortSignal.timeout(60_000)` — previously a slow or unresponsive API would
+  hang indefinitely and hold the process lock
+- `git-manager.ts`: `execAsync` now passes `{ timeout: 30_000 }` — local git operations
+  should never take more than 30 s; previously a credential prompt or locked index could
+  freeze the auto-fix pipeline
+- `pentest-security-context.ts`: `durationSecs` default was `8` (eight seconds) instead
+  of `8 * 3600` (eight hours) — a direct programmatic call to `declareScope()` without
+  an explicit duration would expire the scope almost instantly
+- `test-runner.ts`: SIGTERM is now followed by a 5 s SIGKILL fallback — Node.js or JVM
+  processes that install signal handlers can ignore SIGTERM; without SIGKILL the spawned
+  test process would outlive Timoro and block the terminal
+
+## [0.7.2] - 2026-04-09
+
+### Added — timeout kill switch for all blocking operations
+
+- New `src/core/timeout.ts`: `withTimeout<T>(promise, ms, label)` + `TimeoutError`
+  — races any promise against a deadline; clears the timer in both success and failure
+  paths to prevent event-loop retention
+- `bridge.ts`: `llmEmbed` (2 min), `llmInfer` (3 min), `externalInfer` (1 min) — every
+  LLM consumer inherits timeouts automatically without any per-call change
+- `data-analyst.ts`: DB connect (10 s), schema introspection (20 s), query execution
+  (30 s) — `TimeoutError` on query surfaces a user-facing hint to add a `LIMIT` clause
+- `web-scraper.ts`: added `headersTimeout: 15 s` + `bodyTimeout: 30 s` to the undici
+  `Agent` — `connectTimeout` already existed but body timeout was missing, allowing
+  slow-loris-style hangs
+
+## [0.7.1] - 2026-04-09
+
+### Added — process lock, atomic writes, throttled scanners
+
+- New `src/core/process-lock.ts`: exclusive `.timoro/timoro.lock` with stale PID
+  detection via `process.kill(pid, 0)` — prevents two Timoro instances from corrupting
+  the vector store or index state concurrently; all five heavy commands acquire the lock
+  (`watch`, `index`, `pentest`, `analyze`, `ci`) and release it in `finally`
+- `incremental-index.ts`: `save()` now writes to `.timoro/index-state.tmp` then
+  renames atomically — a crash during save no longer corrupts the previous state
+- `logger/index.ts`: replaced unused `buffer: string[]` with a `writeQueue: Promise<void>`
+  — all `appendFile` calls are serialized through a promise chain, eliminating concurrent
+  write races within the same process
+- `engine.ts`: replaced two `Promise.all([8 scan tasks])` in `pentest()` with a throttled
+  worker queue (`SCAN_CONCURRENCY = 3`) — previously 8 filesystem walkers ran simultaneously
+  and could saturate I/O on slower machines
+
 ## [0.7.0] - 2026-04-08
 
 ### Added — license system and Pro feature gates
