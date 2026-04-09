@@ -29,6 +29,9 @@ import { FixEngine } from './fix-engine.js'
 import { SecurityAnalyzer } from './security-analyzer.js'
 import { ActiveScanner } from './active-scanner.js'
 import { PentestSecurityContext } from './pentest-security-context.js'
+import { LLMSecurityReviewer } from './llm-security-reviewer.js'
+import { SupplyChainAuditor } from './supply-chain-auditor.js'
+import { SBOMGenerator } from './sbom-generator.js'
 import { ExternalProviders } from './external-providers.js'
 import { SessionManager } from './session.js'
 import { IncrementalIndex } from './incremental-index.js'
@@ -689,26 +692,67 @@ export class Timoro extends EventEmitter {
         this.logger.warning(`Unknown pentester mode: ${mode}`)
       }
 
-      // Log findings
-      if (findings.length > 0) {
-        this.logger.info(`Found ${findings.length} security issues`)
+      // ── Phase 4: Supply chain audit ────────────────────────────────────────
+      try {
+        const scAuditor = new SupplyChainAuditor(this.logger, process.cwd())
+        const scFindings = await scAuditor.audit()
+        findings.push(...scFindings)
+      } catch (e) {
+        this.logger.warning(`Supply chain audit failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
 
-        const critical = findings.filter(f => f.severity === 'critical').length
-        const high = findings.filter(f => f.severity === 'high').length
-        const medium = findings.filter(f => f.severity === 'medium').length
+      // ── Phase 4: LLM review of ambiguous findings ──────────────────────────
+      const provider = this.config.brain?.provider ?? 'local'
+      const model = this.config.brain?.model ?? ''
+      const maxTokens = 512
+
+      let reviewedFindings = findings
+      try {
+        const inferFn = async (prompt: string): Promise<string> => {
+          if (provider === 'local') {
+            return prompt  // local model not suitable for structured review — skip
+          }
+          const ext = new ExternalProviders(this.logger)
+          const result = await ext.infer(prompt, provider as any, model, maxTokens)
+          return result.content
+        }
+
+        // Only run LLM review for API providers (local model too slow/unreliable for this)
+        if (provider !== 'local' && provider !== 'ollama') {
+          const reviewer = new LLMSecurityReviewer(this.logger, inferFn)
+          reviewedFindings = await reviewer.reviewFindings(findings)
+        }
+      } catch (e) {
+        this.logger.warning(`LLM review failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+
+      // ── Phase 4: SBOM generation ───────────────────────────────────────────
+      try {
+        const sbomGen = new SBOMGenerator(this.logger, process.cwd(), '.timoro')
+        const sbomPath = await sbomGen.generate(reviewedFindings)
+        this.logger.info(`SBOM written: ${sbomPath}`)
+      } catch (e) {
+        this.logger.warning(`SBOM generation failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+
+      // ── Log and emit findings ──────────────────────────────────────────────
+      if (reviewedFindings.length > 0) {
+        this.logger.info(`Found ${reviewedFindings.length} security issues`)
+
+        const critical = reviewedFindings.filter(f => f.severity === 'critical').length
+        const high     = reviewedFindings.filter(f => f.severity === 'high').length
+        const medium   = reviewedFindings.filter(f => f.severity === 'medium').length
 
         if (critical > 0) {
           this.logger.error(`⚠️  CRITICAL: ${critical} critical vulnerabilities found`)
         }
 
-        for (const finding of findings) {
+        for (const finding of reviewedFindings) {
           this.logger.info(
             `[${finding.severity.toUpperCase()}] ${finding.type}: ${finding.message}`
           )
           this.emitEvent('pentest-finding', finding)
         }
-
-
       } else {
         this.logger.info('✓ No security issues found')
       }
