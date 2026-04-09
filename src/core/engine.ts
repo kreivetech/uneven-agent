@@ -639,16 +639,17 @@ export class Timoro extends EventEmitter {
       const findings: any[] = []
 
       if (mode === 'static') {
-        this.logger.info('Running static analysis (secrets, OWASP, dependencies, headers)')
+        this.logger.info('Running static analysis (secrets, OWASP, injections, dependencies, headers)')
 
-        const [secrets, owasp, deps, headers] = await Promise.all([
+        const [secrets, owasp, injections, deps, headers] = await Promise.all([
           this.config.pentester?.static?.secrets !== false ? analyzer.scanSecrets(dirs) : [],
           this.config.pentester?.static?.owasp !== false ? analyzer.scanOWASP(dirs) : [],
+          this.config.pentester?.static?.injections !== false ? analyzer.scanInjections(dirs) : [],
           this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependencies() : [],
           this.config.pentester?.static?.headers !== false ? analyzer.scanHeaders() : [],
         ])
 
-        findings.push(...secrets, ...owasp, ...deps, ...headers)
+        findings.push(...secrets, ...owasp, ...injections, ...deps, ...headers)
       } else if (mode === 'active') {
         this.logger.info('Running active security testing')
         this.logger.warning('Active testing not yet implemented - use static mode')

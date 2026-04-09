@@ -117,12 +117,14 @@ export interface FixSuggestion {
 }
 
 export interface SecurityFinding {
-  severity: 'low' | 'medium' | 'high' | 'critical'
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
   type: string
   file?: string
   line?: number
-  description: string
+  message: string
   recommendation: string
+  cvss?: number
+  match?: string
 }
 
 export interface IndexStats {
@@ -221,17 +223,8 @@ export interface ParsedError {
   fullOutput: string
 }
 
-// ─── Security Analyzer ────────────────────────────────────────────────────────
-
-export interface SecurityAuditFinding {
-  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
-  type: string
-  file?: string
-  line?: number
-  message: string
-  recommendation: string
-  cvss?: number
-}
+// ─── Security Analyzer (SecurityFinding defined above, SecurityAuditFinding is an alias) ──
+export type SecurityAuditFinding = SecurityFinding
 
 // ─── External Providers ───────────────────────────────────────────────────────
 
