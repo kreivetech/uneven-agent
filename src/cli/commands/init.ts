@@ -196,7 +196,7 @@ export async function initCommand(): Promise<void> {
   const providers = [
     { key: '1', id: 'local',  label: 'Local LLM',    note: 'offline, no API key — downloads ~1.4 GB' },
     { key: '2', id: 'ollama', label: 'Ollama',        note: 'your own local models (ollama pull llama3.2)' },
-    { key: '3', id: 'claude', label: 'Claude',        note: 'Anthropic API — fast and smart  ★ recommended' },
+    { key: '3', id: 'claude', label: 'Claude',        note: 'Anthropic API' },
     { key: '4', id: 'openai', label: 'OpenAI',        note: 'GPT-4o and friends' },
     { key: '5', id: 'gemini', label: 'Gemini',        note: 'Google AI API' },
   ]
@@ -211,13 +211,13 @@ export async function initCommand(): Promise<void> {
   blank()
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const choice = (await rl.question(t.accent('  Brain [1-5, default 3]: '))).trim()
+  const choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
   rl.close()
 
   const providerMap: Record<string, string> = {
     '1': 'local', '2': 'ollama', '3': 'claude', '4': 'openai', '5': 'gemini',
   }
-  const provider = providerMap[choice] ?? 'claude'
+  const provider = providerMap[choice] ?? 'ollama'
 
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
