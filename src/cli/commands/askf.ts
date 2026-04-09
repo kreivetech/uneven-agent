@@ -163,6 +163,7 @@ export async function askfCommand(question: string): Promise<void> {
     }
   } catch (error) {
     spinner.fail(chalk.red('✗ Askf failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

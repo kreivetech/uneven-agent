@@ -31,6 +31,7 @@ export async function indexCommand(options: { dir?: string; full?: boolean } = {
     console.log(chalk.dim('\nYour project is ready for querying'))
   } catch (error) {
     spinner.fail(chalk.red('✗ Indexing failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

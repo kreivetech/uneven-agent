@@ -42,6 +42,7 @@ export async function startCommand(): Promise<void> {
     await timoro.watch()
   } catch (error) {
     spinner.fail(chalk.red('✗ Failed to start Timoro'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

@@ -127,7 +127,8 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     process.exit(hasBlockers ? 1 : 0)
   } catch (error) {
     spinner.fail(chalk.red('✗ Scan failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }
 

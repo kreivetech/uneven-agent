@@ -51,6 +51,7 @@ export async function watchCommand(command: string): Promise<void> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ERR_USE_AFTER_CLOSE') return
     spinner.fail(chalk.red('✗ Watch failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

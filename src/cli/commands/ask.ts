@@ -24,6 +24,7 @@ export async function askCommand(question: string): Promise<void> {
     console.log(answer)
   } catch (error) {
     spinner.fail(chalk.red('✗ Ask failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

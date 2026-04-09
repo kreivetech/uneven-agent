@@ -19,7 +19,7 @@ export async function logCommand(): Promise<void> {
     console.log(chalk.blue('Timoro Log:\n'))
     console.log(content)
   } catch (error) {
-    console.error(chalk.red('Failed to read log file'), error)
-    throw error
+    console.error(chalk.red(`  Failed to read log: ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }

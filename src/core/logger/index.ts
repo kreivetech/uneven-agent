@@ -52,11 +52,12 @@ export class Logger {
   }
 
   /**
-   * Log debug message
+   * Log debug message — only printed when TIMORO_DEBUG=1
    */
   async debug(message: string): Promise<void> {
-    // Debug logs go to console only, not to file (to reduce log size)
-    console.debug(`[DEBUG] ${message}`)
+    if (process.env.TIMORO_DEBUG === '1') {
+      console.debug(`[DEBUG] ${message}`)
+    }
   }
 
   /**

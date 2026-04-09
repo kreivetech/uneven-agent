@@ -14,6 +14,29 @@ export interface ProviderResponse {
   provider: string
 }
 
+// ─── Error extractor ─────────────────────────────────────────────────────────
+
+/**
+ * Extract a short, human-readable message from a raw API error response.
+ * Falls back to the raw text if it can't be parsed.
+ */
+function extractErrorMessage(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw)
+    // OpenAI / Anthropic: { error: { message: "..." } }
+    // Gemini:             { error: { message: "..." } }
+    const msg: string = parsed?.error?.message ?? parsed?.message ?? ''
+    if (msg) {
+      // Keep only the first sentence (stops at \n or .)
+      const first = msg.split(/\n|\.\s/)[0].trim()
+      return first.length > 200 ? first.slice(0, 200) + '…' : first
+    }
+  } catch {
+    // not JSON — return truncated raw text
+  }
+  return raw.length > 200 ? raw.slice(0, 200) + '…' : raw
+}
+
 // ─── Response shapes ─────────────────────────────────────────────────────────
 
 interface OpenAIResponse {
@@ -117,7 +140,7 @@ export class ExternalProviders {
 
     if (!res.ok) {
       const err = await res.text()
-      throw new Error(`OpenAI HTTP ${res.status}: ${err}`)
+      throw new Error(`OpenAI HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
     const data = await res.json() as OpenAIResponse
@@ -161,7 +184,7 @@ export class ExternalProviders {
 
     if (!res.ok) {
       const err = await res.text()
-      throw new Error(`Anthropic HTTP ${res.status}: ${err}`)
+      throw new Error(`Anthropic HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
     const data = await res.json() as ClaudeResponse
@@ -203,7 +226,7 @@ export class ExternalProviders {
 
     if (!res.ok) {
       const err = await res.text()
-      throw new Error(`Gemini HTTP ${res.status}: ${err}`)
+      throw new Error(`Gemini HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
     const data = await res.json() as GeminiResponse
@@ -246,7 +269,7 @@ export class ExternalProviders {
       if (res.status === 404) {
         throw new Error(`Ollama model '${model}' not found. Run: ollama pull ${model}`)
       }
-      throw new Error(`Ollama HTTP ${res.status}: ${err}`)
+      throw new Error(`Ollama HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
     const data = await res.json() as OllamaResponse

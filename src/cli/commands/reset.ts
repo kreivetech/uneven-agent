@@ -50,6 +50,7 @@ export async function resetCommand(): Promise<void> {
     console.log(chalk.dim('\nNext step: timoro index\n'))
   } catch (error) {
     spinner.fail(chalk.red('✗ Reset failed'))
-    throw error
+    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    process.exit(1)
   }
 }
