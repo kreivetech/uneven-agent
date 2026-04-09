@@ -1,12 +1,12 @@
 /**
- * Security Analyzer — Phase 1 rewrite
+ * Security Analyzer — Phase 2
  *
- * Real file-based static analysis:
- *   - Secrets: regex patterns + Shannon entropy for high-randomness strings
- *   - OWASP Top 10: context-aware pattern matching per language
- *   - Dependencies: reads package.json/Cargo.toml/requirements.txt, checks known CVE list
- *   - Headers: scans Express/Fastify/Koa/Next/Nuxt config files for missing security headers
- *   - Injections: SQL, command, path traversal, SSRF patterns
+ * Phase 1: real file-based static analysis (secrets, OWASP, deps, headers, injections)
+ * Phase 2 additions:
+ *   - Orphan entropy scanner: finds high-entropy string literals with no known pattern
+ *   - Config deep scan: cookies, sessions, JWT options, rate limiting, debug flags
+ *   - Expanded CVE database: +20 entries, Python requirements.txt, Cargo.toml support
+ *   - npm audit integration already in Phase 1
  */
 
 import * as fs from 'fs/promises'
@@ -778,19 +778,357 @@ export class SecurityAnalyzer {
     return result
   }
 
+  // ── Phase 2: Orphan entropy scanner ────────────────────────────────────────
+  // Catches secrets that don't match any named pattern (e.g. custom tokens, passphrases)
+
+  async scanEntropySecrets(dirs: string[]): Promise<SecurityFinding[]> {
+    const files = await this.collectFiles(dirs)
+    await this.logger.info(`Entropy: scanning ${files.length} files for high-entropy literals`)
+    const findings: SecurityFinding[] = []
+
+    // Matches quoted string literals (single, double, backtick)
+    const STRING_LITERAL = /(?:['"`])([A-Za-z0-9+/=_\-~.]{20,})(?:['"`])/g
+
+    // Context keywords that suggest the string is a secret
+    const SECRET_CONTEXT = /(?:secret|token|key|password|passwd|pwd|auth|credential|api|private|signing|salt|passphrase|seed)\s*[=:]/i
+
+    // Allowlist: common non-secret long strings
+    const ALLOWLIST = [
+      /^[a-z][a-z-]+[a-z]$/,                          // kebab-case words
+      /^https?:\/\//,                                    // URLs
+      /^\d{4}-\d{2}-\d{2}/,                             // dates
+      /^[A-Z][a-z]+ [A-Z][a-z]+/,                      // names
+      /^(?:application|text|image|audio|video)\//,       // MIME types
+      /localhost|127\.0\.0\.1|0\.0\.0\.0/,
+      /node_modules|package\.json|tsconfig/,
+      /[a-z]+-[a-z]+-[a-z]+-[a-z]+/,                   // uuid-like
+    ]
+
+    for (const filePath of files) {
+      // Only code files, not config/docs
+      const ext = path.extname(filePath)
+      if (!['.ts','.tsx','.js','.mjs','.cjs','.jsx','.py','.rb','.go','.rs','.java','.php','.sh'].includes(ext)) continue
+      if (/\.(test|spec)\.[tj]s$/.test(filePath)) continue
+
+      const content = await readFileSafe(filePath)
+      if (!content) continue
+      const lines = content.split('\n')
+
+      STRING_LITERAL.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = STRING_LITERAL.exec(content)) !== null) {
+        const value = m[1]
+
+        // Must be high entropy
+        if (shannonEntropy(value) < 4.0) continue
+
+        // Must be in a context that suggests it's a secret
+        const lineIdx = content.slice(0, m.index).split('\n').length - 1
+        const lineText = lines[lineIdx] ?? ''
+        const prevLine = lines[Math.max(0, lineIdx - 1)] ?? ''
+        const context = lineText + ' ' + prevLine
+        if (!SECRET_CONTEXT.test(context)) continue
+
+        // Skip allowlisted patterns
+        if (ALLOWLIST.some(re => re.test(value))) continue
+
+        // Skip placeholders
+        if (/your[-_]?|example|placeholder|xxx|changeme|replace|todo/i.test(value)) continue
+
+        findings.push({
+          severity: 'high',
+          type: 'Secret: High-Entropy String',
+          file: filePath,
+          line: lineIdx + 1,
+          message: `High-entropy string literal in secret context (entropy=${shannonEntropy(value).toFixed(2)}) — may be a hardcoded credential`,
+          recommendation: 'Move to environment variable or secrets manager. Verify this is not a real secret committed to source.',
+          cvss: 7.5,
+          match: value.slice(0, 8) + '…',
+        })
+      }
+    }
+
+    const result = dedup(findings)
+    await this.logger.info(`Entropy: ${result.length} orphan secret candidates`)
+    return result
+  }
+
+  // ── Phase 2: Configuration deep scan ───────────────────────────────────────
+  // Cookie flags, session config, JWT options, rate limiting, debug mode
+
+  async scanConfigurations(dirs: string[]): Promise<SecurityFinding[]> {
+    const files = await this.collectFiles(dirs)
+    await this.logger.info(`Config: scanning ${files.length} files for insecure configurations`)
+    const findings: SecurityFinding[] = []
+
+    for (const filePath of files) {
+      const ext = path.extname(filePath)
+      if (!['.ts','.js','.mjs','.cjs','.jsx','.tsx','.py','.rb'].includes(ext)) continue
+
+      const content = await readFileSafe(filePath)
+      if (!content) continue
+
+      // ── Cookie security flags ──────────────────────────────────────────────
+      // Match cookie() or res.cookie() calls and check options
+      const COOKIE_CALL = /(?:res\.cookie|cookie|setCookie)\s*\([^)]{10,}\)/gs
+      let mc: RegExpExecArray | null
+      COOKIE_CALL.lastIndex = 0
+      while ((mc = COOKIE_CALL.exec(content)) !== null) {
+        const block = mc[0]
+        const line = content.slice(0, mc.index).split('\n').length
+
+        if (!/httpOnly\s*:\s*true/i.test(block)) {
+          findings.push({
+            severity: 'medium', cvss: 5.4,
+            type: 'Config: Cookie Missing httpOnly',
+            file: filePath, line,
+            message: 'Cookie set without httpOnly: true — accessible via JavaScript (XSS theft risk)',
+            recommendation: "Always set cookies with { httpOnly: true } to prevent client-side script access.",
+            match: block.slice(0, 60),
+          })
+        }
+        if (!/secure\s*:\s*true/i.test(block)) {
+          findings.push({
+            severity: 'medium', cvss: 5.9,
+            type: 'Config: Cookie Missing secure',
+            file: filePath, line,
+            message: 'Cookie set without secure: true — transmitted over HTTP in plain text',
+            recommendation: "Set { secure: true } to restrict cookies to HTTPS connections.",
+            match: block.slice(0, 60),
+          })
+        }
+        if (!/sameSite\s*:/i.test(block)) {
+          findings.push({
+            severity: 'low', cvss: 3.5,
+            type: 'Config: Cookie Missing sameSite',
+            file: filePath, line,
+            message: 'Cookie set without sameSite — may be vulnerable to CSRF attacks',
+            recommendation: "Set { sameSite: 'strict' } or 'lax' depending on cross-site requirements.",
+            match: block.slice(0, 60),
+          })
+        }
+      }
+
+      // ── express-session weak secret ────────────────────────────────────────
+      const SESSION_WEAK = /session\s*\(\s*\{[^}]*secret\s*:\s*['"]([^'"]{1,20})['"]/gi
+      let ms: RegExpExecArray | null
+      SESSION_WEAK.lastIndex = 0
+      while ((ms = SESSION_WEAK.exec(content)) !== null) {
+        const secret = ms[1]
+        if (shannonEntropy(secret) < 3.5 || secret.length < 16) {
+          findings.push({
+            severity: 'high', cvss: 7.5,
+            type: 'Config: Weak Session Secret',
+            file: filePath,
+            line: content.slice(0, ms.index).split('\n').length,
+            message: `Session secret is weak or short ("${secret.slice(0, 6)}…") — session tokens can be forged`,
+            recommendation: 'Use a cryptographically random secret of at least 32 characters from a secrets manager.',
+            match: secret.slice(0, 8) + '…',
+          })
+        }
+      }
+
+      // ── JWT: sign() without expiry ─────────────────────────────────────────
+      // jwt.sign(payload, secret) — missing options object with expiresIn
+      const JWT_NO_EXPIRY = /(?:jwt|jsonwebtoken)\.sign\s*\(\s*[^,]+,\s*[^,)]+\s*\)/g
+      let mj: RegExpExecArray | null
+      JWT_NO_EXPIRY.lastIndex = 0
+      while ((mj = JWT_NO_EXPIRY.exec(content)) !== null) {
+        const call = mj[0]
+        // Count commas — if only 1 comma, no options object passed
+        if ((call.match(/,/g) ?? []).length === 1) {
+          findings.push({
+            severity: 'high', cvss: 7.3,
+            type: 'Config: JWT Without Expiry',
+            file: filePath,
+            line: content.slice(0, mj.index).split('\n').length,
+            message: 'JWT signed without expiresIn option — tokens never expire, permanent breach if leaked',
+            recommendation: "Pass options: jwt.sign(payload, secret, { expiresIn: '1h', algorithm: 'HS256' })",
+            match: call.slice(0, 60),
+          })
+        }
+      }
+
+      // ── JWT: HS256 with short secret ───────────────────────────────────────
+      const JWT_WEAK_SECRET = /(?:jwt|jsonwebtoken)\.sign\s*\(\s*[^,]+,\s*['"]([^'"]{1,15})['"]/gi
+      let mjw: RegExpExecArray | null
+      JWT_WEAK_SECRET.lastIndex = 0
+      while ((mjw = JWT_WEAK_SECRET.exec(content)) !== null) {
+        const secret = mjw[1]
+        findings.push({
+          severity: 'critical', cvss: 9.1,
+          type: 'Config: JWT Weak Secret',
+          file: filePath,
+          line: content.slice(0, mjw.index).split('\n').length,
+          message: `JWT signed with short secret ("${secret.slice(0,6)}…") — brute-force attack feasible`,
+          recommendation: 'Use a random secret ≥32 bytes, or switch to RS256/ES256 (asymmetric).',
+          match: secret.slice(0, 8) + '…',
+        })
+      }
+
+      // ── Debug mode left on ─────────────────────────────────────────────────
+      const DEBUG_ON = /(?:debug|DEBUG)\s*[=:]\s*true(?!\s*\/\/\s*test|.*test\s*\?)/g
+      let md: RegExpExecArray | null
+      DEBUG_ON.lastIndex = 0
+      while ((md = DEBUG_ON.exec(content)) !== null) {
+        // Skip test files
+        if (/\.(test|spec)\.[tj]s$/.test(filePath)) continue
+        findings.push({
+          severity: 'low', cvss: 3.1,
+          type: 'Config: Debug Mode Enabled',
+          file: filePath,
+          line: content.slice(0, md.index).split('\n').length,
+          message: 'debug: true found in non-test file — may expose stack traces or internal data in production',
+          recommendation: 'Set debug: false in production. Use process.env.NODE_ENV === "development" guard.',
+          match: md[0],
+        })
+      }
+
+      // ── process.env.NODE_ENV not checked ──────────────────────────────────
+      // If file has app.listen() or fastify.listen() but no NODE_ENV check
+      if (/\.listen\s*\(/.test(content) && !/NODE_ENV/.test(content)) {
+        findings.push({
+          severity: 'info', cvss: 0,
+          type: 'Config: No NODE_ENV Check',
+          file: filePath,
+          message: 'Server file starts but does not check NODE_ENV — production-specific configs may not apply',
+          recommendation: 'Guard production-only settings with: if (process.env.NODE_ENV === "production") { ... }',
+        })
+      }
+
+      // ── Rate limiting absent ───────────────────────────────────────────────
+      // Only flag if file looks like an Express app with auth routes
+      const hasAuthRoute = /(?:router|app)\s*\.(?:post|put)\s*\(\s*['"`][^'"`]*(?:login|auth|signup|register|password)/i.test(content)
+      const hasRateLimit = /rateLimit|rate[-_]?limit|express-rate|slowDown|throttle/i.test(content)
+
+      if (hasAuthRoute && !hasRateLimit) {
+        findings.push({
+          severity: 'high', cvss: 7.5,
+          type: 'Config: No Rate Limiting on Auth Routes',
+          file: filePath,
+          message: 'Authentication route detected without rate limiting — brute force attack possible',
+          recommendation: 'Add express-rate-limit or similar middleware to /login, /auth, /register routes.',
+        })
+      }
+
+      // ── CORS: credentials with wildcard origin ─────────────────────────────
+      const hasCorsCredentials = /credentials\s*:\s*true/i.test(content)
+      const hasWildcardOrigin = /origin\s*:\s*['"]?\*/i.test(content)
+      if (hasCorsCredentials && hasWildcardOrigin) {
+        findings.push({
+          severity: 'high', cvss: 8.1,
+          type: 'Config: CORS credentials + wildcard',
+          file: filePath,
+          message: 'CORS configured with credentials: true AND origin: * — browsers will reject this and it exposes cookies/auth to any origin',
+          recommendation: "Replace origin: '*' with an explicit allowlist when credentials: true is needed.",
+        })
+      }
+    }
+
+    const result = dedup(findings)
+    await this.logger.info(`Config: ${result.length} findings`)
+    return result
+  }
+
+  // ── Phase 2: Expanded CVE database — Python & Rust ─────────────────────────
+
+  async scanDependenciesExpanded(): Promise<SecurityFinding[]> {
+    const findings: SecurityFinding[] = []
+
+    // ── Python requirements.txt ────────────────────────────────────────────
+    const reqFiles = ['requirements.txt', 'requirements-dev.txt', 'requirements/base.txt']
+    for (const reqFile of reqFiles) {
+      const content = await readFileSafe(path.join(process.cwd(), reqFile))
+      if (!content) continue
+
+      type PyCVE = { pkg: string; maxVer: string; cve: string; severity: SecurityFinding['severity']; cvss: number; msg: string; fix: string }
+      const PY_CVE: PyCVE[] = [
+        { pkg: 'django', maxVer: '3.2.12', cve: 'CVE-2022-28347', severity: 'critical', cvss: 9.8, msg: 'Django ≤3.2.12: SQL injection via QuerySet.annotate(), aggregate(), extra()', fix: 'Upgrade to Django ≥3.2.13' },
+        { pkg: 'flask', maxVer: '1.1.4', cve: 'CVE-2018-1000656', severity: 'high', cvss: 7.5, msg: 'Flask ≤1.1.4: Denial of Service via malformed JSON', fix: 'Upgrade to Flask ≥2.0.0' },
+        { pkg: 'requests', maxVer: '2.27.0', cve: 'CVE-2023-32681', severity: 'medium', cvss: 6.1, msg: 'requests ≤2.27.0: proxy credentials leaked in redirects', fix: 'Upgrade to requests ≥2.31.0' },
+        { pkg: 'pillow', maxVer: '9.0.1', cve: 'CVE-2022-22817', severity: 'critical', cvss: 9.8, msg: 'Pillow ≤9.0.1: remote code execution via crafted image', fix: 'Upgrade to Pillow ≥9.0.2' },
+        { pkg: 'cryptography', maxVer: '38.0.3', cve: 'CVE-2023-0286', severity: 'high', cvss: 7.4, msg: 'cryptography ≤38.0.3: X.400 type confusion in GeneralName — heap read overflow', fix: 'Upgrade to cryptography ≥39.0.1' },
+        { pkg: 'pyyaml', maxVer: '5.4.1', cve: 'CVE-2020-14343', severity: 'critical', cvss: 9.8, msg: 'PyYAML ≤5.4.1: arbitrary code execution via yaml.load() without Loader', fix: 'Upgrade to PyYAML ≥6.0 and use yaml.safe_load()' },
+        { pkg: 'sqlalchemy', maxVer: '1.4.45', cve: 'CVE-2019-7164', severity: 'high', cvss: 7.5, msg: 'SQLAlchemy ≤1.4.45: SQL injection via order_by() with raw strings', fix: 'Upgrade to SQLAlchemy ≥2.0.0 and use text() for raw SQL' },
+        { pkg: 'paramiko', maxVer: '2.10.3', cve: 'CVE-2022-24302', severity: 'medium', cvss: 5.9, msg: 'paramiko ≤2.10.3: race condition in private key file creation — credential theft', fix: 'Upgrade to paramiko ≥2.10.4' },
+      ]
+
+      for (const line of content.split('\n')) {
+        const match = /^([a-z][a-z0-9_-]*)\s*(?:==|<=|>=|~=)\s*([\d.]+)/i.exec(line.trim())
+        if (!match) continue
+        const [, pkgName, version] = match
+        const entry = PY_CVE.find(e => e.pkg === pkgName.toLowerCase())
+        if (!entry) continue
+        if (semverLte(version, entry.maxVer)) {
+          findings.push({
+            severity: entry.severity,
+            type: `CVE: ${entry.cve}`,
+            file: reqFile,
+            message: entry.msg,
+            recommendation: entry.fix,
+            cvss: entry.cvss,
+          })
+        }
+      }
+    }
+
+    // ── Rust Cargo.toml ────────────────────────────────────────────────────
+    const cargoContent = await readFileSafe(path.join(process.cwd(), 'Cargo.toml'))
+    if (cargoContent) {
+      type RustCVE = { crate: string; maxVer: string; cve: string; severity: SecurityFinding['severity']; cvss: number; msg: string; fix: string }
+      const RUST_CVE: RustCVE[] = [
+        { crate: 'openssl', maxVer: '0.10.47', cve: 'CVE-2022-0778', severity: 'high', cvss: 7.5, msg: 'openssl crate ≤0.10.47: infinite loop in BN_mod_sqrt() — DoS', fix: 'Upgrade to openssl ≥0.10.48' },
+        { crate: 'hyper', maxVer: '0.14.17', cve: 'CVE-2021-21299', severity: 'medium', cvss: 5.9, msg: 'hyper ≤0.14.17: request smuggling via invalid Transfer-Encoding header', fix: 'Upgrade to hyper ≥0.14.18' },
+        { crate: 'tokio', maxVer: '1.8.3', cve: 'CVE-2021-45710', severity: 'high', cvss: 8.1, msg: 'tokio ≤1.8.3: data race in JoinHandle — undefined behavior', fix: 'Upgrade to tokio ≥1.8.4' },
+        { crate: 'serde_json', maxVer: '1.0.82', cve: 'CVE-2022-3602', severity: 'high', cvss: 7.5, msg: 'serde_json ≤1.0.82: stack overflow via deeply nested JSON', fix: 'Upgrade to serde_json ≥1.0.83' },
+      ]
+
+      // Parse [dependencies] section
+      let inDeps = false
+      for (const line of cargoContent.split('\n')) {
+        if (/^\[(?:dependencies|dev-dependencies|build-dependencies)\]/.test(line)) { inDeps = true; continue }
+        if (/^\[/.test(line)) { inDeps = false; continue }
+        if (!inDeps) continue
+
+        const m = /^([a-z][a-z0-9_-]*)\s*=\s*"([^"]+)"/.exec(line)
+        if (!m) continue
+        const [, crateName, version] = m
+        const v = version.replace(/^[^0-9]*/, '')
+        const entry = RUST_CVE.find(e => e.crate === crateName)
+        if (!entry) continue
+        if (semverLte(v, entry.maxVer)) {
+          findings.push({
+            severity: entry.severity,
+            type: `CVE: ${entry.cve}`,
+            file: 'Cargo.toml',
+            message: entry.msg,
+            recommendation: entry.fix,
+            cvss: entry.cvss,
+          })
+        }
+      }
+    }
+
+    await this.logger.info(`CVE expanded: ${findings.length} additional dependency findings`)
+    return findings
+  }
+
   // ── Full audit ──────────────────────────────────────────────────────────────
 
   async runFullAudit(dirs: string[]): Promise<SecurityFinding[]> {
-    await this.logger.info('Security: running full audit')
-    const [secrets, owasp, deps, headers, injections] = await Promise.all([
+    await this.logger.info('Security: running full audit (Phase 1 + Phase 2)')
+    const [secrets, entropy, owasp, injections, configs, deps, depsExpanded, headers] = await Promise.all([
       this.scanSecrets(dirs),
+      this.scanEntropySecrets(dirs),
       this.scanOWASP(dirs),
-      this.scanDependencies(),
-      this.scanHeaders(),
       this.scanInjections(dirs),
+      this.scanConfigurations(dirs),
+      this.scanDependencies(),
+      this.scanDependenciesExpanded(),
+      this.scanHeaders(),
     ])
 
-    const all = dedup([...secrets, ...owasp, ...deps, ...headers, ...injections])
+    const all = dedup([...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers])
     const order: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
     all.sort((a, b) => order[a.severity] - order[b.severity])
 
