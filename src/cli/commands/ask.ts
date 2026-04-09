@@ -6,9 +6,10 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Timoro } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
+import { t, blank } from '../theme.js'
 
 export async function askCommand(question: string): Promise<void> {
-  const spinner = ora('Thinking...').start()
+  const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
     const config = await loadConfig()
@@ -18,12 +19,21 @@ export async function askCommand(question: string): Promise<void> {
     const answer = await timoro.ask(question)
 
     spinner.stop()
-    console.log(chalk.blue('\n❓ Question:'))
-    console.log(question)
-    console.log(chalk.green('\n✓ Answer:'))
-    console.log(answer)
+    blank()
+    console.log(t.dim('  ┌─ Question'))
+    console.log(t.dim('  │  ') + t.accent(question))
+    console.log(t.dim('  │'))
+    console.log(t.dim('  └─ Answer'))
+    blank()
+
+    // indent each answer line
+    for (const line of answer.split('\n')) {
+      console.log('     ' + t.crystal(line))
+    }
+
+    blank()
   } catch (error) {
-    spinner.fail(chalk.red('✗ Ask failed'))
+    spinner.fail(t.rust('Ask failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)
   }

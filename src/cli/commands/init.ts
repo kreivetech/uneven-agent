@@ -1,8 +1,5 @@
 /**
- * Init command
- *
- * Creates timoro.config.ts, .timoro/ directory and downloads model files
- * needed for local inference and semantic embeddings.
+ * Init command — first-run setup with humanized UI
  */
 
 import * as fs from 'fs/promises'
@@ -12,6 +9,7 @@ import * as readline from 'readline/promises'
 import chalk from 'chalk'
 import ora from 'ora'
 import { saveConfig } from '../../core/config-loader.js'
+import { t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS } from '../theme.js'
 
 // ─── HuggingFace model URLs ───────────────────────────────────────────────────
 
@@ -46,7 +44,7 @@ const LLAMA_FILES = [
   },
 ]
 
-// ─── Default config template ──────────────────────────────────────────────────
+// ─── Config template ──────────────────────────────────────────────────────────
 
 function makeConfig(provider: string): string {
   const model =
@@ -116,21 +114,18 @@ export default config
 
 // ─── Download helper ──────────────────────────────────────────────────────────
 
-async function downloadFile(
-  url: string,
-  destPath: string,
-  label: string
-): Promise<void> {
-  const spinner = ora(`Downloading ${label}...`).start()
+async function downloadFile(url: string, destPath: string, label: string): Promise<void> {
+  const spinner = ora({
+    text: t.dim(`Downloading ${label}...`),
+    color: 'blue',
+  }).start()
 
   await fs.mkdir(path.dirname(destPath), { recursive: true })
 
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'timoro-init/0.5.9' },
-  })
+  const res = await fetch(url, { headers: { 'User-Agent': 'timoro-init/0.7.1' } })
 
   if (!res.ok) {
-    spinner.fail(chalk.red(`✗ Failed to download ${label}: HTTP ${res.status}`))
+    spinner.fail(t.rust(`Download failed: ${label} — HTTP ${res.status}`))
     throw new Error(`Download failed: ${url} → HTTP ${res.status}`)
   }
 
@@ -150,7 +145,7 @@ async function downloadFile(
         const pct = ((downloaded / total) * 100).toFixed(0)
         const mb = (downloaded / 1024 / 1024).toFixed(1)
         const totalMb = (total / 1024 / 1024).toFixed(0)
-        spinner.text = `Downloading ${label}... ${pct}% (${mb}/${totalMb} MB)`
+        spinner.text = t.dim(`Downloading ${label}  `) + t.accent(`${pct}%`) + t.dim(` (${mb}/${totalMb} MB)`)
       }
     }
     await new Promise<void>((resolve, reject) => {
@@ -159,11 +154,11 @@ async function downloadFile(
       writer.on('error', reject)
     })
     const sizeMb = (downloaded / 1024 / 1024).toFixed(1)
-    spinner.succeed(chalk.green(`✓ ${label} (${sizeMb} MB)`))
+    spinner.succeed(t.green('✓ ') + t.crystal(label) + t.dim(` (${sizeMb} MB)`))
   } catch (err) {
     writer.destroy()
     await fs.unlink(destPath).catch(() => {})
-    spinner.fail(chalk.red(`✗ ${label} — ${err}`))
+    spinner.fail(t.rust(`Failed: ${label}`))
     throw err
   }
 }
@@ -175,53 +170,73 @@ async function fileExists(p: string): Promise<boolean> {
 // ─── Main command ─────────────────────────────────────────────────────────────
 
 export async function initCommand(): Promise<void> {
-  console.log(chalk.bold('\n  Timoro — init\n'))
+  // Read version from package.json
+  let version = ''
+  try {
+    const pkg = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf-8'))
+    version = `v${pkg.version}`
+  } catch { version = '' }
 
-  // ── Step 1: create directories ─────────────────────────────────────────────
-  const spinner = ora('Creating .timoro/ directory...').start()
+  box.header(version)
+
+  console.log(t.crystal('  Welcome! Let\'s set up Timoro for your project.'))
+  console.log(t.dim('  This will only take a moment.'))
+  console.log()
+
+  // ── Step 1: workspace ──────────────────────────────────────────────────────
+  const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
   await fs.mkdir('.timoro', { recursive: true })
   await fs.mkdir('.timoro/cache', { recursive: true })
   await fs.mkdir('models', { recursive: true })
-  spinner.succeed(chalk.green('✓ .timoro/ and models/ ready'))
+  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.timoro/ and models/)'))
 
-  // ── Step 2: choose provider ────────────────────────────────────────────────
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  })
+  // ── Step 2: choose brain ───────────────────────────────────────────────────
+  section('Which brain should power Timoro?')
 
-  console.log('\n  Choose AI provider:')
-  console.log('    1) local    — Candle LLaMA 3.2 1B (offline, ~1.4 GB download)')
-  console.log('    2) ollama   — Ollama running locally (run: ollama pull llama3.2)')
-  console.log('    3) claude   — Anthropic API (set ANTHROPIC_API_KEY)')
-  console.log('    4) openai   — OpenAI API (set OPENAI_API_KEY)')
-  console.log('    5) gemini   — Google Gemini API (set GOOGLE_API_KEY)')
+  const providers = [
+    { key: '1', id: 'local',  label: 'Local LLM',    note: 'offline, no API key — downloads ~1.4 GB' },
+    { key: '2', id: 'ollama', label: 'Ollama',        note: 'your own local models (ollama pull llama3.2)' },
+    { key: '3', id: 'claude', label: 'Claude',        note: 'Anthropic API — fast and smart  ★ recommended' },
+    { key: '4', id: 'openai', label: 'OpenAI',        note: 'GPT-4o and friends' },
+    { key: '5', id: 'gemini', label: 'Gemini',        note: 'Google AI API' },
+  ]
 
-  const choice = await rl.question('\n  Provider [1-5, default=2]: ')
+  for (const p of providers) {
+    const num   = t.dim(`  ${p.key}`)
+    const label = t.accent(`  ${p.label.padEnd(12)}`)
+    const note  = t.dim(`— ${p.note}`)
+    console.log(`${num}${label}  ${note}`)
+  }
+
+  blank()
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  const choice = (await rl.question(t.accent('  Brain [1-5, default 3]: '))).trim()
   rl.close()
 
   const providerMap: Record<string, string> = {
     '1': 'local', '2': 'ollama', '3': 'claude', '4': 'openai', '5': 'gemini',
   }
-  const provider = providerMap[choice.trim()] ?? 'ollama'
-  console.log(chalk.dim(`  → ${provider}`))
+  const provider = providerMap[choice] ?? 'claude'
 
-  // ── Step 3: create config file ─────────────────────────────────────────────
+  blank()
+  ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
+
+  // ── Step 3: config file ────────────────────────────────────────────────────
   const configPath = path.join(process.cwd(), 'timoro.config.ts')
   if (await fileExists(configPath)) {
-    console.log(chalk.yellow('\n  timoro.config.ts already exists — skipping'))
+    warn('timoro.config.ts already exists — keeping it')
   } else {
     await fs.writeFile(configPath, makeConfig(provider))
-    console.log(chalk.green('  ✓ timoro.config.ts created'))
+    ok('timoro.config.ts created')
   }
 
-  // Persist runtime config to .timoro/config.json so CLI commands can read
-  // the active provider without needing a TypeScript compiler at runtime.
-  const defaultModel = provider === 'local' ? 'llama-3.2-1b-q8'
-    : provider === 'ollama' ? 'llama3.2'
-    : provider === 'claude' ? 'claude-sonnet-4-6'
-    : provider === 'openai' ? 'gpt-4o-mini'
-    : 'gemini-2.0-flash'
+  const defaultModel =
+    provider === 'local'  ? 'llama-3.2-1b-q8' :
+    provider === 'ollama' ? 'llama3.2' :
+    provider === 'claude' ? 'claude-sonnet-4-6' :
+    provider === 'openai' ? 'gpt-4o-mini' :
+    'gemini-2.0-flash'
 
   await saveConfig({
     brain: { provider: provider as 'local' | 'openai' | 'claude' | 'gemini' | 'ollama', model: defaultModel, temperature: 0.3, maxTokens: 2048 },
@@ -229,9 +244,9 @@ export async function initCommand(): Promise<void> {
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
     log: { path: './.timoro/log.md' },
   })
-  console.log(chalk.green('  ✓ .timoro/config.json written'))
+  ok('Runtime config saved to .timoro/config.json')
 
-  // ── Step 4: update .gitignore ──────────────────────────────────────────────
+  // ── Step 4: .gitignore ─────────────────────────────────────────────────────
   const gitignorePath = path.join(process.cwd(), '.gitignore')
   try {
     const existing = await fs.readFile(gitignorePath, 'utf-8')
@@ -241,63 +256,79 @@ export async function initCommand(): Promise<void> {
   } catch {
     await fs.writeFile(gitignorePath, '# Timoro\n.timoro/\nmodels/\n')
   }
-  console.log(chalk.green('  ✓ .gitignore updated'))
+  ok('.gitignore updated')
 
-  // ── Step 5: download embedding model (always) ──────────────────────────────
-  console.log(chalk.bold('\n  Embedding model (all-MiniLM-L6-v2, 384-dim)'))
+  // ── Step 5: embeddings model ───────────────────────────────────────────────
+  section('Embedding model  (all-MiniLM-L6-v2, 384-dim)')
+  info('Used for semantic search across your codebase — always required.')
+  blank()
 
   for (const f of EMBEDDING_FILES) {
     if (await fileExists(f.dest)) {
-      console.log(chalk.dim(`  → ${f.dest} already exists, skipping`))
+      info(`${path.basename(f.dest)} already present — skipping`)
       continue
     }
     await downloadFile(f.url, f.dest, path.basename(f.dest))
   }
 
-  // ── Step 6: download LLaMA model (only for local provider) ────────────────
+  // ── Step 6: LLaMA model (local only) ──────────────────────────────────────
   if (provider === 'local') {
-    console.log(chalk.bold('\n  Local LLM (Llama 3.2 1B Q8 — ~1.4 GB)'))
-    console.log(chalk.dim('  Note: Llama 3.2 requires accepting Meta\'s license at huggingface.co\n'))
+    section('Local LLM  (Llama 3.2 1B Q8 — ~1.4 GB)')
+    info('Runs 100% on your machine. Requires accepting Meta\'s license at huggingface.co.')
+    blank()
 
     for (const f of LLAMA_FILES) {
       if (await fileExists(f.dest)) {
-        console.log(chalk.dim(`  → ${f.dest} already exists, skipping`))
+        info(`${path.basename(f.dest)} already present — skipping`)
         continue
       }
       try {
         await downloadFile(f.url, f.dest, path.basename(f.dest))
       } catch {
-        console.log(chalk.yellow(`\n  ⚠ Could not download ${path.basename(f.dest)}.`))
-        console.log(chalk.yellow('    If the model requires a HuggingFace token, set HF_TOKEN env var.'))
-        console.log(chalk.dim(`    Manual download: ${f.url}`))
-        console.log(chalk.dim(`    Place at:        ${f.dest}\n`))
+        blank()
+        warn(`Could not download ${path.basename(f.dest)} automatically.`)
+        hint('If the model requires a HuggingFace token, set HF_TOKEN env var.')
+        hint(`Manual download: ${f.url}`)
+        hint(`Place at:        ${f.dest}`)
+        blank()
       }
     }
   }
 
-  // ── Step 7: show provider setup instructions ───────────────────────────────
+  // ── Step 7: provider setup ─────────────────────────────────────────────────
   if (provider !== 'local') {
-    console.log(chalk.bold('\n  Provider setup:'))
-    const instructions: Record<string, string[]> = {
+    section('One more thing — provider setup')
+
+    const instructions: Record<string, Array<[string, string]>> = {
       ollama: [
-        'Install Ollama: https://ollama.com',
-        'Pull model:     ollama pull llama3.2',
-        'Start server:   ollama serve',
+        ['Install Ollama', 'https://ollama.com'],
+        ['Pull a model',   'ollama pull llama3.2'],
+        ['Start server',   'ollama serve'],
       ],
-      claude: ['export ANTHROPIC_API_KEY=sk-ant-...'],
-      openai: ['export OPENAI_API_KEY=sk-...'],
-      gemini: ['export GOOGLE_API_KEY=AI...'],
+      claude: [['Set your API key', 'export ANTHROPIC_API_KEY=sk-ant-...']],
+      openai: [['Set your API key', 'export OPENAI_API_KEY=sk-...']],
+      gemini: [['Set your API key', 'export GOOGLE_API_KEY=AI...']],
     }
-    for (const line of instructions[provider] ?? []) {
-      console.log(chalk.cyan(`  $ ${line}`))
+
+    for (const [label, cmd] of instructions[provider] ?? []) {
+      console.log(`  ${t.dim(label.padEnd(20))}  ${t.accent(cmd)}`)
     }
+
+    blank()
+    info('Manage your Pro license:  timoro license activate <key>')
   }
 
   // ── Done ───────────────────────────────────────────────────────────────────
-  console.log(chalk.bold.green('\n  ✓ Timoro initialized!\n'))
-  console.log('  Next steps:')
-  console.log(chalk.cyan('    timoro index   ') + chalk.dim('— index your codebase'))
-  console.log(chalk.cyan('    timoro ask "…" ') + chalk.dim('— query the knowledge base'))
-  console.log(chalk.cyan('    timoro start   ') + chalk.dim('— start the full agent'))
-  console.log()
+  blank()
+  console.log(t.dim(`  ${'─'.repeat(52)}`))
+  blank()
+  console.log(t.bright('  ◈  You\'re all set! Here\'s what to do next:'))
+  blank()
+  cmdLine('timoro index',        '— index your codebase for semantic search')
+  cmdLine('timoro ask "hello"',  '— test the brain')
+  cmdLine('timoro start',        '— launch the full autonomous agent')
+  cmdLine('timoro pentest',      '— run a security analysis')
+  blank()
+  console.log(t.dim('  Docs → ') + t.accent('timoro.dev/docs'))
+  blank()
 }

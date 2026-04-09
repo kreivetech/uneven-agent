@@ -6,53 +6,68 @@
  * timoro license deactivate       — remove this machine from the license
  */
 
-import chalk from 'chalk'
 import ora from 'ora'
 import * as LicenseManager from '../../core/license/manager.js'
+import { t, box, section, ok, fail, info, hint, blank } from '../theme.js'
 
 export async function licenseActivateCommand(key: string): Promise<void> {
-  const spinner = ora('Activating license...').start()
+  const spinner = ora({ text: t.dim('Activating license...'), color: 'blue' }).start()
 
   const result = await LicenseManager.activate(key.trim())
 
   if (result.success) {
-    spinner.succeed(chalk.green(`✓ ${result.message}`))
-    console.log(chalk.dim('\n  Run any timoro command to start using Pro features.'))
+    spinner.succeed(t.green('✓ ') + t.crystal(result.message))
+    blank()
+    info('Run any Timoro command to start using Pro features.')
+    blank()
   } else {
-    spinner.fail(chalk.red(`✗ ${result.message}`))
+    spinner.fail(t.rust('Activation failed'))
+    console.error(t.rust(`  ${result.message}`))
+    blank()
+    hint(`Upgrade at  timoro.dev/pricing`)
+    blank()
     process.exit(1)
   }
 }
 
 export async function licenseStatusCommand(): Promise<void> {
-  const info = await LicenseManager.status()
+  const licenseInfo = await LicenseManager.status()
 
-  if (!info) {
-    console.log(chalk.dim('\n  No active license on this machine.'))
-    console.log(chalk.dim('  Upgrade at ') + chalk.cyan('https://timoro.dev/pricing'))
-    console.log(chalk.dim('  Activate:  ') + chalk.cyan('timoro license activate <key>\n'))
+  blank()
+
+  if (!licenseInfo) {
+    console.log(t.dim('  ◈  No active license on this machine.'))
+    blank()
+    hint(`Upgrade at       timoro.dev/pricing`)
+    hint(`Activate with    timoro license activate <key>`)
+    blank()
     return
   }
 
-  const expires = info.expiresAt > 0
-    ? new Date(info.expiresAt * 1000).toLocaleDateString()
-    : 'Never'
+  const expires = licenseInfo.expiresAt > 0
+    ? new Date(licenseInfo.expiresAt * 1000).toLocaleDateString()
+    : 'No expiry'
 
-  const verified = new Date(info.verifiedAt * 1000).toLocaleString()
+  const verified = new Date(licenseInfo.verifiedAt * 1000).toLocaleString()
+  const tier = licenseInfo.tier.toUpperCase()
 
-  console.log()
-  console.log(chalk.green('  ✓ License active'))
-  console.log(chalk.dim('  Tier:       ') + chalk.cyan(info.tier.toUpperCase()))
-  console.log(chalk.dim('  Seats:      ') + info.seats)
-  console.log(chalk.dim('  Expires:    ') + expires)
-  console.log(chalk.dim('  Verified:   ') + verified)
-  console.log(chalk.dim('  Machine ID: ') + info.machineId.slice(0, 16) + '...')
-  console.log()
+  box.status([
+    { icon: t.green('◈'), label: t.crystal('License'), value: t.green('ACTIVE') },
+    { icon: t.dim('·'), label: t.dim('Tier'),       value: t.bright(tier) },
+    { icon: t.dim('·'), label: t.dim('Seats'),      value: t.crystal(String(licenseInfo.seats)) },
+    { icon: t.dim('·'), label: t.dim('Expires'),    value: t.crystal(expires) },
+    { icon: t.dim('·'), label: t.dim('Verified'),   value: t.dim(verified) },
+    { icon: t.dim('·'), label: t.dim('Machine'),    value: t.dim(licenseInfo.machineId.slice(0, 16) + '…') },
+  ])
+
+  blank()
 }
 
 export async function licenseDeactivateCommand(): Promise<void> {
-  const spinner = ora('Deactivating license on this machine...').start()
+  const spinner = ora({ text: t.dim('Removing license from this machine...'), color: 'blue' }).start()
   await LicenseManager.deactivate()
-  spinner.succeed(chalk.green('✓ License removed from this machine.'))
-  console.log(chalk.dim('  The license seat is now free for another machine.'))
+  spinner.succeed(t.green('✓ ') + t.crystal('License deactivated on this machine'))
+  blank()
+  info('The license seat is now free for another machine.')
+  blank()
 }

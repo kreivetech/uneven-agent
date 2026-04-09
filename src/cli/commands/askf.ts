@@ -16,6 +16,7 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Timoro } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
+import { t, blank, info } from '../theme.js'
 
 // ─── File block parser ────────────────────────────────────────────────────────
 
@@ -112,7 +113,7 @@ export async function askfCommand(question: string): Promise<void> {
   const { requirePro } = await import('../../core/license/gate.js')
   await requirePro()
 
-  const spinner = ora('Thinking...').start()
+  const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
     const config = await loadConfig()
@@ -128,7 +129,9 @@ export async function askfCommand(question: string): Promise<void> {
     const files = parseFiles(answer)
 
     if (files.length > 0) {
-      console.log(chalk.blue(`\n📁 Creating ${files.length} file(s)...\n`))
+      blank()
+      console.log(t.accent(`  ◈  Creating ${files.length} file${files.length > 1 ? 's' : ''}...`))
+      blank()
 
       for (const file of files) {
         const filePath = path.resolve(process.cwd(), file.filename)
@@ -138,10 +141,10 @@ export async function askfCommand(question: string): Promise<void> {
         await fs.writeFile(filePath, file.content, 'utf-8')
 
         const sizeKb = (Buffer.byteLength(file.content, 'utf-8') / 1024).toFixed(1)
-        console.log(chalk.green(`  ✓ ${file.filename}`) + chalk.dim(` (${sizeKb} KB)`))
+        console.log(t.green('  ✓  ') + t.crystal(file.filename) + t.dim(` (${sizeKb} KB)`))
       }
 
-      console.log()
+      blank()
 
       // Strip FILE/END_FILE markers from printed answer
       const explanation = answer
@@ -150,19 +153,30 @@ export async function askfCommand(question: string): Promise<void> {
         .trim()
 
       if (explanation) {
-        console.log(chalk.dim(explanation))
+        for (const line of explanation.split('\n')) {
+          console.log(t.dim(`  ${line}`))
+        }
+        blank()
       }
     } else {
       // No files — plain answer
-      console.log(chalk.blue('\n❓ Question:'))
-      console.log(question)
-      console.log(chalk.green('\n✓ Answer:'))
-      console.log(answer)
-      console.log(chalk.dim('\n  Tip: the LLM did not declare any files. Try being more explicit,'))
-      console.log(chalk.dim('  e.g. "create a file called index.html with a login form"'))
+      spinner.stop()
+      blank()
+      console.log(t.dim('  ┌─ Question'))
+      console.log(t.dim('  │  ') + t.accent(question))
+      console.log(t.dim('  │'))
+      console.log(t.dim('  └─ Answer'))
+      blank()
+      for (const line of answer.split('\n')) {
+        console.log('     ' + t.crystal(line))
+      }
+      blank()
+      info('The LLM did not declare any files.')
+      info('Try: "create a file called index.html with a login form"')
+      blank()
     }
   } catch (error) {
-    spinner.fail(chalk.red('✗ Askf failed'))
+    spinner.fail(t.rust('Askf failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)
   }
