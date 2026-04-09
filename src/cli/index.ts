@@ -58,9 +58,24 @@ program
   .description('Index all knowledge sources')
   .option('-d, --dir <path>', 'Directory to index (overrides config)')
   .option('--full', 'Force full re-index (ignore incremental state)')
-  .action(async (options: { dir?: string; full?: boolean }) => {
+  .option('--dry-run', 'Preview files and cost estimate without indexing')
+  .option('--skip-large', 'Skip large files without prompting (CI-friendly)')
+  .option('--max-file-size <mb>', 'Per-file size limit in MB (default: 2)', parseFloat)
+  .action(async (options: {
+    dir?: string
+    full?: boolean
+    dryRun?: boolean
+    skipLarge?: boolean
+    maxFileSize?: number
+  }) => {
     const { indexCommand } = await import('./commands/index.js')
-    await indexCommand(options)
+    await indexCommand({
+      dir:           options.dir,
+      full:          options.full,
+      dryRun:        options.dryRun,
+      skipLarge:     options.skipLarge,
+      maxFileSizeMb: options.maxFileSize,
+    })
   })
 
 // Ask command

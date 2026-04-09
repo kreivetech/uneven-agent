@@ -36,6 +36,7 @@ import { ExternalProviders } from './external-providers.js'
 import { SessionManager } from './session.js'
 import { IncrementalIndex } from './incremental-index.js'
 import { KnowledgeRetriever } from './knowledge-retriever.js'
+import { IndexPlanner, DEFAULT_MAX_FILE_BYTES, formatBytes } from './index-planner.js'
 
 export class Timoro extends EventEmitter {
   private config: TimoroConfig
@@ -113,9 +114,31 @@ export class Timoro extends EventEmitter {
   }
 
   /**
+   * Pre-scan all configured knowledge sources and return an IndexPlan.
+   * Does NOT read or embed anything — pure stat() calls.
+   * Use this to show a cost/time preview before running index().
+   */
+  async planIndex(maxFileBytes = DEFAULT_MAX_FILE_BYTES) {
+    if (!this.initialized) throw new Error('Timoro not initialized')
+
+    const dirs  = this.config.knowledge?.dirs  || []
+    const files = this.config.knowledge?.files || []
+    const allFiles: string[] = [...files]
+
+    for (const dir of dirs) {
+      try {
+        allFiles.push(...(await this.getFilesRecursive(dir)))
+      } catch { /* ignore unreadable dirs */ }
+    }
+
+    const planner = new IndexPlanner(maxFileBytes)
+    return planner.plan(allFiles, this.config.brain)
+  }
+
+  /**
    * Index all knowledge sources
    */
-  async index(): Promise<void> {
+  async index(skipPaths: Set<string> = new Set()): Promise<void> {
     if (!this.initialized) {
       throw new Error('Timoro not initialized')
     }
@@ -155,7 +178,29 @@ export class Timoro extends EventEmitter {
             )
 
             for (const filePath of toIndex) {
+              // Skip files explicitly excluded by the user (from dry-run/preview)
+              if (skipPaths.has(filePath)) {
+                this.logger.debug(`Files: skipping user-excluded file ${filePath}`)
+                continue
+              }
+
               try {
+                // ── File size guard ──────────────────────────────────────────
+                const { stat } = await import('fs/promises')
+                const { size } = await stat(filePath).catch(() => ({ size: 0 }))
+                const { HARD_SKIP_BYTES } = await import('./index-planner.js')
+
+                if (size >= HARD_SKIP_BYTES) {
+                  this.logger.warning(
+                    `Files: skipping ${filePath} — ${formatBytes(size)} exceeds hard limit of ${formatBytes(HARD_SKIP_BYTES)}`
+                  )
+                  this.emitEvent('warning', {
+                    message: `Skipped oversized file: ${filePath} (${formatBytes(size)})`,
+                  })
+                  continue
+                }
+                // ────────────────────────────────────────────────────────────
+
                 const ext = filePath.split('.').pop()?.toLowerCase() || 'txt'
                 const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(ext)
                 const content = isSpreadsheet
