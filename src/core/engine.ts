@@ -27,6 +27,8 @@ import { ProcessWatcher } from './process-watcher.js'
 import { FileWatcher } from './file-watcher.js'
 import { FixEngine } from './fix-engine.js'
 import { SecurityAnalyzer } from './security-analyzer.js'
+import { ActiveScanner } from './active-scanner.js'
+import { PentestSecurityContext } from './pentest-security-context.js'
 import { ExternalProviders } from './external-providers.js'
 import { SessionManager } from './session.js'
 import { IncrementalIndex } from './incremental-index.js'
@@ -654,8 +656,35 @@ export class Timoro extends EventEmitter {
 
         findings.push(...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers)
       } else if (mode === 'active') {
-        this.logger.info('Running active security testing')
-        this.logger.warning('Active testing not yet implemented - use static mode')
+        this.logger.info('Running active security testing (Phase 3)')
+
+        // First run static analysis
+        const [secrets, entropy, owasp, injections, configs, deps, depsExpanded, headers] = await Promise.all([
+          this.config.pentester?.static?.secrets !== false ? analyzer.scanSecrets(dirs) : [],
+          this.config.pentester?.static?.secrets !== false ? analyzer.scanEntropySecrets(dirs) : [],
+          this.config.pentester?.static?.owasp !== false ? analyzer.scanOWASP(dirs) : [],
+          this.config.pentester?.static?.injections !== false ? analyzer.scanInjections(dirs) : [],
+          analyzer.scanConfigurations(dirs),
+          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependencies() : [],
+          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependenciesExpanded() : [],
+          this.config.pentester?.static?.headers !== false ? analyzer.scanHeaders() : [],
+        ])
+        findings.push(...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers)
+
+        // Active network probes against declared scope
+        const ctx = new PentestSecurityContext()
+        const scope = await ctx.loadScope()
+
+        if (scope) {
+          const activeScanner = new ActiveScanner(this.logger, ctx)
+          for (const target of scope.targets) {
+            this.logger.info(`Active probes: ${target.value}`)
+            const activeFindings = await activeScanner.runAgainstTarget(target.value)
+            findings.push(...activeFindings)
+          }
+        } else {
+          this.logger.warning('Active mode: no valid scope found — active probes skipped. Run: timoro pentest -m active --declare-scope')
+        }
       } else {
         this.logger.warning(`Unknown pentester mode: ${mode}`)
       }
