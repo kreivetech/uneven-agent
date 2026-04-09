@@ -160,7 +160,11 @@ export class IncrementalIndex {
    */
   save(): void {
     fs.mkdirSync(path.dirname(this.statePath), { recursive: true })
-    fs.writeFileSync(this.statePath, JSON.stringify(this.state, null, 2), 'utf8')
+    // Atomic write: write to a temp file then rename.
+    // rename() is atomic on POSIX — a concurrent reader never sees a partial file.
+    const tmp = this.statePath + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8')
+    fs.renameSync(tmp, this.statePath)
   }
 
   /**

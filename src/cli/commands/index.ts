@@ -14,6 +14,7 @@ import {
   HARD_SKIP_BYTES,
   type IndexPlan,
 } from '../../core/index-planner.js'
+import { acquireLock } from '../../core/process-lock.js'
 
 export interface IndexOptions {
   dir?:         string
@@ -41,6 +42,8 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
 
   const timoro = new Timoro(config)
   await timoro.init()
+
+  const releaseLock = await acquireLock('index')
 
   // ── Pre-scan ─────────────────────────────────────────────────────────────────
   process.stdout.write(chalk.dim('  Scanning files…'))
@@ -118,6 +121,7 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
 
   try {
     await timoro.index(skipPaths)
+
     console.log(chalk.hex('#00ff8c')('\n  ✓ Knowledge base indexed successfully'))
     if (warnings > 0) {
       console.log(chalk.yellow(`  ⚠  ${warnings} file(s) had warnings — check .timoro/log.md`))
@@ -126,6 +130,8 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
   } catch (error) {
     console.error(chalk.red(`\n  ✗ Indexing failed: ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)
+  } finally {
+    releaseLock()
   }
 }
 

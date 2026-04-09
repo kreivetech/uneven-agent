@@ -21,6 +21,7 @@ import { ExcelExporter } from '../../core/excel-exporter.js'
 import { DashboardGenerator } from '../../core/dashboard-generator.js'
 import { ReportPackager } from '../../core/report-packager.js'
 import { Logger } from '../../core/logger/index.js'
+import { acquireLock } from '../../core/process-lock.js'
 
 export interface AnalyzeOptions {
   db?: string
@@ -60,6 +61,8 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
 
   // Track all results for optional combined workbook at end
   const sessionResults: Array<{ result: any; label: string }> = []
+
+  const releaseLock = await acquireLock('analyze')
 
   try {
     // ── Connect ──────────────────────────────────────────────────────────────
@@ -293,6 +296,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   } finally {
     rl.close()
     await analyst.disconnect()
+    releaseLock()
     console.log(chalk.dim('\n  Session ended.\n'))
   }
 }

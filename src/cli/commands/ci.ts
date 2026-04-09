@@ -13,6 +13,7 @@ import { loadConfig } from '../../core/config-loader.js'
 import { SecurityReporter } from '../../core/security-reporter.js'
 import { TestRunner } from '../../core/test-runner.js'
 import { Logger } from '../../core/logger/index.js'
+import { acquireLock } from '../../core/process-lock.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -74,6 +75,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   const { requirePro } = await import('../../core/license/gate.js')
   await requirePro()
 
+  const releaseLock = await acquireLock('ci')
   const startedAt = Date.now()
   const projectName = path.basename(process.cwd())
   const scanDir = options.dir ?? './src'
@@ -284,6 +286,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
 
   logger.info(`CI pipeline ${overallPassed ? 'passed' : 'FAILED'} in ${ms(totalDuration)}`)
 
+  releaseLock()
   process.exit(overallPassed ? 0 : 1)
 }
 

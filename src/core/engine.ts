@@ -868,36 +868,41 @@ export class Timoro extends EventEmitter {
       const analyzer = new SecurityAnalyzer(this.logger)
       const findings: any[] = []
 
+      // Throttled scan runner — runs at most SCAN_CONCURRENCY scans at a time
+      // to avoid 8 simultaneous file-system walkers thrashing disk I/O.
+      const SCAN_CONCURRENCY = 3
+      const runScans = async (tasks: Array<() => Promise<any[]>>): Promise<any[][]> => {
+        const results: any[][] = new Array(tasks.length)
+        let next = 0
+        const worker = async () => {
+          while (next < tasks.length) {
+            const idx = next++
+            results[idx] = await tasks[idx]()
+          }
+        }
+        await Promise.all(Array.from({ length: SCAN_CONCURRENCY }, () => worker()))
+        return results
+      }
+
+      const buildScanTasks = () => [
+        () => this.config.pentester?.static?.secrets !== false ? analyzer.scanSecrets(dirs)           : Promise.resolve([]),
+        () => this.config.pentester?.static?.secrets !== false ? analyzer.scanEntropySecrets(dirs)    : Promise.resolve([]),
+        () => this.config.pentester?.static?.owasp !== false   ? analyzer.scanOWASP(dirs)             : Promise.resolve([]),
+        () => this.config.pentester?.static?.injections !== false ? analyzer.scanInjections(dirs)     : Promise.resolve([]),
+        () => analyzer.scanConfigurations(dirs),
+        () => this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependencies()     : Promise.resolve([]),
+        () => this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependenciesExpanded() : Promise.resolve([]),
+        () => this.config.pentester?.static?.headers !== false  ? analyzer.scanHeaders()              : Promise.resolve([]),
+      ]
+
       if (mode === 'static') {
         this.logger.info('Running static analysis (secrets, OWASP, injections, dependencies, headers)')
-
-        const [secrets, entropy, owasp, injections, configs, deps, depsExpanded, headers] = await Promise.all([
-          this.config.pentester?.static?.secrets !== false ? analyzer.scanSecrets(dirs) : [],
-          this.config.pentester?.static?.secrets !== false ? analyzer.scanEntropySecrets(dirs) : [],
-          this.config.pentester?.static?.owasp !== false ? analyzer.scanOWASP(dirs) : [],
-          this.config.pentester?.static?.injections !== false ? analyzer.scanInjections(dirs) : [],
-          analyzer.scanConfigurations(dirs),
-          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependencies() : [],
-          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependenciesExpanded() : [],
-          this.config.pentester?.static?.headers !== false ? analyzer.scanHeaders() : [],
-        ])
-
-        findings.push(...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers)
+        const results = await runScans(buildScanTasks())
+        findings.push(...results.flat())
       } else if (mode === 'active') {
         this.logger.info('Running active security testing (Phase 3)')
-
-        // First run static analysis
-        const [secrets, entropy, owasp, injections, configs, deps, depsExpanded, headers] = await Promise.all([
-          this.config.pentester?.static?.secrets !== false ? analyzer.scanSecrets(dirs) : [],
-          this.config.pentester?.static?.secrets !== false ? analyzer.scanEntropySecrets(dirs) : [],
-          this.config.pentester?.static?.owasp !== false ? analyzer.scanOWASP(dirs) : [],
-          this.config.pentester?.static?.injections !== false ? analyzer.scanInjections(dirs) : [],
-          analyzer.scanConfigurations(dirs),
-          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependencies() : [],
-          this.config.pentester?.static?.dependencies !== false ? analyzer.scanDependenciesExpanded() : [],
-          this.config.pentester?.static?.headers !== false ? analyzer.scanHeaders() : [],
-        ])
-        findings.push(...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers)
+        const results = await runScans(buildScanTasks())
+        findings.push(...results.flat())
 
         // Active network probes against declared scope
         const ctx = new PentestSecurityContext()

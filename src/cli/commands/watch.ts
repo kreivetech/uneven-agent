@@ -9,6 +9,7 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Timoro, TimoroEvent } from '../../index.js'
 import { loadConfig, brainLabel } from '../../core/config-loader.js'
+import { acquireLock } from '../../core/process-lock.js'
 
 export async function watchCommand(command: string): Promise<void> {
   const spinner = ora(`Starting terminal watcher for: ${command}`).start()
@@ -56,6 +57,7 @@ export async function watchCommand(command: string): Promise<void> {
     console.log(chalk.dim(`  ~ ${d.path}`))
   })
 
+  const releaseLock = await acquireLock('watch')
   try {
     await timoro.init()
     await timoro.watch()
@@ -64,5 +66,7 @@ export async function watchCommand(command: string): Promise<void> {
     spinner.fail(chalk.red('✗ Watch failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)
+  } finally {
+    releaseLock()
   }
 }

@@ -9,27 +9,32 @@ import * as path from 'path'
 
 export class Logger {
   private logPath: string
-  private buffer: string[] = []
+  /**
+   * Write queue — serializes all appendFile calls through a promise chain.
+   * Prevents byte interleaving when two async paths log simultaneously within
+   * the same process, and prevents the constructor fire-and-forget race.
+   */
+  private writeQueue: Promise<void> = Promise.resolve()
+  /** Resolves once the log file and directory exist */
+  private ready: Promise<void>
 
   constructor(logPath: string = './.timoro/log.md') {
     this.logPath = logPath
-    this.initialize()
+    this.ready = this.initialize()
   }
 
   private async initialize(): Promise<void> {
     try {
       const dir = path.dirname(this.logPath)
       await fs.mkdir(dir, { recursive: true })
-
-      // Initialize log file if it doesn't exist
       try {
         await fs.access(this.logPath)
       } catch {
         const header = `# Timoro Log — ${new Date().toISOString().split('T')[0]}\n\n`
         await fs.writeFile(this.logPath, header)
       }
-    } catch (error) {
-      console.error('Failed to initialize logger:', error)
+    } catch {
+      // Logger failure must never crash the host process
     }
   }
 
@@ -137,13 +142,18 @@ export class Logger {
   }
 
   /**
-   * Write to log file
+   * Write to log file — serialized through the write queue so concurrent
+   * callers within the same process never interleave bytes.
    */
-  private async write(content: string): Promise<void> {
-    try {
-      await fs.appendFile(this.logPath, content)
-    } catch (error) {
-      console.error('Failed to write to log:', error)
-    }
+  private write(content: string): Promise<void> {
+    this.writeQueue = this.writeQueue.then(async () => {
+      try {
+        await this.ready          // ensure dir + file exist first
+        await fs.appendFile(this.logPath, content)
+      } catch {
+        // Silently swallow — logging must never crash the host process
+      }
+    })
+    return this.writeQueue
   }
 }
