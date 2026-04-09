@@ -34,10 +34,21 @@ export async function watchCommand(command: string): Promise<void> {
     if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
   })
 
+  timoro.on('fix-suggested', (event: TimoroEvent) => {
+    const s = event.data as any
+    const pct = s?.confidence != null ? `${(s.confidence * 100).toFixed(0)}%` : '?%'
+    console.log(chalk.hex('#a8c8ff')(`\n  ⚡ Fix suggested (${pct}): ${s?.explanation ?? ''}`))
+  })
+
   timoro.on('fix-applied', (event: TimoroEvent) => {
-    const f = event.data as any
-    console.log(chalk.green(`  ✓ Fix applied (${((f.confidence ?? 0) * 100).toFixed(0)}% confidence)`))
-    if (f.explanation) console.log(chalk.dim(`    ${f.explanation}`))
+    const { suggestion } = (event.data as any) ?? {}
+    const pct = suggestion?.confidence != null ? `${(suggestion.confidence * 100).toFixed(0)}%` : '?%'
+    console.log(chalk.hex('#00ff8c')(`  ✓ Fix applied (${pct})`))
+    if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
+  })
+
+  timoro.on('fix-reverted', (event: TimoroEvent) => {
+    console.log(chalk.yellow(`  ↩ Fix reverted — tests failed, file restored`))
   })
 
   timoro.on('file-changed', (event: TimoroEvent) => {

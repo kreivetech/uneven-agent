@@ -2,11 +2,10 @@
 
 /**
  * Timoro CLI
- *
- * Command-line interface for Timoro
  */
 
 import { Command } from 'commander'
+import chalk from 'chalk'
 import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -17,45 +16,66 @@ const pkg = JSON.parse(
   readFileSync(join(__dirname, '../../package.json'), 'utf-8')
 )
 
+// ─── Global error handling ────────────────────────────────────────────────────
+// Prevents raw Node.js stack traces from leaking to the user on unexpected errors
+
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.message : String(reason)
+  console.error(chalk.red(`\n  ✗ Unexpected error: ${msg}`))
+  console.error(chalk.dim('  Run with TIMORO_DEBUG=1 for full details.'))
+  process.exit(1)
+})
+
+process.on('uncaughtException', (err) => {
+  console.error(chalk.red(`\n  ✗ Unexpected error: ${err.message}`))
+  console.error(chalk.dim('  Run with TIMORO_DEBUG=1 for full details.'))
+  process.exit(1)
+})
+
+// ─── Program ──────────────────────────────────────────────────────────────────
+
 const program = new Command()
 
+// Disable default help — we provide our own
 program
   .name('timoro')
-  .description('Autonomous local development agent for Node.js')
-  .version(pkg.version, '-v, --version')
+  .description('Autonomous local development agent')
+  .version(pkg.version, '-v, --version', 'Show version')
+  .helpOption(false)                  // disable Commander's -h/--help
+  .addHelpCommand(false)              // disable "help [command]" subcommand
 
-// Init command
+// ─── Init ─────────────────────────────────────────────────────────────────────
 program
   .command('init')
-  .description('Initialize Timoro in current project')
+  .description('Set up Timoro in the current project')
   .action(async () => {
     const { initCommand } = await import('./commands/init.js')
     await initCommand()
   })
 
-// Start command
+// ─── Start ────────────────────────────────────────────────────────────────────
 program
   .command('start')
-  .description('Start the full Timoro agent (watch + pentester)')
+  .description('Start the full Timoro agent (terminal watcher + security)')
   .action(async () => {
     const { startCommand } = await import('./commands/start.js')
     await startCommand()
   })
 
-// Watch command
+// ─── Watch ────────────────────────────────────────────────────────────────────
 program
   .command('watch')
-  .description('Start terminal watcher')
-  .option('-c, --command <cmd>', 'Command to watch', 'npm run dev')
+  .description('Watch your terminal for errors and fix them automatically')
+  .option('-c, --command <cmd>', 'Command to run and watch', 'npm run dev')
   .action(async (options) => {
     const { watchCommand } = await import('./commands/watch.js')
     await watchCommand(options.command)
   })
 
-// Index command
+// ─── Index ────────────────────────────────────────────────────────────────────
 program
   .command('index')
-  .description('Index all knowledge sources')
+  .description('Read your project files, docs and database into Timoro\'s memory')
   .option('-d, --dir <path>', 'Directory to index (overrides config)')
   .option('--full', 'Force full re-index (ignore incremental state)')
   .option('--dry-run', 'Preview files and cost estimate without indexing')
@@ -78,121 +98,99 @@ program
     })
   })
 
-// Ask command
+// ─── Ask ──────────────────────────────────────────────────────────────────────
 program
   .command('ask <question>')
-  .description('Ask a question to the knowledge base')
+  .description('Ask anything about your project in plain English')
   .action(async (question) => {
     const { askCommand } = await import('./commands/ask.js')
     await askCommand(question)
   })
 
-// Askf command — ask with file creation enabled
+// ─── Askf ─────────────────────────────────────────────────────────────────────
 program
-  .command('askf <question>')
-  .description('Ask the LLM to create files in the current directory')
+  .command('askf <task>')
+  .description('Ask Timoro to create or edit files based on a task description')
   .action(async (question) => {
     const { askfCommand } = await import('./commands/askf.js')
     await askfCommand(question)
   })
 
-// Pentest command
-program
-  .command('pentest')
-  .description('Run security analysis')
-  .option('-m, --mode <mode>', 'Mode: static or active', 'static')
-  .option('-r, --report [format]', 'Generate security report (format: md, html, both)', false)
-  .option('--declare-scope', 'Interactively declare authorized targets before testing')
-  .action(async (options) => {
-    const { pentestCommand } = await import('./commands/pentest.js')
-    await pentestCommand(options.mode, { report: options.report, declareScope: options.declareScope })
-  })
-
-// Analyze command
+// ─── Analyze ──────────────────────────────────────────────────────────────────
 program
   .command('analyze')
-  .description('Interactive data analyst: connect to DB, generate SQL with AI, export to Excel/Dashboard')
+  .description('Connect to your database and analyze data in plain English — exports to Excel or interactive dashboard')
   .option('--db <url>', 'Database URL (or set DATABASE_URL env var)')
-  .option('--package-exe', 'Offer to bundle dashboards as portable Windows .exe files')
+  .option('--package-exe', 'Bundle dashboards as portable Windows .exe files')
   .action(async (options) => {
     const { analyzeCommand } = await import('./commands/analyze.js')
     await analyzeCommand({ db: options.db, packageExe: options.packageExe })
   })
 
-// Scan command
+// ─── Pentest ──────────────────────────────────────────────────────────────────
+program
+  .command('pentest')
+  .description('Scan your source code for security vulnerabilities (OWASP, CVEs, secrets)')
+  .option('-m, --mode <mode>', 'static: code analysis only | active: sends probes to live targets', 'static')
+  .option('-r, --report [format]', 'Generate security report (md, html, both)', false)
+  .option('--declare-scope', 'Declare authorized targets before active testing')
+  .action(async (options) => {
+    const { pentestCommand } = await import('./commands/pentest.js')
+    await pentestCommand(options.mode, { report: options.report, declareScope: options.declareScope })
+  })
+
+// ─── Scan ─────────────────────────────────────────────────────────────────────
 program
   .command('scan')
-  .description('Scan project for malicious code patterns and compromised dependencies')
+  .description('Detect malicious code patterns and compromised npm packages in your project')
   .option('-d, --dir <path>', 'Directory to scan', './src')
   .option('-r, --report', 'Generate HTML + Markdown report in .timoro/')
   .option('--json', 'Output findings as JSON (for CI integration)')
   .action(async (options) => {
     const { scanCommand } = await import('./commands/scan.js')
-    await scanCommand({
-      dir: options.dir,
-      report: options.report,
-      json: options.json,
-    })
+    await scanCommand({ dir: options.dir, report: options.report, json: options.json })
   })
 
-// Log command
-program
-  .command('log')
-  .description('Display current log')
-  .action(async () => {
-    const { logCommand } = await import('./commands/log.js')
-    await logCommand()
-  })
-
-// Reset command
-program
-  .command('reset')
-  .description('Clear vector store and re-index')
-  .action(async () => {
-    const { resetCommand } = await import('./commands/reset.js')
-    await resetCommand()
-  })
-
-// Test command
+// ─── Test ─────────────────────────────────────────────────────────────────────
 program
   .command('test')
-  .description('Run project tests (auto-detects Jest, Vitest, Mocha, Pytest, Cargo, Go, etc.)')
+  .description('Run your project\'s tests (auto-detects Jest, Vitest, Pytest, Cargo, Go test…)')
   .option('-f, --file <path>', 'Run only tests related to this file')
   .action(async (options: { file?: string }) => {
     const { testCommand } = await import('./commands/test-cmd.js')
     await testCommand(options)
   })
 
-// Undo command
+// ─── Undo ─────────────────────────────────────────────────────────────────────
 program
   .command('undo')
-  .description('Revert the last Timoro fix (git revert)')
-  .option('-c, --commit <hash>', 'Revert a specific commit by hash')
+  .description('Undo the last fix Timoro applied to your code')
+  .option('-c, --commit <hash>', 'Undo a specific fix by commit hash')
   .option('-l, --list', 'List recent Timoro fix commits')
   .action(async (options: { commit?: string; list?: boolean }) => {
     const { undoCommand } = await import('./commands/undo.js')
     await undoCommand(options)
   })
 
-// Restore command
+// ─── Restore ──────────────────────────────────────────────────────────────────
 program
   .command('restore')
-  .description('Restore a file to its state before Timoro applied a fix')
-  .option('-f, --file <path>', 'File to restore (restores latest snapshot)')
-  .option('-i, --id <id>', 'Restore specific snapshot by ID')
-  .option('-l, --list', 'List available snapshots')
+  .description('Restore a file to its state before Timoro touched it')
+  .option('-f, --file <path>', 'File to restore (uses latest snapshot)')
+  .option('-i, --id <id>', 'Restore a specific snapshot by ID')
+  .option('-l, --list', 'List all available snapshots')
   .action(async (options: { file?: string; id?: string; list?: boolean }) => {
     const { restoreCommand } = await import('./commands/restore.js')
     await restoreCommand(options)
   })
 
-// CI command
+// ─── CI ───────────────────────────────────────────────────────────────────────
 program
   .command('ci')
-  .description('Run headless CI pipeline: typecheck → security → tests')
-  .option('-d, --dir <path>', 'Directory to scan for security findings', './src')
-  .option('--skip-security', 'Skip security scan step')
-  .option('--skip-tests', 'Skip test suite step')
+  .description('Run the full CI pipeline: typecheck → security scan → tests')
+  .option('-d, --dir <path>', 'Directory to scan', './src')
+  .option('--skip-security', 'Skip the security scan step')
+  .option('--skip-tests', 'Skip the test suite step')
   .option('--strict-security', 'Fail on medium severity findings (default: critical/high only)')
   .option('-o, --output <path>', 'Write JSON summary to this path')
   .option('--github', 'Emit GitHub Actions step summary')
@@ -208,14 +206,32 @@ program
     })
   })
 
-// License command
+// ─── Log ──────────────────────────────────────────────────────────────────────
+program
+  .command('log')
+  .description('Show what Timoro has been doing in this project')
+  .action(async () => {
+    const { logCommand } = await import('./commands/log.js')
+    await logCommand()
+  })
+
+// ─── Reset ────────────────────────────────────────────────────────────────────
+program
+  .command('reset')
+  .description('Clear Timoro\'s memory and start fresh (re-index required after)')
+  .action(async () => {
+    const { resetCommand } = await import('./commands/reset.js')
+    await resetCommand()
+  })
+
+// ─── License ──────────────────────────────────────────────────────────────────
 const licenseCmd = program
   .command('license')
-  .description('Manage your Timoro license')
+  .description('Manage your Timoro Pro license')
 
 licenseCmd
   .command('activate <key>')
-  .description('Activate a Timoro Pro license key')
+  .description('Activate a license key on this machine')
   .action(async (key: string) => {
     const { licenseActivateCommand } = await import('./commands/license.js')
     await licenseActivateCommand(key)
@@ -223,7 +239,7 @@ licenseCmd
 
 licenseCmd
   .command('status')
-  .description('Show current license status')
+  .description('Show current license and active features')
   .action(async () => {
     const { licenseStatusCommand } = await import('./commands/license.js')
     await licenseStatusCommand()
@@ -231,15 +247,111 @@ licenseCmd
 
 licenseCmd
   .command('deactivate')
-  .description('Deactivate license on this machine')
+  .description('Remove the license from this machine')
   .action(async () => {
     const { licenseDeactivateCommand } = await import('./commands/license.js')
     await licenseDeactivateCommand()
   })
 
+// ─── Custom help ──────────────────────────────────────────────────────────────
+program
+  .option('-h, --help', 'Show this help')
+
+// ─── Parse ────────────────────────────────────────────────────────────────────
 program.parse(process.argv)
 
-// Show help if no command
-if (!process.argv.slice(2).length) {
-  program.outputHelp()
+const opts = program.opts()
+const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
+
+if (opts.help || (!process.argv.slice(2).length) || (!hasCommand && opts.help !== false)) {
+  printHelp()
+}
+
+// ─── Help ─────────────────────────────────────────────────────────────────────
+
+function printHelp(): void {
+  const v = pkg.version
+
+  const A = (s: string) => chalk.hex('#a8c8ff')(s)   // ice blue  — accent
+  const B = (s: string) => chalk.hex('#e8edf5')(s)   // near-white — bright
+  const D = (s: string) => chalk.hex('#6b7a96')(s)   // muted grey — dim
+  const G = (s: string) => chalk.hex('#00ff8c')(s)   // neon green — success
+  const O = (s: string) => chalk.hex('#ff6b35')(s)   // orange     — warning/pro
+
+  const w = (cmd: string, desc: string): string =>
+    `  ${A(cmd.padEnd(34))}${D(desc)}`
+
+  console.log('')
+  console.log(A('  ┌─────────────────────────────────────────────────┐'))
+  console.log(A('  │') + B('  ◈  T I M O R O') + D(`  v${v}`) + ' '.repeat(Math.max(0, 27 - v.length)) + A('│'))
+  console.log(A('  │') + D('  Autonomous local development agent             ') + A('│'))
+  console.log(A('  └─────────────────────────────────────────────────┘'))
+  console.log('')
+
+  // What is Timoro — one paragraph for any reader
+  console.log(B('  What is Timoro?'))
+  console.log('')
+  console.log(D('  Timoro sits inside your project and works as an invisible co-developer.'))
+  console.log(D('  It reads your code, watches your terminal, catches errors as they happen,'))
+  console.log(D('  suggests (and optionally applies) fixes, answers questions about your'))
+  console.log(D('  project in plain English, scans for security issues, and helps you explore'))
+  console.log(D('  your database — all running locally on your machine, no data sent out.'))
+  console.log('')
+
+  // Quick start
+  console.log(B('  Quick start — three commands to get going:'))
+  console.log('')
+  console.log(`  ${G('1.')} ${A('timoro init')}      ${D('→ creates timoro.config.ts in your project')}`)
+  console.log(`  ${G('2.')} ${A('timoro index')}     ${D('→ Timoro reads and learns your codebase')}`)
+  console.log(`  ${G('3.')} ${A('timoro watch')}     ${D('→ Timoro runs your dev server and fixes errors live')}`)
+  console.log('')
+
+  // Command groups
+  section('Setup')
+  console.log(w('init', 'Create the config file and choose your AI brain'))
+  console.log(w('license activate <key>', 'Activate a Pro license key'))
+  console.log(w('license status', 'Show which features are active'))
+
+  section('Agent & watching')
+  console.log(w('watch [-c <cmd>]', 'Run your dev server — Timoro catches and fixes errors'))
+  console.log(w('start', 'Same as watch, plus runs security analysis in parallel'))
+
+  section('Knowledge & questions')
+  console.log(w('index [--dry-run]', 'Index your project files, docs and database'))
+  console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
+  console.log(w('askf "<task>"', 'Ask Timoro to create or edit files for a given task'))
+
+  section('Data analysis  ' + O('◈ Pro'))
+  console.log(w('analyze --db <url>', 'Query your database in plain English → Excel / Dashboard'))
+
+  section('Security')
+  console.log(w('pentest [-m static|active]', 'Scan code for OWASP flaws, CVEs and leaked secrets'))
+  console.log(w('scan [-d <dir>]', 'Detect malicious patterns and compromised npm packages'))
+
+  section('Dev tools')
+  console.log(w('test [-f <file>]', 'Run your tests — auto-detects Jest, Vitest, Pytest…'))
+  console.log(w('ci', 'Full CI pipeline: typecheck → security → tests'))
+  console.log(w('undo', 'Undo the last fix Timoro applied'))
+  console.log(w('restore -f <file>', 'Restore a file to before Timoro changed it'))
+  console.log(w('log', 'Show the activity log'))
+  console.log(w('reset', 'Clear memory and start fresh'))
+
+  section('Global options')
+  console.log(w('-v, --version', 'Show version'))
+  console.log(w('-h, --help', 'Show this help'))
+  console.log('')
+
+  // Footer hint
+  console.log(D('  Run') + ' ' + A('timoro <command> --help') + D(' for full options of any command.'))
+  console.log(D('  Docs: ') + A('https://timoro.dev/docs'))
+  console.log('')
+
+  process.exit(0)
+}
+
+function section(title: string): void {
+  const D = (s: string) => chalk.hex('#6b7a96')(s)
+  const A = (s: string) => chalk.hex('#a8c8ff')(s)
+  console.log('')
+  console.log(D('  ── ') + A(title) + ' ' + D('─'.repeat(Math.max(0, 44 - title.length))))
 }

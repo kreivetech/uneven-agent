@@ -28,16 +28,33 @@ export async function startCommand(): Promise<void> {
 
     // Register event handlers
     timoro.on('error-detected', (event: TimoroEvent) => {
-      console.log(chalk.red(`Error detected: ${JSON.stringify(event.data)}`))
+      const e = event.data as any
+      console.log(chalk.red(`\n  ✗ Error detected: ${e.message ?? String(e)}`))
+      if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
+    })
+
+    timoro.on('fix-suggested', (event: TimoroEvent) => {
+      const s = event.data as any
+      const pct = s?.confidence != null ? `${(s.confidence * 100).toFixed(0)}%` : '?%'
+      console.log(chalk.hex('#a8c8ff')(`  ⚡ Fix suggested (${pct}): ${s?.explanation ?? ''}`))
     })
 
     timoro.on('fix-applied', (event: TimoroEvent) => {
-      console.log(chalk.green(`Fix applied: ${JSON.stringify(event.data)}`))
+      const { suggestion } = (event.data as any) ?? {}
+      const pct = suggestion?.confidence != null ? `${(suggestion.confidence * 100).toFixed(0)}%` : '?%'
+      console.log(chalk.hex('#00ff8c')(`  ✓ Fix applied (${pct})`))
+      if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
+    })
+
+    timoro.on('fix-reverted', (event: TimoroEvent) => {
+      const { suggestion } = (event.data as any) ?? {}
+      console.log(chalk.yellow(`  ↩ Fix reverted — tests failed after applying`))
+      if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
     })
 
     // Start watching
-    console.log(chalk.blue('\nTimoro is now watching your project...'))
-    console.log(chalk.dim('Press Ctrl+C to stop\n'))
+    console.log(chalk.hex('#a8c8ff')('\n  Timoro is watching your project…'))
+    console.log(chalk.dim('  Press Ctrl+C to stop\n'))
 
     await timoro.watch()
   } catch (error) {
