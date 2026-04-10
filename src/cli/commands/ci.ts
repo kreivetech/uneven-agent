@@ -30,6 +30,8 @@ export interface CiOptions {
   output?: string
   /** Emit GitHub Actions step summaries */
   github?: boolean
+  /** Abort on first error (default: true) */
+  failFast?: boolean
 }
 
 interface StepResult {
@@ -72,6 +74,10 @@ function ms(n: number) {
 // ─── Command ─────────────────────────────────────────────────────────────────
 
 export async function ciCommand(options: CiOptions = {}): Promise<void> {
+  // Headless hygiene: disable ANSI colors for clean logs
+  process.env.FORCE_COLOR = '0'
+  process.env.CHALK_LEVEL = '0'
+
   const { requirePro } = await import('../../core/license/gate.js')
   await requirePro()
 
@@ -79,11 +85,12 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   const startedAt = Date.now()
   const projectName = path.basename(process.cwd())
   const scanDir = options.dir ?? './src'
-  const timoro_dir = path.join(process.cwd(), '.uneven')
+  const uneven_dir = path.join(process.cwd(), '.uneven')
+  const failFast = options.failFast ?? true
 
-  await fs.mkdir(timoro_dir, { recursive: true })
+  await fs.mkdir(uneven_dir, { recursive: true })
 
-  const logger = new Logger(path.join(timoro_dir, 'ci.log.md'))
+  const logger = new Logger(path.join(uneven_dir, 'ci.log.md'))
   const steps: StepResult[] = []
   let overallPassed = true
 
@@ -125,6 +132,12 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
     const duration = Date.now() - t0
     steps.push({ name, passed, skipped, duration, detail })
     step(skipped ? '⊙' : passed ? '✓' : '✗', name, detail + `  (${ms(duration)})`)
+
+    if (!passed && failFast) {
+      log('\n  [FAIL-FAST] Aborting pipeline due to type errors.')
+      await finishCi(false, steps, startedAt, uneven_dir, options, projectName, releaseLock, logger)
+      return
+    }
   }
 
   // ── Step 2: Security scan ────────────────────────────────────────────────
@@ -146,7 +159,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
           mode: 'static',
           static: { owasp: true, secrets: true, dependencies: true, injections: true, headers: true },
         }
-        config.log = { path: path.join(timoro_dir, 'ci.log.md') }
+        config.log = { path: path.join(uneven_dir, 'ci.log.md') }
 
         const uneven = new Uneven(config)
         await uneven.init()
@@ -156,7 +169,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
         await uneven.pentest()
 
         // Generate machine-readable report
-        const reporter = new SecurityReporter(timoro_dir)
+        const reporter = new SecurityReporter(uneven_dir)
         await reporter.generate(findings, {
           format: 'both',
           projectName,
@@ -190,11 +203,22 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
             detail
           )
         }
+
+        if (!passed && failFast) {
+          log('\n  [FAIL-FAST] Aborting pipeline due to security findings.')
+          await finishCi(false, steps, startedAt, uneven_dir, options, projectName, releaseLock, logger)
+          return
+        }
       } catch (err: any) {
         const duration = Date.now() - t0
         detail = `scan failed: ${err?.message ?? String(err)}`
         steps.push({ name, passed: false, skipped: false, duration, detail })
         step('✗', name, detail)
+        
+        if (failFast) {
+          await finishCi(false, steps, startedAt, uneven_dir, options, projectName, releaseLock, logger)
+          return
+        }
         overallPassed = false
       }
     }
@@ -254,9 +278,25 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   }
 
   // ── Summary ──────────────────────────────────────────────────────────────
+  await finishCi(overallPassed, steps, startedAt, uneven_dir, options, projectName, releaseLock, logger)
+}
+
+/**
+ * Handles CI completion, summary generation and exit logic
+ */
+async function finishCi(
+  passed: boolean,
+  steps: StepResult[],
+  startedAt: number,
+  uneven_dir: string,
+  options: CiOptions,
+  projectName: string,
+  releaseLock: () => void,
+  logger: Logger
+): Promise<void> {
   const totalDuration = Date.now() - startedAt
   const summary: CiSummary = {
-    passed: overallPassed,
+    passed,
     steps,
     timestamp: new Date().toISOString(),
     durationMs: totalDuration,
@@ -268,26 +308,31 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
     log(`  ${icon}  ${s.name.padEnd(28)} ${s.detail}`)
   }
   log('')
-  log(overallPassed
+  log(passed
     ? '  RESULT: PASSED'
     : '  RESULT: FAILED'
   )
   log('')
 
   // Write JSON output
-  const jsonPath = options.output ?? path.join(timoro_dir, 'ci-summary.json')
+  const jsonPath = options.output ?? path.join(uneven_dir, 'ci-summary.json')
   await fs.writeFile(jsonPath, JSON.stringify(summary, null, 2), 'utf-8')
   log(`  Report: ${jsonPath}`)
+
+  const sbomPath = path.join(uneven_dir, 'sbom.json')
+  if (await fileExists(sbomPath)) {
+    log(`  SBOM:   ${sbomPath} (CycloneDX 1.4)`)
+  }
 
   // GitHub Actions step summary
   if (options.github && process.env.GITHUB_STEP_SUMMARY) {
     await writeGitHubStepSummary(summary, projectName, totalDuration)
   }
 
-  logger.info(`CI pipeline ${overallPassed ? 'passed' : 'FAILED'} in ${ms(totalDuration)}`)
+  logger.info(`CI pipeline ${passed ? 'passed' : 'FAILED'} in ${ms(totalDuration)}`)
 
   releaseLock()
-  process.exit(overallPassed ? 0 : 1)
+  process.exit(passed ? 0 : 1)
 }
 
 // ─── GitHub Actions helpers ───────────────────────────────────────────────────

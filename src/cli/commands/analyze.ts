@@ -22,10 +22,12 @@ import { DashboardGenerator } from '../../core/dashboard-generator.js'
 import { ReportPackager } from '../../core/report-packager.js'
 import { Logger } from '../../core/logger/index.js'
 import { acquireLock } from '../../core/process-lock.js'
+import { AnalystJobManager } from '../../core/analyst-job-manager.js'
 
 export interface AnalyzeOptions {
   db?: string
   packageExe?: boolean
+  clearCache?: boolean
 }
 
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
@@ -33,6 +35,15 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   await requirePro()
 
   const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.TIMORO_DB_URL
+
+  const logger = new Logger(path.join(process.cwd(), '.uneven', 'analyze.log.md'))
+  const jobManager = new AnalystJobManager(logger)
+
+  if (options.clearCache) {
+    const count = await jobManager.clearCache()
+    console.log(chalk.green(`\n  ✓ Analyst cache cleared (${count} files removed)`))
+    return
+  }
 
   if (!dbUrl) {
     console.log(chalk.red('\n  ✗ No database URL provided.'))
@@ -48,7 +59,6 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const reportDir = path.join(process.cwd(), 'reports', sessionId)
   await fs.mkdir(reportDir, { recursive: true })
 
-  const logger = new Logger(path.join(process.cwd(), '.uneven', 'analyze.log.md'))
   const analyst = new DataAnalyst(logger)
   const exporter = new ExcelExporter()
   const dashGen = new DashboardGenerator()
@@ -65,9 +75,20 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const releaseLock = await acquireLock('analyze')
 
   try {
+    // ── Network Security Warning ─────────────────────────────────────────────
+    console.log(chalk.yellow('\n  ⚠  SECURE CONNECTION PROTOCOL'))
+    console.log(chalk.dim('     Uneven will connect/disconnect for each analysis block to ensure resilience.'))
+    console.log(chalk.dim('     This may be slower on external databases. Please ensure your internet is stable.'))
+    
+    const netConfirm = (await rl.question(chalk.cyan('  Confirm network stability? [Y/n] > '))).trim().toLowerCase()
+    if (netConfirm === 'n') {
+      console.log(chalk.red('  Aborted by user.'))
+      return
+    }
+
     // ── Connect ──────────────────────────────────────────────────────────────
     printHeader()
-    process.stdout.write(chalk.dim('  Connecting…'))
+    process.stdout.write(chalk.dim('  Establishing initial connection…'))
     const dbType = await analyst.connect(dbUrl)
     process.stdout.write(chalk.green(` connected to ${dbType}\n\n`))
 
@@ -82,8 +103,17 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
       selectedTables = await promptTableSelection(rl, allTableNames)
     }
 
+    // ── Auto-Dashboard Check (Batch Processing) ──────────────────────────────
+    if (selectedTables && selectedTables.length > 0) {
+      const runAuto = (await rl.question(chalk.hex('#a8c8ff')('\n  Generate Auto-Dashboard for selected tables? [y/N] > '))).trim().toLowerCase()
+      if (runAuto === 'y') {
+        await runBatchDashboard(rl, analyst, jobManager, selectedTables, reportDir, options, dbUrl)
+        return // End session after batch
+      }
+    }
+
     // ── Schema introspection (filtered to selected tables) ────────────────────
-    process.stdout.write(chalk.dim('  Loading schema…'))
+    process.stdout.write(chalk.dim('  Refining schema for interactive session…'))
     const schema = await analyst.introspectSchema(selectedTables)
     process.stdout.write(chalk.hex('#00ff8c')(` ${schema.length} tables loaded\n\n`))
 
@@ -299,6 +329,109 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     releaseLock()
     console.log(chalk.dim('\n  Session ended.\n'))
   }
+}
+
+/**
+ * Orchestrates a silent, resilient analysis of multiple tables.
+ * Connects and disconnects for each table and uses disk caching.
+ */
+async function runBatchDashboard(
+  rl: readline.Interface,
+  analyst: DataAnalyst,
+  jobManager: AnalystJobManager,
+  tables: string[],
+  reportDir: string,
+  options: AnalyzeOptions,
+  dbUrl: string
+): Promise<void> {
+  const ora = (await import('ora')).default
+  const spinner = ora(chalk.cyan('Initializing Batch Job…')).start()
+  
+  const jobId = `job_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`
+  const job = await jobManager.createJob(jobId, analyst.getDbType() || 'unknown', tables, 'Automated Dashboard')
+  const results: any[] = []
+
+  // Ensure we're disconnected before starting the loop
+  await analyst.disconnect()
+
+  for (let i = 0; i < tables.length; i++) {
+    const table = tables[i]
+    spinner.text = chalk.cyan(`[${i + 1}/${tables.length}] Analyzing ${chalk.bold(table)}…`)
+    
+    try {
+      // 1. Connect Securely (Reconnect per table)
+      await analyst.connect(dbUrl) 
+      // Note: In real use, analyst would keep the URL or we'd pass it back
+      
+      // 2. Introspect single table
+      const schema = await analyst.introspectSchema([table])
+      
+      // 3. Generate Analysis SQL
+      const gen = await analyst.generateSQL(`Perform a comprehensive analysis of all trends in table ${table}`)
+      
+      if (!gen.cannotGenerate) {
+        // 4. Execute
+        const result = await analyst.executeQuery(gen.sql)
+        const label = `Batch_${table}`
+        
+        // 5. Save to cache
+        const cachePath = await jobManager.saveTaskResult(jobId, table, result)
+        results.push({ result, label, table })
+        
+        // Update job task
+        const task = job.tasks.find(t => t.tableName === table)
+        if (task) {
+          task.status = 'completed'
+          task.resultPath = cachePath
+        }
+      } else {
+        const task = job.tasks.find(t => t.tableName === table)
+        if (task) {
+          task.status = 'failed'
+          task.error = gen.explanation
+        }
+      }
+    } catch (err: any) {
+      const task = job.tasks.find(t => t.tableName === table)
+      if (task) {
+        task.status = 'failed'
+        task.error = err.message
+      }
+    } finally {
+      // 6. Disconnect immediately
+      await analyst.disconnect()
+      await jobManager.saveJobState(job)
+    }
+  }
+
+  spinner.succeed(chalk.green(`Batch Job Complete: ${results.length} tables analyzed.`))
+
+  if (results.length > 0) {
+    const dashGen = new (await import('../../core/dashboard-generator.js')).DashboardGenerator()
+    const packager = new (await import('../../core/report-packager.js')).ReportPackager()
+    
+    process.stdout.write(chalk.dim('\n  Consolidating results into dashboard…'))
+    
+    // For simplicity in batch mode, we create one combined dashboard or a series
+    // Here we generate one final HTML with all successful table results
+    // actually, DashboardGenerator.generate expects ONE QueryResult. 
+    // We'll need to adapt or generate multiple files.
+    
+    for (const r of results) {
+      const dash = await dashGen.generate(r.result, {
+        outputDir: reportDir,
+        fileName: `${r.label}.html`,
+        title: `Analysis: ${r.table}`,
+      })
+      console.log(chalk.dim(`\n    • ${r.table} → ${path.relative(process.cwd(), dash.filePath)}`))
+    }
+
+    if (options.packageExe) {
+      console.log(chalk.yellow('\n  Tip: Use "uneven package" to bundle these reports if combined exe is needed.'))
+    }
+  }
+
+  console.log(chalk.green(`\n  ✓ All reports saved to: ${path.relative(process.cwd(), reportDir)}/`))
 }
 
 // ─── Formatting helpers ───────────────────────────────────────────────────────

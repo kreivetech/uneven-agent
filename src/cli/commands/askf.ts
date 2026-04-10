@@ -86,56 +86,118 @@ function parseFiles(response: string): ParsedFile[] {
 
 // ─── System prompt wrapper ────────────────────────────────────────────────────
 
-function buildPrompt(userRequest: string): string {
+function buildPrompt(userRequest: string, sessionId: string): string {
   return `You are a coding assistant with file creation capability.
 
 When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
 
-FILE: <filename>
+FILE_${sessionId}: <filename>
 \`\`\`<language>
 <file content here>
 \`\`\`
-END_FILE
+END_FILE_${sessionId}
 
 Rules:
 - Use relative paths (e.g. index.html, src/server.ts)
 - Include the full file content between the code fences
-- You can create multiple files — repeat the FILE/END_FILE block for each
+- You can create multiple files — repeat the FILE_${sessionId}/END_FILE_${sessionId} block for each
 - After all files, add a short explanation of what was created
 - If no file creation is needed, answer normally
 
 User request: ${userRequest}`
 }
 
+/**
+ * Parse LLM response for FILE_ID / END_FILE_ID blocks.
+ */
+function parseFilesWithId(response: string, sessionId: string): ParsedFile[] {
+  const files: ParsedFile[] = []
+  const pattern = new RegExp(`FILE_${sessionId}:\\s*(\\S+)\\n\`\`\`[\\w]*\\n([\\s\\S]*?)\`\`\`\\s*END_FILE_${sessionId}`, 'g')
+  
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(response)) !== null) {
+    files.push({ filename: match[1].trim(), content: match[2] })
+  }
+  return files
+}
+
 // ─── Command ──────────────────────────────────────────────────────────────────
 
-export async function askfCommand(question: string): Promise<void> {
+export async function askfCommand(
+  question: string,
+  options: { provider?: string; model?: string } = {}
+): Promise<void> {
   const { requirePro } = await import('../../core/license/gate.js')
   await requirePro()
 
+  const sessionId = Math.random().toString(36).substring(2, 8).toUpperCase()
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
-    const config = await loadConfig()
+    const config = await loadConfig({
+      brain: {
+        provider: options.provider as any,
+        model: options.model,
+      },
+    })
 
     const uneven = new Uneven(config)
     await uneven.init()
 
-    const answer = await uneven.ask(buildPrompt(question))
+    let fullAnswer = ''
+    const answer = await uneven.ask(buildPrompt(question, sessionId), (token) => {
+      if (spinner.isSpinning) {
+        spinner.stop()
+        blank()
+        console.log(t.dim('  ┌─ Response'))
+      }
+      process.stdout.write(t.dim('  │  ') + t.crystal(token) + '\n')
+      fullAnswer += token
+    })
 
-    spinner.stop()
+    if (spinner.isSpinning) {
+      spinner.stop()
+    } else {
+      console.log(t.dim('  └─ Done'))
+    }
 
     // Parse for file blocks
-    const files = parseFiles(answer)
+    const files = parseFilesWithId(fullAnswer, sessionId)
 
     if (files.length > 0) {
       blank()
-      console.log(t.accent(`  ◈  Creating ${files.length} file${files.length > 1 ? 's' : ''}...`))
+      console.log(t.accent(`  ◈  Requested ${files.length} file${files.length > 1 ? 's' : ''}...`))
       blank()
 
+      let overwriteAll = false
+      const readline = await import('readline/promises')
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+
       for (const file of files) {
-        const filePath = path.resolve(process.cwd(), file.filename)
+        // --- Security: Path Traversal Protection ---
+        const safeFilename = path.normalize(file.filename).replace(/^(\.\.(\/|\\|$))+/, '')
+        const filePath = path.resolve(process.cwd(), safeFilename)
+        
+        // Ensure path is still within process.cwd()
+        if (!filePath.startsWith(process.cwd())) {
+          console.log(t.rust('  ⚠  ') + t.dim(`Skipping unsafe path: ${file.filename}`))
+          continue
+        }
+
         const dir = path.dirname(filePath)
+
+        // --- UX: Overwrite Confirmation ---
+        let exists = false
+        try { await fs.access(filePath); exists = true } catch {}
+
+        if (exists && !overwriteAll) {
+          const choice = (await rl.question(t.rust(`  ?  File ${file.filename} exists. Overwrite? [y/n/a] `))).toLowerCase().trim()
+          if (choice === 'a') overwriteAll = true
+          else if (choice !== 'y') {
+            console.log(t.dim(`     Skipping ${file.filename}`))
+            continue
+          }
+        }
 
         await fs.mkdir(dir, { recursive: true })
         await fs.writeFile(filePath, file.content, 'utf-8')
@@ -144,39 +206,38 @@ export async function askfCommand(question: string): Promise<void> {
         console.log(t.green('  ✓  ') + t.crystal(file.filename) + t.dim(` (${sizeKb} KB)`))
       }
 
+      rl.close()
       blank()
 
-      // Strip FILE/END_FILE markers from printed answer
-      const explanation = answer
-        .replace(/FILE:\s*\S+\n```[\w]*\n[\s\S]*?```\s*END_FILE\n?/g, '')
-        .replace(/FILE:\s*\S+\n[\s\S]*?END_FILE\n?/g, '')
+      // Strip markers from printed answer for clean summary
+      const explanation = fullAnswer
+        .replace(new RegExp(`FILE_${sessionId}:\\s*\\S+\\n\`\`\`[\\w]*\\n[\\s\\S]*?\`\`\`\\s*END_FILE_${sessionId}\\n?`, 'g'), '')
         .trim()
 
       if (explanation) {
+        info('Summary:')
         for (const line of explanation.split('\n')) {
           console.log(t.dim(`  ${line}`))
         }
         blank()
       }
     } else {
-      // No files — plain answer
-      spinner.stop()
-      blank()
-      console.log(t.dim('  ┌─ Question'))
-      console.log(t.dim('  │  ') + t.accent(question))
-      console.log(t.dim('  │'))
-      console.log(t.dim('  └─ Answer'))
-      blank()
-      for (const line of answer.split('\n')) {
-        console.log('     ' + t.crystal(line))
+      // If we didn't stream (unlikely but possible if empty response)
+      if (spinner.isSpinning) {
+        spinner.stop()
+        blank()
+        for (const line of answer.split('\n')) {
+          console.log('     ' + t.crystal(line))
+        }
+        blank()
       }
-      blank()
+      
       info('The LLM did not declare any files.')
       info('Try: "create a file called index.html with a login form"')
       blank()
     }
   } catch (error) {
-    spinner.fail(t.rust('Askf failed'))
+    if (spinner.isSpinning) spinner.fail(t.rust('Askf failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)
   }

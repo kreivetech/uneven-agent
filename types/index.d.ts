@@ -2,12 +2,23 @@
  * Uneven TypeScript public API types
  */
 
+export interface LocalBrainConfig {
+  /** Number of CPU threads to use (default: 4) */
+  threads?: number
+  /** Number of GPU layers to offload (default: 32) */
+  gpuLayers?: number
+  /** Time in minutes to keep model in RAM after last use (default: 10). Set to 0 to never unload. */
+  unloadTimeout?: number
+}
+
 export interface BrainConfig {
   provider: 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
   model: string
   apiKey?: string
   temperature?: number
   maxTokens?: number
+  /** Hardware/resource settings for local inference */
+  local?: LocalBrainConfig
 }
 
 export interface DbConfig {

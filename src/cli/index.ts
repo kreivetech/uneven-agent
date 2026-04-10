@@ -53,6 +53,15 @@ program
     await initCommand()
   })
 
+// ─── Info ─────────────────────────────────────────────────────────────────────
+program
+  .command('info')
+  .description('Show system diagnostics (version, GPU status, hardware acceleration)')
+  .action(async () => {
+    const { infoAction } = await import('./commands/info.js')
+    await infoAction()
+  })
+
 // ─── Start ────────────────────────────────────────────────────────────────────
 program
   .command('start')
@@ -67,9 +76,11 @@ program
   .command('watch')
   .description('Watch your terminal for errors and fix them automatically')
   .option('-c, --command <cmd>', 'Command to run and watch', 'npm run dev')
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
   .action(async (options) => {
     const { watchCommand } = await import('./commands/watch.js')
-    await watchCommand(options.command)
+    await watchCommand(options.command, { provider: options.provider, model: options.model })
   })
 
 // ─── Index ────────────────────────────────────────────────────────────────────
@@ -102,18 +113,22 @@ program
 program
   .command('ask <question>')
   .description('Ask anything about your project in plain English')
-  .action(async (question) => {
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (question, options) => {
     const { askCommand } = await import('./commands/ask.js')
-    await askCommand(question)
+    await askCommand(question, { provider: options.provider, model: options.model })
   })
 
 // ─── Askf ─────────────────────────────────────────────────────────────────────
 program
   .command('askf <task>')
   .description('Ask Uneven to create or edit files based on a task description')
-  .action(async (question) => {
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (question, options) => {
     const { askfCommand } = await import('./commands/askf.js')
-    await askfCommand(question)
+    await askfCommand(question, { provider: options.provider, model: options.model })
   })
 
 // ─── Analyze ──────────────────────────────────────────────────────────────────
@@ -283,7 +298,7 @@ function printHelp(): void {
 
   console.log('')
   console.log(A('  ┌─────────────────────────────────────────────────┐'))
-  console.log(A('  │') + B('  ◈  T I M O R O') + D(`  v${v}`) + ' '.repeat(Math.max(0, 27 - v.length)) + A('│'))
+  console.log(A('  │') + B('  ◈  U N E V E N') + D(`  v${v}`) + ' '.repeat(Math.max(0, 28 - v.length)) + A('│'))
   console.log(A('  │') + D('  Autonomous local development agent             ') + A('│'))
   console.log(A('  └─────────────────────────────────────────────────┘'))
   console.log('')
@@ -309,6 +324,7 @@ function printHelp(): void {
   // Command groups
   section('Setup')
   console.log(w('init', 'Create the config file and choose your AI brain'))
+  console.log(w('info', 'Show system diagnostics and GPU status'))
   console.log(w('license activate <key>', 'Activate a Pro license key'))
   console.log(w('license status', 'Show which features are active'))
 

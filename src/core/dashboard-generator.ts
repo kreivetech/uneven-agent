@@ -105,44 +105,50 @@ function buildHtml(result: QueryResult, chartType: ChartType, title: string): st
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
-    header { background: linear-gradient(135deg, #1e3a5f 0%, #1a56db 100%); padding: 24px 32px; }
-    header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
-    header p  { color: #93c5fd; font-size: 13px; margin-top: 4px; }
-    .meta { display: flex; gap: 16px; margin-top: 10px; }
-    .badge { background: rgba(255,255,255,0.15); border-radius: 12px; padding: 2px 10px; font-size: 12px; }
-    .container { max-width: 1200px; margin: 0 auto; padding: 28px 20px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
-    .card h2 { font-size: 15px; font-weight: 600; color: #94a3b8; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px; }
-    canvas { max-height: 420px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #1e293b; min-height: 100vh; line-height: 1.5; }
+    header { background: #ffffff; padding: 32px 40px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: flex-start; }
+    header h1 { font-size: 24px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em; }
+    header p { color: #64748b; font-size: 14px; margin-top: 4px; }
+    .meta { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .badge { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; margin-bottom: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card h2 { font-size: 14px; font-weight: 600; color: #64748b; margin-bottom: 24px; text-transform: uppercase; letter-spacing: 0.05em; }
+    canvas { max-height: 400px; }
     /* Table */
-    .tbl-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    thead th { background: #1e3a5f; color: #93c5fd; font-weight: 600; padding: 10px 12px; text-align: left; position: sticky; top: 0; cursor: pointer; user-select: none; }
-    thead th:hover { background: #1a4070; }
-    tbody td { padding: 8px 12px; border-bottom: 1px solid #1e293b; }
-    tbody tr:nth-child(even) { background: #1a2540; }
-    tbody tr:hover { background: #243355; }
+    .tbl-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid #e2e8f0; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; background: #ffffff; }
+    thead th { background: #f8fafc; color: #475569; font-weight: 600; padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; cursor: pointer; user-select: none; }
+    thead th:hover { background: #f1f5f9; }
+    tbody td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; color: #334155; }
+    tbody tr:hover { background: #f8fafc; }
     /* Search */
-    .search-bar { display: flex; gap: 10px; margin-bottom: 16px; }
-    .search-bar input { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px 14px; color: #e2e8f0; font-size: 14px; outline: none; }
-    .search-bar input:focus { border-color: #1a56db; }
+    .search-bar { display: flex; gap: 12px; margin-bottom: 20px; }
+    .search-bar input { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; color: #1e293b; font-size: 14px; outline: none; transition: border-color 0.2s; }
+    .search-bar input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
     /* Stats */
-    .stats { display: flex; gap: 16px; flex-wrap: wrap; }
-    .stat { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px 20px; flex: 1; min-width: 120px; }
-    .stat .value { font-size: 28px; font-weight: 700; color: #38bdf8; }
-    .stat .label { font-size: 12px; color: #64748b; margin-top: 2px; }
-    footer { text-align: center; color: #475569; font-size: 12px; padding: 24px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+    .stat { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px; transition: transform 0.2s; }
+    .stat:hover { transform: translateY(-2px); }
+    .stat .value { font-size: 32px; font-weight: 800; color: #0f172a; letter-spacing: -0.03em; }
+    .stat .label { font-size: 13px; font-weight: 500; color: #64748b; margin-top: 4px; }
+    footer { text-align: center; color: #94a3b8; font-size: 13px; padding: 48px 24px; border-top: 1px solid #e2e8f0; background: #ffffff; }
   </style>
 </head>
 <body>
   <header>
-    <h1>${esc(title)}</h1>
-    <div class="meta">
-      <span class="badge">Generated by Uneven</span>
-      <span class="badge">${date}</span>
-      <span class="badge">${rows.length} rows · ${columns.length} columns</span>
-      <span class="badge">Chart: ${chartType}</span>
+    <div>
+      <h1>${esc(title)}</h1>
+      <div class="meta">
+        <span class="badge">Uneven Data Intelligence</span>
+        <span class="badge">${date}</span>
+        <span class="badge">${rows.length} records</span>
+        <span class="badge">${columns.length} features</span>
+      </div>
+    </div>
+    <div style="text-align: right">
+      <p style="font-weight: 600; color: #3b82f6;">Clean Dashboard v2</p>
+      <p>Autonomous Analysis</p>
     </div>
   </header>
 

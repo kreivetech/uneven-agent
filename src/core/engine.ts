@@ -19,6 +19,8 @@ import {
   flushVectorStore,
   externalInfer,
 } from './bridge.js'
+import * as path from 'path'
+import * as fs from 'fs/promises'
 import { Logger } from './logger/index.js'
 import { chunkDocument } from './chunker.js'
 import { DatabaseLoader } from './db-loader.js'
@@ -37,6 +39,8 @@ import { SessionManager } from './session.js'
 import { IncrementalIndex } from './incremental-index.js'
 import { KnowledgeRetriever } from './knowledge-retriever.js'
 import { IndexPlanner, DEFAULT_MAX_FILE_BYTES, formatBytes } from './index-planner.js'
+import { SafetyGuard } from './safety-guard.js'
+import { HardwareDetector } from './hardware-detector.js'
 
 export class Uneven extends EventEmitter {
   private config: UnevenConfig
@@ -47,6 +51,12 @@ export class Uneven extends EventEmitter {
   private running: boolean = false
   /** Rate-limit: tracks file:line pairs with an in-progress fix attempt */
   private activeFixes: Set<string> = new Set()
+  /** Timer to unload local model from RAM after inactivity */
+  private unloadTimer: NodeJS.Timeout | null = null
+  /** Tracking fix attempts per error key in current session to prevent loops */
+  private sessionFixAttempts: Map<string, number> = new Map()
+  private safetyGuard: SafetyGuard
+  private hardwareDetector: HardwareDetector
 
   constructor(config: UnevenConfig) {
     super()
@@ -54,6 +64,8 @@ export class Uneven extends EventEmitter {
     this.logger = new Logger(config.log?.path || './.uneven/log.md')
     this.session = new SessionManager()
     this.incrementalIndex = new IncrementalIndex()
+    this.safetyGuard = new SafetyGuard(this.logger)
+    this.hardwareDetector = new HardwareDetector(this.logger)
   }
 
   /**
@@ -74,6 +86,25 @@ export class Uneven extends EventEmitter {
 
       if (isNativeAvailable()) {
         await initNativeEngine(this.config)
+        
+        // 🚀 Hardware Acceleration: Detect GPU if using local brain
+        if (provider === 'local') {
+          const gpuInfo = await this.hardwareDetector.detectGPU()
+          
+          if (gpuInfo.detected) {
+            // Apply recommendation if not manually set
+            if (this.config.brain.local?.gpuLayers === undefined) {
+              if (!this.config.brain.local) this.config.brain.local = {}
+              this.config.brain.local.gpuLayers = gpuInfo.recommendation.gpuLayers
+            }
+            
+            const layers = this.config.brain.local?.gpuLayers ?? 0
+            this.logger.info(`Hardware: GPU Acceleration active (${gpuInfo.name}, ${layers} layers)`)
+          } else {
+            this.logger.info('Hardware: GPU not detected, using CPU only')
+          }
+        }
+
         // Pass provider so local model is only loaded when explicitly configured.
         // API providers (claude, openai, gemini, ollama) skip local model loading
         // and stay under 512 MB RAM — only the embeddings model is loaded.
@@ -110,6 +141,45 @@ export class Uneven extends EventEmitter {
       const message = error instanceof Error ? error.message : String(error)
       this.logger.error(`Initialization failed: ${message}`)
       throw error
+    }
+  }
+
+  /**
+   * Resets the inactivity timer for the local model.
+   * If the timeout is reached, the model is unloaded from RAM to save resources.
+   */
+  private resetUnloadTimer(): void {
+    if (this.unloadTimer) {
+      clearTimeout(this.unloadTimer)
+      this.unloadTimer = null
+    }
+
+    const provider = this.config.brain?.provider ?? 'local'
+    if (provider !== 'local') return
+
+    // Default 10 mins, 0 = never unload
+    const timeoutMin = this.config.brain?.local?.unloadTimeout ?? 10
+    if (timeoutMin <= 0) return
+
+    this.unloadTimer = setTimeout(async () => {
+      if (isNativeAvailable()) {
+        try {
+          this.logger.debug(`Auto-Unload: local model inactive for ${timeoutMin}m, releasing RAM...`)
+          await unloadLocalModel()
+        } catch (err) {
+          this.logger.debug(`Auto-Unload: failed to release model: ${err}`)
+        }
+      }
+    }, timeoutMin * 60 * 1000)
+  }
+
+  /**
+   * Stops the unload timer immediately
+   */
+  private stopUnloadTimer(): void {
+    if (this.unloadTimer) {
+      clearTimeout(this.unloadTimer)
+      this.unloadTimer = null
     }
   }
 
@@ -158,8 +228,16 @@ export class Uneven extends EventEmitter {
       let totalFiles = 0
       let totalChunks = 0
       let totalEmbeddings = 0
+      let filesProcessedSinceLastSave = 0
+      const FILES_PER_SAVE = 50
+      const INDEX_CONCURRENCY = 4
 
-      // Phase 2A: Index files from directories (incremental)
+      const saveProgress = async () => {
+        await flushVectorStore()
+        this.incrementalIndex.save()
+        filesProcessedSinceLastSave = 0
+        this.logger.debug('Indexing: progress saved to disk')
+      }
       if (dirs.length > 0) {
         this.logger.info(`Files: Scanning ${dirs.length} directories`)
 
@@ -177,69 +255,87 @@ export class Uneven extends EventEmitter {
               `${toIndex.length} to index, ${skipped} unchanged (skipped)`
             )
 
-            for (const filePath of toIndex) {
-              // Skip files explicitly excluded by the user (from dry-run/preview)
+            // ── Parallel indexing with concurrency limit ─────
+            const processFile = async (filePath: string) => {
               if (skipPaths.has(filePath)) {
                 this.logger.debug(`Files: skipping user-excluded file ${filePath}`)
-                continue
+                return
               }
 
               try {
-                // ── File size guard ──────────────────────────────────────────
-                const { stat } = await import('fs/promises')
-                const { size } = await stat(filePath).catch(() => ({ size: 0 }))
+                const stats = await fs.stat(filePath).catch(() => null)
+                if (!stats) return
+
                 const { HARD_SKIP_BYTES } = await import('./index-planner.js')
 
-                if (size >= HARD_SKIP_BYTES) {
+                if (stats.size >= HARD_SKIP_BYTES) {
                   this.logger.warning(
-                    `Files: skipping ${filePath} — ${formatBytes(size)} exceeds hard limit of ${formatBytes(HARD_SKIP_BYTES)}`
+                    `Files: skipping ${filePath} — ${formatBytes(stats.size)} exceeds hard limit`
                   )
                   this.emitEvent('warning', {
-                    message: `Skipped oversized file: ${filePath} (${formatBytes(size)})`,
+                    message: `Skipped oversized file: ${filePath}`,
                   })
-                  continue
+                  return
                 }
-                // ────────────────────────────────────────────────────────────
 
                 const ext = filePath.split('.').pop()?.toLowerCase() || 'txt'
                 const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(ext)
+                const isWord = ext === 'docx'
+                const isPdf = ext === 'pdf'
+
+                // Binary detection check: bypass for known office/doc formats
+                if (!isSpreadsheet && !isWord && !isPdf && await this.isBinaryFile(filePath)) {
+                  this.logger.debug(`Files: ${filePath} is binary, skipping`)
+                  return
+                }
+                
                 const content = isSpreadsheet
                   ? await this.readExcelFile(filePath)
-                  : await this.readFile(filePath)
+                  : isWord 
+                    ? await this.readDocxFile(filePath)
+                    : isPdf
+                      ? await this.readPdfFile(filePath)
+                      : await this.readFile(filePath)
 
-                if (!content.trim()) {
-                  this.logger.debug(`Files: ${filePath} — empty content, skipping`)
-                  continue
-                }
+                if (!content.trim()) return
 
                 const docId = `file_${this.hashPath(filePath)}`
-                const chunkExt = isSpreadsheet ? 'md' : ext  // treat as markdown for chunking
+                const chunkExt = isSpreadsheet || isWord ? 'md' : ext
                 const chunks = chunkDocument(content, docId, chunkExt, {
                   path: filePath,
-                  source: isSpreadsheet ? 'spreadsheet' : 'file',
+                  source: isSpreadsheet ? 'spreadsheet' : isWord ? 'document' : 'file',
                 })
 
-                this.logger.debug(`Files: ${filePath} -> ${chunks.length} chunks${isSpreadsheet ? ' (spreadsheet)' : ''}`)
                 totalChunks += chunks.length
-
                 const chunkIds: string[] = []
                 for (const chunk of chunks) {
-                  try {
-                    const embedding = await llmEmbed(chunk.content)
-                    await storeDocument(chunk.id, filePath, chunk.content, isSpreadsheet ? 'spreadsheet' : 'file', embedding)
-                    chunkIds.push(chunk.id)
-                    totalEmbeddings++
-                  } catch (error) {
-                    this.logger.warning(`Files: Embedding error for ${filePath}: ${error}`)
-                  }
+                  const embedding = await llmEmbed(chunk.content)
+                  await storeDocument(chunk.id, filePath, chunk.content, isSpreadsheet ? 'spreadsheet' : 'file', embedding)
+                  chunkIds.push(chunk.id)
+                  totalEmbeddings++
                 }
 
-                // Record file as indexed with its chunk IDs
                 this.incrementalIndex.markIndexed(filePath, chunkIds)
+                filesProcessedSinceLastSave++
+                
+                if (filesProcessedSinceLastSave >= FILES_PER_SAVE) {
+                  await saveProgress()
+                }
               } catch (error) {
                 this.logger.warning(`Files: Error processing ${filePath}: ${error}`)
               }
             }
+
+            // Task runner for concurrency
+            let nextIndex = 0
+            const workers = Array.from({ length: INDEX_CONCURRENCY }, async () => {
+              while (nextIndex < toIndex.length) {
+                const filePath = toIndex[nextIndex++]
+                await processFile(filePath)
+              }
+            })
+            await Promise.all(workers)
+            await saveProgress() // save after each directory
           } catch (error) {
             this.logger.warning(`Files: Error scanning ${dir}: ${error}`)
           }
@@ -256,13 +352,24 @@ export class Uneven extends EventEmitter {
 
         for (const filePath of toIndex) {
           try {
-            const content = await this.readFile(filePath)
-            const ext = filePath.split('.').pop() || 'txt'
+            const ext = filePath.split('.').pop()?.toLowerCase() || 'txt'
+            const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(ext)
+            const isWord = ext === 'docx'
+            const isPdf = ext === 'pdf'
+
+            const content = isSpreadsheet
+              ? await this.readExcelFile(filePath)
+              : isWord
+                ? await this.readDocxFile(filePath)
+                : isPdf
+                  ? await this.readPdfFile(filePath)
+                  : await this.readFile(filePath)
+                
             const docId = `file_${this.hashPath(filePath)}`
 
-            const chunks = chunkDocument(content, docId, ext, {
+            const chunks = chunkDocument(content, docId, isSpreadsheet || isWord || isPdf ? 'md' : ext, {
               path: filePath,
-              source: 'file',
+              source: isSpreadsheet ? 'spreadsheet' : isWord || isPdf ? 'document' : 'file',
             })
 
             totalChunks += chunks.length
@@ -294,7 +401,9 @@ export class Uneven extends EventEmitter {
 
         try {
           await loader.initialize()
-          const dbDocs = await loader.loadDocuments(dbConfig.tables)
+          // LIMIT: 100 lines per table for privacy and performance
+          const tables = dbConfig.tables || []
+          const dbDocs = await loader.loadDocuments(tables.map(t => ({ ...(t as any), limit: 100 })))
 
           for (const doc of dbDocs) {
             try {
@@ -395,17 +504,19 @@ export class Uneven extends EventEmitter {
    * Recursively get all files from a directory
    */
   private async getFilesRecursive(dir: string): Promise<string[]> {
-    const fs = await import('fs/promises')
-    const path = await import('path')
-
     const files: string[] = []
     const entries = await fs.readdir(dir, { withFileTypes: true })
 
     for (const entry of entries) {
-      // Skip node_modules and hidden directories
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') {
-        continue
-      }
+      const name = entry.name.toLowerCase()
+      // Privacy/Performance: skip build dirs, dependencies and hidden dirs
+      const isIgnoredDir = [
+        'node_modules', 'dist', 'build', 'target', 'bin', 'obj',
+        'venv', 'env', '__pycache__', '.git', '.svn', '.hg', '.uneven',
+        'tests', 'test', 'spec', 'mocks', '__tests__'
+      ].includes(name) || entry.name.startsWith('.')
+
+      if (isIgnoredDir) continue
 
       const fullPath = path.join(dir, entry.name)
 
@@ -431,10 +542,33 @@ export class Uneven extends EventEmitter {
       '.ts', '.tsx', '.js', '.jsx',
       '.json', '.md', '.txt', '.yaml', '.yml',
       '.rs', '.py', '.go', '.java', '.cpp', '.c', '.toml',
-      // Spreadsheets — handled by readExcelFile()
-      '.xlsx', '.xls', '.csv',
+      '.xls', '.xlsx', '.csv', '.docx', '.pdf'
     ]
+    
+    // Privacy: skip sensitive files even if extension matches
+    const ignoredFiles = ['.env', '.pem', '.key', '.crt', '.pfx', '.db-shm', '.db-wal']
+    if (ignoredFiles.some(f => ext.includes(f))) return false
+
     return supported.includes(ext)
+  }
+
+  /**
+   * Safe binary check: looks for null bytes in the first 1KB
+   */
+  private async isBinaryFile(filePath: string): Promise<boolean> {
+    let fileHandle
+    try {
+      fileHandle = await fs.open(filePath, 'r')
+      const { bytesRead, buffer } = await fileHandle.read(Buffer.alloc(1024), 0, 1024, 0)
+      for (let i = 0; i < bytesRead; i++) {
+        if (buffer[i] === 0) return true
+      }
+      return false
+    } catch {
+      return true // treat as binary if unreadable
+    } finally {
+      if (fileHandle) await fileHandle.close()
+    }
   }
 
   /**
@@ -448,17 +582,30 @@ export class Uneven extends EventEmitter {
     const ext = filePath.split('.').pop()?.toLowerCase()
 
     if (ext === 'csv') {
-      const { readFile } = await import('fs/promises')
-      const raw = await readFile(filePath, 'utf-8')
-      const lines = raw.split('\n').filter(l => l.trim())
+      const raw = await fs.readFile(filePath, 'utf-8')
+      const lines = raw.split(/\r?\n/).filter(l => l.trim())
       if (lines.length === 0) return ''
 
-      const header = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''))
-      const rows = lines.slice(1, 201).map(l =>
-        l.split(',').map(v => v.trim().replace(/^"|"$/g, ''))
-      )
+      // Robust CSV Parser: handles quoted values with internal commas
+      const parseCsvLine = (line: string) => {
+        const result = []
+        let cell = '', inQuotes = false
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i]
+          if (char === '"' && line[i + 1] === '"') { cell += '"'; i++ }
+          else if (char === '"') inQuotes = !inQuotes
+          else if (char === ',' && !inQuotes) { result.push(cell.trim()); cell = '' }
+          else cell += char
+        }
+        result.push(cell.trim())
+        return result.map(v => v.replace(/^"|"$/g, ''))
+      }
+
+      const header = parseCsvLine(lines[0])
+      const rows = lines.slice(1, 201).map(parseCsvLine)
+      
       const md = [
-        `## Sheet1`,
+        `## CSV Data: ${path.basename(filePath)}`,
         '',
         `| ${header.join(' | ')} |`,
         `| ${header.map(() => '---').join(' | ')} |`,
@@ -469,6 +616,7 @@ export class Uneven extends EventEmitter {
 
     // .xlsx / .xls — use exceljs
     try {
+      // @ts-ignore
       const ExcelJS: any = await import('exceljs').then(m => m.default ?? m).catch(() => null)
       if (!ExcelJS) {
         this.logger.warning(`Excel: exceljs not available — skipping ${filePath}`)
@@ -517,15 +665,72 @@ export class Uneven extends EventEmitter {
   }
 
   /**
+   * Read a Word (.docx) file and convert it to plain text/markdown.
+   */
+  private async readDocxFile(filePath: string): Promise<string> {
+    try {
+      // @ts-ignore
+      const mammoth: any = await import('mammoth').catch(() => null)
+      if (!mammoth) {
+        this.logger.warning(`Word: mammoth dependency not found — skipping ${filePath}`)
+        return ''
+      }
+
+      const buffer = await fs.readFile(filePath)
+      const result = await mammoth.extractRawText({ buffer })
+      
+      const md = [
+        `## Word Document: ${path.basename(filePath)}`,
+        '',
+        result.value
+      ].join('\n')
+
+      return md
+    } catch (err) {
+      this.logger.warning(`Word: Failed to read ${filePath}: ${err}`)
+      return ''
+    }
+  }
+
+  /**
+   * Read a PDF file and convert it to plain text.
+   */
+  private async readPdfFile(filePath: string): Promise<string> {
+    try {
+      // @ts-ignore
+      const pdf: any = await import('pdf-parse/lib/pdf-parse.js').catch(() => null)
+      if (!pdf) {
+        this.logger.warning(`PDF: pdf-parse dependency not found — skipping ${filePath}`)
+        return ''
+      }
+
+      const buffer = await fs.readFile(filePath)
+      const data = await pdf(buffer)
+      
+      const md = [
+        `## PDF Document: ${path.basename(filePath)}`,
+        '',
+        data.text
+      ].join('\n')
+
+      return md
+    } catch (err) {
+      this.logger.warning(`PDF: Failed to read ${filePath}: ${err}`)
+      return ''
+    }
+  }
+
+  /**
    * Ask a question to the knowledge base
    */
-  async ask(question: string): Promise<string> {
+  async ask(question: string, onToken?: (token: string) => void): Promise<string> {
     if (!this.initialized) {
       throw new Error('Uneven not initialized')
     }
 
     try {
       this.logger.info(`Question: ${question}`)
+      this.resetUnloadTimer()
 
       if (!isNativeAvailable()) {
         throw new Error('Native binding not available')
@@ -553,8 +758,16 @@ export class Uneven extends EventEmitter {
         context += '(No relevant documents found in knowledge base)\n\n'
       }
 
+      // 🛡️ Safety Guard Phase 1: Validate User Intent
+      const safetyCheck = this.safetyGuard.validateIntent(question)
+      if (!safetyCheck.safe) {
+        this.emitEvent('warning', { message: `SafetyGuard: ${safetyCheck.reason}` })
+        return `⚠️ [POLÍTICA DE SEGURANÇA]: ${safetyCheck.reason}`
+      }
+
       // Step 4: Format prompt with context and question
-      const fullPrompt = `${context}\n\nQuestion: ${question}\n\nAnswer:`
+      // 🛡️ Safety Guard Phase 2: Inject Global Security Constitution
+      const fullPrompt = `${SafetyGuard.SYSTEM_INSTRUCTIONS}\n\n${context}\n\nQuestion: ${question}\n\nAnswer:`
 
       // Step 5: Run LLM inference (local or external provider)
       this.logger.debug('Running LLM inference...')
@@ -568,9 +781,12 @@ export class Uneven extends EventEmitter {
         response = result.content
       } else {
         const extProviders = new ExternalProviders(this.logger)
-        const result = await extProviders.infer(fullPrompt, provider as any, model, maxTokens)
+        const result = await extProviders.infer(fullPrompt, provider as any, model, maxTokens, onToken)
         response = result.content
       }
+
+      // 🛡️ Safety Guard Phase 3: Sanitize AI Output
+      response = this.safetyGuard.sanitizeResponse(response)
 
       this.logger.info(`Answer: ${response}`)
       this.emitEvent('info', {
@@ -715,6 +931,16 @@ export class Uneven extends EventEmitter {
   ): Promise<void> {
     // ── Rate limit: one fix attempt per file:line at a time ──────────────────
     const fixKey = `${error.file ?? 'unknown'}:${error.line ?? 0}`
+    
+    // ── Anti-loop: stop after 5 attempts in the same session ─────────────────
+    const attempts = this.sessionFixAttempts.get(fixKey) || 0
+    if (attempts >= 5) {
+      this.logger.warning(`Fix Loop Protection: max attempts reached (5) for ${fixKey}. Suspending auto-fix for this error.`)
+      this.emitEvent('warning', { message: `Auto-fix suspended for ${fixKey} after 5 failed attempts.` })
+      return
+    }
+    this.sessionFixAttempts.set(fixKey, attempts + 1)
+
     if (this.activeFixes.has(fixKey)) {
       this.logger.debug(`Fix: skipping duplicate in-progress fix for ${fixKey}`)
       return
@@ -742,15 +968,25 @@ export class Uneven extends EventEmitter {
       this.emitEvent('fix-suggested', suggestion)
 
       // ── Confidence gate ───────────────────────────────────────────────────
-      if (suggestion.confidence < 0.5) {
+      // MIN_AUTO_CONFIDENCE: 0.8 (Correções com confiança < 80% exigem confirmação humana)
+      const MIN_AUTO_CONFIDENCE = 0.8
+      const MIN_RELIABLE_CONFIDENCE = 0.5
+
+      if (suggestion.confidence < MIN_RELIABLE_CONFIDENCE) {
         this.logger.warning(
           `Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`
         )
         return
       }
 
-      // ── Authorization dialog when confirmBeforeFix=true ───────────────────
-      if (confirmBeforeFix) {
+      // ── Authorization dialog ──────────────────────────────────────────────
+      // Se a confiança estiver entre 0.5 e 0.8, FORÇAMOS a confirmação
+      const forceConfirm = suggestion.confidence < MIN_AUTO_CONFIDENCE
+      
+      if (confirmBeforeFix || forceConfirm) {
+        if (forceConfirm && !confirmBeforeFix) {
+          this.logger.info(`Fix: confidence moderate (${pct}%), requesting manual approval...`)
+        }
         const approved = await this.promptUserConfirmFix(suggestion)
         if (!approved) {
           this.logger.info(`Fix: user declined fix for ${fixKey}`)
@@ -1051,17 +1287,16 @@ export class Uneven extends EventEmitter {
    * Read file content
    */
   private async readFile(filePath: string): Promise<string> {
-    const fs = await import('fs/promises')
     return fs.readFile(filePath, 'utf-8')
   }
 
   /**
    * Hash file path for document ID
    */
-  private hashPath(path: string): string {
+  private hashPath(filePath: string): string {
     let hash = 0
-    for (let i = 0; i < path.length; i++) {
-      const char = path.charCodeAt(i)
+    for (let i = 0; i < filePath.length; i++) {
+      const char = filePath.charCodeAt(i)
       hash = (hash << 5) - hash + char
       hash = hash & hash // Convert to 32bit integer
     }

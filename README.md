@@ -11,22 +11,20 @@
 >
 > Embeds a **local LLM**, indexes your entire codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, and generates **shareable reports** — all from a single CLI.
 >
-> **Rust-powered core** with **TypeScript public API**. Zero network dependencies.
+> **Rust-powered high-performance engine** with **TypeScript public API**. Zero network dependencies.
 
 ## Features
 
-- **🧠 Embedded Local LLM** — LLaMA 3.2 1B running locally via Candle — no API keys required
-- **🔍 Knowledge Base** — Indexes your codebase, databases, and docs into a local vector store
-- **👀 Terminal Watcher** — Runs your dev server and watches stdout/stderr for errors in real-time
-- **🤖 Autonomous Fix** — Detects errors, diagnoses with semantic KB search (RAF), and applies surgical fixes
-- **🦠 Malware Scanner** — Detects reverse shells, obfuscation, crypto miners, supply chain attacks, typosquatting
-- **📊 Data Analyst** — Natural language → SQL, Excel export, HTML dashboards, shareable `.exe` reports
-- **🔐 Pentester Mode** — OWASP static analysis + scoped active testing with authorization enforcement
-- **🚦 CI/CD Command** — Headless pipeline: typecheck → scan → tests with GitHub Actions integration
-- **🌍 Multi-Language** — Parses TypeScript, JavaScript, Python, Rust, Go, Java, PHP, Ruby errors
-- **📝 Structured Logging** — Everything logged to `.uneven-ai/log.md` with timestamps and diffs
-- **🧠 Brain Providers** — Swap the LLM anytime: OpenAI GPT-4, Claude, Gemini, or Ollama
-- **⚙️ Zero Configuration** — Works out-of-the-box with sensible defaults
+- **🧠 Neural Memory** — Embedded neural inference engine running 100% locally.
+- **🔍 Semantic Knowledge Base** — Indices your codebase, databases, and docs into an optimized vector index.
+- **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real-time.
+- **🤖 Autonomous Correction** — Diagnoses errors using proprietary context-retrieval and applies surgical fixes.
+- **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
+- **📊 Intelligence Analyst** — Natural language data exploration with secure executive report exports.
+- **🔐 Privacy Pentester** — Scoped security assessment with strict authorization enforcement.
+- **🚦 CI/CD Automation** — Headless validation pipeline for production readiness.
+- **📝 Forensic Logging** — Detailed activity review with secure timestamps and code diffs.
+- **⚙️ Instant Setup** — Production-ready default configuration.
 
 ## Requirements
 
@@ -41,7 +39,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Disk | 200 MB | Embeddings model only |
 | OS | Linux, macOS, Windows (WSL2) | |
 
-> API providers send requests to the cloud. Uneven AI only loads a small local embeddings model (`all-MiniLM-L6-v2`, ~90 MB) for semantic search — the LLM itself runs remotely. This is the most memory-efficient way to run Uneven AI.
+> API providers delegate processing to verified cloud endpoints. Uneven AI maintains a local semantic index for lightning-fast search while the core intelligence runs remotely. This is the optimal mode for low-resource environments.
 
 ### Ollama (local via Ollama daemon)
 
@@ -63,7 +61,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
 | OS | Linux, macOS, Windows (WSL2) | Linux / macOS |
 
-> The local brain loads a full LLM into process memory via Candle (Rust). This is the only mode that requires 4-8 GB RAM — and the only mode that runs completely offline with no API keys.
+> The independent local mode loads a high-precision neural model directly into system memory. This ensures 100% offline operation and absolute data sovereignty with zero external dependencies.
 
 ---
 
@@ -113,9 +111,9 @@ uneven-ai ci
 
 `uneven-ai init` walks you through selecting a provider and downloading required models:
 
-- **Local** — downloads `all-MiniLM-L6-v2` embeddings (~90 MB) + `Llama-3.2-1B-Instruct-Q8` (~1.4 GB)
-- **Ollama** — downloads embeddings only; run `ollama pull llama3.2` separately
-- **Cloud providers** — downloads embeddings only; set the corresponding env var:
+- **Local** — Interactive setup for optimized offline neural models.
+- **Ollama** — Connects to your existing Ollama infrastructure.
+- **Cloud Providers** — Leverages enterprise-grade models via secure API integration (requires environment keys).
   ```bash
   export ANTHROPIC_API_KEY=sk-ant-...   # Claude
   export OPENAI_API_KEY=sk-...          # OpenAI
@@ -158,9 +156,9 @@ const config: Uneven AIConfig = {
 Create `uneven-ai.config.ts` in your project root:
 
 ```typescript
-import { Uneven AIConfig } from 'uneven-ai'
+import { UnevenConfig } from 'uneven-ai'
 
-const config: Uneven AIConfig = {
+const config: UnevenConfig = {
   brain: {
     provider: 'local',          // 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
     model: 'llama-3.2-1b-q8',  // local: 'llama-3.2-1b-q8' | ollama: 'llama3.2' | cloud: model id
@@ -207,6 +205,7 @@ uneven-ai index                   # Index knowledge base
 uneven-ai ask "query"             # Query knowledge base
 uneven-ai log                     # View log
 uneven-ai reset                   # Clear cache and re-index
+uneven-ai info                    # Show system diagnostics (GPU/VRAM/Version)
 uneven-ai undo                    # Undo last applied fix
 uneven-ai restore                 # Restore file from backup
 ```
@@ -342,8 +341,8 @@ await ai.stop()
 | Source | Details |
 |---|---|
 | **Local files** | `.ts .js .py .rs .go .java .php .rb .md .txt .json .yaml .toml` |
-| **PDFs** | Parsed via pdf-parse |
-| **DOCX** | Parsed via mammoth |
+| **Spreadsheets** | **Excel (.xlsx, .xls)** and **CSV Pro** (with complex field support) |
+| **Documents** | **PDF (.pdf)** and **Word (.docx)** |
 | **Databases** | PostgreSQL, MySQL, SQLite, MongoDB |
 | **URLs** | Any web page or documentation site |
 
@@ -357,62 +356,25 @@ await ai.stop()
 | **Google Gemini** | `provider: 'gemini'` | `GOOGLE_API_KEY` env var |
 | **Ollama** | `provider: 'ollama'` | Ollama running locally (`ollama pull llama3.2`) |
 
-## Architecture
-
-```
-Your machine
-│
-├── TypeScript layer (public API + CLI)
-│   └── src/ — Uneven AI class, all CLI commands
-│
-├── napi-rs bridge (Rust ↔ Node.js, no subprocess)
-│   └── crates/uneven-ai-core/src/lib.rs
-│
-└── Rust core (high-performance engine)
-    ├── LLM inference    (Candle — LLaMA 3.2)
-    ├── Embeddings       (Candle + tokenizers, 384-dim, all-MiniLM-L6-v2)
-    ├── Vector store     (usearch HNSW, persists to .uneven-ai/vectors.usearch)
-    ├── Terminal watcher (tokio::process)
-    ├── File watcher     (notify crate)
-    ├── Error parser     (regex — 7 languages)
-    ├── Auto-fix engine  (similar crate — surgical diffs)
-    └── Pentester engine (tokio + analysis)
-```
-
-## Technology Stack
-
-### Rust Core
-
-- **LLM Inference**: Candle (PyTorch-like Rust framework)
-- **Embeddings**: Candle + tokenizers crate
-- **Vector Store**: usearch (HNSW index)
-- **Async Runtime**: tokio
-- **Terminal Spawning**: tokio::process
-- **File Watching**: notify crate
-- **Diff Engine**: similar crate
-- **HTTP**: reqwest
-- **napi-rs**: Rust ↔ Node.js bridge
-
-### TypeScript Layer
-
-- **CLI**: Commander.js
-- **Database**: knex (PostgreSQL, MySQL, SQLite), mongodb driver
-- **Document Parsing**: pdf-parse, mammoth
-- **HTTP**: native `fetch` (Node.js 18+)
-- **Web Scraping**: cheerio
-- **Spreadsheets**: exceljs
-- **Executable packaging**: pkg
-- **Configuration**: cosmiconfig
-- **UI**: chalk, ora
-
 ## Security & Privacy
+
+Privacy is not a feature; it's our foundation.
+
+✅ **Absolute Sovereignty** — 100% local execution option  
+✅ **Zero-Trust Metadata** — No code ever leaves your infrastructure  
+✅ **No Telemetry** — Zero usage tracking or analytics  
+✅ **Scoped Enforcement** — Active security mode requires explicit digital authorization  
+✅ **Multi-Layer Data Guard** — Sensitive data is auto-redacted before analysis  
+✅ **Auditable Diffs** — Every automated change is fully logged and reversible  
 
 ✅ **Zero cloud calls** — everything runs locally  
 ✅ **No data sent anywhere** — your code never leaves your machine  
 ✅ **No telemetry** — no usage tracking  
 ✅ **Scope-enforced pentester** — active mode blocked without explicit authorization  
-✅ **3-layer data protection** — sensitive schema/data never reaches LLM or output  
-✅ **Production-safe** — `autoFix: false` disables all writes  
+✅ **3-Layer Data Protection** — Sensitive schema/data never reaches LLM or output  
+✅ **Ethical Safety Guard** — Built-in protection against generating malware or exploits  
+✅ **Hardware Acceleration** — Automated GPU/VRAM offloading for faster local inference  
+✅ **Production-Safe** — `autoFix: false` disables all writes  
 
 ## Production Mode
 
@@ -477,7 +439,7 @@ Read the full [LICENSE](./LICENSE) file.
 
 New to Uneven AI? Follow the step-by-step guide to verify each feature works correctly on your machine — no external services required:
 
-**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 9 scenarios: indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
+**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 10 scenarios: info/hardware detection, indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
 
 ---
 

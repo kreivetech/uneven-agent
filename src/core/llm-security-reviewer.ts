@@ -112,6 +112,30 @@ export class LLMSecurityReviewer {
     }
   }
 
+  /**
+   * Masks potential secrets before sending code to external LLM
+   */
+  private sanitizeContext(content: string): string {
+    // Regex for basic secret patterns (API Keys, private keys, connection strings)
+    const patterns = [
+      /(key|secret|password|token|auth|pwd)\s*[:=]\s*["'][^"']{4,}["']/gi,
+      /([a-z0-9_-]{20,})/gi, // entropy-based masking (long alphanumeric strings)
+      /((?:\d{1,3}\.){3}\d{1,3})/g, // IP addresses
+    ]
+
+    let sanitized = content
+    for (const pattern of patterns) {
+      sanitized = sanitized.replace(pattern, (match, p1) => {
+        // preserve the label if it's the first group
+        if (p1 && match.includes(':') || match.includes('=')) {
+          return match.replace(/["'].+["']/, '"[MASKED]"')
+        }
+        return '[MASKED]'
+      })
+    }
+    return sanitized
+  }
+
   private async review(
     finding: SecurityFinding,
     codeContext: string
@@ -126,7 +150,7 @@ Match: ${finding.match ?? 'N/A'}
 
 CODE CONTEXT (surrounding lines):
 \`\`\`
-${codeContext}
+${this.sanitizeContext(codeContext)}
 \`\`\`
 
 Respond with EXACTLY this format (no other text):

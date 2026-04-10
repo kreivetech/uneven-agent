@@ -4,32 +4,43 @@ crates/
 target/
 build/
 .github/
-.claude/
-.timoro/
+.gemini/
+.uneven/
 models/
 node_modules/
 
 # Config files
 tsconfig.json
+tsconfig.test.json
 Cargo.toml
 Cargo.lock
+uneven.config.ts
 timoro.config.ts
 .gitignore
+.npmignore
 .eslintrc*
 .prettierrc*
 
-# Dev docs
+# Technical Specs & Brain Context (Secret Sauce)
+UNEVEN_*.md
+llms.txt
+llms-full.txt
+CHANGELOG.md
+TESTING_GUIDE.md
 CONTRIBUTING.md
-timoro-context.md
 
 # Tests
+__tests__/
 **/*.test.ts
 **/*.spec.ts
 jest.config*
 
-# Scripts (except postinstall)
-scripts/copy-prebuild.js
+# Scripts
+scripts/
+!scripts/postinstall.js
 
 # Misc
 *.tgz
 *.log
+package-lock.json
+LICENSE

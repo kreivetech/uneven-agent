@@ -1,222 +1,69 @@
 # uneven-ai
 
-> Autonomous local development agent for Node.js. Runs 100% on the user's machine with no cloud dependencies. Embeds a local LLM, indexes knowledge sources (files, databases, external URLs), watches running terminals, auto-fixes errors, scans for malware and supply chain attacks, runs an AI data analyst with shareable reports, performs scoped security testing, and runs a headless CI pipeline — all configured via a single object.
+> Autonomous local development agent for Node.js. 100% Private. 100% Local.
 
 ## Core Capabilities
 
-- Embedded local LLM via Candle (LLaMA 3.2 1B Q8) — no API key required by default
-- Supports external brain providers: OpenAI, Anthropic Claude, Google Gemini, Ollama
-- Knowledge base from local files (code, MD, PDF, DOCX), databases (PostgreSQL, MySQL, SQLite, MongoDB) and external URLs
-- Retrieval-Augmented Fix (RAF): semantic KB search grounded error fixes before pattern-match fallback
-- Real-time terminal watcher — reads stdout/stderr of any running process
-- Autonomous error detection and fix: TypeScript, JavaScript, Python, Rust, Go, Java, PHP, Ruby
-- Auto-fix: applies surgical corrections directly to source files with snapshot/rollback
-- Structured Markdown log at .uneven-ai/log.md with diffs, timestamps and findings
-- Malware scanner: reverse shells, obfuscation, crypto mining, supply chain attacks, typosquatting, credential theft, persistence mechanisms
-- Data analyst: natural language → SQL → Excel export → HTML dashboard → optional portable .exe
-- 3-layer data security: schema filter, SQL audit, result masking — sensitive data never reaches LLM or output
-- Pentester mode: OWASP static analysis + active testing with SHA-256 signed authorization scope
-- CI/CD command: headless typecheck → scan → test pipeline with GitHub Actions integration
-- Security report generator: HTML + Markdown reports from findings
-- Production mode: monitoring only, autoFix disabled
-- TypeScript support with full type declarations
-- BSL 1.1 license: free for personal use, paid license for commercial use
+- **Embedded Intelligence** — High-performance neural inference running locally on your machine.
+- **Semantic Knowledge** — Advanced vector-indexing for codebases, databases, and documentation.
+- **Workflow Monitoring** — Real-time terminal watching and error detection.
+- **Autonomous Correction** — Surgical source-code fixes with automated verification and rollback.
+- **Integrated Security** — Malware scanner, supply chain auditor, and vulnerability detection.
+- **Enterprise Intelligence** — Natural language data analysis with secure executive reporting.
+- **Privacy Pentester** — Scoped security assessment with strict authorization enforcement.
+- **CI/CD Guard** — Headless validation pipeline for production readiness.
 
 ## Installation
-
-```bash
-npm install uneven-ai
-```
-
-Or globally:
 
 ```bash
 npm install -g uneven-ai
 uneven-ai init
 ```
 
-## Quick Start
+## Quick Start (CLI)
+
+```bash
+uneven-ai init    # Setup and choose brain
+uneven-ai index   # Learn the codebase
+uneven-ai start   # Watch terminal and auto-fix
+uneven-ai ask     # Query the code in plain English
+uneven-ai scan    # Security scan
+uneven-ai pentest # Run vulnerability analysis
+uneven-ai ci      # Run CI pipeline
+```
+
+## Programmatic Usage
 
 ```typescript
-import { Uneven AI } from 'uneven-ai'
+import { Uneven } from 'uneven-ai'
 
-const ai = new Uneven AI({
-  brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
-  knowledge: { dirs: ['./src'], db: { url: process.env.DATABASE_URL } },
-  watch: { terminal: 'npm run dev', autoFix: true },
-  pentester: { enabled: true, mode: 'static' },
-  log: { path: './.uneven-ai/log.md' },
+const ai = new Uneven({
+  brain: { provider: 'local' },
+  knowledge: { dirs: ['./src'] },
+  watch: { terminal: 'npm run dev', autoFix: true }
 })
 
 await ai.init()
-await ai.index()
 await ai.watch()
 ```
 
-## Configuration Object
+## Data Privacy & Sovereignty
 
-```typescript
-interface Uneven AIConfig {
-  brain: BrainConfig           // LLM configuration
-  knowledge?: KnowledgeConfig  // Knowledge sources to index
-  watch?: WatchConfig          // Terminal watching + auto fix
-  pentester?: PentesterConfig  // Security analysis
-  log?: LogConfig              // Logging settings
-}
-```
-
-## CLI Commands
-
-```
-uneven-ai init                   — initialize uneven-ai in current project
-uneven-ai start                  — start the full agent
-uneven-ai watch "npm run dev"    — start terminal watcher for a specific command
-uneven-ai index                  — index all knowledge sources
-uneven-ai ask "query"            — query the knowledge base directly
-uneven-ai scan                   — scan for malware and compromised deps
-uneven-ai analyze --db <url>     — AI data analyst REPL
-uneven-ai pentest                — run security analysis
-uneven-ai ci                     — headless CI pipeline
-uneven-ai log                    — display current log
-uneven-ai reset                  — clear vector store and re-index
-```
-
-## Events
-
-```typescript
-ai.on('error-detected', handler)    // Error found in terminal
-ai.on('fix-applied', handler)       // Automatic fix was applied
-ai.on('pentest-finding', handler)   // Security issue found
-ai.on('indexed', handler)           // Indexing completed
-```
-
-## Knowledge Sources
-
-- **Local files and directories**: dirs[], files[]
-- **Databases**: db.url (PostgreSQL, MySQL, SQLite, MongoDB)
-- **External URLs and documentation**: urls[]
-- **External project as context**: externalProject
-
-## Brain Providers
-
-| Provider | Model | Requires |
-|---|---|---|
-| local | llama-3.2-1b-q8 | nothing — model downloaded via `uneven-ai init` |
-| openai | gpt-4o, gpt-4o-mini | `OPENAI_API_KEY` env var |
-| claude | claude-sonnet-4-6 | `ANTHROPIC_API_KEY` env var |
-| gemini | gemini-2.0-flash | `GOOGLE_API_KEY` env var |
-| ollama | any local model | ollama running locally (`ollama pull llama3.2`) |
-
-## Malware Scanner
-
-```
-uneven-ai scan [--report] [--json]
-```
-
-Categories detected: remote-shell, data-exfiltration, obfuscation, supply-chain, credential-theft, persistence, crypto-mining, typosquatting.
-Risk levels: none | low | medium | high | critical.
-Exit code 1 on critical/high findings (CI-compatible).
-
-## Data Analyst
-
-```
-uneven-ai analyze --db <database-url> [--package-exe]
-```
-
-Interactive REPL: natural language → LLM-generated SQL → human approval → execute → Excel/dashboard export.
-Security: 3-layer defense (schema filter → SQL audit → result masking). LLM never sees sensitive tables or columns.
---package-exe: bundles HTML dashboard as a self-contained .exe (win-x64, win-arm64, macos-x64, macos-arm64, linux-x64). Fully offline, Chart.js inlined.
-
-## Pentester Mode
-
-### Static (mode: 'static')
-Source code analysis — no network calls:
-- OWASP Top 10 patterns
-- Hardcoded secrets (API keys, tokens, passwords)
-- Vulnerable dependencies (CVE database)
-- Injection vulnerabilities (SQL, XSS, path traversal)
-- Insecure HTTP headers
-
-### Active (mode: 'active')
-Real attack testing — requires declared authorization scope:
-- Scope declaration with SHA-256 integrity and "I AUTHORIZE" confirmation
-- CIDR matching for target validation — public IPs blocked without explicit scope
-- DoS tools blocked at command level (hping3, slowloris, loic, hoic)
-- Mass scans blocked (/16+ CIDR)
-- Brute force, port scan, SQL injection, XSS, IDOR, CORS, SSL/TLS
-
-**WARNING**: Active mode requires explicit authorization. Use only on systems you own or have written permission to test.
-
-## CI/CD Pipeline
-
-```
-uneven-ai ci [--skip-security] [--skip-tests] [--strict-security] [--github]
-```
-
-Steps: TypeScript typecheck → malware scan → test suite.
-Exit code 0 = pass, 1 = fail. GitHub Actions step summary via $GITHUB_STEP_SUMMARY.
-
-## Data Security (3-layer)
-
-Layer 1 — Schema Filter: removes blocked tables/columns before LLM generates SQL.
-Layer 2 — SQL Audit: blocks INSERT/UPDATE/DELETE/DROP/GRANT/EXEC, references to sensitive tables.
-Layer 3 — Result Masking: redacts values matching sensitive patterns (bcrypt, argon2, JWT, AWS keys, CPF, private keys).
-Default blocks 42 column patterns and 11 table patterns.
-
-## Session State Protocol
-
-Uneven AI writes a machine-readable session snapshot at `.uneven-ai/session.json` on every `uneven-ai start`.
-Key fields: mode, autoFix, knowledge.staleness, writeLock.active, pendingDiffs.
-
-## Write Lock Protocol
-
-Prevents race conditions between external LLM agent writes and Uneven AI's auto-fix engine.
-When writing files: check writeLock.active, acquire lock with UUID, write, release in finally block.
-Lock auto-releases after timeoutMs (default: 30s).
-
-## LLM Agent Division of Labor
-
-| Responsibility | Owner |
-|---|---|
-| New code, features, logic | LLM agent |
-| Runtime and compile-time error detection | Uneven AI |
-| Surgical corrections to existing files | Uneven AI |
-| Security analysis and vulnerability patching | Uneven AI |
-| Diff approval | User |
-
-## Architecture
-
-Three layers:
-1. TypeScript Layer — Public API + CLI (src/)
-2. napi-rs Bridge — Native Rust binding (no subprocess overhead)
-3. Rust Core — LLM inference (Candle GGUF), embeddings (384-dim, all-MiniLM-L6-v2), vector store (usearch HNSW), terminal spawning (tokio), file watching (notify), error parser (7 languages), auto-fix (similar crate), pentester
-
-## Technology Stack
-
-### Rust (always use latest stable versions)
-napi v3, napi-derive v3, candle-core v0.10, candle-transformers v0.10, tokenizers v0.22, usearch v2, tokio v1, notify v6, reqwest v0.13, similar v3, thiserror v2, serde v1, anyhow v1, once_cell v1, tracing v0.1
-
-### TypeScript / Node.js (always use latest versions)
-chokidar v5, commander v14, knex v3, mongodb v7, mysql2 v3, pg v8, better-sqlite3 v12, undici v8, cheerio v1, pdfjs-dist v5, mammoth v1, exceljs v4, cosmiconfig v9, chalk v5, ora v9
-
-## Dependency Policy
-
-ALWAYS use the latest available version of every library — both npm and Rust crates.
-Never add deprecated packages. Before suggesting any dependency, verify it is actively maintained and up to date for the current year (2026).
-Check npm for Node.js packages and crates.io for Rust crates.
-Prefer packages with native TypeScript support (no separate @types needed when possible).
-On Linux, never use the `inotify` npm package — use chokidar v5+ instead.
+Uneven AI was built for developers who demand absolute privacy.
+- No cloud dependencies (optional API providers available).
+- Zero telemetry or usage tracking.
+- Local-first vector storage.
+- Cryptographic scope enforcement for security tests.
 
 ## License
 
-Business Source License 1.1
-- Free for personal and non-commercial use
-- Commercial use requires a paid license from KR Riley Soluções
-- Converts to Apache 2.0 on 2029-01-01
+Business Source License 1.1 (BSL)
+- Free for personal and non-commercial use.
+- Requires commercial license for production business use.
+- Converts to Apache 2.0 on 2029-01-01.
 
 ## Links
 
-- **npm**: https://www.npmjs.com/package/uneven-ai
-- **GitHub**: https://github.com/kreivesler/uneven-ai-ai
+- **Website**: https://uneven-ai.dev
 - **Documentation**: https://uneven-ai.dev/docs
 - **Support**: contato@rileysolucoes.com.br

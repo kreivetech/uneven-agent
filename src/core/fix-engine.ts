@@ -11,6 +11,7 @@ import { GitManager } from './git-manager.js'
 import { TestRunner, TestResult } from './test-runner.js'
 import { KnowledgeRetriever, RetrievalContext } from './knowledge-retriever.js'
 import { llmInfer, isNativeAvailable } from './bridge.js'
+import { SafetyGuard } from './safety-guard.js'
 
 export interface FixSuggestion {
   error: ParsedError
@@ -48,6 +49,9 @@ export class FixEngine {
   private git: GitManager
   private testRunner: TestRunner
   private retriever: KnowledgeRetriever | null
+  private fixAttempts: Map<string, number> = new Map()
+  private readonly MAX_RETRIES = 5
+  private safetyGuard: SafetyGuard
 
   constructor(logger: Logger, retriever?: KnowledgeRetriever) {
     this.logger = logger
@@ -55,6 +59,7 @@ export class FixEngine {
     this.git = new GitManager(logger)
     this.testRunner = new TestRunner(logger)
     this.retriever = retriever ?? null
+    this.safetyGuard = new SafetyGuard(this.logger)
   }
 
   /**
@@ -70,6 +75,10 @@ export class FixEngine {
         if (context.hasRelevantDocs) {
           const rafFix = await this.suggestRAFFix(error, context)
           if (rafFix) {
+            // 🛡️ Safety Check: Sanitize suggestion
+            rafFix.afterCode = this.safetyGuard.sanitizeResponse(rafFix.afterCode)
+            rafFix.explanation = this.safetyGuard.sanitizeResponse(rafFix.explanation)
+            
             this.logger.info(
               `Fix: RAF grounded fix (confidence=${rafFix.confidence.toFixed(2)}, ` +
               `sources=${context.sources.join(', ') || 'embedded'})`
@@ -84,10 +93,19 @@ export class FixEngine {
     }
 
     // ── 2. Pattern-match heuristics (fallback) ────────────────────────────────
-    if (error.type === 'compiler') return this.suggestCompilerFix(error)
-    if (error.type === 'runtime')  return this.suggestRuntimeFix(error)
-    if (error.type === 'linter')   return this.suggestLinterFix(error)
-    return null
+    let suggestion: FixSuggestion | null = null
+    
+    if (error.type === 'compiler') suggestion = this.suggestCompilerFix(error)
+    else if (error.type === 'runtime')  suggestion = this.suggestRuntimeFix(error)
+    else if (error.type === 'linter')   suggestion = this.suggestLinterFix(error)
+
+    if (suggestion) {
+      // 🛡️ Safety Check: Sanitize heuristic results
+      suggestion.afterCode = this.safetyGuard.sanitizeResponse(suggestion.afterCode)
+      suggestion.explanation = this.safetyGuard.sanitizeResponse(suggestion.explanation)
+    }
+
+    return suggestion
   }
 
   /**
@@ -712,6 +730,15 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
       revertedDueToFailure: false,
     }
 
+    // Attempt Limit Guard
+    const problemKey = `${filePath}:${fix.error.line}:${fix.error.code}`
+    const attempts = this.fixAttempts.get(problemKey) || 0
+    if (attempts >= this.MAX_RETRIES) {
+      this.logger.warning(`Fix: Max retries (${this.MAX_RETRIES}) reached for ${problemKey}. Skipping to avoid loop.`)
+      return result
+    }
+    this.fixAttempts.set(problemKey, attempts + 1)
+
     try {
       const fs = await import('fs/promises')
       this.logger.info(`Fix: Applying fix to ${filePath}`)
@@ -757,12 +784,21 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
       }
 
       const contentLines = content.split('\n')
-      contentLines[errorLine] = fix.afterCode
+      
+      // Smart replacement: handle multiline fixes (afterCode)
+      // preserve indentation of the first line
+      const originalLine = contentLines[errorLine]
+      const indentation = originalLine.match(/^\s*/)?.[0] || ''
+      const fixedLines = fix.afterCode.split('\n').map((line, idx) => 
+        idx === 0 ? line : indentation + line
+      )
+      
+      contentLines.splice(errorLine, 1, ...fixedLines)
       const fixedContent = contentLines.join('\n')
 
       await fs.writeFile(filePath, fixedContent, 'utf-8')
       result.applied = true
-      this.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced)`)
+      this.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced with ${fixedLines.length} lines)`)
 
       // 5. Run tests
       if (runTests) {

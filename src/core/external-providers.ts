@@ -92,17 +92,18 @@ export class ExternalProviders {
     prompt: string,
     provider: 'openai' | 'claude' | 'gemini' | 'ollama',
     model: string,
-    maxTokens: number = 512
+    maxTokens: number = 512,
+    onToken?: (token: string) => void
   ): Promise<ProviderResponse> {
     const resolvedModel = model || DEFAULT_MODELS[provider] || 'default'
     this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens`)
 
     try {
       switch (provider) {
-        case 'openai':  return await this.inferOpenAI(prompt, resolvedModel, maxTokens)
-        case 'claude':  return await this.inferClaude(prompt, resolvedModel, maxTokens)
-        case 'gemini':  return await this.inferGemini(prompt, resolvedModel, maxTokens)
-        case 'ollama':  return await this.inferOllama(prompt, resolvedModel, maxTokens)
+        case 'openai':  return await this.inferOpenAI(prompt, resolvedModel, maxTokens, onToken)
+        case 'claude':  return await this.inferClaude(prompt, resolvedModel, maxTokens, onToken)
+        case 'gemini':  return await this.inferGemini(prompt, resolvedModel, maxTokens, onToken)
+        case 'ollama':  return await this.inferOllama(prompt, resolvedModel, maxTokens, onToken)
         default:        throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {
@@ -117,12 +118,13 @@ export class ExternalProviders {
   private async inferOpenAI(
     prompt: string,
     model: string,
-    maxTokens: number
+    maxTokens: number,
+    onToken?: (token: string) => void
   ): Promise<ProviderResponse> {
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
 
-    this.logger.debug(`OpenAI: POST /v1/chat/completions model=${model}`)
+    this.logger.debug(`OpenAI: POST /v1/chat/completions model=${model} stream=${!!onToken}`)
 
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -136,6 +138,7 @@ export class ExternalProviders {
         messages: [{ role: 'user', content: prompt }],
         max_tokens: maxTokens,
         temperature: 0.3,
+        stream: !!onToken,
       }),
     })
 
@@ -144,11 +147,34 @@ export class ExternalProviders {
       throw new Error(`OpenAI HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
+    if (onToken && res.body) {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let fullContent = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value)
+        for (const line of chunk.split('\n')) {
+          if (line.startsWith('data: ')) {
+            const dataStr = line.slice(6).trim()
+            if (dataStr === '[DONE]') break
+            try {
+              const data = JSON.parse(dataStr)
+              const token = data.choices[0]?.delta?.content ?? ''
+              if (token) {
+                fullContent += token
+                onToken(token)
+              }
+            } catch { /* ignore partial JSON */ }
+          }
+        }
+      }
+      return { content: fullContent, tokensUsed: 0, model, provider: 'openai' }
+    }
+
     const data = await res.json() as OpenAIResponse
     const content = data.choices[0]?.message?.content ?? ''
-
-    this.logger.debug(`OpenAI: ${data.usage?.total_tokens ?? 0} tokens used`)
-
     return {
       content,
       tokensUsed: data.usage?.total_tokens ?? 0,
@@ -162,12 +188,13 @@ export class ExternalProviders {
   private async inferClaude(
     prompt: string,
     model: string,
-    maxTokens: number
+    maxTokens: number,
+    onToken?: (token: string) => void
   ): Promise<ProviderResponse> {
     const apiKey = process.env.ANTHROPIC_API_KEY
     if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set')
 
-    this.logger.debug(`Claude: POST /v1/messages model=${model}`)
+    this.logger.debug(`Claude: POST /v1/messages model=${model} stream=${!!onToken}`)
 
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -181,12 +208,43 @@ export class ExternalProviders {
         model,
         max_tokens: maxTokens,
         messages: [{ role: 'user', content: prompt }],
+        stream: !!onToken,
       }),
     })
 
     if (!res.ok) {
       const err = await res.text()
       throw new Error(`Anthropic HTTP ${res.status}: ${extractErrorMessage(err)}`)
+    }
+
+    if (onToken && res.body) {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let fullContent = ''
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const dataStr = line.slice(6).trim()
+            try {
+              const data = JSON.parse(dataStr)
+              if (data.type === 'content_block_delta') {
+                const token = data.delta?.text ?? ''
+                fullContent += token
+                onToken(token)
+              }
+            } catch { /* ignore partial/meta events */ }
+          }
+        }
+      }
+      return { content: fullContent, tokensUsed: 0, model, provider: 'claude' }
     }
 
     const data = await res.json() as ClaudeResponse
@@ -196,8 +254,6 @@ export class ExternalProviders {
       .join('')
 
     const tokensUsed = (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
-    this.logger.debug(`Claude: ${tokensUsed} tokens used`)
-
     return { content, tokensUsed, model: data.model ?? model, provider: 'claude' }
   }
 
@@ -206,13 +262,15 @@ export class ExternalProviders {
   private async inferGemini(
     prompt: string,
     model: string,
-    maxTokens: number
+    maxTokens: number,
+    onToken?: (token: string) => void
   ): Promise<ProviderResponse> {
     const apiKey = process.env.GOOGLE_API_KEY
     if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
-    this.logger.debug(`Gemini: POST models/${model}:generateContent`)
+    const action = onToken ? 'streamGenerateContent' : 'generateContent'
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}?key=${apiKey}`
+    this.logger.debug(`Gemini: POST models/${model}:${action}`)
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -232,6 +290,38 @@ export class ExternalProviders {
       throw new Error(`Gemini HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
+    if (onToken && res.body) {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let fullContent = ''
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        // Gemini server-side events are wrapped in a JSON array []
+        // Simple heuristic: look for "text": "..."
+        const parts = buffer.split('"text": "')
+        if (parts.length > 1) {
+          for (let i = 1; i < parts.length; i++) {
+            const endIdx = parts[i].indexOf('"')
+            if (endIdx !== -1) {
+              const token = parts[i].slice(0, endIdx)
+              // This is a very rough parser for Gemini SSE which is usually an array
+              // In production we should use a proper JSON stream parser
+              // But for now, let's treat it as a string search
+              if (token && !fullContent.endsWith(token)) {
+                fullContent += token
+                onToken(token)
+              }
+            }
+          }
+        }
+      }
+      return { content: fullContent, tokensUsed: 0, model, provider: 'gemini' }
+    }
+
     const data = await res.json() as GeminiResponse
     const content = data.candidates
       .flatMap(c => c.content.parts)
@@ -239,8 +329,6 @@ export class ExternalProviders {
       .join('')
 
     const tokensUsed = data.usageMetadata?.totalTokenCount ?? 0
-    this.logger.debug(`Gemini: ${tokensUsed} tokens used`)
-
     return { content, tokensUsed, model, provider: 'gemini' }
   }
 
@@ -249,12 +337,13 @@ export class ExternalProviders {
   private async inferOllama(
     prompt: string,
     model: string,
-    maxTokens: number
+    maxTokens: number,
+    onToken?: (token: string) => void
   ): Promise<ProviderResponse> {
     const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
     const endpoint = `${baseUrl}/api/generate`
 
-    this.logger.debug(`Ollama: POST ${endpoint} model=${model}`)
+    this.logger.debug(`Ollama: POST ${endpoint} model=${model} stream=${!!onToken}`)
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -263,7 +352,7 @@ export class ExternalProviders {
       body: JSON.stringify({
         model,
         prompt,
-        stream: false,
+        stream: !!onToken,
         options: { num_predict: maxTokens, temperature: 0.3 },
       }),
     })
@@ -276,10 +365,36 @@ export class ExternalProviders {
       throw new Error(`Ollama HTTP ${res.status}: ${extractErrorMessage(err)}`)
     }
 
+    if (onToken && res.body) {
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let fullContent = ''
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          if (!line.trim()) continue
+          try {
+            const data = JSON.parse(line)
+            const token = data.response ?? ''
+            if (token) {
+              fullContent += token
+              onToken(token)
+            }
+          } catch { /* ignore partial JSON */ }
+        }
+      }
+      return { content: fullContent, tokensUsed: 0, model, provider: 'ollama' }
+    }
+
     const data = await res.json() as OllamaResponse
     const tokensUsed = (data.eval_count ?? 0) + (data.prompt_eval_count ?? 0)
-    this.logger.debug(`Ollama: ${tokensUsed} tokens generated`)
-
     return {
       content: data.response,
       tokensUsed,

@@ -15,7 +15,17 @@ import type { UnevenConfig } from '../../types/index.js'
 const CONFIG_FILE = '.uneven/config.json'
 
 const DEFAULTS: UnevenConfig = {
-  brain: { provider: 'local', model: 'llama-3.2-1b-q8', temperature: 0.3, maxTokens: 2048 },
+  brain: { 
+    provider: 'local', 
+    model: 'llama-3.2-1b-q8', 
+    temperature: 0.3, 
+    maxTokens: 2048,
+    local: {
+      threads: 4,
+      gpuLayers: 32,
+      unloadTimeout: 10
+    }
+  },
   knowledge: { dirs: ['./src'], files: [], urls: [] },
   watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
   log: { path: './.uneven/log.md' },
@@ -25,12 +35,13 @@ const DEFAULTS: UnevenConfig = {
  * Load Uneven config from .uneven/config.json.
  * Falls back to defaults if the file does not exist (e.g. before `uneven init`).
  */
-export async function loadConfig(): Promise<UnevenConfig> {
+export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<UnevenConfig> {
+  let config: UnevenConfig
   try {
     const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<UnevenConfig>
-    // Shallow merge with defaults so missing keys don't blow up
-    return {
+    
+    config = {
       brain:     { ...DEFAULTS.brain,     ...parsed.brain },
       knowledge: { ...DEFAULTS.knowledge, ...parsed.knowledge },
       watch:     { ...DEFAULTS.watch,     ...parsed.watch },
@@ -38,12 +49,20 @@ export async function loadConfig(): Promise<UnevenConfig> {
       ...(parsed.pentester ? { pentester: parsed.pentester } : {}),
     }
   } catch {
-    // File missing or malformed — use defaults and warn
-    process.stderr.write(
-      '[uneven] No .uneven/config.json found — using defaults. Run `uneven init` to configure.\n'
-    )
-    return DEFAULTS
+    config = DEFAULTS
   }
+
+  // Apply runtime overrides (e.g. from CLI flags)
+  if (overrides) {
+    if (overrides.brain) {
+      config.brain = { ...config.brain, ...overrides.brain }
+    }
+    if (overrides.knowledge) {
+      config.knowledge = { ...config.knowledge, ...overrides.knowledge }
+    }
+  }
+
+  return config
 }
 
 /**

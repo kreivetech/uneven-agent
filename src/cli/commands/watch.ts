@@ -11,10 +11,18 @@ import { Uneven, UnevenEvent } from '../../index.js'
 import { loadConfig, brainLabel } from '../../core/config-loader.js'
 import { acquireLock } from '../../core/process-lock.js'
 
-export async function watchCommand(command: string): Promise<void> {
+export async function watchCommand(
+  command: string,
+  options: { provider?: string; model?: string } = {}
+): Promise<void> {
   const spinner = ora(`Starting terminal watcher for: ${command}`).start()
 
-  const config = await loadConfig()
+  const config = await loadConfig({
+    brain: {
+      provider: options.provider as any,
+      model: options.model,
+    },
+  })
   // Override the watch terminal command with the one passed on CLI
   config.watch = { ...config.watch, terminal: command }
 

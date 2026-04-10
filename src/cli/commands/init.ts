@@ -73,6 +73,11 @@ const config: UnevenConfig = {
     model: '${model}',${apiKeyLine}
     temperature: 0.3,
     maxTokens: 2048,
+    local: {
+      threads: 4,
+      gpuLayers: 32,
+      unloadTimeout: 10,
+    },
   },
 
   knowledge: {
@@ -194,11 +199,11 @@ export async function initCommand(): Promise<void> {
   section('Which brain should power Uneven?')
 
   const providers = [
-    { key: '1', id: 'local',  label: 'Local LLM',    note: 'offline, no API key — downloads ~1.4 GB' },
-    { key: '2', id: 'ollama', label: 'Ollama',        note: 'your own local models (ollama pull llama3.2)' },
-    { key: '3', id: 'claude', label: 'Claude',        note: 'Anthropic API' },
-    { key: '4', id: 'openai', label: 'OpenAI',        note: 'GPT-4o and friends' },
-    { key: '5', id: 'gemini', label: 'Gemini',        note: 'Google AI API' },
+    { key: '1', id: 'local',  label: 'Local LLM',    note: `${chalk.green('Recomendado:')} 100% Privado e Grátis — não requer API Key` },
+    { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recomendada:')} Google AI — requer API Key (melhor custo-benefício)` },
+    { key: '3', id: 'ollama', label: 'Ollama',       note: 'Local customizável — requer API do Ollama e carregar o modelo' },
+    { key: '4', id: 'openai', label: 'OpenAI',       note: 'Alternativa paga — requer API Key e créditos ativos' },
+    { key: '5', id: 'claude', label: 'Claude',       note: 'Custo elevado / Taxas adicionais — requer API Key e saldo' },
   ]
 
   for (const p of providers) {
@@ -215,9 +220,9 @@ export async function initCommand(): Promise<void> {
   rl.close()
 
   const providerMap: Record<string, string> = {
-    '1': 'local', '2': 'ollama', '3': 'claude', '4': 'openai', '5': 'gemini',
+    '1': 'local', '2': 'gemini', '3': 'ollama', '4': 'openai', '5': 'claude',
   }
-  const provider = providerMap[choice] ?? 'ollama'
+  const provider = providerMap[choice] ?? 'local'
 
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
@@ -239,7 +244,17 @@ export async function initCommand(): Promise<void> {
     'gemini-2.0-flash'
 
   await saveConfig({
-    brain: { provider: provider as 'local' | 'openai' | 'claude' | 'gemini' | 'ollama', model: defaultModel, temperature: 0.3, maxTokens: 2048 },
+    brain: { 
+      provider: provider as any, 
+      model: defaultModel, 
+      temperature: 0.3, 
+      maxTokens: 2048,
+      local: {
+        threads: 4,
+        gpuLayers: 32,
+        unloadTimeout: 10
+      }
+    },
     knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
     log: { path: './.uneven/log.md' },
