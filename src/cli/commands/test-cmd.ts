@@ -1,7 +1,7 @@
 /**
  * Test command
  *
- * Detects and runs the project's test suite via Timoro.
+ * Detects and runs the project's test suite via Uneven.
  * Supports Jest, Vitest, Mocha, Jasmine, Pytest, Cargo test, Go test, PHPUnit, RSpec.
  */
 
@@ -11,7 +11,7 @@ import { TestRunner } from '../../core/test-runner.js'
 import { Logger } from '../../core/logger/index.js'
 
 export async function testCommand(options: { file?: string }): Promise<void> {
-  const logger = new Logger('.timoro/log.md')
+  const logger = new Logger('.uneven/log.md')
   const runner = new TestRunner(logger)
 
   const { framework, command } = runner.detect()

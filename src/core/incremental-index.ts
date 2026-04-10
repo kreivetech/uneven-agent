@@ -4,7 +4,7 @@
  * Tracks file hashes to detect changes since the last index run.
  * Only modified or new files are re-embedded — unchanged files are skipped.
  *
- * State persisted at .timoro/index-state.json
+ * State persisted at .uneven/index-state.json
  */
 
 import * as fs from 'fs'
@@ -39,7 +39,7 @@ export interface FileChangeSet {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const STATE_FILE = '.timoro/index-state.json'
+const STATE_FILE = '.uneven/index-state.json'
 const STATE_VERSION = 1
 
 // ─── IncrementalIndex ─────────────────────────────────────────────────────────
@@ -168,7 +168,7 @@ export class IncrementalIndex {
   }
 
   /**
-   * Clear all state (used by `timoro reset`).
+   * Clear all state (used by `uneven reset`).
    */
   clear(): void {
     this.state = this.emptyState()

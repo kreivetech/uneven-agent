@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Timoro CLI
+ * Uneven CLI
  */
 
 import { Command } from 'commander'
@@ -38,7 +38,7 @@ const program = new Command()
 
 // Disable default help — we provide our own
 program
-  .name('timoro')
+  .name('uneven-ai')
   .description('Autonomous local development agent')
   .version(pkg.version, '-v, --version', 'Show version')
   .helpOption(false)                  // disable Commander's -h/--help
@@ -47,7 +47,7 @@ program
 // ─── Init ─────────────────────────────────────────────────────────────────────
 program
   .command('init')
-  .description('Set up Timoro in the current project')
+  .description('Set up Uneven in the current project')
   .action(async () => {
     const { initCommand } = await import('./commands/init.js')
     await initCommand()
@@ -56,7 +56,7 @@ program
 // ─── Start ────────────────────────────────────────────────────────────────────
 program
   .command('start')
-  .description('Start the full Timoro agent (terminal watcher + security)')
+  .description('Start the full Uneven agent (terminal watcher + security)')
   .action(async () => {
     const { startCommand } = await import('./commands/start.js')
     await startCommand()
@@ -75,7 +75,7 @@ program
 // ─── Index ────────────────────────────────────────────────────────────────────
 program
   .command('index')
-  .description('Read your project files, docs and database into Timoro\'s memory')
+  .description('Read your project files, docs and database into Uneven\'s memory')
   .option('-d, --dir <path>', 'Directory to index (overrides config)')
   .option('--full', 'Force full re-index (ignore incremental state)')
   .option('--dry-run', 'Preview files and cost estimate without indexing')
@@ -110,7 +110,7 @@ program
 // ─── Askf ─────────────────────────────────────────────────────────────────────
 program
   .command('askf <task>')
-  .description('Ask Timoro to create or edit files based on a task description')
+  .description('Ask Uneven to create or edit files based on a task description')
   .action(async (question) => {
     const { askfCommand } = await import('./commands/askf.js')
     await askfCommand(question)
@@ -144,7 +144,7 @@ program
   .command('scan')
   .description('Detect malicious code patterns and compromised npm packages in your project')
   .option('-d, --dir <path>', 'Directory to scan', './src')
-  .option('-r, --report', 'Generate HTML + Markdown report in .timoro/')
+  .option('-r, --report', 'Generate HTML + Markdown report in .uneven/')
   .option('--json', 'Output findings as JSON (for CI integration)')
   .action(async (options) => {
     const { scanCommand } = await import('./commands/scan.js')
@@ -164,9 +164,9 @@ program
 // ─── Undo ─────────────────────────────────────────────────────────────────────
 program
   .command('undo')
-  .description('Undo the last fix Timoro applied to your code')
+  .description('Undo the last fix Uneven applied to your code')
   .option('-c, --commit <hash>', 'Undo a specific fix by commit hash')
-  .option('-l, --list', 'List recent Timoro fix commits')
+  .option('-l, --list', 'List recent Uneven fix commits')
   .action(async (options: { commit?: string; list?: boolean }) => {
     const { undoCommand } = await import('./commands/undo.js')
     await undoCommand(options)
@@ -175,7 +175,7 @@ program
 // ─── Restore ──────────────────────────────────────────────────────────────────
 program
   .command('restore')
-  .description('Restore a file to its state before Timoro touched it')
+  .description('Restore a file to its state before Uneven touched it')
   .option('-f, --file <path>', 'File to restore (uses latest snapshot)')
   .option('-i, --id <id>', 'Restore a specific snapshot by ID')
   .option('-l, --list', 'List all available snapshots')
@@ -209,7 +209,7 @@ program
 // ─── Log ──────────────────────────────────────────────────────────────────────
 program
   .command('log')
-  .description('Show what Timoro has been doing in this project')
+  .description('Show what Uneven has been doing in this project')
   .action(async () => {
     const { logCommand } = await import('./commands/log.js')
     await logCommand()
@@ -218,7 +218,7 @@ program
 // ─── Reset ────────────────────────────────────────────────────────────────────
 program
   .command('reset')
-  .description('Clear Timoro\'s memory and start fresh (re-index required after)')
+  .description('Clear Uneven\'s memory and start fresh (re-index required after)')
   .action(async () => {
     const { resetCommand } = await import('./commands/reset.js')
     await resetCommand()
@@ -227,7 +227,7 @@ program
 // ─── License ──────────────────────────────────────────────────────────────────
 const licenseCmd = program
   .command('license')
-  .description('Manage your Timoro Pro license')
+  .description('Manage your Uneven Pro license')
 
 licenseCmd
   .command('activate <key>')
@@ -288,10 +288,10 @@ function printHelp(): void {
   console.log(A('  └─────────────────────────────────────────────────┘'))
   console.log('')
 
-  // What is Timoro — one paragraph for any reader
-  console.log(B('  What is Timoro?'))
+  // What is Uneven — one paragraph for any reader
+  console.log(B('  What is Uneven?'))
   console.log('')
-  console.log(D('  Timoro sits inside your project and works as an invisible co-developer.'))
+  console.log(D('  Uneven sits inside your project and works as an invisible co-developer.'))
   console.log(D('  It reads your code, watches your terminal, catches errors as they happen,'))
   console.log(D('  suggests (and optionally applies) fixes, answers questions about your'))
   console.log(D('  project in plain English, scans for security issues, and helps you explore'))
@@ -301,9 +301,9 @@ function printHelp(): void {
   // Quick start
   console.log(B('  Quick start — three commands to get going:'))
   console.log('')
-  console.log(`  ${G('1.')} ${A('timoro init')}      ${D('→ creates timoro.config.ts in your project')}`)
-  console.log(`  ${G('2.')} ${A('timoro index')}     ${D('→ Timoro reads and learns your codebase')}`)
-  console.log(`  ${G('3.')} ${A('timoro watch')}     ${D('→ Timoro runs your dev server and fixes errors live')}`)
+  console.log(`  ${G('1.')} ${A('uneven init')}      ${D('→ creates uneven.config.ts in your project')}`)
+  console.log(`  ${G('2.')} ${A('uneven index')}     ${D('→ Uneven reads and learns your codebase')}`)
+  console.log(`  ${G('3.')} ${A('uneven watch')}     ${D('→ Uneven runs your dev server and fixes errors live')}`)
   console.log('')
 
   // Command groups
@@ -313,13 +313,13 @@ function printHelp(): void {
   console.log(w('license status', 'Show which features are active'))
 
   section('Agent & watching')
-  console.log(w('watch [-c <cmd>]', 'Run your dev server — Timoro catches and fixes errors'))
+  console.log(w('watch [-c <cmd>]', 'Run your dev server — Uneven catches and fixes errors'))
   console.log(w('start', 'Same as watch, plus runs security analysis in parallel'))
 
   section('Knowledge & questions')
   console.log(w('index [--dry-run]', 'Index your project files, docs and database'))
   console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
-  console.log(w('askf "<task>"', 'Ask Timoro to create or edit files for a given task'))
+  console.log(w('askf "<task>"', 'Ask Uneven to create or edit files for a given task'))
 
   section('Data analysis  ' + O('◈ Pro'))
   console.log(w('analyze --db <url>', 'Query your database in plain English → Excel / Dashboard'))
@@ -331,8 +331,8 @@ function printHelp(): void {
   section('Dev tools')
   console.log(w('test [-f <file>]', 'Run your tests — auto-detects Jest, Vitest, Pytest…'))
   console.log(w('ci', 'Full CI pipeline: typecheck → security → tests'))
-  console.log(w('undo', 'Undo the last fix Timoro applied'))
-  console.log(w('restore -f <file>', 'Restore a file to before Timoro changed it'))
+  console.log(w('undo', 'Undo the last fix Uneven applied'))
+  console.log(w('restore -f <file>', 'Restore a file to before Uneven changed it'))
   console.log(w('log', 'Show the activity log'))
   console.log(w('reset', 'Clear memory and start fresh'))
 
@@ -342,8 +342,8 @@ function printHelp(): void {
   console.log('')
 
   // Footer hint
-  console.log(D('  Run') + ' ' + A('timoro <command> --help') + D(' for full options of any command.'))
-  console.log(D('  Docs: ') + A('https://timoro.dev/docs'))
+  console.log(D('  Run') + ' ' + A('uneven <command> --help') + D(' for full options of any command.'))
+  console.log(D('  Docs: ') + A('https://uneven.dev/docs'))
   console.log('')
 
   process.exit(0)

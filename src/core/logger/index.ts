@@ -1,7 +1,7 @@
 /**
- * Timoro logger
+ * Uneven logger
  *
- * Writes structured logs to .timoro/log.md
+ * Writes structured logs to .uneven/log.md
  */
 
 import * as fs from 'fs/promises'
@@ -18,7 +18,7 @@ export class Logger {
   /** Resolves once the log file and directory exist */
   private ready: Promise<void>
 
-  constructor(logPath: string = './.timoro/log.md') {
+  constructor(logPath: string = './.uneven/log.md') {
     this.logPath = logPath
     this.ready = this.initialize()
   }
@@ -30,7 +30,7 @@ export class Logger {
       try {
         await fs.access(this.logPath)
       } catch {
-        const header = `# Timoro Log — ${new Date().toISOString().split('T')[0]}\n\n`
+        const header = `# Uneven Log — ${new Date().toISOString().split('T')[0]}\n\n`
         await fs.writeFile(this.logPath, header)
       }
     } catch {

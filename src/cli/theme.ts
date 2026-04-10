@@ -1,7 +1,7 @@
 /**
- * Timoro CLI Theme
+ * Uneven CLI Theme
  *
- * All colors derived from timoro.dev design tokens:
+ * All colors derived from uneven.dev design tokens:
  *   --black:        #06080c   background
  *   --crystal:      #e8edf5   primary text
  *   --accent:       #a8c8ff   ice blue (primary accent)

@@ -1,10 +1,10 @@
 /**
- * Timoro public API
+ * Uneven public API
  *
- * Main entry point for using Timoro programmatically
+ * Main entry point for using Uneven programmatically
  */
 
-export { Timoro } from './core/engine.js'
+export { Uneven } from './core/engine.js'
 export { Logger } from './core/logger/index.js'
 export type {
   BrainConfig,
@@ -12,15 +12,15 @@ export type {
   WatchConfig,
   PentesterConfig,
   LogConfig,
-  TimoroConfig,
+  UnevenConfig,
   ErrorEvent,
   FixSuggestion,
   SecurityFinding,
   IndexStats,
   RetrievalResult,
   EventType,
-  TimoroEvent,
-  TimoroEventHandler,
+  UnevenEvent,
+  UnevenEventHandler,
 } from '../types/index.js'
 
 // Re-export commonly used classes and types

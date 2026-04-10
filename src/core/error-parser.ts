@@ -1,5 +1,5 @@
 /**
- * Error parser for Timoro - Phase 3
+ * Error parser for Uneven - Phase 3
  *
  * Extracts errors from terminal output and parses them into structured format
  */

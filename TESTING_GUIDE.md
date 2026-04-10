@@ -1,6 +1,6 @@
-# Timoro — Testing Guide
+# Uneven AI — Testing Guide
 
-Step-by-step scenarios to verify Timoro is working correctly after installation.
+Step-by-step scenarios to verify Uneven AI is working correctly after installation.
 No external services required. All scenarios run fully offline with the local LLM.
 
 ---
@@ -17,16 +17,16 @@ No external services required. All scenarios run fully offline with the local LL
 ## Setup
 
 ```bash
-mkdir timoro-test && cd timoro-test
+mkdir uneven-ai-test && cd uneven-ai-test
 npm init -y
-npm install -g timoro
-timoro init
+npm install -g uneven-ai
+uneven-ai init
 ```
 
 Expected output:
 ```
-✓ Created timoro.config.ts
-✓ Created .timoro/
+✓ Created uneven-ai.config.ts
+✓ Created .uneven-ai/
 ✓ Updated .gitignore
 ```
 
@@ -50,13 +50,13 @@ export function generateToken(userId: string): string {
 }
 EOF
 
-timoro index
+uneven-ai index
 ```
 
 Expected output:
 ```
 ✓ Indexed 1 file (2 chunks)
-✓ Vector store updated — .timoro/vectors.usearch
+✓ Vector store updated — .uneven-ai/vectors.usearch
 ```
 
 ---
@@ -64,18 +64,18 @@ Expected output:
 ## Scenario 2 — Ask a Question
 
 ```bash
-timoro ask "How does authentication work in this project?"
+uneven-ai ask "How does authentication work in this project?"
 ```
 
 Expected: the LLM answers describing `authenticateUser` — grounded in the indexed file, not hallucinated.
 
 ```bash
-timoro ask "What does generateToken return?"
+uneven-ai ask "What does generateToken return?"
 ```
 
 Expected: answer references `base64`, `userId`, and `Date.now()`.
 
-> If the answer says "I have no indexed evidence", run `timoro index` first.
+> If the answer says "I have no indexed evidence", run `uneven-ai index` first.
 
 ---
 
@@ -99,7 +99,7 @@ EOF
 Start the watcher in one terminal:
 
 ```bash
-timoro watch --cmd "npx tsc --noEmit --watch"
+uneven-ai watch --cmd "npx tsc --noEmit --watch"
 ```
 
 Expected:
@@ -116,7 +116,7 @@ Expected:
 Press `A` to apply. Then check the fix was logged:
 
 ```bash
-timoro log
+uneven-ai log
 ```
 
 Expected: log entry with before/after diff.
@@ -128,7 +128,7 @@ Expected: log entry with before/after diff.
 ### 4a — Clean project (should pass)
 
 ```bash
-timoro scan
+uneven-ai scan
 ```
 
 Expected:
@@ -145,7 +145,7 @@ cat > /tmp/test-evil.js << 'EOF'
 eval(atob('aGVsbG8gd29ybGQ='))
 EOF
 
-timoro scan --json
+uneven-ai scan --json
 ```
 
 Expected JSON contains a finding with `category: "obfuscation"` and `severity: "high"`.
@@ -164,21 +164,21 @@ cat > /tmp/test-pkg.json << 'EOF'
 EOF
 ```
 
-Run: `timoro scan` pointing to `/tmp` — expected findings for `reect` (react) and `lodahs` (lodash).
+Run: `uneven-ai scan` pointing to `/tmp` — expected findings for `reect` (react) and `lodahs` (lodash).
 
 ### 4d — Generate report
 
 ```bash
-timoro scan --report
+uneven-ai scan --report
 ```
 
 Expected:
 ```
-✓ Report written: .timoro/security-report.html
-✓ Report written: .timoro/security-report.md
+✓ Report written: .uneven-ai/security-report.html
+✓ Report written: .uneven-ai/security-report.md
 ```
 
-Open `.timoro/security-report.html` in a browser to verify the visual report.
+Open `.uneven-ai/security-report.html` in a browser to verify the visual report.
 
 ---
 
@@ -205,7 +205,7 @@ console.log('Database created: test.db')
 Start the analyst:
 
 ```bash
-timoro analyze --db sqlite://./test.db
+uneven-ai analyze --db sqlite://./test.db
 ```
 
 Expected:
@@ -253,7 +253,7 @@ Then:
 [E]xport Excel / [D]ashboard / [S]kip?
 ```
 
-Press `D` to generate the HTML dashboard. Open `.timoro/dashboard-*.html` in a browser — you should see a bar chart.
+Press `D` to generate the HTML dashboard. Open `.uneven-ai/dashboard-*.html` in a browser — you should see a bar chart.
 
 ### 5a — Data security test
 
@@ -292,7 +292,7 @@ async function getUser(id: string) {
 const API_KEY = 'sk-1234567890abcdef'
 EOF
 
-timoro pentest --mode static
+uneven-ai pentest --mode static
 ```
 
 Expected findings:
@@ -309,17 +309,17 @@ Expected findings:
 Generate a full report:
 
 ```bash
-timoro pentest --mode static --report html
+uneven-ai pentest --mode static --report html
 ```
 
-Open `.timoro/security-report.html` — should show findings with severity badges.
+Open `.uneven-ai/security-report.html` — should show findings with severity badges.
 
 ---
 
 ## Scenario 7 — CI Pipeline
 
 ```bash
-timoro ci
+uneven-ai ci
 ```
 
 Expected (clean project):
@@ -336,7 +336,7 @@ Introduce an error to see a failure:
 
 ```bash
 echo "const x: number = 'not a number'" >> src/broken.ts
-timoro ci
+uneven-ai ci
 ```
 
 Expected:
@@ -351,7 +351,7 @@ Exit code: 1
 Check the summary file:
 
 ```bash
-cat .timoro/ci-summary.json
+cat .uneven-ai/ci-summary.json
 ```
 
 ---
@@ -361,7 +361,7 @@ cat .timoro/ci-summary.json
 After running any of the scenarios above:
 
 ```bash
-timoro log
+uneven-ai log
 ```
 
 Expected: formatted Markdown log with timestamps, errors detected, fixes applied, and security findings.
@@ -371,7 +371,7 @@ Expected: formatted Markdown log with timestamps, errors detected, fixes applied
 ## Scenario 9 — Reset
 
 ```bash
-timoro reset
+uneven-ai reset
 ```
 
 Expected:
@@ -381,7 +381,7 @@ Expected:
 ✓ Log reset
 ```
 
-Re-running `timoro ask "..."` after reset should return "no indexed knowledge" — confirming the store was wiped.
+Re-running `uneven-ai ask "..."` after reset should return "no indexed knowledge" — confirming the store was wiped.
 
 ---
 
@@ -389,17 +389,17 @@ Re-running `timoro ask "..."` after reset should return "no indexed knowledge" �
 
 After running all scenarios, verify:
 
-- [ ] `timoro index` indexed files and created `.timoro/vectors.usearch`
-- [ ] `timoro ask` returned answers grounded in your source code
-- [ ] `timoro watch` detected a TypeScript error and suggested a fix
-- [ ] `timoro scan` flagged obfuscation and typosquatting
-- [ ] `timoro scan --report` generated HTML and Markdown reports
-- [ ] `timoro analyze` connected to SQLite, generated SQL from natural language
+- [ ] `uneven-ai index` indexed files and created `.uneven-ai/vectors.usearch`
+- [ ] `uneven-ai ask` returned answers grounded in your source code
+- [ ] `uneven-ai watch` detected a TypeScript error and suggested a fix
+- [ ] `uneven-ai scan` flagged obfuscation and typosquatting
+- [ ] `uneven-ai scan --report` generated HTML and Markdown reports
+- [ ] `uneven-ai analyze` connected to SQLite, generated SQL from natural language
 - [ ] Data security blocked a query requesting sensitive columns
-- [ ] `timoro pentest` detected SQL injection and hardcoded secret
-- [ ] `timoro ci` returned exit 0 on clean code, exit 1 on broken code
-- [ ] `timoro log` shows all findings with timestamps
-- [ ] `timoro reset` cleared the vector store
+- [ ] `uneven-ai pentest` detected SQL injection and hardcoded secret
+- [ ] `uneven-ai ci` returned exit 0 on clean code, exit 1 on broken code
+- [ ] `uneven-ai log` shows all findings with timestamps
+- [ ] `uneven-ai reset` cleared the vector store
 
 ---
 
@@ -407,9 +407,9 @@ After running all scenarios, verify:
 
 **Model not found on first run**
 ```bash
-# Timoro downloads the model automatically on first init
+# Uneven AI downloads the model automatically on first init
 # If it fails, check your internet connection and disk space (needs ~2 GB)
-timoro reset && timoro init
+uneven-ai reset && uneven-ai init
 ```
 
 **Native binding not loaded**
@@ -417,16 +417,16 @@ timoro reset && timoro init
 # Rebuild the native module
 npm rebuild
 # or
-npx timoro init --rebuild
+npx uneven-ai init --rebuild
 ```
 
-**`timoro ask` returns empty answers**
+**`uneven-ai ask` returns empty answers**
 ```bash
 # Knowledge base is empty — index first
-timoro index
+uneven-ai index
 ```
 
-**`timoro analyze` can't connect to SQLite**
+**`uneven-ai analyze` can't connect to SQLite**
 ```bash
 # Install the SQLite driver if missing
 npm install better-sqlite3
@@ -438,5 +438,5 @@ npm install better-sqlite3
 
 Found a bug or unexpected behavior? Open an issue:
 
-- [GitHub Issues](https://github.com/kreivesler/timoro-ai/issues)
+- [GitHub Issues](https://github.com/kreivesler/uneven-ai-ai/issues)
 - [Email](mailto:contato@rileysolucoes.com.br)

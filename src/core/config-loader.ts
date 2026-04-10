@@ -1,34 +1,34 @@
 /**
  * Runtime config loader
  *
- * Reads .timoro/config.json, written by `timoro init`.
+ * Reads .uneven/config.json, written by `uneven init`.
  * Falls back to safe defaults when the file is missing.
  *
- * Note: timoro.config.ts is the human-readable source of truth, but it
+ * Note: uneven.config.ts is the human-readable source of truth, but it
  * cannot be imported at runtime without a TypeScript compiler. The JSON
  * copy is generated at init time and kept in sync.
  */
 
 import * as fs from 'fs/promises'
-import type { TimoroConfig } from '../../types/index.js'
+import type { UnevenConfig } from '../../types/index.js'
 
-const CONFIG_FILE = '.timoro/config.json'
+const CONFIG_FILE = '.uneven/config.json'
 
-const DEFAULTS: TimoroConfig = {
+const DEFAULTS: UnevenConfig = {
   brain: { provider: 'local', model: 'llama-3.2-1b-q8', temperature: 0.3, maxTokens: 2048 },
   knowledge: { dirs: ['./src'], files: [], urls: [] },
   watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
-  log: { path: './.timoro/log.md' },
+  log: { path: './.uneven/log.md' },
 }
 
 /**
- * Load Timoro config from .timoro/config.json.
- * Falls back to defaults if the file does not exist (e.g. before `timoro init`).
+ * Load Uneven config from .uneven/config.json.
+ * Falls back to defaults if the file does not exist (e.g. before `uneven init`).
  */
-export async function loadConfig(): Promise<TimoroConfig> {
+export async function loadConfig(): Promise<UnevenConfig> {
   try {
     const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
-    const parsed = JSON.parse(raw) as Partial<TimoroConfig>
+    const parsed = JSON.parse(raw) as Partial<UnevenConfig>
     // Shallow merge with defaults so missing keys don't blow up
     return {
       brain:     { ...DEFAULTS.brain,     ...parsed.brain },
@@ -40,18 +40,18 @@ export async function loadConfig(): Promise<TimoroConfig> {
   } catch {
     // File missing or malformed — use defaults and warn
     process.stderr.write(
-      '[timoro] No .timoro/config.json found — using defaults. Run `timoro init` to configure.\n'
+      '[uneven] No .uneven/config.json found — using defaults. Run `uneven init` to configure.\n'
     )
     return DEFAULTS
   }
 }
 
 /**
- * Persist config to .timoro/config.json.
- * Called by `timoro init` after the user selects a provider.
+ * Persist config to .uneven/config.json.
+ * Called by `uneven init` after the user selects a provider.
  */
-export async function saveConfig(config: TimoroConfig): Promise<void> {
-  await fs.mkdir('.timoro', { recursive: true })
+export async function saveConfig(config: UnevenConfig): Promise<void> {
+  await fs.mkdir('.uneven', { recursive: true })
   await fs.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2))
 }
 

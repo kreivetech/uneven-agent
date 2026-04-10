@@ -19,20 +19,20 @@ const root = path.resolve(__dirname, '..')
 
 // Source: cargo build output
 const sources = [
-  path.join(root, 'target/release/libtimoro_core.so'),     // Linux
-  path.join(root, 'target/release/libtimoro_core.dylib'),  // macOS
-  path.join(root, 'target/release/timoro_core.dll'),       // Windows
+  path.join(root, 'target/release/libuneven_core.so'),     // Linux
+  path.join(root, 'target/release/libuneven_core.dylib'),  // macOS
+  path.join(root, 'target/release/uneven_core.dll'),       // Windows
 ]
 
 // Destination: prebuilds slot for current platform
 const destDir = path.join(root, `prebuilds/${platformKey}`)
-const destFile = path.join(destDir, 'timoro_core.node')
+const destFile = path.join(destDir, 'uneven_core.node')
 
 // Find the built binary
 const source = sources.find(s => fs.existsSync(s))
 
 if (!source) {
-  console.error(`[copy-prebuild] No Rust binary found. Run 'cargo build --release -p timoro-core' first.`)
+  console.error(`[copy-prebuild] No Rust binary found. Run 'cargo build --release -p uneven-core' first.`)
   process.exit(1)
 }
 
@@ -41,4 +41,4 @@ fs.mkdirSync(destDir, { recursive: true })
 fs.copyFileSync(source, destFile)
 
 const size = (fs.statSync(destFile).size / 1024 / 1024).toFixed(1)
-console.log(`[copy-prebuild] ✓ ${source.split('/').pop()} → prebuilds/${platformKey}/timoro_core.node (${size} MB)`)
+console.log(`[copy-prebuild] ✓ ${source.split('/').pop()} → prebuilds/${platformKey}/uneven_core.node (${size} MB)`)

@@ -1,0 +1,44 @@
+{
+  "sessionId": "e3cfb129-83df-47d7-935b-c4988dfb41d8",
+  "startedAt": "2026-04-07T11:12:48.437Z",
+  "timoroVersion": "0.1.0",
+  "projectRoot": "/home/kreive/Documentos/back-end/timoro-llm",
+  "mode": "development",
+  "autoFix": true,
+  "confirmBeforeFix": false,
+  "alertOnly": false,
+  "knowledge": {
+    "lastIndexedAt": "2026-04-07T11:12:48.527Z",
+    "indexedDirs": [
+      "examples/knowledge"
+    ],
+    "indexedFiles": [],
+    "indexedUrls": [],
+    "dbConnected": false,
+    "staleness": "fresh"
+  },
+  "brain": {
+    "provider": "local",
+    "model": "llama3.2",
+    "ready": true
+  },
+  "watcher": {
+    "active": false,
+    "terminal": null,
+    "pid": null
+  },
+  "pentester": {
+    "enabled": false,
+    "mode": null,
+    "target": null
+  },
+  "writeLock": {
+    "active": false,
+    "lockedBy": null,
+    "lockedAt": null,
+    "lockId": null,
+    "timeoutMs": 30000,
+    "debounceMs": 1500
+  },
+  "pendingDiffs": []
+}

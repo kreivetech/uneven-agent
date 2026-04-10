@@ -1,4 +1,4 @@
-# timoro
+# uneven-ai
 
 > Autonomous local development agent for Node.js. Runs 100% on the user's machine with no cloud dependencies. Embeds a local LLM, indexes knowledge sources (files, databases, external URLs), watches running terminals, auto-fixes errors, scans for malware and supply chain attacks, runs an AI data analyst with shareable reports, performs scoped security testing, and runs a headless CI pipeline — all configured via a single object.
 
@@ -11,7 +11,7 @@
 - Real-time terminal watcher — reads stdout/stderr of any running process
 - Autonomous error detection and fix: TypeScript, JavaScript, Python, Rust, Go, Java, PHP, Ruby
 - Auto-fix: applies surgical corrections directly to source files with snapshot/rollback
-- Structured Markdown log at .timoro/log.md with diffs, timestamps and findings
+- Structured Markdown log at .uneven-ai/log.md with diffs, timestamps and findings
 - Malware scanner: reverse shells, obfuscation, crypto mining, supply chain attacks, typosquatting, credential theft, persistence mechanisms
 - Data analyst: natural language → SQL → Excel export → HTML dashboard → optional portable .exe
 - 3-layer data security: schema filter, SQL audit, result masking — sensitive data never reaches LLM or output
@@ -25,27 +25,27 @@
 ## Installation
 
 ```bash
-npm install timoro
+npm install uneven-ai
 ```
 
 Or globally:
 
 ```bash
-npm install -g timoro
-timoro init
+npm install -g uneven-ai
+uneven-ai init
 ```
 
 ## Quick Start
 
 ```typescript
-import { Timoro } from 'timoro'
+import { Uneven AI } from 'uneven-ai'
 
-const ai = new Timoro({
+const ai = new Uneven AI({
   brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
   knowledge: { dirs: ['./src'], db: { url: process.env.DATABASE_URL } },
   watch: { terminal: 'npm run dev', autoFix: true },
   pentester: { enabled: true, mode: 'static' },
-  log: { path: './.timoro/log.md' },
+  log: { path: './.uneven-ai/log.md' },
 })
 
 await ai.init()
@@ -56,7 +56,7 @@ await ai.watch()
 ## Configuration Object
 
 ```typescript
-interface TimoroConfig {
+interface Uneven AIConfig {
   brain: BrainConfig           // LLM configuration
   knowledge?: KnowledgeConfig  // Knowledge sources to index
   watch?: WatchConfig          // Terminal watching + auto fix
@@ -68,17 +68,17 @@ interface TimoroConfig {
 ## CLI Commands
 
 ```
-timoro init                   — initialize timoro in current project
-timoro start                  — start the full agent
-timoro watch "npm run dev"    — start terminal watcher for a specific command
-timoro index                  — index all knowledge sources
-timoro ask "query"            — query the knowledge base directly
-timoro scan                   — scan for malware and compromised deps
-timoro analyze --db <url>     — AI data analyst REPL
-timoro pentest                — run security analysis
-timoro ci                     — headless CI pipeline
-timoro log                    — display current log
-timoro reset                  — clear vector store and re-index
+uneven-ai init                   — initialize uneven-ai in current project
+uneven-ai start                  — start the full agent
+uneven-ai watch "npm run dev"    — start terminal watcher for a specific command
+uneven-ai index                  — index all knowledge sources
+uneven-ai ask "query"            — query the knowledge base directly
+uneven-ai scan                   — scan for malware and compromised deps
+uneven-ai analyze --db <url>     — AI data analyst REPL
+uneven-ai pentest                — run security analysis
+uneven-ai ci                     — headless CI pipeline
+uneven-ai log                    — display current log
+uneven-ai reset                  — clear vector store and re-index
 ```
 
 ## Events
@@ -101,7 +101,7 @@ ai.on('indexed', handler)           // Indexing completed
 
 | Provider | Model | Requires |
 |---|---|---|
-| local | llama-3.2-1b-q8 | nothing — model downloaded via `timoro init` |
+| local | llama-3.2-1b-q8 | nothing — model downloaded via `uneven-ai init` |
 | openai | gpt-4o, gpt-4o-mini | `OPENAI_API_KEY` env var |
 | claude | claude-sonnet-4-6 | `ANTHROPIC_API_KEY` env var |
 | gemini | gemini-2.0-flash | `GOOGLE_API_KEY` env var |
@@ -110,7 +110,7 @@ ai.on('indexed', handler)           // Indexing completed
 ## Malware Scanner
 
 ```
-timoro scan [--report] [--json]
+uneven-ai scan [--report] [--json]
 ```
 
 Categories detected: remote-shell, data-exfiltration, obfuscation, supply-chain, credential-theft, persistence, crypto-mining, typosquatting.
@@ -120,7 +120,7 @@ Exit code 1 on critical/high findings (CI-compatible).
 ## Data Analyst
 
 ```
-timoro analyze --db <database-url> [--package-exe]
+uneven-ai analyze --db <database-url> [--package-exe]
 ```
 
 Interactive REPL: natural language → LLM-generated SQL → human approval → execute → Excel/dashboard export.
@@ -150,7 +150,7 @@ Real attack testing — requires declared authorization scope:
 ## CI/CD Pipeline
 
 ```
-timoro ci [--skip-security] [--skip-tests] [--strict-security] [--github]
+uneven-ai ci [--skip-security] [--skip-tests] [--strict-security] [--github]
 ```
 
 Steps: TypeScript typecheck → malware scan → test suite.
@@ -165,12 +165,12 @@ Default blocks 42 column patterns and 11 table patterns.
 
 ## Session State Protocol
 
-Timoro writes a machine-readable session snapshot at `.timoro/session.json` on every `timoro start`.
+Uneven AI writes a machine-readable session snapshot at `.uneven-ai/session.json` on every `uneven-ai start`.
 Key fields: mode, autoFix, knowledge.staleness, writeLock.active, pendingDiffs.
 
 ## Write Lock Protocol
 
-Prevents race conditions between external LLM agent writes and Timoro's auto-fix engine.
+Prevents race conditions between external LLM agent writes and Uneven AI's auto-fix engine.
 When writing files: check writeLock.active, acquire lock with UUID, write, release in finally block.
 Lock auto-releases after timeoutMs (default: 30s).
 
@@ -179,9 +179,9 @@ Lock auto-releases after timeoutMs (default: 30s).
 | Responsibility | Owner |
 |---|---|
 | New code, features, logic | LLM agent |
-| Runtime and compile-time error detection | Timoro |
-| Surgical corrections to existing files | Timoro |
-| Security analysis and vulnerability patching | Timoro |
+| Runtime and compile-time error detection | Uneven AI |
+| Surgical corrections to existing files | Uneven AI |
+| Security analysis and vulnerability patching | Uneven AI |
 | Diff approval | User |
 
 ## Architecture
@@ -216,7 +216,7 @@ Business Source License 1.1
 
 ## Links
 
-- **npm**: https://www.npmjs.com/package/timoro
-- **GitHub**: https://github.com/kreivesler/timoro-ai
-- **Documentation**: https://timoro.dev/docs
+- **npm**: https://www.npmjs.com/package/uneven-ai
+- **GitHub**: https://github.com/kreivesler/uneven-ai-ai
+- **Documentation**: https://uneven-ai.dev/docs
 - **Support**: contato@rileysolucoes.com.br

@@ -1,8 +1,8 @@
 /**
  * Git Manager
  *
- * Handles Git operations for Timoro's auto-fix workflow:
- * - Creates branches per fix (timoro-fix-{code}-{hash})
+ * Handles Git operations for Uneven's auto-fix workflow:
+ * - Creates branches per fix (uneven-fix-{code}-{hash})
  * - Commits with descriptive messages
  * - Supports undo via revert
  * - Detects if project is a Git repository
@@ -88,7 +88,7 @@ export class GitManager {
 
   /**
    * Create and switch to a new fix branch.
-   * Branch name: timoro-fix-{errorCode}-{shortHash}
+   * Branch name: uneven-fix-{errorCode}-{shortHash}
    */
   async createFixBranch(errorCode: string): Promise<string> {
     const shortHash = crypto.randomBytes(3).toString('hex')
@@ -97,7 +97,7 @@ export class GitManager {
       .replace(/[^a-z0-9]/g, '-')
       .replace(/-+/g, '-')
       .slice(0, 30)
-    const branchName = `timoro-fix-${safeName}-${shortHash}`
+    const branchName = `uneven-fix-${safeName}-${shortHash}`
 
     await this.git(`checkout -b ${branchName}`)
     this.logger.debug(`Git: Created branch ${branchName}`)
@@ -150,13 +150,13 @@ export class GitManager {
       : ''
 
     const message = [
-      `fix(timoro): ${errorCode} in ${relPath}`,
+      `fix(uneven): ${errorCode} in ${relPath}`,
       '',
       `Error: ${errorMessage.slice(0, 120)}`,
       `Location: ${location}${confidenceLine}`,
       '',
-      'Applied by Timoro auto-fix engine.',
-      'Revert with: timoro undo',
+      'Applied by Uneven auto-fix engine.',
+      'Revert with: uneven undo',
     ].join('\n')
 
     // Commit
@@ -179,16 +179,16 @@ export class GitManager {
   // ── Undo / Revert ───────────────────────────────────────────────────────────
 
   /**
-   * Revert the last Timoro commit on the current branch.
+   * Revert the last Uneven commit on the current branch.
    * Creates a revert commit (non-destructive).
    */
   async undoLastFix(): Promise<GitUndoResult> {
     const lastHash = await this.getLastCommitHash()
     const lastMessage = await this.getCommitMessage(lastHash)
 
-    if (!lastMessage.includes('timoro')) {
+    if (!lastMessage.includes('uneven-ai')) {
       throw new Error(
-        `Last commit does not appear to be a Timoro fix:\n"${lastMessage.slice(0, 80)}"\n` +
+        `Last commit does not appear to be a Uneven fix:\n"${lastMessage.slice(0, 80)}"\n` +
         `Use 'git revert' manually if you still want to undo it.`
       )
     }
@@ -229,12 +229,12 @@ export class GitManager {
   // ── Log ─────────────────────────────────────────────────────────────────────
 
   /**
-   * List recent Timoro commits on the current branch.
+   * List recent Uneven commits on the current branch.
    */
   async listFixCommits(limit = 10): Promise<Array<{ hash: string; date: string; message: string }>> {
     try {
       const { stdout } = await this.git(
-        `log --oneline --format="%H|%ai|%s" -${limit} --grep="timoro"`
+        `log --oneline --format="%H|%ai|%s" -${limit} --grep="uneven-ai"`
       )
       return stdout
         .trim()

@@ -1,11 +1,11 @@
 /**
- * Main Timoro orchestrator engine
+ * Main Uneven orchestrator engine
  *
  * Coordinates all components: LLM, knowledge base, watchers, pentester
  */
 
 import { EventEmitter } from 'events'
-import type { TimoroConfig, TimoroEvent, TimoroEventHandler, EventType } from '../../types/index.js'
+import type { UnevenConfig, UnevenEvent, UnevenEventHandler, EventType } from '../../types/index.js'
 import {
   initNativeEngine,
   getNativeVersion,
@@ -38,8 +38,8 @@ import { IncrementalIndex } from './incremental-index.js'
 import { KnowledgeRetriever } from './knowledge-retriever.js'
 import { IndexPlanner, DEFAULT_MAX_FILE_BYTES, formatBytes } from './index-planner.js'
 
-export class Timoro extends EventEmitter {
-  private config: TimoroConfig
+export class Uneven extends EventEmitter {
+  private config: UnevenConfig
   private logger: Logger
   private session: SessionManager
   private incrementalIndex: IncrementalIndex
@@ -48,24 +48,24 @@ export class Timoro extends EventEmitter {
   /** Rate-limit: tracks file:line pairs with an in-progress fix attempt */
   private activeFixes: Set<string> = new Set()
 
-  constructor(config: TimoroConfig) {
+  constructor(config: UnevenConfig) {
     super()
     this.config = config
-    this.logger = new Logger(config.log?.path || './.timoro/log.md')
+    this.logger = new Logger(config.log?.path || './.uneven/log.md')
     this.session = new SessionManager()
     this.incrementalIndex = new IncrementalIndex()
   }
 
   /**
-   * Initialize Timoro engine and load knowledge base
+   * Initialize Uneven engine and load knowledge base
    */
   async init(): Promise<void> {
     if (this.initialized) {
-      throw new Error('Timoro already initialized')
+      throw new Error('Uneven already initialized')
     }
 
     try {
-      this.logger.info('Initializing Timoro engine...')
+      this.logger.info('Initializing Uneven engine...')
       this.logger.info(`Native binding available: ${isNativeAvailable()}`)
       this.logger.info(`Engine version: ${getNativeVersion()}`)
 
@@ -80,7 +80,7 @@ export class Timoro extends EventEmitter {
         await initLlmEngine(provider)
       }
 
-      this.logger.info('Timoro engine initialized successfully')
+      this.logger.info('Uneven engine initialized successfully')
       this.initialized = true
 
       // Create session snapshot
@@ -119,7 +119,7 @@ export class Timoro extends EventEmitter {
    * Use this to show a cost/time preview before running index().
    */
   async planIndex(maxFileBytes = DEFAULT_MAX_FILE_BYTES) {
-    if (!this.initialized) throw new Error('Timoro not initialized')
+    if (!this.initialized) throw new Error('Uneven not initialized')
 
     const dirs  = this.config.knowledge?.dirs  || []
     const files = this.config.knowledge?.files || []
@@ -140,7 +140,7 @@ export class Timoro extends EventEmitter {
    */
   async index(skipPaths: Set<string> = new Set()): Promise<void> {
     if (!this.initialized) {
-      throw new Error('Timoro not initialized')
+      throw new Error('Uneven not initialized')
     }
 
     try {
@@ -521,7 +521,7 @@ export class Timoro extends EventEmitter {
    */
   async ask(question: string): Promise<string> {
     if (!this.initialized) {
-      throw new Error('Timoro not initialized')
+      throw new Error('Uneven not initialized')
     }
 
     try {
@@ -593,11 +593,11 @@ export class Timoro extends EventEmitter {
    */
   async watch(): Promise<void> {
     if (!this.initialized) {
-      throw new Error('Timoro not initialized')
+      throw new Error('Uneven not initialized')
     }
 
     if (this.running) {
-      throw new Error('Timoro already running')
+      throw new Error('Uneven already running')
     }
 
     try {
@@ -837,8 +837,8 @@ export class Timoro extends EventEmitter {
    */
   async stop(): Promise<void> {
     this.running = false
-    this.logger.info('Timoro stopped')
-    this.emitEvent('info', { message: 'Timoro stopped' })
+    this.logger.info('Uneven stopped')
+    this.emitEvent('info', { message: 'Uneven stopped' })
   }
 
   /**
@@ -846,7 +846,7 @@ export class Timoro extends EventEmitter {
    */
   async pentest(): Promise<void> {
     if (!this.initialized) {
-      throw new Error('Timoro not initialized')
+      throw new Error('Uneven not initialized')
     }
 
     if (!this.config.pentester?.enabled) {
@@ -916,7 +916,7 @@ export class Timoro extends EventEmitter {
             findings.push(...activeFindings)
           }
         } else {
-          this.logger.warning('Active mode: no valid scope found — active probes skipped. Run: timoro pentest -m active --declare-scope')
+          this.logger.warning('Active mode: no valid scope found — active probes skipped. Run: uneven pentest -m active --declare-scope')
         }
       } else {
         this.logger.warning(`Unknown pentester mode: ${mode}`)
@@ -958,7 +958,7 @@ export class Timoro extends EventEmitter {
 
       // ── Phase 4: SBOM generation ───────────────────────────────────────────
       try {
-        const sbomGen = new SBOMGenerator(this.logger, process.cwd(), '.timoro')
+        const sbomGen = new SBOMGenerator(this.logger, process.cwd(), '.uneven')
         const sbomPath = await sbomGen.generate(reviewedFindings)
         this.logger.info(`SBOM written: ${sbomPath}`)
       } catch (e) {
@@ -1001,7 +1001,7 @@ export class Timoro extends EventEmitter {
    * Emit typed event to listeners
    */
   private emitEvent(type: EventType, data: unknown): void {
-    const event: TimoroEvent = {
+    const event: UnevenEvent = {
       type,
       timestamp: new Date(),
       data,
@@ -1014,7 +1014,7 @@ export class Timoro extends EventEmitter {
    */
   on(
     event: EventType | string,
-    handler: TimoroEventHandler | ((...args: any[]) => void)
+    handler: UnevenEventHandler | ((...args: any[]) => void)
   ): this {
     return super.on(event, handler)
   }
@@ -1022,7 +1022,7 @@ export class Timoro extends EventEmitter {
   /**
    * Get current configuration
    */
-  getConfig(): TimoroConfig {
+  getConfig(): UnevenConfig {
     return this.config
   }
 

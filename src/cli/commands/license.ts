@@ -1,9 +1,9 @@
 /**
  * License command
  *
- * timoro license activate <key>  — activate a Pro/Team license on this machine
- * timoro license status           — show current license status
- * timoro license deactivate       — remove this machine from the license
+ * uneven-ai license activate <key>  — activate a Pro/Team license on this machine
+ * uneven-ai license status           — show current license status
+ * uneven-ai license deactivate       — remove this machine from the license
  */
 
 import ora from 'ora'
@@ -18,13 +18,13 @@ export async function licenseActivateCommand(key: string): Promise<void> {
   if (result.success) {
     spinner.succeed(t.green('✓ ') + t.crystal(result.message))
     blank()
-    info('Run any Timoro command to start using Pro features.')
+    info('Run any Uneven command to start using Pro features.')
     blank()
   } else {
     spinner.fail(t.rust('Activation failed'))
     console.error(t.rust(`  ${result.message}`))
     blank()
-    hint(`Upgrade at  timoro.dev/pricing`)
+    hint(`Upgrade at  uneven.dev/pricing`)
     blank()
     process.exit(1)
   }
@@ -38,8 +38,8 @@ export async function licenseStatusCommand(): Promise<void> {
   if (!licenseInfo) {
     console.log(t.dim('  ◈  No active license on this machine.'))
     blank()
-    hint(`Upgrade at       timoro.dev/pricing`)
-    hint(`Activate with    timoro license activate <key>`)
+    hint(`Upgrade at       uneven.dev/pricing`)
+    hint(`Activate with    uneven-ai license activate <key>`)
     blank()
     return
   }

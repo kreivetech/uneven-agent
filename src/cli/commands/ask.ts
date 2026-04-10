@@ -4,7 +4,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro } from '../../index.js'
+import { Uneven } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
 import { t, blank } from '../theme.js'
 
@@ -13,10 +13,10 @@ export async function askCommand(question: string): Promise<void> {
 
   try {
     const config = await loadConfig()
-    const timoro = new Timoro(config)
-    await timoro.init()
+    const uneven = new Uneven(config)
+    await uneven.init()
 
-    const answer = await timoro.ask(question)
+    const answer = await uneven.ask(question)
 
     spinner.stop()
     blank()

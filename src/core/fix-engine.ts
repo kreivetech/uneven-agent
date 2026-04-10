@@ -1,5 +1,5 @@
 /**
- * Fix engine for Timoro - Phase 3
+ * Fix engine for Uneven - Phase 3
  *
  * Generates and applies fixes for detected errors
  */
@@ -801,7 +801,7 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
         })
         result.commitHash = commit.commitHash
         this.logger.info(`Git: Committed ${commit.commitHash.slice(0, 8)} on ${commit.branch}`)
-        this.logger.info(`Git: Run 'timoro undo' to revert`)
+        this.logger.info(`Git: Run 'uneven undo' to revert`)
       }
 
       return result

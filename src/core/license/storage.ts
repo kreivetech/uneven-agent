@@ -1,5 +1,5 @@
 /**
- * License cache storage — ~/.config/timoro/license.json
+ * License cache storage — ~/.config/uneven/license.json
  * Global to the user, not per-project.
  */
 
@@ -18,7 +18,7 @@ export interface LicenseCache {
 }
 
 function getLicensePath(): string {
-  const configDir = path.join(os.homedir(), '.config', 'timoro')
+  const configDir = path.join(os.homedir(), '.config', 'uneven-ai')
   fs.mkdirSync(configDir, { recursive: true })
   return path.join(configDir, 'license.json')
 }

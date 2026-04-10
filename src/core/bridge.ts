@@ -5,10 +5,10 @@
  * (Node.js native addons are CommonJS by nature and cannot be dynamic import()'d).
  *
  * Binary resolution order:
- *   1. prebuilds/{platform}-{arch}/timoro_core.node  ← npm install (no Rust needed)
- *   2. build/Release/timoro_core.node                ← local build (napi build)
- *   3. build/Debug/timoro_core.node                  ← local debug build
- *   4. target/release/libtimoro_core.so              ← cargo build (dev)
+ *   1. prebuilds/{platform}-{arch}/uneven_core.node  ← npm install (no Rust needed)
+ *   2. build/Release/uneven_core.node                ← local build (napi build)
+ *   3. build/Debug/uneven_core.node                  ← local debug build
+ *   4. target/release/libuneven_core.so              ← cargo build (dev)
  */
 
 import { createRequire } from 'module'
@@ -38,14 +38,14 @@ const projectRoot = resolve(__dirname, '../../')
 
 const bindingPaths = [
   // 1. Pre-built binary bundled in npm package (primary — no Rust required)
-  join(projectRoot, `prebuilds/${platformKey}/timoro_core.node`),
+  join(projectRoot, `prebuilds/${platformKey}/uneven_core.node`),
   // 2. napi build output
-  join(projectRoot, 'build/Release/timoro_core.node'),
-  join(projectRoot, 'build/Debug/timoro_core.node'),
+  join(projectRoot, 'build/Release/uneven_core.node'),
+  join(projectRoot, 'build/Debug/uneven_core.node'),
   // 3. cargo build output (development)
-  join(projectRoot, 'target/release/libtimoro_core.so'),
-  join(projectRoot, 'target/release/libtimoro_core.dylib'),
-  join(projectRoot, 'target/release/timoro_core.dll'),
+  join(projectRoot, 'target/release/libuneven_core.so'),
+  join(projectRoot, 'target/release/libuneven_core.dylib'),
+  join(projectRoot, 'target/release/uneven_core.dll'),
 ]
 
 let loadedFrom: string | null = null
@@ -61,14 +61,14 @@ for (const bindingPath of bindingPaths) {
 }
 
 if (nativeBinding) {
-  if (process.env.TIMORO_DEBUG) {
-    console.debug(`[timoro] Native binding loaded from: ${loadedFrom}`)
+  if (process.env.UNEVEN_DEBUG || process.env.TIMORO_DEBUG) {
+    console.debug(`[uneven-ai] Native binding loaded from: ${loadedFrom}`)
   }
 } else {
   console.warn(
-    `[timoro] Native binding not found for ${platformKey}. ` +
-    `Run 'cargo build --release -p timoro-core' to build locally, ` +
-    `or check https://github.com/kreivesler/timoro-ai/releases for prebuilds.`
+    `[uneven-ai] Native binding not found for ${platformKey}. ` +
+    `Run 'cargo build --release -p uneven-core' to build locally, ` +
+    `or check https://github.com/kreivesler/uneven/releases for prebuilds.`
   )
 }
 

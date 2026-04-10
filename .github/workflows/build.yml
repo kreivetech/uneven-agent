@@ -61,26 +61,26 @@ jobs:
           workspaces: . -> target
 
       - name: Build native binary
-        run: cargo build --release -p timoro-core --target ${{ matrix.target }}
+        run: cargo build --release -p uneven-core --target ${{ matrix.target }}
 
       - name: Copy binary (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libtimoro_core.so prebuilds/${{ matrix.prebuild }}/timoro_core.node 2>/dev/null || \
-          cp target/${{ matrix.target }}/release/libtimoro_core.dylib prebuilds/${{ matrix.prebuild }}/timoro_core.node 2>/dev/null || true
+          cp target/${{ matrix.target }}/release/libuneven_core.so prebuilds/${{ matrix.prebuild }}/uneven_core.node 2>/dev/null || \
+          cp target/${{ matrix.target }}/release/libuneven_core.dylib prebuilds/${{ matrix.prebuild }}/uneven_core.node 2>/dev/null || true
 
       - name: Copy binary (Windows)
         if: runner.os == 'Windows'
         run: |
           New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
-          Copy-Item target\${{ matrix.target }}\release\timoro_core.dll prebuilds\${{ matrix.prebuild }}\timoro_core.node
+          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll prebuilds\${{ matrix.prebuild }}\uneven_core.node
 
       - name: Upload prebuild artifact
         uses: actions/upload-artifact@v4
         with:
           name: prebuild-${{ matrix.prebuild }}
-          path: prebuilds/${{ matrix.prebuild }}/timoro_core.node
+          path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
   verify:

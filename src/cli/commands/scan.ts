@@ -48,7 +48,7 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
   const scanDir = options.dir ?? './src'
   const dirs = [scanDir, 'package.json'].filter(Boolean)
   const projectRoot = process.cwd()
-  const timoro_dir = path.join(projectRoot, '.timoro')
+  const timoro_dir = path.join(projectRoot, '.uneven')
 
   await fs.mkdir(timoro_dir, { recursive: true })
 
@@ -68,7 +68,7 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
 
     // ── Header ──────────────────────────────────────────────────────────────
     console.log('')
-    console.log(chalk.bold('  Timoro Malware Scanner'))
+    console.log(chalk.bold('  Uneven Malware Scanner'))
     console.log(chalk.dim(`  ${'─'.repeat(54)}`))
     console.log(chalk.dim(`  Scanned : ${result.filesScanned} source files, ${result.dependenciesScanned} dependencies`))
     console.log(chalk.dim(`  Duration: ${result.durationMs}ms`))

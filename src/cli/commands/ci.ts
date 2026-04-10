@@ -8,7 +8,7 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { execSync } from 'child_process'
-import { Timoro } from '../../index.js'
+import { Uneven } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
 import { SecurityReporter } from '../../core/security-reporter.js'
 import { TestRunner } from '../../core/test-runner.js'
@@ -79,7 +79,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   const startedAt = Date.now()
   const projectName = path.basename(process.cwd())
   const scanDir = options.dir ?? './src'
-  const timoro_dir = path.join(process.cwd(), '.timoro')
+  const timoro_dir = path.join(process.cwd(), '.uneven')
 
   await fs.mkdir(timoro_dir, { recursive: true })
 
@@ -87,7 +87,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   const steps: StepResult[] = []
   let overallPassed = true
 
-  header(`Timoro CI — ${projectName}`)
+  header(`Uneven CI — ${projectName}`)
   log(`  Timestamp : ${new Date().toISOString()}`)
   log(`  Directory : ${process.cwd()}`)
   log(`  Scan dir  : ${scanDir}`)
@@ -148,12 +148,12 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
         }
         config.log = { path: path.join(timoro_dir, 'ci.log.md') }
 
-        const timoro = new Timoro(config)
-        await timoro.init()
+        const uneven = new Uneven(config)
+        await uneven.init()
 
         const findings: any[] = []
-        timoro.on('pentest-finding', (event: any) => findings.push(event.data))
-        await timoro.pentest()
+        uneven.on('pentest-finding', (event: any) => findings.push(event.data))
+        await uneven.pentest()
 
         // Generate machine-readable report
         const reporter = new SecurityReporter(timoro_dir)
@@ -312,7 +312,7 @@ async function writeGitHubStepSummary(
     return `| ${icon} | ${s.name} | ${s.detail} | ${ms(s.duration)} |`
   }).join('\n')
 
-  const content = `## ${statusIcon} Timoro CI — ${projectName}
+  const content = `## ${statusIcon} Uneven CI — ${projectName}
 
 **Result:** ${summary.passed ? 'PASSED' : 'FAILED'}
 **Duration:** ${ms(duration)}

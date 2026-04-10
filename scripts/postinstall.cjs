@@ -1,7 +1,7 @@
 /**
  * postinstall.js
  *
- * Runs after `npm install timoro`.
+ * Runs after `npm install uneven-ai`.
  *
  * Responsibilities:
  * - Verify the native binary exists for the current platform
@@ -9,7 +9,7 @@
  *
  * The native binary is bundled in prebuilds/ — no Rust toolchain needed.
  * The LLM model (~1.4 GB) is NOT bundled — too large for npm.
- * Users can run `timoro init` to set up and configure a provider.
+ * Users can run `uneven-ai init` to set up and configure a provider.
  */
 
 const fs = require('fs')
@@ -20,7 +20,7 @@ const arch = process.arch
 const platformKey = `${platform}-${arch}`
 
 const root = path.resolve(__dirname, '..')
-const prebuildPath = path.join(root, `prebuilds/${platformKey}/timoro_core.node`)
+const prebuildPath = path.join(root, `prebuilds/${platformKey}/uneven_core.node`)
 
 // ─── Check native binary ──────────────────────────────────────────────────────
 
@@ -30,37 +30,37 @@ if (!binaryExists) {
   const supported = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'win32-x64']
 
   if (!supported.includes(platformKey)) {
-    console.warn(`\n[timoro] ⚠ Platform '${platformKey}' is not officially supported.`)
+    console.warn(`\n[uneven-ai] ⚠ Platform '${platformKey}' is not officially supported.`)
     console.warn(`         Supported platforms: ${supported.join(', ')}`)
-    console.warn(`         You can build from source: cargo build --release -p timoro-core\n`)
+    console.warn(`         You can build from source: cargo build --release -p uneven-core\n`)
   } else {
-    console.warn(`\n[timoro] ⚠ Native binary for ${platformKey} not found.`)
+    console.warn(`\n[uneven-ai] ⚠ Native binary for ${platformKey} not found.`)
     console.warn(`         This is unexpected for a supported platform.`)
-    console.warn(`         Please report this at https://github.com/kreivesler/timoro-ai/issues\n`)
+    console.warn(`         Please report this at https://github.com/kreivesler/uneven/issues\n`)
   }
 } else {
   const size = (fs.statSync(prebuildPath).size / 1024 / 1024).toFixed(1)
-  console.log(`\n[timoro] ✓ Native binary loaded for ${platformKey} (${size} MB)`)
+  console.log(`\n[uneven-ai] ✓ Native binary loaded for ${platformKey} (${size} MB)`)
 }
 
 // ─── Welcome message ──────────────────────────────────────────────────────────
 
 console.log(`
 ╔══════════════════════════════════════════════════════════════╗
-║  Timoro — Autonomous Local Development Agent                 ║
+║  Uneven AI — Autonomous Local Development Agent                 ║
 ╠══════════════════════════════════════════════════════════════╣
 ║                                                              ║
 ║  Quick start:                                                ║
-║    timoro init          Initialize in your project           ║
-║    timoro index         Index your codebase                  ║
-║    timoro ask "..."     Ask about your code                  ║
+║    uneven-ai init          Initialize in your project           ║
+║    uneven-ai index         Index your codebase                  ║
+║    uneven-ai ask "..."     Ask about your code                  ║
 ║                                                              ║
-║  Configure your AI provider in timoro.config.ts:            ║
+║  Configure your AI provider in uneven.config.ts:            ║
 ║    provider: 'local'    -> use local LLM (download ~1.4 GB)  ║
 ║    provider: 'claude'   -> set ANTHROPIC_API_KEY             ║
 ║    provider: 'openai'   -> set OPENAI_API_KEY                ║
 ║    provider: 'ollama'   -> start Ollama locally              ║
 ║                                                              ║
-║  Docs: https://github.com/kreivesler/timoro-ai              ║
+║  Docs: https://github.com/kreivesler/uneven              ║
 ╚══════════════════════════════════════════════════════════════╝
 `)

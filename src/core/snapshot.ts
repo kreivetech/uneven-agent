@@ -1,11 +1,11 @@
 /**
  * Snapshot Manager
  *
- * Creates and restores file backups before any Timoro fix is applied.
- * Stored at .timoro/snapshots/{timestamp}-{hash}-{filename}
+ * Creates and restores file backups before any Uneven fix is applied.
+ * Stored at .uneven/snapshots/{timestamp}-{hash}-{filename}
  *
  * Each snapshot is self-contained: the restore path is embedded in the
- * snapshot manifest so `timoro restore` can work without any external state.
+ * snapshot manifest so `uneven restore` can work without any external state.
  */
 
 import * as fs from 'fs'
@@ -31,8 +31,8 @@ export interface SnapshotManifest {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const SNAPSHOTS_DIR = '.timoro/snapshots'
-const MANIFEST_FILE = '.timoro/snapshots/manifest.json'
+const SNAPSHOTS_DIR = '.uneven/snapshots'
+const MANIFEST_FILE = '.uneven/snapshots/manifest.json'
 const MAX_SNAPSHOTS = 50   // Keep last 50 snapshots before pruning oldest
 
 // ─── SnapshotManager ─────────────────────────────────────────────────────────

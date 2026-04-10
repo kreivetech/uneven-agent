@@ -1,6 +1,6 @@
-# Contributing to Timoro
+# Contributing to Uneven AI
 
-Thank you for your interest in contributing! Timoro is an open-source project under BSL 1.1 and welcomes contributions.
+Thank you for your interest in contributing! Uneven AI is an open-source project under BSL 1.1 and welcomes contributions.
 
 ## Getting Started
 
@@ -15,14 +15,14 @@ Thank you for your interest in contributing! Timoro is an open-source project un
 
 ```bash
 # Clone the repository
-git clone https://github.com/kreivesler/timoro-ai.git
-cd timoro-ai
+git clone https://github.com/kreivesler/uneven-ai-ai.git
+cd uneven-ai-ai
 
 # Install dependencies
 npm install
 
 # Build Rust core
-cargo build --release -p timoro-core
+cargo build --release -p uneven-ai-core
 
 # Build TypeScript
 npm run build
@@ -31,8 +31,8 @@ npm run build
 ## Project Structure
 
 ```
-timoro-ai/
-├── crates/timoro-core/       # Rust core (napi-rs)
+uneven-ai-ai/
+├── crates/uneven-ai-core/       # Rust core (napi-rs)
 ├── src/                       # TypeScript layer
 │   ├── core/                  # Engine, bridge, logger
 │   ├── cli/                   # Command-line interface
@@ -48,7 +48,7 @@ timoro-ai/
 
 1. Create a feature branch: `git checkout -b feature/your-feature`
 2. Make your changes
-3. For Rust changes, ensure they compile: `cargo build -p timoro-core`
+3. For Rust changes, ensure they compile: `cargo build -p uneven-ai-core`
 4. For TypeScript changes, ensure type safety: `npm run build`
 5. Commit with clear messages
 
@@ -59,7 +59,7 @@ timoro-ai/
 npm run test
 
 # Rust tests (when added)
-cargo test -p timoro-core
+cargo test -p uneven-ai-core
 ```
 
 ### Code Quality
@@ -72,8 +72,8 @@ npm run lint
 npm run format
 
 # Check Rust
-cargo clippy -p timoro-core
-cargo fmt -p timoro-core --check
+cargo clippy -p uneven-ai-core
+cargo fmt -p uneven-ai-core --check
 ```
 
 ## What to Contribute
@@ -190,10 +190,10 @@ By contributing, you agree that your contributions will be licensed under the BS
 
 ## Questions?
 
-- 💬 [Discussions](https://github.com/kreivesler/timoro-ai/discussions)
+- 💬 [Discussions](https://github.com/kreivesler/uneven-ai-ai/discussions)
 - 📧 [Email](mailto:contato@rileysolucoes.com.br)
-- 🐙 [GitHub Issues](https://github.com/kreivesler/timoro-ai/issues)
+- 🐙 [GitHub Issues](https://github.com/kreivesler/uneven-ai-ai/issues)
 
 ---
 
-Thank you for helping make Timoro better! 🚀
+Thank you for helping make Uneven AI better! 🚀

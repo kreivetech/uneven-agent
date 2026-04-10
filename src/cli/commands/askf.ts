@@ -6,15 +6,15 @@
  * Any declared files are written to the current working directory.
  *
  * Usage:
- *   timoro askf "create a simple express server"
- *   timoro askf "create index.html with a login form"
+ *   uneven-ai askf "create a simple express server"
+ *   uneven-ai askf "create index.html with a login form"
  */
 
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro } from '../../index.js'
+import { Uneven } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
 import { t, blank, info } from '../theme.js'
 
@@ -118,10 +118,10 @@ export async function askfCommand(question: string): Promise<void> {
   try {
     const config = await loadConfig()
 
-    const timoro = new Timoro(config)
-    await timoro.init()
+    const uneven = new Uneven(config)
+    await uneven.init()
 
-    const answer = await timoro.ask(buildPrompt(question))
+    const answer = await uneven.ask(buildPrompt(question))
 
     spinner.stop()
 

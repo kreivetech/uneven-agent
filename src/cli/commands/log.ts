@@ -7,16 +7,16 @@ import * as path from 'path'
 import chalk from 'chalk'
 
 export async function logCommand(): Promise<void> {
-  const logPath = path.join(process.cwd(), '.timoro/log.md')
+  const logPath = path.join(process.cwd(), '.uneven/log.md')
 
   try {
     if (!fs.existsSync(logPath)) {
-      console.log(chalk.yellow('No log file found. Run: timoro init'))
+      console.log(chalk.yellow('No log file found. Run: uneven-ai init'))
       return
     }
 
     const content = fs.readFileSync(logPath, 'utf-8')
-    console.log(chalk.blue('Timoro Log:\n'))
+    console.log(chalk.blue('Uneven Log:\n'))
     console.log(content)
   } catch (error) {
     console.error(chalk.red(`  Failed to read log: ${error instanceof Error ? error.message : String(error)}`))

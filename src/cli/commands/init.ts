@@ -65,9 +65,9 @@ function makeConfig(provider: string): string {
     : ''
 
   return `/// <reference types="node" />
-import { TimoroConfig } from 'timoro'
+import { UnevenConfig } from 'uneven-ai'
 
-const config: TimoroConfig = {
+const config: UnevenConfig = {
   brain: {
     provider: '${provider}',
     model: '${model}',${apiKeyLine}
@@ -101,7 +101,7 @@ const config: TimoroConfig = {
   },
 
   log: {
-    path: './.timoro/log.md',
+    path: './.uneven/log.md',
     append: true,
     includeTimestamp: true,
     includeDiff: true,
@@ -122,7 +122,7 @@ async function downloadFile(url: string, destPath: string, label: string): Promi
 
   await fs.mkdir(path.dirname(destPath), { recursive: true })
 
-  const res = await fetch(url, { headers: { 'User-Agent': 'timoro-init/0.7.1' } })
+  const res = await fetch(url, { headers: { 'User-Agent': 'uneven-ai-init/0.7.1' } })
 
   if (!res.ok) {
     spinner.fail(t.rust(`Download failed: ${label} — HTTP ${res.status}`))
@@ -179,19 +179,19 @@ export async function initCommand(): Promise<void> {
 
   box.header(version)
 
-  console.log(t.crystal('  Welcome! Let\'s set up Timoro for your project.'))
+  console.log(t.crystal('  Welcome! Let\'s set up Uneven for your project.'))
   console.log(t.dim('  This will only take a moment.'))
   console.log()
 
   // ── Step 1: workspace ──────────────────────────────────────────────────────
   const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
-  await fs.mkdir('.timoro', { recursive: true })
-  await fs.mkdir('.timoro/cache', { recursive: true })
+  await fs.mkdir('.uneven', { recursive: true })
+  await fs.mkdir('.uneven/cache', { recursive: true })
   await fs.mkdir('models', { recursive: true })
-  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.timoro/ and models/)'))
+  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.uneven/ and models/)'))
 
   // ── Step 2: choose brain ───────────────────────────────────────────────────
-  section('Which brain should power Timoro?')
+  section('Which brain should power Uneven?')
 
   const providers = [
     { key: '1', id: 'local',  label: 'Local LLM',    note: 'offline, no API key — downloads ~1.4 GB' },
@@ -223,12 +223,12 @@ export async function initCommand(): Promise<void> {
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
 
   // ── Step 3: config file ────────────────────────────────────────────────────
-  const configPath = path.join(process.cwd(), 'timoro.config.ts')
+  const configPath = path.join(process.cwd(), 'uneven.config.ts')
   if (await fileExists(configPath)) {
-    warn('timoro.config.ts already exists — keeping it')
+    warn('uneven.config.ts already exists — keeping it')
   } else {
     await fs.writeFile(configPath, makeConfig(provider))
-    ok('timoro.config.ts created')
+    ok('uneven.config.ts created')
   }
 
   const defaultModel =
@@ -242,19 +242,19 @@ export async function initCommand(): Promise<void> {
     brain: { provider: provider as 'local' | 'openai' | 'claude' | 'gemini' | 'ollama', model: defaultModel, temperature: 0.3, maxTokens: 2048 },
     knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
-    log: { path: './.timoro/log.md' },
+    log: { path: './.uneven/log.md' },
   })
-  ok('Runtime config saved to .timoro/config.json')
+  ok('Runtime config saved to .uneven/config.json')
 
   // ── Step 4: .gitignore ─────────────────────────────────────────────────────
   const gitignorePath = path.join(process.cwd(), '.gitignore')
   try {
     const existing = await fs.readFile(gitignorePath, 'utf-8')
-    if (!existing.includes('.timoro')) {
-      await fs.appendFile(gitignorePath, '\n# Timoro\n.timoro/\nmodels/\n')
+    if (!existing.includes('.uneven')) {
+      await fs.appendFile(gitignorePath, '\n# Uneven\n.uneven/\nmodels/\n')
     }
   } catch {
-    await fs.writeFile(gitignorePath, '# Timoro\n.timoro/\nmodels/\n')
+    await fs.writeFile(gitignorePath, '# Uneven\n.uneven/\nmodels/\n')
   }
   ok('.gitignore updated')
 
@@ -315,7 +315,7 @@ export async function initCommand(): Promise<void> {
     }
 
     blank()
-    info('Manage your Pro license:  timoro license activate <key>')
+    info('Manage your Pro license:  uneven-ai license activate <key>')
   }
 
   // ── Done ───────────────────────────────────────────────────────────────────
@@ -324,11 +324,11 @@ export async function initCommand(): Promise<void> {
   blank()
   console.log(t.bright('  ◈  You\'re all set! Here\'s what to do next:'))
   blank()
-  cmdLine('timoro index',        '— index your codebase for semantic search')
-  cmdLine('timoro ask "hello"',  '— test the brain')
-  cmdLine('timoro start',        '— launch the full autonomous agent')
-  cmdLine('timoro pentest',      '— run a security analysis')
+  cmdLine('uneven-ai index',        '— index your codebase for semantic search')
+  cmdLine('uneven-ai ask "hello"',  '— test the brain')
+  cmdLine('uneven-ai start',        '— launch the full autonomous agent')
+  cmdLine('uneven-ai pentest',      '— run a security analysis')
   blank()
-  console.log(t.dim('  Docs → ') + t.accent('timoro.dev/docs'))
+  console.log(t.dim('  Docs → ') + t.accent('uneven.dev/docs'))
   blank()
 }

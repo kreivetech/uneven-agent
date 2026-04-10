@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Timoro will be documented in this file.
+All notable changes to Uneven AI will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an explicit duration would expire the scope almost instantly
 - `test-runner.ts`: SIGTERM is now followed by a 5 s SIGKILL fallback — Node.js or JVM
   processes that install signal handlers can ignore SIGTERM; without SIGKILL the spawned
-  test process would outlive Timoro and block the terminal
+  test process would outlive Uneven AI and block the terminal
 
 ## [0.7.2] - 2026-04-09
 
@@ -41,11 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — process lock, atomic writes, throttled scanners
 
-- New `src/core/process-lock.ts`: exclusive `.timoro/timoro.lock` with stale PID
-  detection via `process.kill(pid, 0)` — prevents two Timoro instances from corrupting
+- New `src/core/process-lock.ts`: exclusive `.uneven-ai/uneven-ai.lock` with stale PID
+  detection via `process.kill(pid, 0)` — prevents two Uneven AI instances from corrupting
   the vector store or index state concurrently; all five heavy commands acquire the lock
   (`watch`, `index`, `pentest`, `analyze`, `ci`) and release it in `finally`
-- `incremental-index.ts`: `save()` now writes to `.timoro/index-state.tmp` then
+- `incremental-index.ts`: `save()` now writes to `.uneven-ai/index-state.tmp` then
   renames atomically — a crash during save no longer corrupts the previous state
 - `logger/index.ts`: replaced unused `buffer: string[]` with a `writeQueue: Promise<void>`
   — all `appendFile` calls are serialized through a promise chain, eliminating concurrent
@@ -58,19 +58,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — license system and Pro feature gates
 
-- `src/core/license/` module: machine fingerprinting (SHA256 of platform+arch+hostname+homedir), encrypted local cache (`~/.config/timoro/license.json`), offline grace period (7-day extension, max 30 days cumulative)
+- `src/core/license/` module: machine fingerprinting (SHA256 of platform+arch+hostname+homedir), encrypted local cache (`~/.config/uneven-ai/license.json`), offline grace period (7-day extension, max 30 days cumulative)
 - License key format: `TMR-{TIER}-{payload_b64}-{hmac}` — payload parsed locally, HMAC verified server-side
-- `timoro license activate <key>` — activates key against `api.timoro.dev`, caches result locally
-- `timoro license status` — shows tier, seats, expiry, machine ID
-- `timoro license deactivate` — removes machine from seat count
+- `uneven-ai license activate <key>` — activates key against `api.uneven-ai.dev`, caches result locally
+- `uneven-ai license status` — shows tier, seats, expiry, machine ID
+- `uneven-ai license deactivate` — removes machine from seat count
 - Pro feature gate (`src/core/license/gate.ts`): commands blocked on free tier show upgrade message and exit cleanly
 
 ### Changed — Pro-only commands now require license
 
-- `timoro analyze` — requires Pro
-- `timoro ci` — requires Pro
-- `timoro askf` — requires Pro
-- `timoro pentest -m active` — requires Pro (static mode remains free)
+- `uneven-ai analyze` — requires Pro
+- `uneven-ai ci` — requires Pro
+- `uneven-ai askf` — requires Pro
+- `uneven-ai pentest -m active` — requires Pro (static mode remains free)
 
 ## [0.6.0] - 2026-04-08
 
@@ -84,8 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — runtime config loader and provider-aware CLI
 
-- `src/core/config-loader.ts`: new module reads `.timoro/config.json` (written by `timoro init`) so all commands use the provider actually configured by the user — no more hardcoded `provider: 'local'` across commands
-- `init.ts`: writes `.timoro/config.json` at the end of init so the selected provider is persisted for future commands
+- `src/core/config-loader.ts`: new module reads `.uneven-ai/config.json` (written by `uneven-ai init`) so all commands use the provider actually configured by the user — no more hardcoded `provider: 'local'` across commands
+- `init.ts`: writes `.uneven-ai/config.json` at the end of init so the selected provider is persisted for future commands
 - All commands (`start`, `watch`, `ask`, `askf`, `index`, `pentest`, `ci`) now call `loadConfig()` instead of hardcoding the brain
 - CLI displays the active brain after startup: `brain: claude (claude-sonnet-4-6) — API` or `brain: local (llama-3.2-1b-q8) — offline`
 - `EventType` includes new `brain-ready` event emitted after engine init
@@ -93,11 +93,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed — clarified RAM requirements in README
 
 - Requirements section now split into three tables: API providers (~256 MB), Ollama (~512 MB), local brain (4-8 GB)
-- New section "Running Timoro via API with minimal memory" with optimized config example and tips (`chunkSize`, `maxChunks`, smaller models)
+- New section "Running Uneven AI via API with minimal memory" with optimized config example and tips (`chunkSize`, `maxChunks`, smaller models)
 
 ## [0.5.9] - 2026-04-08
 
-### Added — `timoro askf` command
+### Added — `uneven-ai askf` command
 
 - New `askf <question>` command: same as `ask` but instructs the LLM to declare files using `FILE:/END_FILE` markers and writes them to the current directory
 - Parser handles 3 formats: explicit `FILE:/END_FILE` blocks, plain markers, and markdown code blocks with filename hint in first-line comment
@@ -160,15 +160,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Candle GGUF inference**: real LLaMA 3.2 1B Q8 local inference via `candle-transformers`. Greedy decoding, configurable max-tokens.
 - **Real terminal watcher**: `tokio::process::Command` spawns dev server, `tokio::sync::mpsc` channel streams stdout + stderr concurrently to TypeScript layer.
 - **Real external providers**: `OpenAI`, `Anthropic Claude`, `Google Gemini`, `Ollama` — all use native Node.js `fetch` (no extra SDK packages required).
-- **Interactive `timoro init`**: prompts provider choice (1–5), downloads embedding model (~90 MB) and optionally LLaMA 3.2 1B Q8 (~1.4 GB) from HuggingFace with progress bars.
-- **`timoro watch <cmd>`**: command now fully wired to Timoro engine (was a no-op stub).
+- **Interactive `uneven-ai init`**: prompts provider choice (1–5), downloads embedding model (~90 MB) and optionally LLaMA 3.2 1B Q8 (~1.4 GB) from HuggingFace with progress bars.
+- **`uneven-ai watch <cmd>`**: command now fully wired to Uneven AI engine (was a no-op stub).
 - `FileWatcher` class exported from public API for programmatic use.
 
 ### Fixed
 
 - `retrieval/mod.rs`: removed hardcoded 1024-dim assertion — now compatible with 384-dim BERT vectors.
 - `port_scanner.rs`: removed unused `ToSocketAddrs` import.
-- `error_parser.rs`: removed unused `TimoroError` import.
+- `error_parser.rs`: removed unused `Uneven AIError` import.
 - Brain providers table in docs: removed incorrect `openai`/`@anthropic-ai/sdk`/`@google/generative-ai` package requirements.
 
 ### Changed
@@ -240,7 +240,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — Data Analyst
 
-- `timoro analyze --db <url>` — interactive REPL for AI-powered data analysis
+- `uneven-ai analyze --db <url>` — interactive REPL for AI-powered data analysis
 - Natural language → SQL generation via local LLM (grounded in real schema)
 - Human approval gate: `[A]pprove / [E]dit / [S]kip` before every query executes
 - Schema introspection for PostgreSQL, MySQL, SQLite, MongoDB
@@ -266,7 +266,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — Malware Scanner
 
-- `timoro scan` — scans project files and dependencies for malicious code
+- `uneven-ai scan` — scans project files and dependencies for malicious code
 - Static rule engine: 8 categories with confidence scores
   - `remote-shell` (critical) — `/dev/tcp`, `nc -e`, `bash -i >&`
   - `data-exfiltration` (high) — credential harvesting + network upload patterns
@@ -297,10 +297,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — CI/CD Command
 
-- `timoro ci` — headless pipeline (TypeScript typecheck → security scan → test suite)
+- `uneven-ai ci` — headless pipeline (TypeScript typecheck → security scan → test suite)
 - Exit code 0 = pass, 1 = fail (CI-compatible)
 - Flags: `--skip-security`, `--skip-tests`, `--strict-security`, `--github`, `--output <path>`
-- Writes `ci-summary.json` to `.timoro/` with step results and timestamps
+- Writes `ci-summary.json` to `.uneven-ai/` with step results and timestamps
 - GitHub Actions integration: writes to `$GITHUB_STEP_SUMMARY` when `--github` flag is set
 
 ### Added — Retrieval-Augmented Fix (RAF)
@@ -326,7 +326,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SecurityReporter` — generates HTML and Markdown reports from `SecurityFinding[]`
 - HTML: severity-colored badges (red/orange/yellow/blue), summary cards, remediation section
-- `timoro pentest --report [md|html|both]`
+- `uneven-ai pentest --report [md|html|both]`
 - Findings collection via `pentest-finding` events during test run
 
 ### Added — Test Suite
@@ -353,17 +353,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF and DOCX parsing via pdf-parse, mammoth
 - Incremental indexing — only re-indexes changed files
 - `FileLoader`, `DatabaseLoader`, `WebScraper` classes
-- `timoro index --incremental` flag
+- `uneven-ai index --incremental` flag
 
 ### Added — Snapshot & Git Manager
 
-- `.timoro/snapshots/` — file snapshots before each auto-fix
+- `.uneven-ai/snapshots/` — file snapshots before each auto-fix
 - Git integration: creates commit after each applied fix (optional)
-- Rollback: `timoro reset --snapshot <id>`
+- Rollback: `uneven-ai reset --snapshot <id>`
 
 ### Added — Test Runner Integration
 
-- `timoro watch --run-tests` — runs test suite after each auto-fix
+- `uneven-ai watch --run-tests` — runs test suite after each auto-fix
 - Fix reverted automatically if tests fail after application
 
 ---
@@ -374,10 +374,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Local LLM inference via Candle (LLaMA 3.2 1B Q8)
 - Embedding generation (1024-dimensional, L2 normalized)
-- Vector store via usearch HNSW index — persists to `.timoro/vectors.usearch`
+- Vector store via usearch HNSW index — persists to `.uneven-ai/vectors.usearch`
 - napi-rs exports: `llmEmbed`, `llmInfer`, `retrievalSearch`, `initLlmEngine`
 - TypeScript bridge: `llmEmbed()`, `llmInfer()`, `retrievalSearch()` functions
-- `timoro ask` — semantic knowledge base query via CLI
+- `uneven-ai ask` — semantic knowledge base query via CLI
 
 ### Added — Terminal Watcher + Auto-Fix
 
@@ -385,7 +385,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Error parser: TypeScript/JavaScript, Python, Rust compiler errors
 - Auto-fix engine with surgical diff application
 - `FixSuggestion` with confidence score, explanation, before/after code
-- Structured logging to `.timoro/log.md`
+- Structured logging to `.uneven-ai/log.md`
 
 ---
 
@@ -394,9 +394,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — Project Scaffold
 
 - Rust workspace with napi-rs bridge structure
-- TypeScript public API (`Timoro` class)
+- TypeScript public API (`Uneven AI` class)
 - CLI framework with `init`, `start`, `watch`, `index`, `ask`, `pentest`, `log`, `reset` commands
-- Configuration system (`timoro.config.ts`) with cosmiconfig loader
+- Configuration system (`uneven-ai.config.ts`) with cosmiconfig loader
 - Logger with Markdown output
 - Type definitions for all interfaces (`BrainConfig`, `PentesterConfig`, etc.)
 - Error handling foundation

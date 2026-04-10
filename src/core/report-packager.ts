@@ -2,7 +2,7 @@
  * ReportPackager — bundles a dashboard HTML into a portable Windows .exe
  *
  * Architecture:
- *   1. Fetch Chart.js from CDN once → cache in .timoro/cache/chartjs.min.js
+ *   1. Fetch Chart.js from CDN once → cache in .uneven/cache/chartjs.min.js
  *   2. Inline Chart.js into the HTML → fully offline
  *   3. Embed offline HTML into a tiny Node.js viewer script (viewer.js)
  *      - Listens only on 127.0.0.1 (not exposed to LAN/internet)
@@ -45,7 +45,7 @@ export interface PackageResult {
 export class ReportPackager {
   private cacheDir: string
 
-  constructor(cacheDir: string = path.join(process.cwd(), '.timoro', 'cache')) {
+  constructor(cacheDir: string = path.join(process.cwd(), '.uneven', 'cache')) {
     this.cacheDir = cacheDir
   }
 
@@ -68,7 +68,7 @@ export class ReportPackager {
     await fs.writeFile(offlineHtmlPath, offlineHtml, 'utf-8')
 
     // Step 2 — create viewer script in temp dir
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'timoro-pkg-'))
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'uneven-pkg-'))
     const viewerPath = path.join(tmpDir, 'viewer.js')
     const viewerScript = this.buildViewerScript(offlineHtml, title)
     await fs.writeFile(viewerPath, viewerScript, 'utf-8')
@@ -108,7 +108,7 @@ export class ReportPackager {
           // Chart.js unavailable offline — showing data table only
           window.__CHARTJS_OFFLINE_FALLBACK = true;
           window.Chart = function() { return { destroy: function(){} }; };
-          console.warn('Timoro: Chart.js not available offline. Open the .html file with internet access for charts.');
+          console.warn('Uneven: Chart.js not available offline. Open the .html file with internet access for charts.');
         </script>`
       )
       return { html: patched, offline: false }
@@ -117,7 +117,7 @@ export class ReportPackager {
     // Replace CDN script tag with inline version
     const inlined = html.replace(
       /<script src="https:\/\/cdn\.jsdelivr\.net[^"]*chart[^"]*"><\/script>/i,
-      `<script>/* Chart.js 4.4.0 — inlined by Timoro ReportPackager */\n${chartJsSource}\n</script>`
+      `<script>/* Chart.js 4.4.0 — inlined by Uneven ReportPackager */\n${chartJsSource}\n</script>`
     )
 
     return { html: inlined, offline: true }
@@ -135,7 +135,7 @@ export class ReportPackager {
     return `#!/usr/bin/env node
 'use strict';
 /**
- * Timoro Dashboard Viewer — generated portable report
+ * Uneven Dashboard Viewer — generated portable report
  * Listens only on 127.0.0.1 — NOT accessible from network
  * Auto-exits after 30 minutes of inactivity
  */
@@ -152,7 +152,7 @@ let inactivityTimer;
 function resetTimer(server) {
   clearTimeout(inactivityTimer);
   inactivityTimer = setTimeout(() => {
-    console.log('[Timoro] Inactivity timeout — shutting down.');
+    console.log('[Uneven] Inactivity timeout — shutting down.');
     server.close(() => process.exit(0));
   }, TIMEOUT_MS);
 }
@@ -189,7 +189,7 @@ server.listen(0, '127.0.0.1', () => {
   const url = \`http://127.0.0.1:\${port}\`;
 
   console.log('');
-  console.log('  Timoro Dashboard Report');
+  console.log('  Uneven Dashboard Report');
   console.log('  ' + '─'.repeat(40));
   console.log('  Title    : ' + TITLE);
   console.log('  URL      : ' + url);

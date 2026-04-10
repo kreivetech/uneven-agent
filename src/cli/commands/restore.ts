@@ -1,8 +1,8 @@
 /**
  * Restore command
  *
- * Reverts a file to its state before Timoro applied a fix.
- * Uses the snapshot system to restore from .timoro/snapshots/.
+ * Reverts a file to its state before Uneven applied a fix.
+ * Uses the snapshot system to restore from .uneven/snapshots/.
  */
 
 import chalk from 'chalk'
@@ -44,8 +44,8 @@ export async function restoreCommand(options: {
     const usageMb = (snapshots.diskUsage() / 1024 / 1024).toFixed(2)
     console.log(chalk.dim(`Total: ${all.length} snapshots, ${usageMb} MB`))
     console.log('')
-    console.log(chalk.dim(`Restore with: timoro restore --id <id>`))
-    console.log(chalk.dim(`Restore latest for a file: timoro restore --file <path>`))
+    console.log(chalk.dim(`Restore with: uneven-ai restore --id <id>`))
+    console.log(chalk.dim(`Restore latest for a file: uneven-ai restore --file <path>`))
     return
   }
 
@@ -73,7 +73,7 @@ export async function restoreCommand(options: {
       console.log(chalk.dim(`  Snapshot taken at ${new Date(snapshot.createdAt).toLocaleString()}`))
       console.log(chalk.dim(`  Reason: ${snapshot.reason}`))
       console.log('')
-      console.log(chalk.dim(`To see all snapshots for this file: timoro restore --file ${options.file} --list`))
+      console.log(chalk.dim(`To see all snapshots for this file: uneven-ai restore --file ${options.file} --list`))
     } catch (error) {
       spinner.fail(chalk.red(`✗ Restore failed: ${error instanceof Error ? error.message : String(error)}`))
       process.exit(1)
@@ -83,12 +83,12 @@ export async function restoreCommand(options: {
 
   // ── No option — show help ──────────────────────────────────────────────────
   console.log('')
-  console.log(chalk.bold('timoro restore — Revert files to pre-fix state'))
+  console.log(chalk.bold('uneven-ai restore — Revert files to pre-fix state'))
   console.log('')
   console.log('Usage:')
-  console.log(`  ${chalk.cyan('timoro restore --list')}              List all snapshots`)
-  console.log(`  ${chalk.cyan('timoro restore --list --file <path>')} List snapshots for a file`)
-  console.log(`  ${chalk.cyan('timoro restore --file <path>')}       Restore latest snapshot for file`)
-  console.log(`  ${chalk.cyan('timoro restore --id <id>')}           Restore specific snapshot by ID`)
+  console.log(`  ${chalk.cyan('uneven-ai restore --list')}              List all snapshots`)
+  console.log(`  ${chalk.cyan('uneven-ai restore --list --file <path>')} List snapshots for a file`)
+  console.log(`  ${chalk.cyan('uneven-ai restore --file <path>')}       Restore latest snapshot for file`)
+  console.log(`  ${chalk.cyan('uneven-ai restore --id <id>')}           Restore specific snapshot by ID`)
   console.log('')
 }

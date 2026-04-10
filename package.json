@@ -1,18 +1,18 @@
 {
-  "name": "timoro",
-  "version": "0.10.2",
+  "name": "uneven-ai",
+  "version": "0.11.0",
   "description": "Autonomous local development agent for Node.js. Rust-powered core. Zero cloud. Zero API keys required.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "timoro": "dist/cli/index.js"
+    "uneven-ai": "dist/cli/index.js"
   },
   "scripts": {
     "build": "tsc && npm run build:rust && npm run build:prebuild",
-    "build:rust": "cargo build --release -p timoro-core",
+    "build:rust": "cargo build --release -p uneven-core",
     "build:prebuild": "node scripts/copy-prebuild.cjs",
-    "build:napi": "napi build --release -p crates/timoro-core",
+    "build:napi": "napi build --release -p crates/uneven-core",
     "dev": "tsc --watch",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "eslint src/**/*.ts",
@@ -43,13 +43,13 @@
   ],
   "author": "KR Riley Soluções <contato@rileysolucoes.com.br>",
   "license": "BSL-1.1",
-  "homepage": "https://timoro.dev",
+  "homepage": "https://uneven.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kreivesler/timoro-ai"
+    "url": "https://github.com/kreivesler/uneven"
   },
   "bugs": {
-    "url": "https://github.com/kreivesler/timoro-ai/issues",
+    "url": "https://github.com/kreivesler/uneven/issues",
     "email": "contato@rileysolucoes.com.br"
   },
   "engines": {

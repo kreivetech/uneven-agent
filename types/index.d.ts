@@ -1,5 +1,5 @@
 /**
- * Timoro TypeScript public API types
+ * Uneven TypeScript public API types
  */
 
 export interface BrainConfig {
@@ -91,7 +91,7 @@ export interface LogConfig {
   includeDiff?: boolean
 }
 
-export interface TimoroConfig {
+export interface UnevenConfig {
   brain: BrainConfig
   knowledge?: KnowledgeConfig
   watch?: WatchConfig
@@ -155,14 +155,14 @@ export type EventType =
   | 'file-added'
   | 'file-removed'
 
-export interface TimoroEvent {
+export interface UnevenEvent {
   type: EventType
   timestamp: Date
   data: unknown
 }
 
-export interface TimoroEventHandler {
-  (event: TimoroEvent): void | Promise<void>
+export interface UnevenEventHandler {
+  (event: UnevenEvent): void | Promise<void>
 }
 
 // ─── Chunker ──────────────────────────────────────────────────────────────────

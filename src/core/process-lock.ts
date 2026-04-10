@@ -1,10 +1,10 @@
 /**
- * ProcessLock — exclusive lock for Timoro operations that write shared state.
+ * ProcessLock — exclusive lock for Uneven operations that write shared state.
  *
  * Prevents concurrent runs of index, watch, pentest, ci, and analyze from
  * corrupting the vector store or index-state.json.
  *
- * Lock file: .timoro/timoro.lock
+ * Lock file: .uneven/uneven.lock
  * Format:    { pid, command, startedAt }
  *
  * Acquisition rules:
@@ -30,7 +30,7 @@ export class ProcessLock {
   private held = false
 
   constructor(projectRoot: string = process.cwd()) {
-    this.lockPath = path.join(projectRoot, '.timoro', 'timoro.lock')
+    this.lockPath = path.join(projectRoot, '.uneven', 'uneven.lock')
   }
 
   /**
@@ -46,7 +46,7 @@ export class ProcessLock {
       const existing = this.readLock()
 
       if (existing && this.isAlive(existing.pid)) {
-        // Another live Timoro process holds the lock
+        // Another live Uneven process holds the lock
         return existing
       }
 
@@ -129,8 +129,8 @@ export async function acquireLock(command: string): Promise<() => void> {
   if (owner) {
     const chalk = (await import('chalk')).default
     const started = new Date(owner.startedAt).toLocaleTimeString()
-    console.error(chalk.red(`\n  ✗ Timoro is already running`))
-    console.error(chalk.dim(`    Command : timoro ${owner.command}`))
+    console.error(chalk.red(`\n  ✗ Uneven is already running`))
+    console.error(chalk.dim(`    Command : uneven ${owner.command}`))
     console.error(chalk.dim(`    PID     : ${owner.pid}`))
     console.error(chalk.dim(`    Started : ${started}`))
     console.error(chalk.dim(`\n  Wait for it to finish, or run: kill ${owner.pid}\n`))

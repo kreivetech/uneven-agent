@@ -11,10 +11,10 @@ export async function requirePro(): Promise<void> {
 
   if (license.tier === 'free') {
     console.log()
-    console.log(chalk.yellow('  This feature requires Timoro Pro.'))
+    console.log(chalk.yellow('  This feature requires Uneven Pro.'))
     console.log()
-    console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://timoro.dev/pricing'))
-    console.log(chalk.dim('  Activate:    ') + chalk.cyan('timoro license activate <your-key>'))
+    console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://uneven.dev/pricing'))
+    console.log(chalk.dim('  Activate:    ') + chalk.cyan('uneven license activate <your-key>'))
     console.log()
     process.exit(0)
   }

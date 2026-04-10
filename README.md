@@ -1,8 +1,8 @@
-# timoro
+# uneven-ai
 
-![npm version](https://img.shields.io/npm/v/timoro)
+![npm version](https://img.shields.io/npm/v/uneven-ai)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
-![node](https://img.shields.io/node/v/timoro)
+![node](https://img.shields.io/node/v/uneven-ai)
 ![typescript](https://img.shields.io/badge/TypeScript-ready-blue)
 
 > **Autonomous local development agent for Node.js.**
@@ -24,7 +24,7 @@
 - **🔐 Pentester Mode** — OWASP static analysis + scoped active testing with authorization enforcement
 - **🚦 CI/CD Command** — Headless pipeline: typecheck → scan → tests with GitHub Actions integration
 - **🌍 Multi-Language** — Parses TypeScript, JavaScript, Python, Rust, Go, Java, PHP, Ruby errors
-- **📝 Structured Logging** — Everything logged to `.timoro/log.md` with timestamps and diffs
+- **📝 Structured Logging** — Everything logged to `.uneven-ai/log.md` with timestamps and diffs
 - **🧠 Brain Providers** — Swap the LLM anytime: OpenAI GPT-4, Claude, Gemini, or Ollama
 - **⚙️ Zero Configuration** — Works out-of-the-box with sensible defaults
 
@@ -41,18 +41,18 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Disk | 200 MB | Embeddings model only |
 | OS | Linux, macOS, Windows (WSL2) | |
 
-> API providers send requests to the cloud. Timoro only loads a small local embeddings model (`all-MiniLM-L6-v2`, ~90 MB) for semantic search — the LLM itself runs remotely. This is the most memory-efficient way to run Timoro.
+> API providers send requests to the cloud. Uneven AI only loads a small local embeddings model (`all-MiniLM-L6-v2`, ~90 MB) for semantic search — the LLM itself runs remotely. This is the most memory-efficient way to run Uneven AI.
 
 ### Ollama (local via Ollama daemon)
 
 | Item | Minimum | Notes |
 |---|---|---|
 | Node.js | v18 (ESM required) | v20+ recommended |
-| RAM | 512 MB (Timoro) | Ollama manages model memory separately |
+| RAM | 512 MB (Uneven AI) | Ollama manages model memory separately |
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
 | OS | Linux, macOS, Windows (WSL2) | |
 
-> Timoro itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
+> Uneven AI itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
 
 ### Local brain (LLaMA via Candle — no API, no cloud)
 
@@ -67,51 +67,51 @@ Requirements vary significantly depending on the **brain provider** you choose.
 
 ---
 
-> **ESM package** — Timoro uses `"type": "module"`. Your project must use ESM (`import/export`) or use dynamic `import('timoro')` in CommonJS.
+> **ESM package** — Uneven AI uses `"type": "module"`. Your project must use ESM (`import/export`) or use dynamic `import('uneven-ai')` in CommonJS.
 
 ## Installation
 
 ```bash
-npm install -g timoro
+npm install -g uneven-ai
 ```
 
 Or via `npx`:
 
 ```bash
-npx timoro init
+npx uneven-ai init
 ```
 
 ## Quick Start
 
 ```bash
 # 1. Initialize — choose AI provider, download models interactively
-timoro init
+uneven-ai init
 
 # 2. Index your knowledge base
-timoro index
+uneven-ai index
 
 # 3. Start the agent (watch + auto-fix)
-timoro start
+uneven-ai start
 
 # 4. Ask questions about your code
-timoro ask "What does the authenticateUser function do?"
+uneven-ai ask "What does the authenticateUser function do?"
 
 # 5. Scan for malware
-timoro scan
+uneven-ai scan
 
 # 6. Analyze data
-timoro analyze --db postgresql://localhost/mydb
+uneven-ai analyze --db postgresql://localhost/mydb
 
 # 7. Run security analysis
-timoro pentest
+uneven-ai pentest
 
 # 8. Run CI pipeline
-timoro ci
+uneven-ai ci
 ```
 
 ### Provider Setup
 
-`timoro init` walks you through selecting a provider and downloading required models:
+`uneven-ai init` walks you through selecting a provider and downloading required models:
 
 - **Local** — downloads `all-MiniLM-L6-v2` embeddings (~90 MB) + `Llama-3.2-1B-Instruct-Q8` (~1.4 GB)
 - **Ollama** — downloads embeddings only; run `ollama pull llama3.2` separately
@@ -122,13 +122,13 @@ timoro ci
   export GOOGLE_API_KEY=AI...           # Gemini
   ```
 
-### Running Timoro via API with minimal memory
+### Running Uneven AI via API with minimal memory
 
-If you are on a machine with limited RAM (VPS, CI, container, low-end laptop), use an API provider. Timoro in API mode loads only the embeddings model and stays well under 512 MB:
+If you are on a machine with limited RAM (VPS, CI, container, low-end laptop), use an API provider. Uneven AI in API mode loads only the embeddings model and stays well under 512 MB:
 
 ```typescript
-// timoro.config.ts — optimized for API + low memory
-const config: TimoroConfig = {
+// uneven-ai.config.ts — optimized for API + low memory
+const config: Uneven AIConfig = {
   brain: {
     provider: 'claude',                        // or 'openai' / 'gemini'
     model: 'claude-haiku-4-5-20251001',        // smaller/cheaper model = lower latency
@@ -150,17 +150,17 @@ const config: TimoroConfig = {
 **Tips for API mode:**
 - Use `chunkSize: 512` + `maxChunks: 2000` to keep the vector store small
 - Prefer smaller/faster models (e.g. `claude-haiku`, `gpt-4o-mini`, `gemini-flash`) — they handle dev-agent tasks just as well as large models
-- Run `timoro index --include src` to index only source dirs, skip `node_modules`, `dist`, etc.
+- Run `uneven-ai index --include src` to index only source dirs, skip `node_modules`, `dist`, etc.
 - The embeddings model is always loaded locally (needed for semantic search) — this is unavoidable but costs only ~300 MB
 
 ## Configuration
 
-Create `timoro.config.ts` in your project root:
+Create `uneven-ai.config.ts` in your project root:
 
 ```typescript
-import { TimoroConfig } from 'timoro'
+import { Uneven AIConfig } from 'uneven-ai'
 
-const config: TimoroConfig = {
+const config: Uneven AIConfig = {
   brain: {
     provider: 'local',          // 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
     model: 'llama-3.2-1b-q8',  // local: 'llama-3.2-1b-q8' | ollama: 'llama3.2' | cloud: model id
@@ -188,7 +188,7 @@ const config: TimoroConfig = {
     target: 'http://localhost:3000',
   },
   log: {
-    path: './.timoro/log.md',
+    path: './.uneven-ai/log.md',
   },
 }
 
@@ -200,23 +200,23 @@ export default config
 ### Core
 
 ```bash
-timoro init                    # Initialize project (interactive provider setup + model download)
-timoro start                   # Start full agent (watch + fixes)
-timoro watch "npm run dev"     # Watch terminal only
-timoro index                   # Index knowledge base
-timoro ask "query"             # Query knowledge base
-timoro log                     # View log
-timoro reset                   # Clear cache and re-index
-timoro undo                    # Undo last applied fix
-timoro restore                 # Restore file from backup
+uneven-ai init                    # Initialize project (interactive provider setup + model download)
+uneven-ai start                   # Start full agent (watch + fixes)
+uneven-ai watch "npm run dev"     # Watch terminal only
+uneven-ai index                   # Index knowledge base
+uneven-ai ask "query"             # Query knowledge base
+uneven-ai log                     # View log
+uneven-ai reset                   # Clear cache and re-index
+uneven-ai undo                    # Undo last applied fix
+uneven-ai restore                 # Restore file from backup
 ```
 
 ### Malware Scanner
 
 ```bash
-timoro scan                  # Scan project files and dependencies
-timoro scan --report         # Generate HTML + Markdown report
-timoro scan --json           # JSON output for CI integration
+uneven-ai scan                  # Scan project files and dependencies
+uneven-ai scan --report         # Generate HTML + Markdown report
+uneven-ai scan --json           # JSON output for CI integration
 ```
 
 Detects:
@@ -232,17 +232,17 @@ Detects:
 ### Data Analyst
 
 ```bash
-timoro analyze --db postgresql://localhost/mydb
-timoro analyze --db sqlite://./data.db
-timoro analyze --db mongodb://localhost/mydb
-timoro analyze --db mysql://user:pass@localhost/mydb --package-exe
+uneven-ai analyze --db postgresql://localhost/mydb
+uneven-ai analyze --db sqlite://./data.db
+uneven-ai analyze --db mongodb://localhost/mydb
+uneven-ai analyze --db mysql://user:pass@localhost/mydb --package-exe
 ```
 
 Interactive workflow:
 1. Connects and introspects real schema (read-only)
 2. Shows security policy (blocked columns + tables)
 3. You describe what you want in plain English
-4. Timoro generates SQL — you `[A]pprove`, `[E]dit`, or `[S]kip`
+4. Uneven AI generates SQL — you `[A]pprove`, `[E]dit`, or `[S]kip`
 5. Query executes — sensitive data auto-redacted in results
 6. Export to Excel and/or HTML dashboard
 7. `--package-exe`: dashboard packaged as a portable `.exe` (Windows, macOS, Linux)
@@ -259,11 +259,11 @@ Blocked by default: `password`, `token`, `api_key`, `cpf`, `cvv`, `secret`, `pri
 ### Pentester
 
 ```bash
-timoro pentest                         # Static analysis
-timoro pentest --mode active           # Active testing (requires scope)
-timoro pentest --declare-scope         # Declare authorization scope
-timoro pentest --report html           # Generate HTML report
-timoro pentest --report both           # HTML + Markdown
+uneven-ai pentest                         # Static analysis
+uneven-ai pentest --mode active           # Active testing (requires scope)
+uneven-ai pentest --declare-scope         # Declare authorization scope
+uneven-ai pentest --report html           # Generate HTML report
+uneven-ai pentest --report both           # HTML + Markdown
 ```
 
 **Scope enforcement (active mode):**
@@ -286,27 +286,27 @@ timoro pentest --report both           # HTML + Markdown
 ### CI/CD
 
 ```bash
-timoro ci                        # Full pipeline
-timoro ci --skip-security        # Skip malware scan step
-timoro ci --skip-tests           # Skip test suite step
-timoro ci --strict-security      # Fail on medium findings (default: high+)
-timoro ci --github               # Write GitHub Actions step summary
-timoro ci --output ./ci-out.json # Custom output path
+uneven-ai ci                        # Full pipeline
+uneven-ai ci --skip-security        # Skip malware scan step
+uneven-ai ci --skip-tests           # Skip test suite step
+uneven-ai ci --strict-security      # Fail on medium findings (default: high+)
+uneven-ai ci --github               # Write GitHub Actions step summary
+uneven-ai ci --output ./ci-out.json # Custom output path
 ```
 
 Pipeline steps:
 1. **TypeScript typecheck** — `tsc --noEmit`
-2. **Malware scan** — `timoro scan --json`
+2. **Malware scan** — `uneven-ai scan --json`
 3. **Test suite** — `npm test`
 
-Exit code 0 = pass, exit code 1 = fail. Writes `.timoro/ci-summary.json`.
+Exit code 0 = pass, exit code 1 = fail. Writes `.uneven-ai/ci-summary.json`.
 
 ## Programmatic API
 
 ```typescript
-import { Timoro } from 'timoro'
+import { Uneven AI } from 'uneven-ai'
 
-const ai = new Timoro({
+const ai = new Uneven AI({
   brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'npm run dev', autoFix: true },
@@ -363,15 +363,15 @@ await ai.stop()
 Your machine
 │
 ├── TypeScript layer (public API + CLI)
-│   └── src/ — Timoro class, all CLI commands
+│   └── src/ — Uneven AI class, all CLI commands
 │
 ├── napi-rs bridge (Rust ↔ Node.js, no subprocess)
-│   └── crates/timoro-core/src/lib.rs
+│   └── crates/uneven-ai-core/src/lib.rs
 │
 └── Rust core (high-performance engine)
     ├── LLM inference    (Candle — LLaMA 3.2)
     ├── Embeddings       (Candle + tokenizers, 384-dim, all-MiniLM-L6-v2)
-    ├── Vector store     (usearch HNSW, persists to .timoro/vectors.usearch)
+    ├── Vector store     (usearch HNSW, persists to .uneven-ai/vectors.usearch)
     ├── Terminal watcher (tokio::process)
     ├── File watcher     (notify crate)
     ├── Error parser     (regex — 7 languages)
@@ -417,7 +417,7 @@ Your machine
 ## Production Mode
 
 ```typescript
-const config: TimoroConfig = {
+const config: Uneven AIConfig = {
   watch: {
     terminal: 'node dist/server.js',
     autoFix: false,      // NEVER auto-fix in production
@@ -430,11 +430,11 @@ const config: TimoroConfig = {
 }
 ```
 
-Timoro becomes a **monitoring agent** — detects issues but never modifies code.
+Uneven AI becomes a **monitoring agent** — detects issues but never modifies code.
 
 ## Log Format
 
-All findings are logged to `.timoro/log.md`:
+All findings are logged to `.uneven-ai/log.md`:
 
 ```markdown
 ## [10:32:14] Error Detected
@@ -475,7 +475,7 @@ Read the full [LICENSE](./LICENSE) file.
 
 ## Testing Guide
 
-New to Timoro? Follow the step-by-step guide to verify each feature works correctly on your machine — no external services required:
+New to Uneven AI? Follow the step-by-step guide to verify each feature works correctly on your machine — no external services required:
 
 **[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 9 scenarios: indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
 
@@ -484,8 +484,8 @@ New to Timoro? Follow the step-by-step guide to verify each feature works correc
 ## Contributing
 
 ```bash
-git clone https://github.com/kreivesler/timoro-ai
-cd timoro-ai
+git clone https://github.com/kreivesler/uneven-ai-ai
+cd uneven-ai-ai
 npm install
 npm run build
 npm test
@@ -495,15 +495,15 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide.
 
 ## Support & Issues
 
-- 🐛 [Report issues](https://github.com/kreivesler/timoro-ai/issues)
+- 🐛 [Report issues](https://github.com/kreivesler/uneven-ai-ai/issues)
 - 📧 [Email support](mailto:contato@rileysolucoes.com.br)
-- 💬 [Discussions](https://github.com/kreivesler/timoro-ai/discussions)
+- 💬 [Discussions](https://github.com/kreivesler/uneven-ai-ai/discussions)
 
 ---
 
 Built by **KR Riley Soluções** — a software engineering consultancy in Brazil.
 
-- 🌐 [timoro.dev](https://timoro.dev)
+- 🌐 [uneven-ai.dev](https://uneven-ai.dev)
 - 📧 [contact@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
 - 🐙 [GitHub](https://github.com/kreivesler)
 

@@ -1,8 +1,8 @@
 /**
- * Timoro Session Manager
+ * Uneven Session Manager
  *
- * Manages .timoro/session.json — machine-readable snapshot of the current
- * Timoro session state. LLM agents read this file before taking any action.
+ * Manages .uneven/session.json — machine-readable snapshot of the current
+ * Uneven session state. LLM agents read this file before taking any action.
  *
  * Implements TIMORO_SESSION_PROTOCOL.md and TIMORO_WRITE_LOCK_PROTOCOL.md
  */
@@ -13,7 +13,7 @@ import * as crypto from 'crypto'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface TimoroSession {
+export interface UnevenSession {
   sessionId: string
   startedAt: string
   timoroVersion: string
@@ -69,7 +69,7 @@ export interface TimoroSession {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const SESSION_FILE = '.timoro/session.json'
+const SESSION_FILE = '.uneven/session.json'
 const TIMORO_VERSION = '0.1.0'
 const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 const LOCK_TIMEOUT_MS = 30_000             // 30 seconds
@@ -89,24 +89,24 @@ export class SessionManager {
 
   // ── Read / Write ────────────────────────────────────────────────────────────
 
-  read(): TimoroSession | null {
+  read(): UnevenSession | null {
     try {
       if (!fs.existsSync(this.sessionPath)) return null
       const raw = fs.readFileSync(this.sessionPath, 'utf8')
-      return JSON.parse(raw) as TimoroSession
+      return JSON.parse(raw) as UnevenSession
     } catch {
       return null
     }
   }
 
-  private write(session: TimoroSession): void {
+  private write(session: UnevenSession): void {
     fs.mkdirSync(path.dirname(this.sessionPath), { recursive: true })
     fs.writeFileSync(this.sessionPath, JSON.stringify(session, null, 2), 'utf8')
   }
 
-  private patch(updates: DeepPartial<TimoroSession>): TimoroSession {
+  private patch(updates: DeepPartial<UnevenSession>): UnevenSession {
     const current = this.read() ?? this.defaultSession()
-    const merged = deepMerge(current, updates) as TimoroSession
+    const merged = deepMerge(current, updates) as UnevenSession
     this.write(merged)
     return merged
   }
@@ -114,7 +114,7 @@ export class SessionManager {
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   /**
-   * Create a fresh session. Called by `timoro start`.
+   * Create a fresh session. Called by `uneven start`.
    */
   create(config: {
     mode?: 'development' | 'production'
@@ -123,7 +123,7 @@ export class SessionManager {
     alertOnly?: boolean
     brain?: { provider: string; model: string }
     knowledge?: { dirs?: string[]; files?: string[]; urls?: string[] }
-  }): TimoroSession {
+  }): UnevenSession {
     const session = this.defaultSession()
     session.mode = config.mode ?? 'development'
     session.autoFix = config.autoFix ?? true
@@ -175,7 +175,7 @@ export class SessionManager {
   // ── Knowledge Updates ───────────────────────────────────────────────────────
 
   /**
-   * Mark knowledge base as freshly indexed. Called after `timoro index`.
+   * Mark knowledge base as freshly indexed. Called after `uneven index`.
    */
   markIndexed(opts: {
     dirs?: string[]
@@ -208,7 +208,7 @@ export class SessionManager {
   // ── Watcher Updates ─────────────────────────────────────────────────────────
 
   /**
-   * Mark watcher as active. Called by `timoro watch`.
+   * Mark watcher as active. Called by `uneven watch`.
    */
   watcherStarted(terminal: string, pid: number): void {
     this.patch({ watcher: { active: true, terminal, pid } })
@@ -224,7 +224,7 @@ export class SessionManager {
   // ── Pentester Updates ───────────────────────────────────────────────────────
 
   /**
-   * Mark pentester as active. Called by `timoro pentest`.
+   * Mark pentester as active. Called by `uneven pentest`.
    */
   pentesterStarted(mode: 'static' | 'active', target?: string): void {
     this.patch({
@@ -301,9 +301,9 @@ export class SessionManager {
       const lockedBy = sessionAfterWait.writeLock.lockedBy
       const lockedAt = sessionAfterWait.writeLock.lockedAt
       throw new Error(
-        `Could not acquire Timoro write lock within ${LOCK_MAX_WAIT_MS}ms.\n` +
+        `Could not acquire Uneven write lock within ${LOCK_MAX_WAIT_MS}ms.\n` +
         `Locked by: ${lockedBy} since ${lockedAt}.\n` +
-        `Run 'timoro reset' to clear the lock.`
+        `Run 'uneven reset' to clear the lock.`
       )
     }
 
@@ -372,7 +372,7 @@ export class SessionManager {
   }
 
   /**
-   * Emergency lock release. Called by `timoro reset`.
+   * Emergency lock release. Called by `uneven reset`.
    */
   emergencyReleaseLock(): void {
     const session = this.read()
@@ -408,7 +408,7 @@ export class SessionManager {
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
-  private defaultSession(): TimoroSession {
+  private defaultSession(): UnevenSession {
     return {
       sessionId: crypto.randomUUID(),
       startedAt: new Date().toISOString(),

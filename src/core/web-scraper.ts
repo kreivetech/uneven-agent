@@ -1,5 +1,5 @@
 /**
- * Web scraper for Timoro - Phase 2
+ * Web scraper for Uneven - Phase 2
  *
  * Fetches web content and converts to clean text/markdown
  */
@@ -16,7 +16,7 @@ export interface WebDocument {
 
 export class WebScraper {
   private logger: Logger
-  private userAgent = 'Timoro Bot 1.0 (+https://github.com/timoro-agent/timoro-llm)'
+  private userAgent = 'Uneven Bot 1.0 (+https://github.com/uneven-agent/uneven-llm)'
 
   constructor(logger: Logger) {
     this.logger = logger

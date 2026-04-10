@@ -35,7 +35,7 @@ export class ExcelExporter {
       throw new Error('exceljs not installed. Run: npm install exceljs')
     })
     const wb: any = new ExcelJS.Workbook()
-    wb.creator = 'Timoro Data Analyst'
+    wb.creator = 'Uneven Data Analyst'
     wb.created = new Date()
 
     const sheetName = sanitizeSheetName(options.sheetName ?? 'Query Result')
@@ -63,7 +63,7 @@ export class ExcelExporter {
       throw new Error('exceljs not installed. Run: npm install exceljs')
     })
     const wb: any = new ExcelJS.Workbook()
-    wb.creator = 'Timoro Data Analyst'
+    wb.creator = 'Uneven Data Analyst'
     wb.created = new Date()
 
     let totalRows = 0

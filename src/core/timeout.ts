@@ -4,7 +4,7 @@
  * If the deadline expires first, throws a TimeoutError and the caller
  * regains control (and can release the process lock). The underlying
  * operation keeps running in the Node.js event loop — there is no way to
- * truly cancel a Promise in JavaScript — but since Timoro exits on
+ * truly cancel a Promise in JavaScript — but since Uneven exits on
  * timeout the process is cleaned up anyway.
  *
  * Always clears the timer in both success and failure paths to avoid

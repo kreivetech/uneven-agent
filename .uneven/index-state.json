@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "createdAt": "2026-04-07T11:12:48.421Z",
+  "updatedAt": "2026-04-07T11:12:48.508Z",
+  "files": {
+    "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/auth-service.ts": {
+      "path": "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/auth-service.ts",
+      "hash": "f705ea6bb35b92cfdf0bc4abc3d91ec1afa77932f4f71be4ec1d13ad0414c02d",
+      "size": 2503,
+      "indexedAt": "2026-04-07T11:12:48.464Z",
+      "chunkIds": [
+        "file_61ef8c5d-chunk-0"
+      ]
+    },
+    "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/bugs.md": {
+      "path": "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/bugs.md",
+      "hash": "9701bdc91ea18bc454b48e29f0e31d6f3593278938e67cba59cb320fd429d851",
+      "size": 2003,
+      "indexedAt": "2026-04-07T11:12:48.488Z",
+      "chunkIds": [
+        "file_c677294-section-0",
+        "file_c677294-section-1",
+        "file_c677294-section-2",
+        "file_c677294-section-3",
+        "file_c677294-section-4",
+        "file_c677294-section-5",
+        "file_c677294-section-6",
+        "file_c677294-section-7",
+        "file_c677294-section-8",
+        "file_c677294-section-9",
+        "file_c677294-section-10",
+        "file_c677294-section-11",
+        "file_c677294-section-12",
+        "file_c677294-section-13"
+      ]
+    },
+    "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/project.md": {
+      "path": "/home/kreive/Documentos/back-end/timoro-llm/examples/knowledge/project.md",
+      "hash": "bfff261a7140b46cf7b2e6286aec2eea496a549b8c637eec94fa06609577dc9a",
+      "size": 1361,
+      "indexedAt": "2026-04-07T11:12:48.508Z",
+      "chunkIds": [
+        "file_1ad0c13a-section-0",
+        "file_1ad0c13a-section-1",
+        "file_1ad0c13a-section-2",
+        "file_1ad0c13a-section-3",
+        "file_1ad0c13a-section-4",
+        "file_1ad0c13a-section-5",
+        "file_1ad0c13a-section-6",
+        "file_1ad0c13a-section-7",
+        "file_1ad0c13a-section-8"
+      ]
+    }
+  }
+}

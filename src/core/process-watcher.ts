@@ -1,5 +1,5 @@
 /**
- * Process watcher for Timoro - Phase 3
+ * Process watcher for Uneven - Phase 3
  *
  * Spawns terminal processes and captures output for error detection
  */

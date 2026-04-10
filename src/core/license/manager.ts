@@ -2,7 +2,7 @@
  * LicenseManager — used by every pro-gated command
  *
  * Flow on startup:
- *   1. Read cached license from ~/.config/timoro/license.json
+ *   1. Read cached license from ~/.config/uneven/license.json
  *   2. If no cache → free tier
  *   3. Check expiry from cached payload
  *   4. Return tier immediately (non-blocking)
@@ -15,7 +15,7 @@ import { readLicense, writeLicense, clearLicense, type LicenseCache } from './st
 import { parseKey } from './verifier.js'
 import { getMachineId, getMachineLabel } from './fingerprint.js'
 
-const API_BASE = 'https://api.timoro.dev'
+const API_BASE = 'https://api.uneven.dev'
 const GRACE_EXTENSION_DAYS = 7
 const GRACE_MAX_DAYS = 30
 

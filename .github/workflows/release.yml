@@ -89,32 +89,32 @@ jobs:
         with:
           workspaces: . -> target
 
-      - name: Build timoro-core (release)
-        run: cargo build --release -p timoro-core --target ${{ matrix.target }}
+      - name: Build uneven-core (release)
+        run: cargo build --release -p uneven-core --target ${{ matrix.target }}
 
       - name: Stage binary (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p prebuilds/${{ matrix.prebuild }}
           # napi-rs generates a .so on Linux and .dylib on macOS — rename to .node
-          cp target/${{ matrix.target }}/release/libtimoro_core.so \
-             prebuilds/${{ matrix.prebuild }}/timoro_core.node 2>/dev/null || \
-          cp target/${{ matrix.target }}/release/libtimoro_core.dylib \
-             prebuilds/${{ matrix.prebuild }}/timoro_core.node 2>/dev/null || true
+          cp target/${{ matrix.target }}/release/libuneven_core.so \
+             prebuilds/${{ matrix.prebuild }}/uneven_core.node 2>/dev/null || \
+          cp target/${{ matrix.target }}/release/libuneven_core.dylib \
+             prebuilds/${{ matrix.prebuild }}/uneven_core.node 2>/dev/null || true
 
       - name: Stage binary (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
-          Copy-Item target\${{ matrix.target }}\release\timoro_core.dll `
-                    prebuilds\${{ matrix.prebuild }}\timoro_core.node
+          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll `
+                    prebuilds\${{ matrix.prebuild }}\uneven_core.node
 
       - name: Upload prebuild artifact
         uses: actions/upload-artifact@v4
         with:
           name: prebuild-${{ matrix.prebuild }}
-          path: prebuilds/${{ matrix.prebuild }}/timoro_core.node
+          path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
   # ── Gate 3: Create GitHub Release and publish to npm ─────────────────────────
@@ -153,7 +153,7 @@ jobs:
           for dir in prebuilds/prebuild-*; do
             name="${dir#prebuilds/prebuild-}"
             mkdir -p "prebuilds/$name"
-            mv "$dir/timoro_core.node" "prebuilds/$name/timoro_core.node" 2>/dev/null || true
+            mv "$dir/uneven_core.node" "prebuilds/$name/uneven_core.node" 2>/dev/null || true
             rm -rf "$dir"
           done
           echo "Prebuilds staged:"
@@ -167,7 +167,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         continue-on-error: true
         with:
-          name: timoro v${{ steps.version.outputs.version }}
+          name: Uneven AI v${{ steps.version.outputs.version }}
           generate_release_notes: true
           files: prebuilds/**/*.node
           fail_on_unmatched_files: false

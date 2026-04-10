@@ -1,4 +1,4 @@
-# timoro — Extended API Reference
+# uneven-ai — Extended API Reference
 
 Full TypeScript API documentation for AI agents and developers.
 
@@ -57,7 +57,7 @@ When contributing code to this project, always follow these rules:
 
 ## Table of Contents
 
-1. [Timoro Class](#timoro-class)
+1. [Uneven AI Class](#uneven-ai-class)
 2. [Type Definitions](#type-definitions)
 3. [Configuration](#configuration)
 4. [Events](#events)
@@ -79,12 +79,12 @@ When contributing code to this project, always follow these rules:
 
 ---
 
-## Timoro Class
+## Uneven AI Class
 
 ### Constructor
 
 ```typescript
-constructor(config: TimoroConfig)
+constructor(config: Uneven AIConfig)
 ```
 
 ### Methods
@@ -94,8 +94,8 @@ constructor(config: TimoroConfig)
 Initializes the engine, loads native binding, starts event loop.
 
 ```typescript
-const timoro = new Timoro(config)
-await timoro.init()
+const uneven-ai = new Uneven AI(config)
+await uneven-ai.init()
 ```
 
 #### index(): Promise<void>
@@ -103,7 +103,7 @@ await timoro.init()
 Indexes all knowledge sources (files, databases, URLs) into the vector store.
 
 ```typescript
-await timoro.index()
+await uneven-ai.index()
 ```
 
 #### ask(question: string): Promise<string>
@@ -111,7 +111,7 @@ await timoro.index()
 Queries the knowledge base and returns an LLM response grounded in indexed context.
 
 ```typescript
-const answer = await timoro.ask('What is the authentication flow?')
+const answer = await uneven-ai.ask('What is the authentication flow?')
 ```
 
 #### watch(): Promise<void>
@@ -126,20 +126,20 @@ Stops all watchers and shuts down gracefully.
 
 Runs security analysis (static or active depending on config).
 
-#### on(event: EventType, handler: TimoroEventHandler): this
+#### on(event: EventType, handler: Uneven AIEventHandler): this
 
 Registers an event listener.
 
 ```typescript
-timoro.on('error-detected', (event) => console.log('Error:', event.data))
-timoro.on('fix-applied', (event) => console.log('Fixed:', event.data))
-timoro.on('pentest-finding', (event) => console.log('Security:', event.data))
-timoro.on('indexed', (event) => console.log('Indexed:', event.data))
+uneven-ai.on('error-detected', (event) => console.log('Error:', event.data))
+uneven-ai.on('fix-applied', (event) => console.log('Fixed:', event.data))
+uneven-ai.on('pentest-finding', (event) => console.log('Security:', event.data))
+uneven-ai.on('indexed', (event) => console.log('Indexed:', event.data))
 ```
 
 #### isInitialized(): boolean
 #### isRunning(): boolean
-#### getConfig(): TimoroConfig
+#### getConfig(): Uneven AIConfig
 #### getLogger(): Logger
 
 ---
@@ -319,7 +319,7 @@ interface PentestScope {
 ### Minimal
 
 ```typescript
-const config: TimoroConfig = {
+const config: Uneven AIConfig = {
   brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
 }
 ```
@@ -327,7 +327,7 @@ const config: TimoroConfig = {
 ### Full Development
 
 ```typescript
-const config: TimoroConfig = {
+const config: Uneven AIConfig = {
   brain: { provider: 'local', model: 'llama3.2', temperature: 0.3, maxTokens: 2048 },
   knowledge: {
     dirs: ['./src', './tests', './docs'],
@@ -342,14 +342,14 @@ const config: TimoroConfig = {
     static: { owasp: true, secrets: true, dependencies: true, injections: true, headers: true },
     severity: 'medium',
   },
-  log: { path: './.timoro/log.md', append: true, includeTimestamp: true, includeDiff: true },
+  log: { path: './.uneven-ai/log.md', append: true, includeTimestamp: true, includeDiff: true },
 }
 ```
 
 ### Production
 
 ```typescript
-const config: TimoroConfig = {
+const config: Uneven AIConfig = {
   brain: { provider: 'claude', model: 'claude-opus', apiKey: process.env.ANTHROPIC_API_KEY },
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'node dist/server.js', autoFix: false, alertOnly: true },
@@ -369,42 +369,42 @@ type EventType = 'error-detected' | 'fix-applied' | 'pentest-finding' | 'indexed
 
 ## CLI Commands
 
-### timoro init
-Creates `timoro.config.ts`, `.timoro/`, updates `.gitignore`.
+### uneven-ai init
+Creates `uneven-ai.config.ts`, `.uneven-ai/`, updates `.gitignore`.
 
-### timoro start
+### uneven-ai start
 Starts full agent (watch + pentester).
 
-### timoro watch --cmd "npm run dev"
+### uneven-ai watch --cmd "npm run dev"
 Starts terminal watcher only.
 
-### timoro index [--incremental]
+### uneven-ai index [--incremental]
 Indexes knowledge sources. `--incremental` re-indexes only changed files.
 
-### timoro ask "query"
+### uneven-ai ask "query"
 Queries knowledge base via LLM, grounded in vector search results.
 
-### timoro scan [--report] [--json]
+### uneven-ai scan [--report] [--json]
 Scans for malware and compromised dependencies.
 - `--report`: generates HTML + Markdown report
 - `--json`: raw JSON (CI-compatible)
 - Exit code 1 on critical/high findings
 
-### timoro analyze --db <url> [--package-exe]
+### uneven-ai analyze --db <url> [--package-exe]
 AI data analyst interactive REPL.
 - `--package-exe`: packages HTML dashboard as portable `.exe`
 
-### timoro pentest [--mode static|active] [--declare-scope] [--report md|html|both]
+### uneven-ai pentest [--mode static|active] [--declare-scope] [--report md|html|both]
 Security analysis.
 - `--declare-scope`: interactive scope declaration before active testing
 
-### timoro ci [--skip-security] [--skip-tests] [--strict-security] [--github] [--output path]
+### uneven-ai ci [--skip-security] [--skip-tests] [--strict-security] [--github] [--output path]
 Headless CI pipeline. Exit 0 = pass, exit 1 = fail.
 
-### timoro log
-Displays `.timoro/log.md`.
+### uneven-ai log
+Displays `.uneven-ai/log.md`.
 
-### timoro reset [--snapshot <id>]
+### uneven-ai reset [--snapshot <id>]
 Clears vector store and cache. `--snapshot` rolls back to a specific file snapshot.
 
 ---
@@ -413,7 +413,7 @@ Clears vector store and cache. `--snapshot` rolls back to a specific file snapsh
 
 | Provider | Requires | Config |
 |---|---|---|
-| local | model downloaded via `timoro init` | `provider: 'local', model: 'llama-3.2-1b-q8'` |
+| local | model downloaded via `uneven-ai init` | `provider: 'local', model: 'llama-3.2-1b-q8'` |
 | openai | `OPENAI_API_KEY` env var | `provider: 'openai', model: 'gpt-4o-mini', apiKey: ...` |
 | claude | `ANTHROPIC_API_KEY` env var | `provider: 'claude', model: 'claude-sonnet-4-6', apiKey: ...` |
 | gemini | `GOOGLE_API_KEY` env var | `provider: 'gemini', model: 'gemini-2.0-flash', apiKey: ...` |
@@ -438,7 +438,7 @@ mongodb+srv://user:pass@cluster.mongodb.net/db
 
 ### URLs
 
-Any HTTP/HTTPS page — Timoro fetches, parses HTML with cheerio, indexes text content.
+Any HTTP/HTTPS page — Uneven AI fetches, parses HTML with cheerio, indexes text content.
 
 ---
 
@@ -460,7 +460,7 @@ RAF runs before pattern-match heuristics when generating fix suggestions.
 ### KnowledgeRetriever API
 
 ```typescript
-import { KnowledgeRetriever } from 'timoro/core/knowledge-retriever'
+import { KnowledgeRetriever } from 'uneven-ai/core/knowledge-retriever'
 
 const retriever = new KnowledgeRetriever(logger)
 
@@ -492,7 +492,7 @@ interface FixSuggestion {
 ### MalwareScanner API
 
 ```typescript
-import { MalwareScanner } from 'timoro/core/malware-scanner'
+import { MalwareScanner } from 'uneven-ai/core/malware-scanner'
 
 const scanner = new MalwareScanner(logger)
 const result: ScanResult = await scanner.scan(dirs, projectRoot)
@@ -520,9 +520,9 @@ Determined by highest severity finding present.
 ### CLI
 
 ```bash
-timoro scan                 # colored output grouped by category
-timoro scan --report        # HTML + Markdown report
-timoro scan --json          # raw JSON for CI
+uneven-ai scan                 # colored output grouped by category
+uneven-ai scan --report        # HTML + Markdown report
+uneven-ai scan --json          # raw JSON for CI
 ```
 
 Exit code 1 on critical or high findings.
@@ -534,8 +534,8 @@ Exit code 1 on critical or high findings.
 ### DataAnalyst API
 
 ```typescript
-import { DataAnalyst } from 'timoro/core/data-analyst'
-import { DataSecurityContext } from 'timoro/core/data-security-context'
+import { DataAnalyst } from 'uneven-ai/core/data-analyst'
+import { DataSecurityContext } from 'uneven-ai/core/data-security-context'
 
 const analyst = new DataAnalyst(logger, securityContext)
 await analyst.connect('postgresql://localhost/mydb')
@@ -550,7 +550,7 @@ const result = await analyst.executeQuery(sql)   // masked by Layer 3
 Exported pure function. Returns false for any DML/DDL or queries not starting with SELECT/WITH/PRAGMA.
 
 ```typescript
-import { isSafeQuery } from 'timoro/core/data-analyst'
+import { isSafeQuery } from 'uneven-ai/core/data-analyst'
 
 isSafeQuery('SELECT id FROM users')           // true
 isSafeQuery('INSERT INTO users VALUES (1)')   // false
@@ -569,7 +569,7 @@ isSafeQuery('SELECT 1; DELETE FROM users')   // false
 ### Excel Export
 
 ```typescript
-import { ExcelExporter } from 'timoro/core/excel-exporter'
+import { ExcelExporter } from 'uneven-ai/core/excel-exporter'
 
 const exporter = new ExcelExporter()
 await exporter.exportSingle(result, columns, 'output.xlsx', 'Sheet Name')
@@ -581,7 +581,7 @@ Features: dark blue headers, alternating row colors, auto-filter, freeze header,
 ### HTML Dashboard
 
 ```typescript
-import { DashboardGenerator } from 'timoro/core/dashboard-generator'
+import { DashboardGenerator } from 'uneven-ai/core/dashboard-generator'
 
 const gen = new DashboardGenerator()
 await gen.generate(result, columns, 'dashboard.html', { title: 'Sales Report' })
@@ -599,7 +599,7 @@ Self-contained HTML: Chart.js CDN + dark theme + interactive sort/filter + stat 
 ### Report Packager (exe)
 
 ```typescript
-import { ReportPackager } from 'timoro/core/report-packager'
+import { ReportPackager } from 'uneven-ai/core/report-packager'
 
 const packager = new ReportPackager(logger)
 const exePath = await packager.package('dashboard.html', {
@@ -609,7 +609,7 @@ const exePath = await packager.package('dashboard.html', {
 })
 ```
 
-- Chart.js cached to `.timoro/cache/` and inlined — fully offline
+- Chart.js cached to `.uneven-ai/cache/` and inlined — fully offline
 - Viewer: HTTP server on `127.0.0.1:0` (random port), opens browser, auto-exits after 30min
 - Security headers: `Content-Security-Policy: connect-src 'none'`, `X-Frame-Options: DENY`
 - Targets: `win-x64`, `win-arm64`, `macos-x64`, `macos-arm64`, `linux-x64`
@@ -621,7 +621,7 @@ const exePath = await packager.package('dashboard.html', {
 ### DataSecurityContext API
 
 ```typescript
-import { DataSecurityContext, DEFAULT_POLICY } from 'timoro/core/data-security-context'
+import { DataSecurityContext, DEFAULT_POLICY } from 'uneven-ai/core/data-security-context'
 
 // Default policy
 const ctx = new DataSecurityContext()
@@ -708,7 +708,7 @@ Tests: brute force, rate limit bypass, port scanning, SQL injection, XSS, IDOR, 
 ### PentestSecurityContext API
 
 ```typescript
-import { PentestSecurityContext } from 'timoro/core/pentest-security-context'
+import { PentestSecurityContext } from 'uneven-ai/core/pentest-security-context'
 
 const ctx = new PentestSecurityContext(projectRoot)
 ```
@@ -724,7 +724,7 @@ const scope = await ctx.declareScope(
 )
 ```
 
-Creates `.timoro/pentest-scope.json` with SHA-256 integrity hash.
+Creates `.uneven-ai/pentest-scope.json` with SHA-256 integrity hash.
 
 ### Scope Loading + Verification
 
@@ -782,21 +782,21 @@ Inject as system prompt prefix for all LLM calls during active testing.
 ### CiRunner API
 
 ```typescript
-import { runCi } from 'timoro/cli/commands/ci'
+import { runCi } from 'uneven-ai/cli/commands/ci'
 
 await runCi({
   skipSecurity: false,
   skipTests: false,
   strictSecurity: false,
   github: false,
-  output: '.timoro/ci-summary.json',
+  output: '.uneven-ai/ci-summary.json',
 })
 ```
 
 ### Pipeline Steps
 
 1. **TypeScript typecheck** — `tsc --noEmit`
-2. **Malware scan** — `timoro scan --json`, fails on high+ (or medium+ with `--strict-security`)
+2. **Malware scan** — `uneven-ai scan --json`, fails on high+ (or medium+ with `--strict-security`)
 3. **Test suite** — `npm test`
 
 ### ci-summary.json
@@ -817,8 +817,8 @@ await runCi({
 ### GitHub Actions Integration
 
 ```yaml
-- name: Timoro CI
-  run: npx timoro ci --github --strict-security
+- name: Uneven AI CI
+  run: npx uneven-ai ci --github --strict-security
 ```
 
 Writes step summary to `$GITHUB_STEP_SUMMARY` when `--github` flag is set.
@@ -830,15 +830,15 @@ Writes step summary to `$GITHUB_STEP_SUMMARY` when `--github` flag is set.
 ### SecurityReporter API
 
 ```typescript
-import { SecurityReporter } from 'timoro/core/security-reporter'
+import { SecurityReporter } from 'uneven-ai/core/security-reporter'
 
 const reporter = new SecurityReporter(logger)
 const paths = await reporter.generate(findings, {
   format: 'both',                    // 'md' | 'html' | 'both'
-  outputDir: '.timoro',
+  outputDir: '.uneven-ai',
   title: 'Security Report',
 })
-// paths: { md: '.timoro/security-report.md', html: '.timoro/security-report.html' }
+// paths: { md: '.uneven-ai/security-report.md', html: '.uneven-ai/security-report.html' }
 ```
 
 HTML output: severity-colored badges (red/orange/yellow/blue), summary cards, findings table, remediation section.
@@ -847,13 +847,13 @@ HTML output: severity-colored badges (red/orange/yellow/blue), summary cards, fi
 
 ## Session State Protocol
 
-Timoro writes `.timoro/session.json` on every `timoro start`.
+Uneven AI writes `.uneven-ai/session.json` on every `uneven-ai start`.
 
 ```typescript
-interface TimoroSession {
+interface Uneven AISession {
   sessionId: string
   startedAt: string
-  timoroVersion: string
+  uneven-aiVersion: string
   projectRoot: string
   mode: 'development' | 'production'
   autoFix: boolean
@@ -874,16 +874,16 @@ interface TimoroSession {
 }
 ```
 
-LLM agents must read this file before writing any file in a Timoro project.
+LLM agents must read this file before writing any file in a Uneven AI project.
 
 ---
 
 ## Write Lock Protocol
 
-Prevents race conditions between agent writes and Timoro auto-fix.
+Prevents race conditions between agent writes and Uneven AI auto-fix.
 
 ```typescript
-import { SessionManager } from 'timoro/core/session'
+import { SessionManager } from 'uneven-ai/core/session'
 
 const session = new SessionManager()
 await session.withLock('my-agent', async () => {
@@ -891,7 +891,7 @@ await session.withLock('my-agent', async () => {
 })
 ```
 
-Lock auto-releases after `timeoutMs` (default 30s). Emergency release: `timoro reset`.
+Lock auto-releases after `timeoutMs` (default 30s). Emergency release: `uneven-ai reset`.
 
 ---
 
@@ -902,9 +902,9 @@ Lock auto-releases after `timeoutMs` (default 30s). Emergency release: `timoro r
 | Task | Owner |
 |---|---|
 | New features, new files, requested logic | LLM agent |
-| Runtime and compile-time error detection | Timoro |
-| Surgical corrections to existing files | Timoro |
-| Security vulnerability patching | Timoro |
+| Runtime and compile-time error detection | Uneven AI |
+| Surgical corrections to existing files | Uneven AI |
+| Security vulnerability patching | Uneven AI |
 | Diff approval / rejection | User |
 
 ### What Agents Must NOT Do
@@ -965,8 +965,8 @@ class Logger {
 
 ```typescript
 try {
-  const timoro = new Timoro(config)
-  await timoro.init()
+  const uneven-ai = new Uneven AI(config)
+  await uneven-ai.init()
 } catch (error) {
   if (error instanceof Error) {
     console.error('Initialization failed:', error.message)
@@ -978,9 +978,9 @@ try {
 
 ## Links
 
-- **npm**: https://www.npmjs.com/package/timoro
-- **GitHub**: https://github.com/kreivesler/timoro-ai
-- **Documentation**: https://timoro.dev/docs
+- **npm**: https://www.npmjs.com/package/uneven-ai
+- **GitHub**: https://github.com/kreivesler/uneven-ai-ai
+- **Documentation**: https://uneven-ai.dev/docs
 - **Support**: contato@rileysolucoes.com.br
 
 ---

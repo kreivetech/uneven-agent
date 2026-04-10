@@ -4,14 +4,14 @@
  * Generates a Software Bill of Materials in CycloneDX 1.4 JSON format.
  * Industry standard used by GitHub, OWASP, NIST, and most CI/CD pipelines.
  *
- * Output: .timoro/sbom.json
+ * Output: .uneven/sbom.json
  *
  * Includes:
  *   - All npm dependencies (direct + transitive) with name, version, purl, license
  *   - Python packages from requirements.txt
  *   - Rust crates from Cargo.toml
  *   - Linked vulnerabilities from SecurityFinding list
- *   - Metadata: project name, timestamp, Timoro version, component counts
+ *   - Metadata: project name, timestamp, Uneven version, component counts
  */
 
 import * as fs from 'fs/promises'
@@ -91,7 +91,7 @@ export class SBOMGenerator {
   private cwd: string
   private outputDir: string
 
-  constructor(logger: Logger, cwd: string = process.cwd(), outputDir: string = '.timoro') {
+  constructor(logger: Logger, cwd: string = process.cwd(), outputDir: string = '.uneven') {
     this.logger = logger
     this.cwd = cwd
     this.outputDir = path.join(cwd, outputDir)
@@ -234,7 +234,7 @@ export class SBOMGenerator {
       version: 1,
       metadata: {
         timestamp: new Date().toISOString(),
-        tools: [{ vendor: 'Timoro', name: 'timoro', version: timoroVersion }],
+        tools: [{ vendor: 'Uneven', name: 'uneven-ai', version: timoroVersion }],
         component: { type: 'application', name: projectName, version: projectVersion },
       },
       components,

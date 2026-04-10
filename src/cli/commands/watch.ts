@@ -7,7 +7,7 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Timoro, TimoroEvent } from '../../index.js'
+import { Uneven, UnevenEvent } from '../../index.js'
 import { loadConfig, brainLabel } from '../../core/config-loader.js'
 import { acquireLock } from '../../core/process-lock.js'
 
@@ -18,9 +18,9 @@ export async function watchCommand(command: string): Promise<void> {
   // Override the watch terminal command with the one passed on CLI
   config.watch = { ...config.watch, terminal: command }
 
-  const timoro = new Timoro(config)
+  const uneven = new Uneven(config)
 
-  timoro.on('brain-ready', (event: TimoroEvent) => {
+  uneven.on('brain-ready', (event: UnevenEvent) => {
     const { provider, model } = event.data as { provider: string; model: string; mode: string }
     spinner.succeed(
       chalk.green(`✓ Watching: ${command}`) +
@@ -29,38 +29,38 @@ export async function watchCommand(command: string): Promise<void> {
     console.log(chalk.dim('  Press Ctrl+C to stop\n'))
   })
 
-  timoro.on('error-detected', (event: TimoroEvent) => {
+  uneven.on('error-detected', (event: UnevenEvent) => {
     const e = event.data as any
     console.log(chalk.red(`\n  ✗ Error detected: ${e.message ?? e}`))
     if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
   })
 
-  timoro.on('fix-suggested', (event: TimoroEvent) => {
+  uneven.on('fix-suggested', (event: UnevenEvent) => {
     const s = event.data as any
     const pct = s?.confidence != null ? `${(s.confidence * 100).toFixed(0)}%` : '?%'
     console.log(chalk.hex('#a8c8ff')(`\n  ⚡ Fix suggested (${pct}): ${s?.explanation ?? ''}`))
   })
 
-  timoro.on('fix-applied', (event: TimoroEvent) => {
+  uneven.on('fix-applied', (event: UnevenEvent) => {
     const { suggestion } = (event.data as any) ?? {}
     const pct = suggestion?.confidence != null ? `${(suggestion.confidence * 100).toFixed(0)}%` : '?%'
     console.log(chalk.hex('#00ff8c')(`  ✓ Fix applied (${pct})`))
     if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
   })
 
-  timoro.on('fix-reverted', (event: TimoroEvent) => {
+  uneven.on('fix-reverted', (event: UnevenEvent) => {
     console.log(chalk.yellow(`  ↩ Fix reverted — tests failed, file restored`))
   })
 
-  timoro.on('file-changed', (event: TimoroEvent) => {
+  uneven.on('file-changed', (event: UnevenEvent) => {
     const d = event.data as any
     console.log(chalk.dim(`  ~ ${d.path}`))
   })
 
   const releaseLock = await acquireLock('watch')
   try {
-    await timoro.init()
-    await timoro.watch()
+    await uneven.init()
+    await uneven.watch()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ERR_USE_AFTER_CLOSE') return
     spinner.fail(chalk.red('✗ Watch failed'))

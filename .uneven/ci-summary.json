@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "steps": [
+    {
+      "name": "TypeScript typecheck",
+      "passed": true,
+      "skipped": false,
+      "duration": 8267,
+      "detail": "no type errors"
+    },
+    {
+      "name": "Security scan",
+      "passed": true,
+      "skipped": true,
+      "duration": 0,
+      "detail": "skipped via --skip-security"
+    },
+    {
+      "name": "Test suite",
+      "passed": true,
+      "skipped": true,
+      "duration": 0,
+      "detail": "skipped via --skip-tests"
+    }
+  ],
+  "timestamp": "2026-04-07T11:24:41.111Z",
+  "durationMs": 8277
+}

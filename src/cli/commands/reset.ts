@@ -10,10 +10,10 @@ import { SessionManager } from '../../core/session.js'
 import { IncrementalIndex } from '../../core/incremental-index.js'
 
 export async function resetCommand(): Promise<void> {
-  const spinner = ora('Resetting Timoro...').start()
+  const spinner = ora('Resetting Uneven...').start()
 
   try {
-    const timroDir = path.join(process.cwd(), '.timoro')
+    const timroDir = path.join(process.cwd(), '.uneven')
 
     // Emergency lock release (per TIMORO_WRITE_LOCK_PROTOCOL.md)
     const session = new SessionManager()
@@ -42,12 +42,12 @@ export async function resetCommand(): Promise<void> {
 
     // Create fresh log
     const logPath = path.join(timroDir, 'log.md')
-    const header = `# Timoro Log — ${new Date().toISOString().split('T')[0]}\n\n`
+    const header = `# Uneven Log — ${new Date().toISOString().split('T')[0]}\n\n`
     await fs.writeFile(logPath, header)
     spinner.text = 'Reset log file'
 
-    spinner.succeed(chalk.green('✓ Timoro reset successfully'))
-    console.log(chalk.dim('\nNext step: timoro index\n'))
+    spinner.succeed(chalk.green('✓ Uneven reset successfully'))
+    console.log(chalk.dim('\nNext step: uneven-ai index\n'))
   } catch (error) {
     spinner.fail(chalk.red('✗ Reset failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))

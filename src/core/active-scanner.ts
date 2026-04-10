@@ -12,7 +12,7 @@
  *   5. HTTP methods       — checks for dangerous methods (PUT, DELETE, TRACE)
  *
  * Every probe is guarded by PentestSecurityContext.checkTarget() before execution.
- * All results are written to .timoro/pentest-audit.log.
+ * All results are written to .uneven/pentest-audit.log.
  */
 
 import * as net from 'net'
@@ -545,7 +545,7 @@ export class ActiveScanner {
 
   private async flushAuditLog(): Promise<void> {
     try {
-      const logPath = path.join(process.cwd(), '.timoro', 'pentest-audit.log')
+      const logPath = path.join(process.cwd(), '.uneven', 'pentest-audit.log')
       await fs.mkdir(path.dirname(logPath), { recursive: true })
       await fs.appendFile(logPath, this.auditLog.join('\n') + '\n', 'utf-8')
       this.auditLog = []

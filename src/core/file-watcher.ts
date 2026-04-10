@@ -52,7 +52,7 @@ export class FileWatcher {
     const ignored: (string | RegExp)[] = [
       '**/node_modules/**',
       '**/.git/**',
-      '**/.timoro/**',
+      '**/.uneven/**',
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',

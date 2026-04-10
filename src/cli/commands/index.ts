@@ -4,7 +4,7 @@
 
 import chalk from 'chalk'
 import * as readline from 'readline/promises'
-import { Timoro } from '../../index.js'
+import { Uneven } from '../../index.js'
 import { loadConfig } from '../../core/config-loader.js'
 import {
   formatBytes,
@@ -40,14 +40,14 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
     console.log(chalk.dim('  Full re-index: incremental state cleared\n'))
   }
 
-  const timoro = new Timoro(config)
-  await timoro.init()
+  const uneven = new Uneven(config)
+  await uneven.init()
 
   const releaseLock = await acquireLock('index')
 
   // ── Pre-scan ─────────────────────────────────────────────────────────────────
   process.stdout.write(chalk.dim('  Scanning files…'))
-  const plan = await timoro.planIndex(maxFileBytes)
+  const plan = await uneven.planIndex(maxFileBytes)
   process.stdout.write('\n\n')
 
   printPlan(plan, maxFileBytes)
@@ -116,15 +116,15 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
   let indexed = 0
   let warnings = 0
 
-  timoro.on('indexed', () => { indexed++ })
-  timoro.on('warning', () => { warnings++ })
+  uneven.on('indexed', () => { indexed++ })
+  uneven.on('warning', () => { warnings++ })
 
   try {
-    await timoro.index(skipPaths)
+    await uneven.index(skipPaths)
 
     console.log(chalk.hex('#00ff8c')('\n  ✓ Knowledge base indexed successfully'))
     if (warnings > 0) {
-      console.log(chalk.yellow(`  ⚠  ${warnings} file(s) had warnings — check .timoro/log.md`))
+      console.log(chalk.yellow(`  ⚠  ${warnings} file(s) had warnings — check .uneven/log.md`))
     }
     console.log(chalk.dim('  Your project is ready for querying\n'))
   } catch (error) {
