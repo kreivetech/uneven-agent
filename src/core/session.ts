@@ -4,7 +4,7 @@
  * Manages .uneven/session.json — machine-readable snapshot of the current
  * Uneven session state. LLM agents read this file before taking any action.
  *
- * Implements TIMORO_SESSION_PROTOCOL.md and TIMORO_WRITE_LOCK_PROTOCOL.md
+ * Implements UNEVEN_SESSION_PROTOCOL.md and UNEVEN_WRITE_LOCK_PROTOCOL.md
  */
 
 import * as fs from 'fs'
@@ -16,7 +16,7 @@ import * as crypto from 'crypto'
 export interface UnevenSession {
   sessionId: string
   startedAt: string
-  timoroVersion: string
+  unevenVersion: string
   projectRoot: string
 
   mode: 'development' | 'production'
@@ -70,7 +70,7 @@ export interface UnevenSession {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SESSION_FILE = '.uneven/session.json'
-const TIMORO_VERSION = '0.1.0'
+const UNEVEN_VERSION = '0.11.1'
 const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 const LOCK_TIMEOUT_MS = 30_000             // 30 seconds
 const LOCK_DEBOUNCE_MS = 1_500             // 1.5 seconds
@@ -274,7 +274,7 @@ export class SessionManager {
    * Acquire write lock. Waits up to LOCK_MAX_WAIT_MS for existing lock to release.
    * Returns the lockId on success, throws on timeout.
    *
-   * Implements TIMORO_WRITE_LOCK_PROTOCOL.md — Acquiring the Lock section.
+   * Implements UNEVEN_WRITE_LOCK_PROTOCOL.md — Acquiring the Lock section.
    */
   async acquireLock(agentName: string): Promise<string> {
     // Wait for existing lock to release
@@ -330,7 +330,7 @@ export class SessionManager {
 
   /**
    * Release write lock. Must present matching lockId.
-   * Implements TIMORO_WRITE_LOCK_PROTOCOL.md — Releasing the Lock section.
+   * Implements UNEVEN_WRITE_LOCK_PROTOCOL.md — Releasing the Lock section.
    */
   releaseLock(lockId: string): void {
     const session = this.read()
@@ -395,7 +395,7 @@ export class SessionManager {
 
   /**
    * Execute a function with write lock held. Always releases in finally.
-   * Implements the agent pseudocode from TIMORO_WRITE_LOCK_PROTOCOL.md.
+   * Implements the agent pseudocode from UNEVEN_WRITE_LOCK_PROTOCOL.md.
    */
   async withLock<T>(agentName: string, fn: () => Promise<T>): Promise<T> {
     const lockId = await this.acquireLock(agentName)
@@ -412,7 +412,7 @@ export class SessionManager {
     return {
       sessionId: crypto.randomUUID(),
       startedAt: new Date().toISOString(),
-      timoroVersion: TIMORO_VERSION,
+      unevenVersion: UNEVEN_VERSION,
       projectRoot: process.cwd(),
       mode: 'development',
       autoFix: true,

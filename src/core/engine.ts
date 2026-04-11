@@ -1033,7 +1033,7 @@ export class Uneven extends EventEmitter {
 
       process.stdout.write('\n')
       process.stdout.write(
-        chalk.bold.yellow('  ⚡ TIMORO AUTO-FIX — Authorization Required\n')
+        chalk.bold.yellow('  ⚡ UNEVEN AUTO-FIX — Authorization Required\n')
       )
       process.stdout.write(chalk.dim('  ' + '─'.repeat(50) + '\n'))
       process.stdout.write(

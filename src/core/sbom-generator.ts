@@ -106,10 +106,10 @@ export class SBOMGenerator {
     const projectName    = packageJson?.name ?? path.basename(this.cwd)
     const projectVersion = packageJson?.version
 
-    let timoroVersion = '0.8.2'
+    let unevenVersion = '0.11.1'
     try {
-      const tpkg = await readJson(new URL('../../../package.json', import.meta.url).pathname)
-      timoroVersion = tpkg?.version ?? timoroVersion
+      const pkg = await readJson(new URL('../../../package.json', import.meta.url).pathname)
+      unevenVersion = pkg?.version ?? unevenVersion
     } catch { /* use default */ }
 
     const components: CycloneDXComponent[] = []
@@ -234,7 +234,7 @@ export class SBOMGenerator {
       version: 1,
       metadata: {
         timestamp: new Date().toISOString(),
-        tools: [{ vendor: 'Uneven', name: 'uneven-ai', version: timoroVersion }],
+        tools: [{ vendor: 'Uneven', name: 'uneven-ai', version: unevenVersion }],
         component: { type: 'application', name: projectName, version: projectVersion },
       },
       components,

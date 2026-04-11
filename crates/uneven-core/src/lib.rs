@@ -230,7 +230,7 @@ pub async fn external_infer(
 /// Native binding: Get engine version
 #[napi]
 pub fn get_version() -> String {
-    "0.1.0".to_string()
+    "0.11.1".to_string()
 }
 
 #[napi(object)]
@@ -243,7 +243,7 @@ pub struct EngineInfo {
 #[napi]
 pub fn get_engine_info() -> EngineInfo {
     EngineInfo {
-        version: "0.1.0".to_string(),
+        version: "0.11.1".to_string(),
         platform: std::env::consts::OS.to_string(),
     }
 }
