@@ -125,8 +125,8 @@ uneven-ai ci
 If you are on a machine with limited RAM (VPS, CI, container, low-end laptop), use an API provider. Uneven AI in API mode loads only the embeddings model and stays well under 512 MB:
 
 ```typescript
-// uneven-ai.config.ts — optimized for API + low memory
-const config: Uneven AIConfig = {
+// uneven.config.ts — optimized for API + low memory
+const config: UnevenConfig = {
   brain: {
     provider: 'claude',                        // or 'openai' / 'gemini'
     model: 'claude-haiku-4-5-20251001',        // smaller/cheaper model = lower latency
@@ -153,7 +153,7 @@ const config: Uneven AIConfig = {
 
 ## Configuration
 
-Create `uneven-ai.config.ts` in your project root:
+Create `uneven.config.ts` in your project root:
 
 ```typescript
 import { UnevenConfig } from 'uneven-ai'
@@ -186,7 +186,7 @@ const config: UnevenConfig = {
     target: 'http://localhost:3000',
   },
   log: {
-    path: './.uneven-ai/log.md',
+    path: './.uneven/log.md',
   },
 }
 
@@ -298,14 +298,14 @@ Pipeline steps:
 2. **Malware scan** — `uneven-ai scan --json`
 3. **Test suite** — `npm test`
 
-Exit code 0 = pass, exit code 1 = fail. Writes `.uneven-ai/ci-summary.json`.
+Exit code 0 = pass, exit code 1 = fail. Writes `.uneven/ci-summary.json`.
 
 ## Programmatic API
 
 ```typescript
-import { Uneven AI } from 'uneven-ai'
+import { Uneven } from 'uneven-ai'
 
-const ai = new Uneven AI({
+const ai = new Uneven({
   brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'npm run dev', autoFix: true },
@@ -379,7 +379,7 @@ Privacy is not a feature; it's our foundation.
 ## Production Mode
 
 ```typescript
-const config: Uneven AIConfig = {
+const config: UnevenConfig = {
   watch: {
     terminal: 'node dist/server.js',
     autoFix: false,      // NEVER auto-fix in production
@@ -396,7 +396,7 @@ Uneven AI becomes a **monitoring agent** — detects issues but never modifies c
 
 ## Log Format
 
-All findings are logged to `.uneven-ai/log.md`:
+All findings are logged to `.uneven/log.md`:
 
 ```markdown
 ## [10:32:14] Error Detected
@@ -446,8 +446,8 @@ New to Uneven AI? Follow the step-by-step guide to verify each feature works cor
 ## Contributing
 
 ```bash
-git clone https://github.com/kreivesler/uneven-ai-ai
-cd uneven-ai-ai
+git clone https://github.com/kreivesler/uneven
+cd uneven
 npm install
 npm run build
 npm test
@@ -457,15 +457,15 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide.
 
 ## Support & Issues
 
-- 🐛 [Report issues](https://github.com/kreivesler/uneven-ai-ai/issues)
+- 🐛 [Report issues](https://github.com/kreivesler/uneven/issues)
 - 📧 [Email support](mailto:contato@rileysolucoes.com.br)
-- 💬 [Discussions](https://github.com/kreivesler/uneven-ai-ai/discussions)
+- 💬 [Discussions](https://github.com/kreivesler/uneven/discussions)
 
 ---
 
 Built by **KR Riley Soluções** — a software engineering consultancy in Brazil.
 
-- 🌐 [uneven-ai.dev](https://uneven-ai.dev)
+- 🌐 [uneven.dev](https://uneven.dev)
 - 📧 [contact@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
 - 🐙 [GitHub](https://github.com/kreivesler)
 
