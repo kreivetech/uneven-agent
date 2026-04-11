@@ -172,6 +172,13 @@ jobs:
           files: prebuilds/**/*.node
           fail_on_unmatched_files: false
 
+      - name: Verify NPM_TOKEN
+        run: |
+          if [ -z "${{ secrets.NPM_TOKEN }}" ]; then
+            echo "::error::NPM_TOKEN secret is missing! GitHub Actions cannot publish to npm."
+            exit 1
+          fi
+
       - name: Publish to npm
         run: npm publish --access public
         env:
