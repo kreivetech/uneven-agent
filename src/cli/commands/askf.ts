@@ -137,7 +137,7 @@ export async function askfCommand(
     const config = await loadConfig({
       brain: {
         provider: options.provider as any,
-        model: options.model,
+        model: options.model ?? "",
       },
     })
 

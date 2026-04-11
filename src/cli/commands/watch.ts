@@ -20,7 +20,7 @@ export async function watchCommand(
   const config = await loadConfig({
     brain: {
       provider: options.provider as any,
-      model: options.model,
+      model: options.model ?? "",
     },
   })
   // Override the watch terminal command with the one passed on CLI

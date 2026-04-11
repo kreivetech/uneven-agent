@@ -18,7 +18,7 @@ export async function askCommand(
     const config = await loadConfig({
       brain: {
         provider: options.provider as any,
-        model: options.model,
+        model: options.model ?? "",
       },
     })
     const uneven = new Uneven(config)
