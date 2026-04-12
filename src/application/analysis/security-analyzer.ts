@@ -558,7 +558,7 @@ export class SecurityAnalyzer {
     // If npm audit --json is available, also surface its findings
     try {
       const { execSync } = await import('child_process')
-      const auditOutput = execSync('npm audit --json 2>/dev/null', {
+      const auditOutput = execSync('npm audit --json', {
         cwd: process.cwd(),
         timeout: 15000,
         encoding: 'utf-8',

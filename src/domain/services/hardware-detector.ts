@@ -89,11 +89,20 @@ export class HardwareDetector {
         }
       }
     } catch (err) {
-      // 2. Fallback: Check for any GPU via lspci
+      // 2. Fallback: Check for any GPU via platform-specific tools
       try {
-        const { stdout: lspciOut } = await execAsync('lspci | grep -i vga')
-        if (lspciOut.toLowerCase().includes('nvidia')) {
-           this.logger.debug('HardwareDetector: NVIDIA card seen via lspci, but drivers might be missing.')
+        if (process.platform === 'win32') {
+          // Windows: use wmic or powershell
+          const { stdout: wmicOut } = await execAsync('wmic path win32_VideoController get name')
+          if (wmicOut.toLowerCase().includes('nvidia')) {
+            this.logger.debug('HardwareDetector: NVIDIA card seen via wmic, but drivers might be missing.')
+          }
+        } else {
+          // Linux: use lspci
+          const { stdout: lspciOut } = await execAsync('lspci 2>/dev/null | grep -i vga || true')
+          if (lspciOut.toLowerCase().includes('nvidia')) {
+             this.logger.debug('HardwareDetector: NVIDIA card seen via lspci, but drivers might be missing.')
+          }
         }
       } catch { /* ignore */ }
     }

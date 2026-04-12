@@ -35,6 +35,12 @@ const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 // Project root is two levels up from dist/core/ (or src/core/ in dev)
 const projectRoot = resolve(__dirname, '../../')
 
+const devBinary = platform === 'win32' 
+  ? 'target/release/uneven_core.dll' 
+  : platform === 'darwin' 
+    ? 'target/release/libuneven_core.dylib' 
+    : 'target/release/libuneven_core.so'
+
 const bindingPaths = [
   // 1. Pre-built binary bundled in npm package (primary — no Rust required)
   join(projectRoot, `prebuilds/${platformKey}/uneven_core.node`),
@@ -42,9 +48,7 @@ const bindingPaths = [
   join(projectRoot, 'build/Release/uneven_core.node'),
   join(projectRoot, 'build/Debug/uneven_core.node'),
   // 3. cargo build output (development)
-  join(projectRoot, 'target/release/libuneven_core.so'),
-  join(projectRoot, 'target/release/libuneven_core.dylib'),
-  join(projectRoot, 'target/release/uneven_core.dll'),
+  join(projectRoot, devBinary),
 ]
 
 let loadedFrom: string | null = null
