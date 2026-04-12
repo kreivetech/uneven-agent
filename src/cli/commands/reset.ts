@@ -6,8 +6,8 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
-import { SessionManager } from '../../core/session.js'
-import { IncrementalIndex } from '../../core/incremental-index.js'
+import { SessionManager } from '../../domain/index.js'
+import { IncrementalIndex } from '../../application/index.js'
 
 export async function resetCommand(): Promise<void> {
   const spinner = ora('Resetting Uneven...').start()
@@ -15,7 +15,7 @@ export async function resetCommand(): Promise<void> {
   try {
     const timroDir = path.join(process.cwd(), '.uneven')
 
-    // Emergency lock release (per TIMORO_WRITE_LOCK_PROTOCOL.md)
+    // Emergency lock release (per UNEVEN_WRITE_LOCK_PROTOCOL.md)
     const session = new SessionManager()
     session.emergencyReleaseLock()
 

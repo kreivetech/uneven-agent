@@ -1,25 +1,25 @@
 {
-  "sessionId": "e3cfb129-83df-47d7-935b-c4988dfb41d8",
-  "startedAt": "2026-04-07T11:12:48.437Z",
-  "timoroVersion": "0.1.0",
-  "projectRoot": "/home/kreive/Documentos/back-end/timoro-llm",
+  "sessionId": "8c775bdd-09d5-4395-a544-9de07a30c1d5",
+  "startedAt": "2026-04-12T17:51:37.773Z",
+  "unevenVersion": "0.11.1",
+  "projectRoot": "/home/kreive/Documentos/back-end/uneven-ai",
   "mode": "development",
   "autoFix": true,
   "confirmBeforeFix": false,
   "alertOnly": false,
   "knowledge": {
-    "lastIndexedAt": "2026-04-07T11:12:48.527Z",
+    "lastIndexedAt": null,
     "indexedDirs": [
-      "examples/knowledge"
+      "./src"
     ],
     "indexedFiles": [],
     "indexedUrls": [],
     "dbConnected": false,
-    "staleness": "fresh"
+    "staleness": "unknown"
   },
   "brain": {
-    "provider": "local",
-    "model": "llama3.2",
+    "provider": "gemini",
+    "model": "gemini-2.0-flash",
     "ready": true
   },
   "watcher": {

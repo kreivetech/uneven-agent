@@ -5,6 +5,20 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-04-12
+
+### Changed — Pure Clean Architecture Refactor (Stages 1 & 2)
+
+- **TypeScript Layer**: Complete migration of `src/core` to a modular 3-layer architecture:
+    - `src/domain/`: Core business entities, index planners, and safety guards.
+    - `src/application/`: High-level orchestration, security analyzers, and fix engines.
+    - `src/infrastructure/`: Low-level adapters including IO, DB loaders, terminal watchers, and the native bridge.
+- **Rust Core**: Refactored `crates/uneven-core` into modular domain, application, and infrastructure modules for enhanced maintainability and feature isolation.
+- **Barrels**: Introduced central entry points (`index.ts`) for each layer to standardize internal imports and discourage deep module coupling.
+- **Licensing**: Refined the license gate with refined error reporting and direct exports for core verification functions.
+- **Stability**: Fixed over 100 broken relative imports across the CLI and core engine caused by the directory structure changes.
+- **Build System**: Standardized on absolute paths for internal tooling stability across various Node.js environments.
+
 ## [0.7.3] - 2026-04-09
 
 ### Fixed — complete audit of unreviewed modules

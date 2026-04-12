@@ -8,7 +8,9 @@ import * as path from 'path'
 import * as readline from 'readline/promises'
 import chalk from 'chalk'
 import ora from 'ora'
-import { saveConfig } from '../../core/config-loader.js'
+import { saveConfig } from '../../infrastructure/index.js'
+import { HardwareDetector } from '../../domain/index.js'
+import { Logger } from '../../infrastructure/index.js'
 import { t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS } from '../theme.js'
 
 // ─── HuggingFace model URLs ───────────────────────────────────────────────────
@@ -16,17 +18,17 @@ import { t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS 
 const EMBEDDING_FILES = [
   {
     url: 'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/model.safetensors',
-    dest: 'models/embeddings/model.safetensors',
+    dest: '.uneven/models/embeddings/model.safetensors',
     size: '~90 MB',
   },
   {
     url: 'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json',
-    dest: 'models/embeddings/tokenizer.json',
+    dest: '.uneven/models/embeddings/tokenizer.json',
     size: '~700 KB',
   },
   {
     url: 'https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/config.json',
-    dest: 'models/embeddings/config.json',
+    dest: '.uneven/models/embeddings/config.json',
     size: '~1 KB',
   },
 ]
@@ -34,12 +36,12 @@ const EMBEDDING_FILES = [
 const LLAMA_FILES = [
   {
     url: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q8_0.gguf',
-    dest: 'models/llama-3.2-1b-q8.gguf',
+    dest: '.uneven/models/llama-3.2-1b-q8.gguf',
     size: '~1.4 GB',
   },
   {
     url: 'https://huggingface.co/unsloth/Llama-3.2-1B-Instruct/resolve/main/tokenizer.json',
-    dest: 'models/llama-3.2-1b-q8-tokenizer.json',
+    dest: '.uneven/models/llama-3.2-1b-q8-tokenizer.json',
     size: '~1.7 MB',
   },
 ]
@@ -106,7 +108,7 @@ const config: UnevenConfig = {
   },
 
   log: {
-    path: './.uneven/log.md',
+    path: './.uneven/logs/main.md',
     append: true,
     includeTimestamp: true,
     includeDiff: true,
@@ -184,6 +186,24 @@ export async function initCommand(): Promise<void> {
 
   box.header(version)
 
+  // ── Step 0: Hardware Diagnostic ────────────────────────────────────────────
+  // ── Step 0: Hardware Diagnostic ────────────────────────────────────────────
+  const diagnosticDir = path.join(process.cwd(), '.uneven')
+  const diagnosticLogger = new Logger(path.join(diagnosticDir, 'logs', 'init.md'))
+  const detector = new HardwareDetector(diagnosticLogger)
+  const hardware = await detector.detectSystem()
+  
+  if (hardware.isWeakSystem) {
+    warn('Low hardware detected!')
+    info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB`)
+    hint(hardware.recommendation)
+    blank()
+  } else {
+    ok('Hardware diagnostic: System meets recommended standards.')
+    info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB | GPU: ${hardware.gpu.detected ? hardware.gpu.name : 'None detected'}`)
+    blank()
+  }
+
   console.log(t.crystal('  Welcome! Let\'s set up Uneven for your project.'))
   console.log(t.dim('  This will only take a moment.'))
   console.log()
@@ -192,18 +212,20 @@ export async function initCommand(): Promise<void> {
   const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
   await fs.mkdir('.uneven', { recursive: true })
   await fs.mkdir('.uneven/cache', { recursive: true })
-  await fs.mkdir('models', { recursive: true })
-  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.uneven/ and models/)'))
+  await fs.mkdir('.uneven/models', { recursive: true })
+  await fs.mkdir('.uneven/logs', { recursive: true })
+  await fs.mkdir('uneven-reports', { recursive: true }) // Visible folder for user results
+  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
   // ── Step 2: choose brain ───────────────────────────────────────────────────
   section('Which brain should power Uneven?')
 
   const providers = [
-    { key: '1', id: 'local',  label: 'Local LLM',    note: `${chalk.green('Recomendado:')} 100% Privado e Grátis — não requer API Key` },
-    { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recomendada:')} Google AI — requer API Key (melhor custo-benefício)` },
-    { key: '3', id: 'ollama', label: 'Ollama',       note: 'Local customizável — requer API do Ollama e carregar o modelo' },
-    { key: '4', id: 'openai', label: 'OpenAI',       note: 'Alternativa paga — requer API Key e créditos ativos' },
-    { key: '5', id: 'claude', label: 'Claude',       note: 'Custo elevado / Taxas adicionais — requer API Key e saldo' },
+    { key: '1', id: 'local',  label: 'Local LLM',    note: `${chalk.green('Recommended:')} 100% Private and Free — no API Key required` },
+    { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recommended:')} Google AI — requires API Key (best value)` },
+    { key: '3', id: 'ollama', label: 'Ollama',       note: 'Customizable local — requires Ollama API and loading the model' },
+    { key: '4', id: 'openai', label: 'OpenAI',       note: 'Paid alternative — requires API Key and active credits' },
+    { key: '5', id: 'claude', label: 'Claude',       note: 'High cost / Additional fees — requires API Key and balance' },
   ]
 
   for (const p of providers) {
@@ -228,11 +250,11 @@ export async function initCommand(): Promise<void> {
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
 
   // ── Step 3: config file ────────────────────────────────────────────────────
-  const configPath = path.join(process.cwd(), 'uneven.config.ts')
-  if (await fileExists(configPath)) {
+  const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
+  if (await fileExists(newConfigPath)) {
     warn('uneven.config.ts already exists — keeping it')
   } else {
-    await fs.writeFile(configPath, makeConfig(provider))
+    await fs.writeFile(newConfigPath, makeConfig(provider))
     ok('uneven.config.ts created')
   }
 
@@ -250,14 +272,14 @@ export async function initCommand(): Promise<void> {
       temperature: 0.3, 
       maxTokens: 2048,
       local: {
-        threads: 4,
+        threads: 2,
         gpuLayers: 32,
         unloadTimeout: 10
       }
     },
     knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
-    log: { path: './.uneven/log.md' },
+    log: { path: './.uneven/logs/main.md' },
   })
   ok('Runtime config saved to .uneven/config.json')
 

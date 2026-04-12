@@ -1,8 +1,8 @@
-import { Uneven } from '../../core/engine.js'
-import { getNativeVersion } from '../../core/bridge.js'
+import { Uneven } from '../../application/index.js'
+import { getNativeVersion } from '../../infrastructure/index.js'
 import chalk from 'chalk'
-import { HardwareDetector } from '../../core/hardware-detector.js'
-import { Logger } from '../../core/logger/index.js'
+import { HardwareDetector } from '../../domain/index.js'
+import { Logger } from '../../infrastructure/index.js'
 
 export async function infoAction() {
   console.log(chalk.bold.cyan('\n🛰️  UNEVEN AI — SYSTEM DIAGNOSTICS\n'))

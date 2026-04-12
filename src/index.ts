@@ -4,8 +4,13 @@
  * Main entry point for using Uneven programmatically
  */
 
-export { Uneven } from './core/engine.js'
-export { Logger } from './core/logger/index.js'
+import { Uneven } from './application/index.js'
+import { Logger } from './infrastructure/index.js'
+import { getNativeVersion, isNativeAvailable } from './infrastructure/index.js'
+import { FileWatcher } from './infrastructure/index.js'
+
+export { Uneven, Logger, getNativeVersion, isNativeAvailable, FileWatcher }
+
 export type {
   BrainConfig,
   KnowledgeConfig,
@@ -23,7 +28,4 @@ export type {
   UnevenEventHandler,
 } from '../types/index.js'
 
-// Re-export commonly used classes and types
-export { getNativeVersion, isNativeAvailable } from './core/bridge.js'
-export { FileWatcher } from './core/file-watcher.js'
-export type { FileEvent, FileWatcherOptions } from './core/file-watcher.js'
+export type { FileEvent, FileWatcherOptions } from './infrastructure/index.js'

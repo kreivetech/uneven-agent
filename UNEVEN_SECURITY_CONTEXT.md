@@ -185,7 +185,7 @@ Immediately refuse and log the request if asked to:
 Refusal response format:
 ```
 [uneven-ai/security] Request blocked: <reason>.
-This action falls outside the permitted operational scope defined in TIMORO_SECURITY_CONTEXT.md.
+This action falls outside the permitted operational scope defined in UNEVEN_SECURITY_CONTEXT.md.
 ```
 
 ---
@@ -211,7 +211,7 @@ const ai = new Uneven AI({
   brain: { provider: 'local', model: 'llama3.2' },
   knowledge: {
     dirs: ['./src'],
-    files: ['./TIMORO_SECURITY_CONTEXT.md'], // <- load this file
+    files: ['./UNEVEN_SECURITY_CONTEXT.md'], // <- load this file
   },
   watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false },
   log: { path: './.uneven-ai/log.md' },

@@ -1,0 +1,6 @@
+export { check, activate, status } from './manager.js'
+export * as LicenseManager from './manager.js'
+export { parseKey } from './verifier.js'
+export { readLicense, clearLicense } from './storage.js'
+export { getMachineId } from './fingerprint.js'
+export { requirePro } from './gate.js'

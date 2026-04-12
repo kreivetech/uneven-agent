@@ -6,8 +6,8 @@ import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
 import * as fs from 'fs/promises'
-import { MalwareScanner, MaliciousFinding, ScanResult } from '../../core/malware-scanner.js'
-import { Logger } from '../../core/logger/index.js'
+import { MalwareScanner, MaliciousFinding, ScanResult } from '../../application/index.js'
+import { Logger } from '../../infrastructure/index.js'
 
 type ChalkFn = (s: string) => string
 
@@ -48,12 +48,12 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
   const scanDir = options.dir ?? './src'
   const dirs = [scanDir, 'package.json'].filter(Boolean)
   const projectRoot = process.cwd()
-  const timoro_dir = path.join(projectRoot, '.uneven')
+  const uneven_dir = path.join(projectRoot, '.uneven')
 
-  await fs.mkdir(timoro_dir, { recursive: true })
+  await fs.mkdir(uneven_dir, { recursive: true })
 
   const spinner = ora('Scanning for malicious code patterns...').start()
-  const logger = new Logger(path.join(timoro_dir, 'scan.log.md'))
+  const logger = new Logger(path.join(uneven_dir, 'logs', 'scan.log.md'))
 
   try {
     const scanner = new MalwareScanner(logger)
@@ -117,7 +117,9 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
 
     // ── Report ───────────────────────────────────────────────────────────────
     if (options.report !== undefined && options.report !== false) {
-      await generateMalwareReport(result, timoro_dir, scanDir)
+      const reportDir = path.join(projectRoot, 'uneven-reports', 'malware-scans')
+      await fs.mkdir(reportDir, { recursive: true })
+      await generateMalwareReport(result, reportDir, scanDir)
     }
 
     // Exit 1 when critical or high findings exist so CI fails correctly
@@ -143,7 +145,7 @@ async function generateMalwareReport(
   const date = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
 
   // Convert to SecurityFinding format for SecurityReporter reuse
-  const { SecurityReporter } = await import('../../core/security-reporter.js')
+  const { SecurityReporter } = await import('../../application/index.js')
   const reporter = new SecurityReporter(outputDir)
 
   const secFindings = result.findings.map(f => ({

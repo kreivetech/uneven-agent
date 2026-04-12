@@ -7,7 +7,8 @@
  */
 
 import ora from 'ora'
-import * as LicenseManager from '../../core/license/manager.js'
+import { license } from '../../infrastructure/index.js'
+const { LicenseManager } = license
 import { t, box, section, ok, fail, info, hint, blank } from '../theme.js'
 
 export async function licenseActivateCommand(key: string): Promise<void> {

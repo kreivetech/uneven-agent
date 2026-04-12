@@ -15,7 +15,7 @@ import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../core/config-loader.js'
+import { loadConfig } from '../../infrastructure/index.js'
 import { t, blank, info } from '../theme.js'
 
 // ─── File block parser ────────────────────────────────────────────────────────
@@ -99,8 +99,9 @@ END_FILE_${sessionId}
 
 Rules:
 - Use relative paths (e.g. index.html, src/server.ts)
-- Include the full file content between the code fences
-- You can create multiple files — repeat the FILE_${sessionId}/END_FILE_${sessionId} block for each
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
 - After all files, add a short explanation of what was created
 - If no file creation is needed, answer normally
 
@@ -127,19 +128,16 @@ export async function askfCommand(
   question: string,
   options: { provider?: string; model?: string } = {}
 ): Promise<void> {
-  const { requirePro } = await import('../../core/license/gate.js')
-  await requirePro()
+  const { license } = await import('../../infrastructure/index.js')
+  await license.requirePro()
 
   const sessionId = Math.random().toString(36).substring(2, 8).toUpperCase()
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
-    const config = await loadConfig({
-      brain: {
-        provider: options.provider as any,
-        model: options.model ?? "",
-      },
-    })
+    const config = await loadConfig()
+    if (options.provider) config.brain.provider = options.provider as any
+    if (options.model) config.brain.model = options.model
 
     const uneven = new Uneven(config)
     await uneven.init()
@@ -161,8 +159,11 @@ export async function askfCommand(
       console.log(t.dim('  └─ Done'))
     }
 
-    // Parse for file blocks
-    const files = parseFilesWithId(fullAnswer, sessionId)
+    // Parse for file blocks (try ID-based markers first, then fallback to standard markdown blocks)
+    let files = parseFilesWithId(fullAnswer, sessionId)
+    if (files.length === 0) {
+      files = parseFiles(fullAnswer)
+    }
 
     if (files.length > 0) {
       blank()

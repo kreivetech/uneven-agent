@@ -1,7 +1,7 @@
 /**
- * Timoro — Interactive Demo
+ * Uneven — Interactive Demo
  *
- * This script demonstrates the full Timoro pipeline:
+ * This script demonstrates the full Uneven pipeline:
  * 1. Initialize engine
  * 2. Index the sample knowledge base in examples/knowledge/
  * 3. Ask questions and get AI-powered answers
@@ -10,16 +10,16 @@
  *   npx ts-node examples/demo.ts
  *
  * Or with a compiled build:
- *   node -e "require('./dist/index').Timoro" && node examples/demo-compiled.js
+ *   node -e "require('./dist/index').Uneven" && node examples/demo-compiled.js
  */
 
-import { Timoro } from '../src'
-import type { TimoroConfig } from '../types'
+import { Uneven } from '../src'
+import type { UnevenConfig } from '../types'
 import * as readline from 'readline'
 
 // ─── Configuration ────────────────────────────────────────────────────────────
 
-const config: TimoroConfig = {
+const config: UnevenConfig = {
   brain: {
     // Change to 'openai', 'claude', 'gemini', or 'ollama' for real inference
     provider: 'local',
@@ -30,7 +30,7 @@ const config: TimoroConfig = {
     dirs: ['examples/knowledge'],
   },
   log: {
-    path: '.timoro/demo-log.md',
+    path: '.uneven/demo-log.md',
     append: false,
     includeTimestamp: true,
   },
@@ -65,22 +65,22 @@ async function ask(rl: readline.Interface, prompt: string): Promise<string> {
 async function runDemo(): Promise<void> {
   print('')
   print(separator('═'))
-  print('  TIMORO — Autonomous Local Development Agent')
+  print('  UNEVEN — Autonomous Local Development Agent')
   print('  Interactive Demo')
   print(separator('═'))
   print('')
 
-  const timoro = new Timoro(config)
+  const uneven = new Uneven(config)
 
   // Step 1: Initialize
   print('[ Step 1 ] Initializing engine...')
-  await timoro.init()
+  await uneven.init()
   print('✓ Engine ready\n')
 
   // Step 2: Index knowledge base
   print('[ Step 2 ] Indexing knowledge base (examples/knowledge/)...')
   print('  Files: project.md, auth-service.ts, bugs.md')
-  await timoro.index()
+  await uneven.index()
   print('✓ Knowledge base indexed\n')
 
   // Step 3: Interactive Q&A
@@ -113,7 +113,7 @@ async function runDemo(): Promise<void> {
 
       try {
         print('')
-        const answer = await timoro.ask(question)
+        const answer = await uneven.ask(question)
         print(separator('-'))
         print(`💡 Answer:\n\n${answer}`)
         print(separator('-'))
@@ -130,7 +130,7 @@ async function runDemo(): Promise<void> {
       print(separator('-'))
 
       try {
-        const answer = await timoro.ask(question)
+        const answer = await uneven.ask(question)
         print(`💡 ${answer}`)
       } catch (err) {
         print(`✗ ${err instanceof Error ? err.message : String(err)}`)
@@ -152,10 +152,10 @@ async function runDemo(): Promise<void> {
   print('  Demo complete!')
   print('')
   print('  Next steps:')
-  print('  • Edit timoro.config.ts and set provider: "claude" or "openai"')
-  print('  • Run: timoro index --dir ./src')
-  print('  • Run: timoro ask "How does my auth middleware work?"')
-  print('  • Run: timoro watch --command "npm run dev"')
+  print('  • Edit uneven.config.ts and set provider: "claude" or "openai"')
+  print('  • Run: uneven index --dir ./src')
+  print('  • Run: uneven ask "How does my auth middleware work?"')
+  print('  • Run: uneven watch --command "npm run dev"')
   print(separator('═'))
   print('')
 }

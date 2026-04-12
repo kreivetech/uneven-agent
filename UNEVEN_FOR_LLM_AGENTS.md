@@ -198,8 +198,8 @@ const ai = new Uneven AI({
   knowledge: {
     dirs: ['./src'],
     files: [
-      './TIMORO_SECURITY_CONTEXT.md',
-      './TIMORO_FOR_LLM_AGENTS.md', // <- this file
+      './UNEVEN_SECURITY_CONTEXT.md',
+      './UNEVEN_FOR_LLM_AGENTS.md', // <- this file
     ],
   },
   watch: { terminal: 'npm run dev', autoFix: true },

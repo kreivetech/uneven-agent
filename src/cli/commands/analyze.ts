@@ -16,13 +16,13 @@ import ora from 'ora'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as readline from 'readline/promises'
-import { DataAnalyst, isSafeQuery } from '../../core/data-analyst.js'
-import { ExcelExporter } from '../../core/excel-exporter.js'
-import { DashboardGenerator } from '../../core/dashboard-generator.js'
-import { ReportPackager } from '../../core/report-packager.js'
-import { Logger } from '../../core/logger/index.js'
-import { acquireLock } from '../../core/process-lock.js'
-import { AnalystJobManager } from '../../core/analyst-job-manager.js'
+import { DataAnalyst, isSafeQuery } from '../../application/index.js'
+import { ExcelExporter } from '../../application/index.js'
+import { DashboardGenerator } from '../../application/index.js'
+import { ReportPackager } from '../../application/index.js'
+import { Logger } from '../../infrastructure/index.js'
+import { acquireLock } from '../../infrastructure/index.js'
+import { AnalystJobManager } from '../../application/index.js'
 
 export interface AnalyzeOptions {
   db?: string
@@ -31,12 +31,12 @@ export interface AnalyzeOptions {
 }
 
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
-  const { requirePro } = await import('../../core/license/gate.js')
-  await requirePro()
+  const { license } = await import('../../infrastructure/index.js')
 
-  const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.TIMORO_DB_URL
+  const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
 
-  const logger = new Logger(path.join(process.cwd(), '.uneven', 'analyze.log.md'))
+  const logger = new Logger(path.join(process.cwd(), '.uneven', 'logs', 'analyze.log.md'))
+  await license.requirePro()
   const jobManager = new AnalystJobManager(logger)
 
   if (options.clearCache) {
@@ -56,7 +56,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
 
   // Output directory for reports
   const sessionId = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  const reportDir = path.join(process.cwd(), 'reports', sessionId)
+  const reportDir = path.join(process.cwd(), 'uneven-reports', 'analysis', sessionId)
   await fs.mkdir(reportDir, { recursive: true })
 
   const analyst = new DataAnalyst(logger)
@@ -407,8 +407,8 @@ async function runBatchDashboard(
   spinner.succeed(chalk.green(`Batch Job Complete: ${results.length} tables analyzed.`))
 
   if (results.length > 0) {
-    const dashGen = new (await import('../../core/dashboard-generator.js')).DashboardGenerator()
-    const packager = new (await import('../../core/report-packager.js')).ReportPackager()
+    const dashGen = new (await import('../../application/index.js')).DashboardGenerator()
+    const packager = new (await import('../../application/index.js')).ReportPackager()
     
     process.stdout.write(chalk.dim('\n  Consolidating results into dashboard…'))
     

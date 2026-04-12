@@ -1,6 +1,6 @@
 # Uneven AI Session Handshake Protocol
 
-> **Purpose:** Define the `TIMORO_SESSION.json` contract — a machine-readable snapshot of the
+> **Purpose:** Define the `UNEVEN_SESSION.json` contract — a machine-readable snapshot of the
 > current Uneven AI session state. LLM agents must read this file before taking any action in a
 > project where Uneven AI is installed. It eliminates context inference and prevents the agent
 > from hallucinating session state.
@@ -123,7 +123,7 @@ interface Uneven AISession {
   "knowledge": {
     "lastIndexedAt": "2025-04-07T13:55:00.000Z",
     "indexedDirs": ["./src"],
-    "indexedFiles": ["./TIMORO_SECURITY_CONTEXT.md", "./TIMORO_FOR_LLM_AGENTS.md"],
+    "indexedFiles": ["./UNEVEN_SECURITY_CONTEXT.md", "./UNEVEN_FOR_LLM_AGENTS.md"],
     "indexedUrls": [],
     "dbConnected": true,
     "staleness": "fresh"

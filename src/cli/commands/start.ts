@@ -7,7 +7,7 @@
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel } from '../../core/config-loader.js'
+import { loadConfig, brainLabel } from '../../infrastructure/index.js'
 
 export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Uneven...').start()

@@ -7,8 +7,8 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { GitManager } from '../../core/git-manager.js'
-import { Logger } from '../../core/logger/index.js'
+import { GitManager } from '../../infrastructure/index.js'
+import { Logger } from '../../infrastructure/index.js'
 
 export async function undoCommand(options: {
   commit?: string

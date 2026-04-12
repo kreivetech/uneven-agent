@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Timoro — CLI Demo Script
+# Uneven — CLI Demo Script
 #
-# Demonstrates the full pipeline using the Timoro CLI.
+# Demonstrates the full pipeline using the Uneven CLI.
 # Run from the project root: bash examples/demo.sh
 
 set -e
 
-TIMORO="node dist/cli/index.js"
+UNEVEN="node dist/cli/index.js"
 KNOWLEDGE_DIR="examples/knowledge"
 SEP="────────────────────────────────────────────────────────────"
 
 echo ""
 echo "════════════════════════════════════════════════════════════"
-echo "  TIMORO — Autonomous Local Development Agent"
+echo "  UNEVEN — Autonomous Local Development Agent"
 echo "  CLI Demo"
 echo "════════════════════════════════════════════════════════════"
 echo ""
@@ -26,7 +26,7 @@ fi
 # Step 2: Init
 echo "[ Step 1 ] Initialize"
 echo "$SEP"
-$TIMORO init
+$UNEVEN init
 echo ""
 
 # Step 3: Index sample knowledge base
@@ -34,7 +34,7 @@ echo "[ Step 2 ] Index sample knowledge base"
 echo "$SEP"
 echo "Indexing: $KNOWLEDGE_DIR"
 echo ""
-$TIMORO index --dir "$KNOWLEDGE_DIR" 2>&1 | grep -v "^\[DEBUG\]" || true
+$UNEVEN index --dir "$KNOWLEDGE_DIR" 2>&1 | grep -v "^\[DEBUG\]" || true
 echo ""
 
 # Step 4: Ask questions
@@ -52,7 +52,7 @@ questions=(
 for q in "${questions[@]}"; do
   echo "❓ $q"
   echo "────────────────────────────────────────────────────────────"
-  $TIMORO ask "$q" 2>/dev/null || $TIMORO ask "$q"
+  $UNEVEN ask "$q" 2>/dev/null || $UNEVEN ask "$q"
   echo ""
   echo ""
   read -r -p "Press ENTER for next question..." </dev/tty
@@ -62,20 +62,20 @@ done
 # Step 5: Security scan
 echo "[ Step 4 ] Run security analysis on sample files"
 echo "$SEP"
-$TIMORO pentest
+$UNEVEN pentest
 echo ""
 
 # Step 6: View log
 echo "[ Step 5 ] Show activity log"
 echo "$SEP"
-$TIMORO log 2>/dev/null | head -40
+$UNEVEN log 2>/dev/null | head -40
 echo ""
 
 # Done
 echo "════════════════════════════════════════════════════════════"
 echo "  Demo complete!"
 echo ""
-echo "  Configure your AI provider in timoro.config.ts:"
+echo "  Configure your AI provider in uneven.config.ts:"
 echo "    provider: 'claude'   → set ANTHROPIC_API_KEY"
 echo "    provider: 'openai'   → set OPENAI_API_KEY"
 echo "    provider: 'ollama'   → start Ollama locally"

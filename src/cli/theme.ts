@@ -36,7 +36,7 @@ function pad(str: string, total: number): string {
 export const box = {
   /** Full-width branded header box */
   header(version: string): void {
-    const line1 = `◈  T I M O R O   ${version}`
+    const line1 = `◈  U N E V E N   A I   ${version}`
     const line2 = `autonomous development agent`
     console.log()
     console.log(t.accent(`  ╭${'─'.repeat(W)}╮`))

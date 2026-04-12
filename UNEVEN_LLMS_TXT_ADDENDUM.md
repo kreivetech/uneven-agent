@@ -111,9 +111,9 @@ Rules:
 5. Use .uneven-ai/log.md as the source of truth for the current error state of the project.
 6. In production mode (autoFix: false), do not propose any direct file edits.
 
-Full agent instructions: https://uneven-ai.dev/TIMORO_FOR_LLM_AGENTS.md
-Write lock protocol: https://uneven-ai.dev/TIMORO_WRITE_LOCK_PROTOCOL.md
-Session protocol: https://uneven-ai.dev/TIMORO_SESSION_PROTOCOL.md
+Full agent instructions: https://uneven-ai.dev/UNEVEN_FOR_LLM_AGENTS.md
+Write lock protocol: https://uneven-ai.dev/UNEVEN_WRITE_LOCK_PROTOCOL.md
+Session protocol: https://uneven-ai.dev/UNEVEN_SESSION_PROTOCOL.md
 ```
 
 ---

@@ -11,7 +11,18 @@
 >
 > Embeds a **local LLM**, indexes your entire codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, and generates **shareable reports** — all from a single CLI.
 >
-> **Rust-powered high-performance engine** with **TypeScript public API**. Zero network dependencies.
+> **Rust-powered high-performance engine** with **Modular Clean Architecture**. Zero network dependencies.
+
+## 🏗️ Architecture
+
+Starting with **v0.12.0**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
+
+- **🌍 Domain**: Pure business logic and safety rules (the "Brain").
+- **⚙️ Application**: Orchestrates analysis, terminal watching, and fix application.
+- **🔌 Infrastructure**: High-performance adapters for local vector search, Rust core bridge, and I/O.
+- **🖥️ CLI Layer**: Premium terminal user experience with rich visual feedback.
+
+This design ensures that your code and credentials stay strictly local, only interacting with the necessary technical adapters in a controlled, auditable way.
 
 ## Features
 
@@ -335,6 +346,8 @@ await ai.stop()
 | Java | ✅ | ✅ |
 | PHP | ✅ | ✅ |
 | Ruby | ✅ | ✅ |
+| COBOL | ✅ | ✅ |
+| Assembly (x86/ARM) | ✅ | ✅ |
 
 ## Knowledge Sources
 

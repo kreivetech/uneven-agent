@@ -9,11 +9,11 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { execSync } from 'child_process'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../core/config-loader.js'
-import { SecurityReporter } from '../../core/security-reporter.js'
-import { TestRunner } from '../../core/test-runner.js'
-import { Logger } from '../../core/logger/index.js'
-import { acquireLock } from '../../core/process-lock.js'
+import { loadConfig } from '../../infrastructure/index.js'
+import { SecurityReporter } from '../../application/index.js'
+import { TestRunner } from '../../application/index.js'
+import { Logger } from '../../infrastructure/index.js'
+import { acquireLock } from '../../infrastructure/index.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -78,8 +78,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   process.env.FORCE_COLOR = '0'
   process.env.CHALK_LEVEL = '0'
 
-  const { requirePro } = await import('../../core/license/gate.js')
-  await requirePro()
+  const { license } = await import('../../infrastructure/index.js')
 
   const releaseLock = await acquireLock('ci')
   const startedAt = Date.now()
@@ -91,6 +90,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   await fs.mkdir(uneven_dir, { recursive: true })
 
   const logger = new Logger(path.join(uneven_dir, 'ci.log.md'))
+  await license.requirePro()
   const steps: StepResult[] = []
   let overallPassed = true
 
@@ -339,8 +339,8 @@ async function finishCi(
 
 function emitGitHubSummaryLine(icon: string, name: string, detail: string) {
   // Append to step summary via env var (will be written at end)
-  process.env.__TIMORO_GH_LINES =
-    (process.env.__TIMORO_GH_LINES ?? '') + `| ${icon} | ${name} | ${detail} |\n`
+  process.env.__UNEVEN_GH_LINES =
+    (process.env.__UNEVEN_GH_LINES ?? '') + `| ${icon} | ${name} | ${detail} |\n`
 }
 
 async function writeGitHubStepSummary(

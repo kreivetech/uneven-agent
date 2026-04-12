@@ -1,0 +1,233 @@
+/**
+ * Native bridge to Rust core via napi-rs
+ *
+ * ESM-compatible: uses createRequire to load the .node binary
+ * (Node.js native addons are CommonJS by nature and cannot be dynamic import()'d).
+ *
+ * Binary resolution order:
+ *   1. prebuilds/{platform}-{arch}/uneven_core.node  ← npm install (no Rust needed)
+ *   2. build/Release/uneven_core.node                ← local build (napi build)
+ *   3. build/Debug/uneven_core.node                  ← local debug build
+ */
+
+import { createRequire } from 'module'
+import { resolve, dirname, join } from 'path'
+import { fileURLToPath } from 'url'
+import { withTimeout } from '../utils/timeout.js'
+
+// ─── Timeout budgets ──────────────────────────────────────────────────────────
+// Embedding: fast pass through the model — 2 min covers cold-start on CPU
+const LLM_EMBED_TIMEOUT_MS  = 120_000
+// Inference: generating 300-500 tokens on CPU — 3 min
+const LLM_INFER_TIMEOUT_MS  = 180_000
+// External API calls: network round-trip + generation — 60 s
+const LLM_EXTERNAL_TIMEOUT_MS = 60_000
+
+const require = createRequire(import.meta.url)
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
+let nativeBinding: any = null
+
+const platform: string = process.platform  // 'linux' | 'darwin' | 'win32'
+const arch: string = process.arch          // 'x64' | 'arm64'
+const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
+
+// Project root is two levels up from dist/core/ (or src/core/ in dev)
+const projectRoot = resolve(__dirname, '../../')
+
+const bindingPaths = [
+  // 1. Pre-built binary bundled in npm package (primary — no Rust required)
+  join(projectRoot, `prebuilds/${platformKey}/uneven_core.node`),
+  // 2. napi build output
+  join(projectRoot, 'build/Release/uneven_core.node'),
+  join(projectRoot, 'build/Debug/uneven_core.node'),
+  // 3. cargo build output (development)
+  join(projectRoot, 'target/release/libuneven_core.so'),
+  join(projectRoot, 'target/release/libuneven_core.dylib'),
+  join(projectRoot, 'target/release/uneven_core.dll'),
+]
+
+let loadedFrom: string | null = null
+
+for (const bindingPath of bindingPaths) {
+  try {
+    nativeBinding = require(bindingPath)
+    loadedFrom = bindingPath
+    break
+  } catch {
+    // Try next path
+  }
+}
+
+if (nativeBinding) {
+  if (process.env.UNEVEN_DEBUG || process.env.UNEVEN_DEBUG) {
+    console.debug(`[uneven-ai] Native binding loaded from: ${loadedFrom}`)
+  }
+} else {
+  console.warn(
+    `[uneven-ai] Native binding not found for ${platformKey}. ` +
+    `Run 'cargo build --release -p uneven-core' to build locally, ` +
+    `or check https://github.com/kreivesler/uneven/releases for prebuilds.`
+  )
+}
+
+export interface NativeEngine {
+  initEngine(config: object, threads: number): Promise<string>
+  getVersion(): string
+  getEngineInfo(): object
+  initLlmEngine(provider: string, threads: number): Promise<string>
+  unloadLocalModel(): Promise<void>
+  llmEmbed(text: string): Promise<string>
+  llmInfer(prompt: string, maxTokens: number, threads: number): Promise<string>
+  interruptLocalInference(): void
+  resetLocalInterrupt(): void
+  retrievalSearch(embedding: number[], topK: number): Promise<string>
+  storeDocument(docId: string, docPath: string, docContent: string, docType: string, embedding: number[]): Promise<void>
+  flushVectorStore(): Promise<void>
+  loadFileContent(path: string): Promise<string>
+  externalInfer(prompt: string, provider: string, model: string, maxTokens: number): Promise<string>
+}
+
+export function getNativeBinding(): NativeEngine | null {
+  return nativeBinding
+}
+
+export function isNativeAvailable(): boolean {
+  return nativeBinding !== null
+}
+
+export async function initNativeEngine(config: object, threads: number = 4): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    await nativeBinding.initEngine(JSON.stringify(config), threads)
+  } catch (error) {
+    throw new Error(`Failed to initialize native engine: ${error}`)
+  }
+}
+
+export function getNativeVersion(): string {
+  if (!nativeBinding) return '0.1.0 (no native binding)'
+  return nativeBinding.getVersion()
+}
+
+export function getNativeEngineInfo(): object {
+  if (!nativeBinding) return { version: '0.1.0', available: false }
+  return nativeBinding.getEngineInfo()
+}
+
+export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    await nativeBinding.initLlmEngine(provider, threads)
+  } catch (error) {
+    throw new Error(`Failed to initialize LLM engine: ${error}`)
+  }
+}
+
+export async function unloadLocalModel(): Promise<void> {
+  if (!nativeBinding) return
+  try {
+    await nativeBinding.unloadLocalModel()
+  } catch {
+    // Non-fatal — if native binding unavailable, nothing to unload
+  }
+}
+
+export async function llmEmbed(text: string): Promise<number[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    const raw = await withTimeout(
+      nativeBinding.llmEmbed(text) as Promise<string>,
+      LLM_EMBED_TIMEOUT_MS,
+      'llmEmbed',
+    )
+    return JSON.parse(raw)
+  } catch (error) {
+    throw new Error(`Failed to generate embedding: ${error}`)
+  }
+}
+
+export async function llmInfer(
+  prompt: string,
+  maxTokens: number,
+  threads: number = 4,
+): Promise<{ content: string; tokens_used: number; model: string }> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    const raw = await withTimeout(
+      nativeBinding.llmInfer(prompt, maxTokens, threads) as Promise<string>,
+      LLM_INFER_TIMEOUT_MS,
+      'llmInfer',
+    )
+    return JSON.parse(raw)
+  } catch (error) {
+    throw new Error(`Failed to run inference: ${error}`)
+  }
+}
+
+export async function flushVectorStore(): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    await nativeBinding.flushVectorStore()
+  } catch (error) {
+    throw new Error(`Failed to flush vector store: ${error}`)
+  }
+}
+
+export async function storeDocument(
+  docId: string,
+  docPath: string,
+  docContent: string,
+  docType: string,
+  embedding: number[]
+): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
+  } catch (error) {
+    throw new Error(`Failed to store document: ${error}`)
+  }
+}
+
+export async function retrievalSearch(
+  embedding: number[],
+  topK: number
+): Promise<{ documents: string[]; scores: number[] }> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return JSON.parse(await nativeBinding.retrievalSearch(embedding, topK))
+  } catch (error) {
+    throw new Error(`Failed to search vector store: ${error}`)
+  }
+}
+
+export async function externalInfer(
+  prompt: string,
+  provider: string,
+  model: string,
+  maxTokens: number = 512,
+): Promise<{ content: string; tokens_used: number; model: string; provider: string }> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    const raw = await withTimeout(
+      nativeBinding.externalInfer(prompt, provider, model, maxTokens) as Promise<string>,
+      LLM_EXTERNAL_TIMEOUT_MS,
+      `externalInfer(${provider})`,
+    )
+    return JSON.parse(raw)
+  } catch (error) {
+    throw new Error(`Failed to call external provider: ${error}`)
+  }
+}
+
+export function interruptLocalInference(): void {
+  if (nativeBinding) {
+    nativeBinding.interruptLocalInference()
+  }
+}
+
+export function resetLocalInterrupt(): void {
+  if (nativeBinding) {
+    nativeBinding.resetLocalInterrupt()
+  }
+}

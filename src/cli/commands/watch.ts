@@ -8,8 +8,8 @@
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel } from '../../core/config-loader.js'
-import { acquireLock } from '../../core/process-lock.js'
+import { loadConfig, brainLabel } from '../../infrastructure/index.js'
+import { acquireLock } from '../../infrastructure/index.js'
 
 export async function watchCommand(
   command: string,
@@ -17,12 +17,9 @@ export async function watchCommand(
 ): Promise<void> {
   const spinner = ora(`Starting terminal watcher for: ${command}`).start()
 
-  const config = await loadConfig({
-    brain: {
-      provider: options.provider as any,
-      model: options.model ?? "",
-    },
-  })
+  const config = await loadConfig()
+  if (options.provider) config.brain.provider = options.provider as any
+  if (options.model) config.brain.model = options.model
   // Override the watch terminal command with the one passed on CLI
   config.watch = { ...config.watch, terminal: command }
 

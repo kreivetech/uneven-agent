@@ -5,7 +5,9 @@
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../core/config-loader.js'
+import { loadConfig } from '../../infrastructure/index.js'
+import { ResourceGuardian } from '../../domain/index.js'
+import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
 export async function askCommand(
@@ -15,14 +17,29 @@ export async function askCommand(
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
-    const config = await loadConfig({
-      brain: {
-        provider: options.provider as any,
-        model: options.model ?? "",
-      },
-    })
+    const config = await loadConfig()
+    if (options.provider) config.brain.provider = options.provider as any
+    if (options.model) config.brain.model = options.model
     const uneven = new Uneven(config)
     await uneven.init()
+
+    const guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
+    
+    // Start guardian with a callback to handle safety interrupts
+    guardian.start((reason) => {
+      if (spinner.isSpinning) {
+        const isLocal = config.brain.provider === 'local'
+        spinner.warn(t.rust(`Safety interrupt: ${reason}`))
+        blank()
+        if (isLocal) {
+          console.log(t.dim('  Action stopped to prevent system freeze during local inference.'))
+        } else {
+          console.log(t.dim(`  System is under heavy external load (${config.brain.provider} mode).`))
+          console.log(t.dim('  Action stopped to keep your machine responsive.'))
+        }
+        blank()
+      }
+    })
 
     let fullAnswer = ''
     const answer = await uneven.ask(question, (token) => {
@@ -50,6 +67,7 @@ export async function askCommand(
       console.log(t.dim('  └─ Done'))
     }
 
+    guardian.stop()
     blank()
   } catch (error) {
     if (spinner.isSpinning) spinner.fail(t.rust('Ask failed'))
