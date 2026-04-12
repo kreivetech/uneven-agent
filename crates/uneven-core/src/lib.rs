@@ -1,15 +1,12 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
-/**
- * Uneven Core - Clean Architecture Entry Point
- * 
- * Layers:
- * - api: External interfaces (NAPI-RS bindings)
- * - application: Use cases and orchestration logic
- * - domain: Core entities, configuration, and errors
- * - infrastructure: Concrete implementations (LLM, retrieval, FS, etc.)
- */
-
+//! Uneven Core - Clean Architecture Entry Point
+//! 
+//! Layers:
+//! - api: External interfaces (NAPI-RS bindings)
+//! - application: Use cases and orchestration logic
+//! - domain: Core entities, configuration, and errors
+//! - infrastructure: Concrete implementations (LLM, retrieval, FS, etc.)
 pub mod domain;
 pub mod application;
 pub mod infrastructure;
