@@ -1,4 +1,4 @@
-import { ErrorParser } from '../src/core/error-parser'
+import { ErrorParser } from '../src/infrastructure/index.js'
 
 describe('ErrorParser', () => {
   describe('TypeScript errors', () => {
@@ -53,7 +53,7 @@ describe('ErrorParser', () => {
         `    at Main.main(Main.java:42)`,
       ].join('\n')
       const errors = ErrorParser.parse(out)
-      const npe = errors.find(e => e.code === 'NullPointerException')
+      const npe = errors.find((e: any) => e.code === 'NullPointerException')
       expect(npe).toBeDefined()
       expect(npe!.line).toBe(42)
     })
@@ -112,7 +112,7 @@ describe('ErrorParser', () => {
       ].join('\n')
       const errors = ErrorParser.parse(out)
       expect(errors.length).toBeGreaterThanOrEqual(1)
-      const pyErr = errors.find(e => e.file === 'script.py')
+      const pyErr = errors.find((e: any) => e.file === 'script.py')
       expect(pyErr).toBeDefined()
       expect(pyErr!.line).toBe(10)
     })

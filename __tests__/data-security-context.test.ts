@@ -1,5 +1,4 @@
-import { DataSecurityContext, DEFAULT_POLICY } from '../src/core/data-security-context'
-import type { TableSchema, QueryResult } from '../src/core/data-analyst'
+import { DataSecurityContext, DEFAULT_POLICY, TableSchema, QueryResult } from '../src/application/index.js'
 
 describe('DataSecurityContext', () => {
   let ctx: DataSecurityContext
@@ -43,28 +42,28 @@ describe('DataSecurityContext', () => {
 
     it('removes blocked tables entirely', () => {
       const { filtered } = ctx.filterSchema(schema)
-      expect(filtered.find(t => t.name === 'sessions')).toBeUndefined()
+      expect(filtered.find((t: TableSchema) => t.name === 'sessions')).toBeUndefined()
     })
 
     it('removes blocked columns from allowed tables', () => {
       const { filtered } = ctx.filterSchema(schema)
-      const users = filtered.find(t => t.name === 'users')!
+      const users = filtered.find((t: TableSchema) => t.name === 'users')!
       expect(users).toBeDefined()
-      expect(users.columns.find(c => c.name === 'password_hash')).toBeUndefined()
-      expect(users.columns.find(c => c.name === 'cpf')).toBeUndefined()
+      expect(users.columns.find((c: any) => c.name === 'password_hash')).toBeUndefined()
+      expect(users.columns.find((c: any) => c.name === 'cpf')).toBeUndefined()
     })
 
     it('keeps allowed columns', () => {
       const { filtered } = ctx.filterSchema(schema)
-      const users = filtered.find(t => t.name === 'users')!
-      expect(users.columns.find(c => c.name === 'id')).toBeDefined()
-      expect(users.columns.find(c => c.name === 'email')).toBeDefined()
-      expect(users.columns.find(c => c.name === 'created_at')).toBeDefined()
+      const users = filtered.find((t: TableSchema) => t.name === 'users')!
+      expect(users.columns.find((c: any) => c.name === 'id')).toBeDefined()
+      expect(users.columns.find((c: any) => c.name === 'email')).toBeDefined()
+      expect(users.columns.find((c: any) => c.name === 'created_at')).toBeDefined()
     })
 
     it('keeps non-sensitive tables intact', () => {
       const { filtered } = ctx.filterSchema(schema)
-      const orders = filtered.find(t => t.name === 'orders')!
+      const orders = filtered.find((t: TableSchema) => t.name === 'orders')!
       expect(orders.columns).toHaveLength(2)
     })
 
@@ -72,8 +71,8 @@ describe('DataSecurityContext', () => {
       const { audit } = ctx.filterSchema(schema)
       expect(audit.wasBlocked).toBe(true)
       expect(audit.reasons.length).toBeGreaterThanOrEqual(3)
-      expect(audit.reasons.some(r => r.includes('sessions'))).toBe(true)
-      expect(audit.reasons.some(r => r.includes('password_hash'))).toBe(true)
+      expect(audit.reasons.some((r: string) => r.includes('sessions'))).toBe(true)
+      expect(audit.reasons.some((r: string) => r.includes('password_hash'))).toBe(true)
     })
   })
 
@@ -83,7 +82,7 @@ describe('DataSecurityContext', () => {
     it('blocks SELECT with password_hash column', () => {
       const { wasBlocked, reasons } = ctx.auditSQL('SELECT id, email, password_hash FROM users')
       expect(wasBlocked).toBe(true)
-      expect(reasons.some(r => r.includes('password_hash'))).toBe(true)
+      expect(reasons.some((r: string) => r.includes('password_hash'))).toBe(true)
     })
 
     it('allows safe SELECT', () => {

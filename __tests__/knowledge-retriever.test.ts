@@ -1,6 +1,5 @@
-import { KnowledgeRetriever } from '../src/core/knowledge-retriever'
-import { Logger } from '../src/core/logger'
-import type { ParsedError } from '../src/core/error-parser'
+import { KnowledgeRetriever } from '../src/application/index.js'
+import { Logger, ParsedError } from '../src/infrastructure/index.js'
 
 // Bridge is mocked via jest.config.js moduleNameMapper
 // isNativeAvailable() returns false → retrieval gracefully degrades

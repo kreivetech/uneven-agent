@@ -1,4 +1,4 @@
-import { isSafeQuery } from '../src/core/data-analyst'
+import { isSafeQuery } from '../src/application/index.js'
 
 describe('isSafeQuery()', () => {
   describe('allowed queries', () => {
