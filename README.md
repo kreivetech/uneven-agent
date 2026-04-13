@@ -15,7 +15,7 @@
 
 ## 🏗️ Architecture
 
-Starting with **v0.12.4**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
+Starting with **v0.12.5**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
 
 - **🌍 Domain**: Pure business logic and safety rules (the "Brain").
 - **⚙️ Application**: Orchestrates analysis, terminal watching, and fix application.

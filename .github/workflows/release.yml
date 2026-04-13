@@ -185,6 +185,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Deprecate old versions
-        run: npm deprecate uneven-ai@<${{ steps.version.outputs.version }} "Uneven AI v${{ steps.version.outputs.version }} is the new stable release. Upgrade for enhanced security, COBOL/Assembly, and native Windows 11 support."
+        run: npm deprecate "uneven-ai@<${{ steps.version.outputs.version }}" "Uneven AI v${{ steps.version.outputs.version }} is the new stable release. Upgrade for enhanced security, COBOL/Assembly, and native Windows 11 support."
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
