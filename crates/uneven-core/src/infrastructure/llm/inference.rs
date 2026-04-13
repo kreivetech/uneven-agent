@@ -10,7 +10,6 @@
 
 use crate::UnevenError;
 use once_cell::sync::Lazy;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
@@ -133,14 +132,14 @@ mod candle_infer {
 // ─── Global state ─────────────────────────────────────────────────────────────
 
 #[cfg(feature = "llm")]
-static LLAMA: Lazy<Arc<tokio::sync::Mutex<Option<candle_infer::LlamaState>>>> =
-    Lazy::new(|| Arc::new(tokio::sync::Mutex::new(None)));
+static LLAMA: Lazy<tokio::sync::Mutex<Option<candle_infer::LlamaState>>> =
+    Lazy::new(|| tokio::sync::Mutex::new(None));
 
-static LOADED_MODEL: Lazy<Arc<RwLock<Option<String>>>> =
-    Lazy::new(|| Arc::new(RwLock::new(None)));
+static LOADED_MODEL: Lazy<RwLock<Option<String>>> =
+    Lazy::new(|| RwLock::new(None));
 
-static INTERRUPT: Lazy<Arc<AtomicBool>> =
-    Lazy::new(|| Arc::new(AtomicBool::new(false)));
+static INTERRUPT: Lazy<AtomicBool> =
+    Lazy::new(|| AtomicBool::new(false));
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -212,8 +211,13 @@ pub async fn run_inference(
     {
         let mut guard = LLAMA.lock().await;
         if let Some(state) = guard.as_mut() {
-            return candle_infer::generate(state, prompt, max_tokens)
-                .map_err(|e| UnevenError::LlmError(format!("Generation failed: {e}")));
+            // candle_infer::generate is CPU-bound and synchronous. block_in_place
+            // signals tokio to move pending tasks off this thread while we run,
+            // preventing executor starvation without spawning a new thread.
+            return tokio::task::block_in_place(|| {
+                candle_infer::generate(state, prompt, max_tokens)
+            })
+            .map_err(|e| UnevenError::LlmError(format!("Generation failed: {e}")));
         }
     }
 

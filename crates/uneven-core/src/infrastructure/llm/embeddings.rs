@@ -153,9 +153,18 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
 
     #[cfg(feature = "llm")]
     {
-        let guard = BERT.lock().unwrap();
-        if let Some(state) = guard.as_ref() {
-            return candle_state::embed_text(text, state)
+        // embed_text is CPU-bound (BERT forward pass). block_in_place signals
+        // tokio to yield this thread to other tasks while we compute, without
+        // spawning an extra thread. The std::sync::Mutex guard is acquired and
+        // released entirely within the synchronous block, so there is no risk
+        // of holding it across an await point.
+        let result = tokio::task::block_in_place(|| {
+            let guard = BERT.lock().unwrap();
+            guard.as_ref().map(|state| candle_state::embed_text(text, state))
+        });
+
+        if let Some(embed_result) = result {
+            return embed_result
                 .map_err(|e| UnevenError::LlmError(format!("BERT embed failed: {e}")));
         }
     }

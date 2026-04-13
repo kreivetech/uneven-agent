@@ -64,15 +64,11 @@ pub async fn llm_infer(prompt: String, max_tokens: u32, threads: u32) -> Result<
     // Reset interrupt flag so previous interrupts don't block new generation
     llm::reset_local_interrupt();
 
-    let prompt_cloned = prompt.clone();
-    let response = tokio::task::spawn_blocking(move || {
-        futures::executor::block_on(async {
-            llm::infer_with_params(&prompt_cloned, max_tokens as usize, "llama-3.2-1b", threads).await
-        })
-    })
-    .await
-    .map_err(|e| Error::new(Status::GenericFailure, format!("Blocking task failed: {}", e)))?
-    .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
+    // infer_with_params drives an async call chain; the CPU-heavy Candle work
+    // inside uses block_in_place, so we can await it directly on this thread.
+    let response = llm::infer_with_params(&prompt, max_tokens as usize, "llama-3.2-1b", threads)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
 
     // Serialize response to JSON string
     let json_response = serde_json::to_string(&response)
