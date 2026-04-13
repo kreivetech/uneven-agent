@@ -15,7 +15,7 @@
 
 ## 🏗️ Architecture
 
-Starting with **v0.12.0**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
+Starting with **v0.12.1**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
 
 - **🌍 Domain**: Pure business logic and safety rules (the "Brain").
 - **⚙️ Application**: Orchestrates analysis, terminal watching, and fix application.
@@ -48,7 +48,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 256 MB | Only embeddings model loaded (~300 MB peak) |
 | Disk | 200 MB | Embeddings model only |
-| OS | Linux, macOS, Windows (WSL2) | |
+| OS | Linux, macOS, Windows 11 (Native) | |
 
 > API providers delegate processing to verified cloud endpoints. Uneven AI maintains a local semantic index for lightning-fast search while the core intelligence runs remotely. This is the optimal mode for low-resource environments.
 
@@ -59,7 +59,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 512 MB (Uneven AI) | Ollama manages model memory separately |
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
-| OS | Linux, macOS, Windows (WSL2) | |
+| OS | Linux, macOS, Windows 11 (Native) | |
 
 > Uneven AI itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
 
@@ -70,7 +70,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
 | Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
-| OS | Linux, macOS, Windows (WSL2) | Linux / macOS |
+| OS | Linux, macOS, Windows 11 (Native) | Linux / macOS |
 
 > The independent local mode loads a high-precision neural model directly into system memory. This ensures 100% offline operation and absolute data sovereignty with zero external dependencies.
 
