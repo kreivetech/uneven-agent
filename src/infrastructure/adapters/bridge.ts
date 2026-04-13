@@ -32,8 +32,8 @@ const platform: string = process.platform  // 'linux' | 'darwin' | 'win32'
 const arch: string = process.arch          // 'x64' | 'arm64'
 const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 
-// Project root is two levels up from dist/core/ (or src/core/ in dev)
-const projectRoot = resolve(__dirname, '../../')
+// Project root is three levels up from dist/infrastructure/adapters/ (or src/...)
+const projectRoot = resolve(__dirname, '../../../')
 
 const devBinary = platform === 'win32' 
   ? 'target/release/uneven_core.dll' 

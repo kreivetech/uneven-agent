@@ -1,6 +1,7 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
+const UNEVEN_VERSION: &str = "0.12.3";
 
 /// Native binding: Initialize Uneven engine
 #[napi]
@@ -174,7 +175,7 @@ pub async fn external_infer(
 /// Native binding: Get engine version
 #[napi]
 pub fn get_version() -> String {
-    "0.12.2".to_string()
+    UNEVEN_VERSION.to_string()
 }
 
 #[napi(object)]
@@ -187,7 +188,7 @@ pub struct EngineInfo {
 #[napi]
 pub fn get_engine_info() -> EngineInfo {
     EngineInfo {
-        version: "0.12.2".to_string(),
+        version: "0.12.3".to_string(),
         platform: std::env::consts::OS.to_string(),
     }
 }
