@@ -38,22 +38,3 @@ pub enum UnevenError {
     #[error("Unknown error: {0}")]
     Unknown(String),
 }
-
-impl AsRef<str> for UnevenError {
-    fn as_ref(&self) -> &str {
-        match self {
-            UnevenError::InitFailed(s) => s,
-            UnevenError::IoError(_e) => "IO error",
-            UnevenError::SerializationError(_) => "Serialization error",
-            UnevenError::KnowledgeError(s) => s,
-            UnevenError::RetrievalError(s) => s,
-            UnevenError::LlmError(s) => s,
-            UnevenError::WatcherError(s) => s,
-            UnevenError::AgentError(s) => s,
-            UnevenError::PentesterError(s) => s,
-            UnevenError::ConfigError(s) => s,
-            UnevenError::NotInitialized => "Not initialized",
-            UnevenError::Unknown(s) => s,
-        }
-    }
-}

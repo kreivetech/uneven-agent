@@ -146,10 +146,11 @@ static INTERRUPT: Lazy<Arc<AtomicBool>> =
 
 /// Load (or re-load) the LLaMA model from disk.
 /// Safe to call multiple times — uses cached state if already loaded.
-pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenError> {
-    // Set thread limit for the process (affects Candle's internal Rayon pool)
-    std::env::set_var("RAYON_NUM_THREADS", threads.to_string());
-    tracing::info!("Inference: setting RAYON_NUM_THREADS={}", threads);
+pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenError> {
+    // Note: RAYON_NUM_THREADS is only read during the first global pool init
+    // (done in init_engine via rayon::ThreadPoolBuilder). Setting the env var
+    // here has no effect after that point, so it is intentionally omitted.
+
     // Return early if the same model is already loaded
     {
         let current = LOADED_MODEL.read().await;
