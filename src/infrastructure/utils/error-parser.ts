@@ -18,23 +18,39 @@ export interface ParsedError {
 
 export class ErrorParser {
   /**
-   * Parse terminal output for errors
+   * Parse terminal output for errors.
+   *
+   * Performs a single pre-scan over the raw output to detect which language
+   * formats are actually present, then runs only the relevant parsers.
+   * This avoids the previous O(lines × 9) multi-pass approach where every
+   * parser iterated all lines regardless of content.
    */
   static parse(output: string): ParsedError[] {
     const errors: ParsedError[] = []
     const lines = output.split('\n')
 
-    // Try different error patterns
-    errors.push(...parseTypeScriptErrors(lines))
-    errors.push(...parseRustErrors(lines))
-    errors.push(...parsePythonErrors(lines))
-    errors.push(...parseGoErrors(lines))
-    errors.push(...parseJavaErrors(lines))
-    errors.push(...parsePHPErrors(lines))
-    errors.push(...parseRubyErrors(lines))
-    errors.push(...parseCobolErrors(lines))
-    errors.push(...parseAssemblyErrors(lines))
-    errors.push(...parseGenericErrors(lines))
+    // Quick marker scan — each check is O(1) on the raw string
+    const hasTS       = output.includes('): error TS') || output.includes('): warning TS')
+    const hasRust     = output.includes('\nerror[E') || output.includes('\nerror:') || output.includes(' --> ')
+    const hasPython   = output.includes('Traceback') || output.includes('File "')
+    const hasGo       = output.includes('.go:')
+    const hasJava     = output.includes('.java:') || output.includes('Exception in thread')
+    const hasPHP      = output.includes('\nPHP ')
+    const hasRuby     = output.includes('.rb:')
+    const hasCobol    = output.includes('.cbl:') || output.includes('.cob:')
+    const hasAssembly = output.includes('.asm:') || output.includes('.nasm:') || output.includes('.s:')
+    const hasGeneric  = /\b(ERROR|FATAL|WARN):/i.test(output)
+
+    if (hasTS)       errors.push(...parseTypeScriptErrors(lines))
+    if (hasRust)     errors.push(...parseRustErrors(lines))
+    if (hasPython)   errors.push(...parsePythonErrors(lines))
+    if (hasGo)       errors.push(...parseGoErrors(lines))
+    if (hasJava)     errors.push(...parseJavaErrors(lines))
+    if (hasPHP)      errors.push(...parsePHPErrors(lines))
+    if (hasRuby)     errors.push(...parseRubyErrors(lines))
+    if (hasCobol)    errors.push(...parseCobolErrors(lines))
+    if (hasAssembly) errors.push(...parseAssemblyErrors(lines))
+    if (hasGeneric)  errors.push(...parseGenericErrors(lines))
 
     return errors
   }

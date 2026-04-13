@@ -102,7 +102,10 @@ export class ProcessWatcher {
    */
   private startProcess(): void {
     try {
-      const [command, ...baseArgs] = this.options.command.split(' ')
+      // Split the command string respecting single and double quoted segments
+      // so commands like: npm run "start server" work correctly.
+      const parts = this.options.command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
+      const [command, ...baseArgs] = parts.map(p => p.replace(/^['"]|['"]$/g, ''))
       const args = [...baseArgs, ...(this.options.args || [])]
 
       this.logger.debug(`Process: Spawning ${command} ${args.join(' ')}`)

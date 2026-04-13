@@ -186,9 +186,9 @@ export class GitManager {
     const lastHash = await this.getLastCommitHash()
     const lastMessage = await this.getCommitMessage(lastHash)
 
-    if (!lastMessage.includes('uneven-ai')) {
+    if (!lastMessage.includes('fix(uneven):')) {
       throw new Error(
-        `Last commit does not appear to be a Uneven fix:\n"${lastMessage.slice(0, 80)}"\n` +
+        `Last commit does not appear to be an Uneven fix:\n"${lastMessage.slice(0, 80)}"\n` +
         `Use 'git revert' manually if you still want to undo it.`
       )
     }
@@ -234,7 +234,7 @@ export class GitManager {
   async listFixCommits(limit = 10): Promise<Array<{ hash: string; date: string; message: string }>> {
     try {
       const { stdout } = await this.git(
-        `log --oneline --format="%H|%ai|%s" -${limit} --grep="uneven-ai"`
+        `log --oneline --format="%H|%ai|%s" -${limit} --grep="fix(uneven):"`
       )
       return stdout
         .trim()

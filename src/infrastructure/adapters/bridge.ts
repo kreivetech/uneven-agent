@@ -73,7 +73,7 @@ for (const root of possibleRoots) {
 }
 
 if (nativeBinding) {
-  if (process.env.UNEVEN_DEBUG || process.env.UNEVEN_DEBUG) {
+  if (process.env.UNEVEN_DEBUG) {
     console.debug(`[uneven-ai] Native binding loaded from: ${loadedFrom}`)
   }
 } else {

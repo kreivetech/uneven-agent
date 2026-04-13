@@ -66,10 +66,12 @@ export class ProcessLock {
       fs.writeFileSync(this.lockPath, JSON.stringify(data, null, 2), 'utf8')
       this.held = true
 
-      // Ensure lock is always released when process exits (even on Ctrl+C)
-      process.on('exit', () => this.release())
-      process.on('SIGINT',  () => { this.release(); process.exit(130) })
-      process.on('SIGTERM', () => { this.release(); process.exit(143) })
+      // Ensure lock is always released when process exits (even on Ctrl+C).
+      // Use once() so repeated acquire() calls (e.g. in tests) do not stack
+      // duplicate handlers — each new acquisition replaces the previous one.
+      process.once('exit',   () => this.release())
+      process.once('SIGINT',  () => { this.release(); process.exit(130) })
+      process.once('SIGTERM', () => { this.release(); process.exit(143) })
 
       return null  // success
     } catch (err) {

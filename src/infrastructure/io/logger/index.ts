@@ -56,11 +56,11 @@ export class Logger {
     await this.write(entry)
   }
 
-   /**
-   * Log debug message — only printed when UNEVEN_DEBUG=1 or UNEVEN_DEBUG=1
+  /**
+   * Log debug message — only printed when UNEVEN_DEBUG=1
    */
   async debug(message: string): Promise<void> {
-    if (process.env.UNEVEN_DEBUG === '1' || process.env.UNEVEN_DEBUG === '1') {
+    if (process.env.UNEVEN_DEBUG === '1') {
       console.debug(`[DEBUG] ${message}`)
     }
   }

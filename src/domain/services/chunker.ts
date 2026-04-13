@@ -60,9 +60,7 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
       chunkIndex++
     } else {
       currentChunk = testChunk
-      if (!currentLines.includes(i)) {
-        currentLines.push(i)
-      }
+      currentLines.push(i)
     }
   }
 
@@ -144,10 +142,7 @@ export function chunkMarkdownFile(
     }
 
     currentSection += (currentSection ? '\n' : '') + line
-
-    if (!currentLines.includes(i)) {
-      currentLines.push(i)
-    }
+    currentLines.push(i)
   }
 
   // Save final section

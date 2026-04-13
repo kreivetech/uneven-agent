@@ -75,19 +75,23 @@ export class WebScraper {
   }
 
   /**
-   * Fetch multiple URLs
+   * Fetch multiple URLs concurrently.
+   *
+   * All requests are fired in parallel; individual failures are logged and
+   * skipped so a single bad URL does not abort the rest.
    */
   async fetchMultiple(urls: string[]): Promise<WebDocument[]> {
     this.logger.info(`Web: Fetching ${urls.length} URLs`)
 
-    const docs: WebDocument[] = []
+    const results = await Promise.allSettled(urls.map(url => this.fetchUrl(url)))
 
-    for (const url of urls) {
-      try {
-        const doc = await this.fetchUrl(url)
-        docs.push(doc)
-      } catch (error) {
-        this.logger.warning(`Web: Error fetching ${url}: ${error}`)
+    const docs: WebDocument[] = []
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i]
+      if (result.status === 'fulfilled') {
+        docs.push(result.value)
+      } else {
+        this.logger.warning(`Web: Error fetching ${urls[i]}: ${result.reason}`)
       }
     }
 
@@ -217,15 +221,29 @@ function extractContent(html: string, contentType: string): string {
 }
 
 /**
- * Convert URL to document ID
+ * Convert URL to a stable, collision-resistant document ID using FNV-1a (32-bit).
+ *
+ * The previous implementation summed charCodes modulo 100_000, producing only
+ * ~17-bit effective entropy and frequent collisions for similar URLs. FNV-1a
+ * gives a full 32-bit output with much better avalanche behaviour.
  */
 function urlToId(url: string): string {
   try {
     const urlObj = new URL(url)
-    const path = urlObj.pathname.replace(/[^a-zA-Z0-9]/g, '_')
-    const hash = url.split('').reduce((h, c) => (h + c.charCodeAt(0)) % 100000, 0)
-    return `web_${urlObj.hostname.replace(/\./g, '_')}_${path}_${hash}`.substring(0, 100)
+    const safePath = urlObj.pathname.replace(/[^a-zA-Z0-9]/g, '_')
+    const hash = fnv1a32(url)
+    return `web_${urlObj.hostname.replace(/\./g, '_')}_${safePath}_${hash}`.substring(0, 100)
   } catch {
     return `web_${url.replace(/[^a-zA-Z0-9]/g, '_')}`.substring(0, 100)
   }
+}
+
+/** FNV-1a 32-bit hash — fast, low-collision, consistent across runtimes. */
+function fnv1a32(str: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = (Math.imul(h, 0x01000193) >>> 0)
+  }
+  return h >>> 0
 }
