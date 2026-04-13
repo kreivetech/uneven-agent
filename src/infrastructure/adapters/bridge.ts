@@ -32,8 +32,13 @@ const platform: string = process.platform  // 'linux' | 'darwin' | 'win32'
 const arch: string = process.arch          // 'x64' | 'arm64'
 const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 
-// Project root is three levels up from dist/infrastructure/adapters/ (or src/...)
-const projectRoot = resolve(__dirname, '../../../')
+// Attempt to resolve project root from multiple possible depths 
+// (handles different build structures and refactors)
+const possibleRoots = [
+  resolve(__dirname, '../../'),    // 2 levels up (dist/core/)
+  resolve(__dirname, '../../../'), // 3 levels up (dist/infrastructure/adapters/)
+  resolve(__dirname, '../../../../'), // 4 levels up
+]
 
 const devBinary = platform === 'win32' 
   ? 'target/release/uneven_core.dll' 
@@ -41,26 +46,30 @@ const devBinary = platform === 'win32'
     ? 'target/release/libuneven_core.dylib' 
     : 'target/release/libuneven_core.so'
 
-const bindingPaths = [
-  // 1. Pre-built binary bundled in npm package (primary — no Rust required)
-  join(projectRoot, `prebuilds/${platformKey}/uneven_core.node`),
-  // 2. napi build output
-  join(projectRoot, 'build/Release/uneven_core.node'),
-  join(projectRoot, 'build/Debug/uneven_core.node'),
-  // 3. cargo build output (development)
-  join(projectRoot, devBinary),
-]
-
 let loadedFrom: string | null = null
+let loadError: any = null
 
-for (const bindingPath of bindingPaths) {
-  try {
-    nativeBinding = require(bindingPath)
-    loadedFrom = bindingPath
-    break
-  } catch {
-    // Try next path
+// Try all possible roots until we find the binary
+for (const root of possibleRoots) {
+  const bindingPaths = [
+    join(root, `prebuilds/${platformKey}/uneven_core.node`),
+    join(root, 'build/Release/uneven_core.node'),
+    join(root, devBinary),
+  ]
+
+  for (const bindingPath of bindingPaths) {
+    try {
+      if (process.env.UNEVEN_DEBUG) {
+        console.debug(`[uneven-ai] Attempting to load native binding: ${bindingPath}`)
+      }
+      nativeBinding = require(bindingPath)
+      loadedFrom = bindingPath
+      break
+    } catch (e) {
+      loadError = e
+    }
   }
+  if (nativeBinding) break
 }
 
 if (nativeBinding) {
