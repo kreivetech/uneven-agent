@@ -2863,7 +2863,7 @@ checksum = "8e28f89b80c87b8fb0cf04ab448d5dd0dd0ade2f8891bae878de66a75a28600e"
 
 [[package]]
 name = "uneven-core"
-version = "0.12.0"
+version = "0.12.6"
 dependencies = [
  "anyhow",
  "candle-core",

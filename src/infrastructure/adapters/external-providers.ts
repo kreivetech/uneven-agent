@@ -51,6 +51,8 @@ function humanizeError(provider: string, status: number, rawBody: string): strin
       return `Invalid API key for ${p}. Please check your environment variables or your \`uneven.config.ts\` file.`
     case 404:
       return `The requested model was not found on ${p}. Check the model name in your \`uneven.config.ts\`.`
+    case 503:
+      return `${p} servers are currently overloaded due to high demand. Please wait a few seconds and try again.`
     case 400:
       if (rawBody.toLowerCase().includes('safety') || rawBody.toLowerCase().includes('filter')) {
         return `The request was blocked by ${p}'s safety filters.`
@@ -94,10 +96,10 @@ interface OllamaResponse {
 // ─── Defaults ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_MODELS: Record<string, string> = {
-  openai: 'gpt-4o-mini',
+  openai: 'gpt-5.4-mini',
   claude: 'claude-sonnet-4-6',
-  gemini: 'gemini-2.0-flash',
-  ollama: 'llama3.2',
+  gemini: 'gemini-2.5-flash',
+  ollama: 'llama-4',
 }
 
 // ─── Main class ──────────────────────────────────────────────────────────────
@@ -323,27 +325,45 @@ export class ExternalProviders {
       const decoder = new TextDecoder()
       let fullContent = ''
       let buffer = ''
+      const marker = '"text": "'
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
-        // Gemini server-side events are wrapped in a JSON array []
-        // Simple heuristic: look for "text": "..."
-        const parts = buffer.split('"text": "')
-        if (parts.length > 1) {
-          for (let i = 1; i < parts.length; i++) {
-            const endIdx = parts[i].indexOf('"')
-            if (endIdx !== -1) {
-              const token = parts[i].slice(0, endIdx)
-              // This is a very rough parser for Gemini SSE which is usually an array
-              // In production we should use a proper JSON stream parser
-              // But for now, let's treat it as a string search
-              if (token && !fullContent.endsWith(token)) {
-                fullContent += token
-                onToken(token)
-              }
+
+        let markerIdx = buffer.indexOf(marker)
+        while (markerIdx !== -1) {
+          const startIdx = markerIdx + marker.length
+          let endIdx = -1
+
+          // Search for closing quote, respecting escaped quotes \"
+          for (let i = startIdx; i < buffer.length; i++) {
+            if (buffer[i] === '"' && buffer[i - 1] !== '\\') {
+              endIdx = i
+              break
             }
+          }
+
+          if (endIdx !== -1) {
+            const token = buffer.substring(startIdx, endIdx)
+            // Unescape common JSON characters
+            const cleanToken = token
+              .replace(/\\n/g, '\n')
+              .replace(/\\"/g, '"')
+              .replace(/\\t/g, '\t')
+
+            if (cleanToken) {
+              fullContent += cleanToken
+              onToken(cleanToken)
+            }
+
+            // Consume buffer up to this point to avoid re-processing
+            buffer = buffer.substring(endIdx + 1)
+            markerIdx = buffer.indexOf(marker)
+          } else {
+            // Found start of text but not the end yet — wait for next chunk
+            break
           }
         }
       }

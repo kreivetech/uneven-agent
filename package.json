@@ -66,6 +66,7 @@
     "chokidar": "^5.0.0",
     "commander": "^14.0.3",
     "cosmiconfig": "^9.0.1",
+    "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "knex": "^3.2.9",
     "mammoth": "^1.12.0",
