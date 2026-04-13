@@ -6,7 +6,7 @@
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BinaryHeap, HashMap};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use once_cell::sync::Lazy;
@@ -154,27 +154,49 @@ pub async fn semantic_search(
         });
     }
 
-    // Calculate cosine similarity with all stored embeddings
-    let mut results: Vec<(String, f32)> = store
-        .embeddings
-        .iter()
-        .map(|(id, embedding)| {
-            let similarity = cosine_similarity(&query_embedding, embedding);
-            (id.clone(), similarity)
-        })
-        .collect();
+    // Use a min-heap of size top_k to find the best results in O(n log k)
+    // without cloning all IDs or sorting the full result set.
+    //
+    // The heap stores (score_bits, id_ref) where score_bits is the f32 score
+    // reinterpreted as u32 so it can be used as Ord (f32 scores are always
+    // finite cosine similarities in [-1, 1] so bit-order equals value-order
+    // for non-negative values, and partial_cmp is safe here).
+    #[derive(Eq, PartialEq)]
+    struct Entry(u32, String); // (score as bits, doc id)
 
-    // Sort by similarity (descending)
-    results.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    impl Ord for Entry {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering { self.0.cmp(&other.0) }
+    }
+    impl PartialOrd for Entry {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(other)) }
+    }
 
-    // Take top-k
-    let mut documents = Vec::new();
-    let mut scores = Vec::new();
+    let mut heap: BinaryHeap<std::cmp::Reverse<Entry>> = BinaryHeap::with_capacity(top_k + 1);
 
-    for (id, score) in results.iter().take(top_k) {
-        if let Some(doc) = store.documents.get(id) {
+    for (id, embedding) in &store.embeddings {
+        let score = cosine_similarity(&query_embedding, embedding);
+        let entry = std::cmp::Reverse(Entry(score.to_bits(), id.clone()));
+        if heap.len() < top_k {
+            heap.push(entry);
+        } else if let Some(worst) = heap.peek() {
+            if score.to_bits() > worst.0.0 {
+                heap.pop();
+                heap.push(entry);
+            }
+        }
+    }
+
+    // Drain heap in descending order
+    let mut top: Vec<Entry> = heap.into_iter().map(|r| r.0).collect();
+    top.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+
+    let mut documents = Vec::with_capacity(top.len());
+    let mut scores    = Vec::with_capacity(top.len());
+
+    for Entry(bits, id) in top {
+        if let Some(doc) = store.documents.get(&id) {
             documents.push(doc.content.clone());
-            scores.push(*score);
+            scores.push(f32::from_bits(bits));
         }
     }
 

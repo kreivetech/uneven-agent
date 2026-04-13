@@ -173,17 +173,31 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
     Ok(hash_embed(text))
 }
 
-/// Batch embedding — more efficient than repeated single calls
+/// Batch embedding — processes texts in parallel using rayon.
+///
+/// When the real BERT model is loaded the work is CPU-bound; rayon distributes
+/// it across the thread pool initialized in init_engine. When using the hash
+/// fallback the operation is cheap enough that parallelism still helps at scale.
 pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError> {
+    use rayon::prelude::*;
+
     tracing::info!("Batch embedding {} texts", texts.len());
-    let mut out = Vec::with_capacity(texts.len());
-    for (i, t) in texts.iter().enumerate() {
-        if i % 100 == 0 && i > 0 {
-            tracing::debug!("Batch: {}/{}", i, texts.len());
-        }
-        out.push(generate_embedding(t).await?);
-    }
-    Ok(out)
+
+    // Perform all embeddings in parallel on the rayon thread pool.
+    // block_in_place yields the tokio thread while rayon runs.
+    let results: Vec<Result<Vec<f32>, UnevenError>> =
+        tokio::task::block_in_place(|| {
+            texts
+                .par_iter()
+                .map(|t| {
+                    // Each rayon thread runs its own single-threaded mini-runtime
+                    // to drive the async generate_embedding call synchronously.
+                    futures::executor::block_on(generate_embedding(t))
+                })
+                .collect()
+        });
+
+    results.into_iter().collect()
 }
 
 /// Returns true when the real Candle BERT model is loaded and active

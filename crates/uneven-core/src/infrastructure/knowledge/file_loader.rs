@@ -6,34 +6,32 @@
 //! - Structured: YAML, JSON, TOML
 
 use crate::UnevenError;
+use std::collections::HashSet;
 use std::path::Path;
 
-pub struct FileLoader {
-    supported_extensions: Vec<String>,
+/// Extensions supported by the file loader.
+///
+/// Stored as a static HashSet so the set is built once and extension
+/// lookups are O(1) instead of O(n) Vec::contains on every call.
+static SUPPORTED_EXTENSIONS: std::sync::OnceLock<HashSet<&'static str>> =
+    std::sync::OnceLock::new();
+
+fn supported_extensions() -> &'static HashSet<&'static str> {
+    SUPPORTED_EXTENSIONS.get_or_init(|| {
+        [
+            "rs", "ts", "tsx", "js", "jsx", "py", "go", "java",
+            "cpp", "c", "md", "txt", "json", "yaml", "yml", "toml",
+        ]
+        .into_iter()
+        .collect()
+    })
 }
+
+pub struct FileLoader;
 
 impl FileLoader {
     pub fn new() -> Self {
-        FileLoader {
-            supported_extensions: vec![
-                "rs".to_string(),
-                "ts".to_string(),
-                "tsx".to_string(),
-                "js".to_string(),
-                "jsx".to_string(),
-                "py".to_string(),
-                "go".to_string(),
-                "java".to_string(),
-                "cpp".to_string(),
-                "c".to_string(),
-                "md".to_string(),
-                "txt".to_string(),
-                "json".to_string(),
-                "yaml".to_string(),
-                "yml".to_string(),
-                "toml".to_string(),
-            ],
-        }
+        FileLoader
     }
 
     pub async fn load_file(&self, path: &Path) -> Result<String, UnevenError> {
@@ -43,24 +41,27 @@ impl FileLoader {
     }
 
     pub fn is_supported(&self, path: &Path) -> bool {
-        if let Some(ext) = path.extension() {
-            let ext_str = ext.to_string_lossy().to_string();
-            self.supported_extensions.contains(&ext_str)
-        } else {
-            false
-        }
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(|ext| supported_extensions().contains(ext))
+            .unwrap_or(false)
     }
 }
 
-/// Load file content by path (public API for napi)
+impl Default for FileLoader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Load file content by path (public API for napi).
 ///
-/// Reads file from disk and returns entire content as string
+/// Reads file from disk and returns the entire content as a UTF-8 string.
 pub async fn load_file_content(path: &str) -> Result<String, UnevenError> {
     tracing::debug!("Loading file content from: {}", path);
 
     let file_path = Path::new(path);
 
-    // Check file exists
     if !file_path.exists() {
         return Err(UnevenError::KnowledgeError(format!(
             "File not found: {}",
@@ -68,21 +69,12 @@ pub async fn load_file_content(path: &str) -> Result<String, UnevenError> {
         )));
     }
 
-    // Check if file is supported
-    let loader = FileLoader::new();
-    if !loader.is_supported(file_path) {
+    if !FileLoader.is_supported(file_path) {
         return Err(UnevenError::KnowledgeError(format!(
             "File type not supported: {}",
             path
         )));
     }
 
-    // Load and return content
-    loader.load_file(file_path).await
-}
-
-impl Default for FileLoader {
-    fn default() -> Self {
-        Self::new()
-    }
+    FileLoader.load_file(file_path).await
 }
