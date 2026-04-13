@@ -30,14 +30,12 @@ static VECTOR_STORE: Lazy<Arc<RwLock<VectorStoreState>>> = Lazy::new(|| {
     Arc::new(RwLock::new(VectorStoreState {
         embeddings: HashMap::new(),
         documents: HashMap::new(),
-        index_count: 0,
     }))
 });
 
 struct VectorStoreState {
     embeddings: HashMap<String, Vec<f32>>,
     documents: HashMap<String, StoredDocument>,
-    index_count: usize,
 }
 
 const STORE_PATH: &str = "./.uneven/vectors.json";
@@ -60,14 +58,13 @@ pub async fn init_store() -> Result<(), UnevenError> {
     // Load existing index from disk
     let mut store = VECTOR_STORE.write().await;
     if std::path::Path::new(STORE_PATH).exists() {
-        match std::fs::read_to_string(STORE_PATH) {
+        match tokio::fs::read_to_string(STORE_PATH).await {
             Ok(json) => {
                 match serde_json::from_str::<PersistedStore>(&json) {
                     Ok(persisted) => {
                         let count = persisted.documents.len();
                         store.embeddings = persisted.embeddings;
                         store.documents = persisted.documents;
-                        store.index_count = count;
                         tracing::info!("Loaded {} documents from disk", count);
                     }
                     Err(e) => tracing::warn!("Failed to parse vector store: {} — starting fresh", e),
@@ -77,7 +74,7 @@ pub async fn init_store() -> Result<(), UnevenError> {
         }
     }
 
-    tracing::info!("Vector store initialized with {} documents", store.index_count);
+    tracing::info!("Vector store initialized with {} documents", store.documents.len());
     Ok(())
 }
 
@@ -91,7 +88,8 @@ async fn persist_store(store: &VectorStoreState) -> Result<(), UnevenError> {
     let json = serde_json::to_string(&persisted)
         .map_err(|e| UnevenError::RetrievalError(format!("Serialize failed: {}", e)))?;
 
-    std::fs::write(STORE_PATH, json)
+    tokio::fs::write(STORE_PATH, json)
+        .await
         .map_err(|e| UnevenError::RetrievalError(format!("Write failed: {}", e)))?;
 
     tracing::debug!("Vector store persisted to {}", STORE_PATH);
@@ -118,10 +116,9 @@ pub async fn add_documents(
 
         store.embeddings.insert(doc.id.clone(), embedding);
         store.documents.insert(doc.id.clone(), doc);
-        store.index_count += 1;
     }
 
-    tracing::info!("Vector store now contains {} documents", store.index_count);
+    tracing::info!("Vector store now contains {} documents", store.documents.len());
 
     Ok(())
 }
@@ -194,7 +191,6 @@ pub async fn clear_index() -> Result<(), UnevenError> {
 
     store.embeddings.clear();
     store.documents.clear();
-    store.index_count = 0;
 
     // Remove persisted file
     if std::path::Path::new(STORE_PATH).exists() {
@@ -209,8 +205,8 @@ pub async fn clear_index() -> Result<(), UnevenError> {
 /// Get vector store statistics
 pub async fn get_stats() -> Result<(usize, usize), UnevenError> {
     let store = VECTOR_STORE.read().await;
-
-    Ok((store.documents.len(), store.index_count))
+    let count = store.documents.len();
+    Ok((count, count))
 }
 
 /// Assemble context for LLM from retrieval results

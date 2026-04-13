@@ -188,7 +188,7 @@ pub struct EngineInfo {
 #[napi]
 pub fn get_engine_info() -> EngineInfo {
     EngineInfo {
-        version: "0.12.3".to_string(),
+        version: UNEVEN_VERSION.to_string(),
         platform: std::env::consts::OS.to_string(),
     }
 }
