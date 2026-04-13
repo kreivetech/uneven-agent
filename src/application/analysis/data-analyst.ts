@@ -160,9 +160,10 @@ export class DataAnalyst {
 
     // ── User table filter ─────────────────────────────────────────────────────
     if (allowedTables && allowedTables.length > 0) {
+      const totalBeforeFilter = raw.length
       const allowed = new Set(allowedTables.map(t => t.toLowerCase()))
       raw = raw.filter(t => allowed.has(t.name.toLowerCase()))
-      this.logger.info(`DataAnalyst: Filtered to ${raw.length}/${raw.length + (raw.length - raw.length)} tables per user selection`)
+      this.logger.info(`DataAnalyst: Filtered to ${raw.length}/${totalBeforeFilter} tables per user selection`)
     }
 
     // ── Table count safety cap ────────────────────────────────────────────────
