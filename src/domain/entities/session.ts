@@ -70,7 +70,7 @@ export interface UnevenSession {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SESSION_FILE = '.uneven/session.json'
-const UNEVEN_VERSION = '0.14.0'
+const UNEVEN_VERSION = '0.14.1'
 const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 const LOCK_TIMEOUT_MS = 30_000             // 30 seconds
 const LOCK_DEBOUNCE_MS = 1_500             // 1.5 seconds

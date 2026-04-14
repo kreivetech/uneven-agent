@@ -1,6 +1,6 @@
 {
   "name": "uneven-ai",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

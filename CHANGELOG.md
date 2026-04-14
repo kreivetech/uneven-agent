@@ -5,6 +5,17 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-04-14
+
+### Fixed — CI
+
+- **`retrieval/mod.rs`**: gated `STORE_USEARCH` and `STORE_META_BIN` constants behind
+  `#[cfg(feature = "vector-store")]` — dead-code lint under `-D warnings` blocked CI on v0.14.0
+- **`retrieval/mod.rs`**: replaced `&*store` with `&store` in two `write_binary` call sites —
+  `clippy::explicit_auto_deref` lint also blocked CI
+- **`error-parser.ts`**: added `startsWith('PHP ')` fallback to `hasPHP` detection —
+  single-line PHP output was never parsed, causing 3 test failures in CI on v0.13.0
+
 ## [0.14.0] - 2026-04-14
 
 ### Performance — Rust core: vector store dual-backend
