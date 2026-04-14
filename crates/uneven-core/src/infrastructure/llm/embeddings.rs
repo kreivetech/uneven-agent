@@ -91,10 +91,13 @@ mod candle_state {
     }
 }
 
-// Global BERT state — lazily initialized, None until model files are found
+// Global BERT state — lazily initialized, None until model files are found.
+// RwLock instead of Mutex: embed_text only requires &BertState (read-only),
+// so multiple rayon threads can call embed_sync concurrently without serializing
+// on a single write lock. This restores the parallelism that batch_embed promises.
 #[cfg(feature = "llm")]
-static BERT: Lazy<std::sync::Mutex<Option<candle_state::BertState>>> =
-    Lazy::new(|| std::sync::Mutex::new(None));
+static BERT: Lazy<std::sync::RwLock<Option<candle_state::BertState>>> =
+    Lazy::new(|| std::sync::RwLock::new(None));
 
 /// Whether the model was already attempted (avoids repeated disk checks)
 static MODEL_INIT_DONE: Lazy<RwLock<bool>> =
@@ -119,7 +122,7 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
             tracing::info!("Embeddings: loading Candle BERT from {}", MODEL_PATH);
             match candle_state::try_load() {
                 Ok(state) => {
-                    let mut guard = BERT.lock().unwrap();
+                    let mut guard = BERT.write().unwrap();
                     *guard = Some(state);
                     tracing::info!("Embeddings: BERT model loaded ({EMBEDDING_DIM}-dim)");
                 }
@@ -158,7 +161,7 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
         // released entirely within the synchronous block, so there is no risk
         // of holding it across an await point.
         let result = tokio::task::block_in_place(|| {
-            let guard = BERT.lock().unwrap();
+            let guard = BERT.read().unwrap();
             guard.as_ref().map(|state| candle_state::embed_text(text, state))
         });
 
@@ -207,7 +210,9 @@ fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
 
     #[cfg(feature = "llm")]
     {
-        let guard = BERT.lock().unwrap();
+        // RwLock::read() allows multiple rayon threads to enter concurrently,
+        // which is safe because embed_text only needs &BertState (immutable).
+        let guard = BERT.read().unwrap();
         if let Some(state) = guard.as_ref() {
             return candle_state::embed_text(text, state)
                 .map_err(|e| UnevenError::LlmError(format!("BERT embed failed: {e}")));
@@ -221,7 +226,7 @@ fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
 pub fn is_real_model_loaded() -> bool {
     #[cfg(feature = "llm")]
     {
-        BERT.lock().map(|g| g.is_some()).unwrap_or(false)
+        BERT.read().map(|g| g.is_some()).unwrap_or(false)
     }
     #[cfg(not(feature = "llm"))]
     false

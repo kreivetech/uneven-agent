@@ -94,7 +94,7 @@ export interface NativeEngine {
   llmInfer(prompt: string, maxTokens: number, threads: number): Promise<string>
   interruptLocalInference(): void
   resetLocalInterrupt(): void
-  retrievalSearch(embedding: number[], topK: number): Promise<string>
+  retrievalSearch(embedding: number[], topK: number): Promise<{ documents: string[]; scores: number[] }>
   storeDocument(docId: string, docPath: string, docContent: string, docType: string, embedding: number[]): Promise<void>
   flushVectorStore(): Promise<void>
   loadFileContent(path: string): Promise<string>
@@ -243,7 +243,9 @@ export async function retrievalSearch(
 ): Promise<{ documents: string[]; scores: number[] }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return JSON.parse(await nativeBinding.retrievalSearch(embedding, topK))
+    // Rust now returns a NapiRetrievalResult object directly — no JSON round-trip.
+    // scores come back as f64 (number[]) matching the existing contract.
+    return await nativeBinding.retrievalSearch(embedding, topK)
   } catch (error) {
     throw new Error(`Failed to search vector store: ${error}`)
   }

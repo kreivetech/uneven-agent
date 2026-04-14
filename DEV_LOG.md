@@ -63,6 +63,65 @@ git push origin v0.13.0
 
 ---
 
+---
+
+## Sessão — 2026-04-14 · v0.13.0 → v0.14.0
+
+### Contexto
+Performance audit completo (senior engineer + QA): mapeamento de todas as
+funcionalidades seguido de análise de gargalos. Classificação P0/P1/P2.
+Implementação das melhorias identificadas na mesma sessão.
+
+### Mudanças aplicadas
+
+#### TypeScript
+
+| Arquivo | Mudança |
+|---|---|
+| `orchestration/engine.ts` | Phase 2B paralelizada (worker pool igual à 2A), `INDEX_CONCURRENCY` escala para `os.cpus()`, `IGNORED_DIRS`/`SUPPORTED_EXTENSIONS`/`IGNORED_EXTENSIONS` viram `Set` module-level (O(1) lookup) |
+| `orchestration/engine.ts` | `processFile` lê buffer raw uma única vez: binary check, hash e conteúdo extraídos do mesmo buffer — elimina abertura extra de `isBinaryFile` e releitura de `markIndexed` |
+| `orchestration/engine.ts` | `readExcelFile`, `readDocxFile`, `readPdfFile` aceitam `Buffer` pré-lido opcional |
+| `orchestration/engine.ts` | `getFilesRecursive` usa `Promise.all` para subdiretórios — recursão paralela |
+| `orchestration/engine.ts` | Phase 2D (web URLs) usa worker pool igual às fases de arquivo |
+| `orchestration/engine.ts` | `watch()` busy-wait de 1 s substituído por sinal de evento (`stopSignal`) |
+| `orchestration/incremental-index.ts` | `hashFile` sync → `hashFileAsync` (async, não bloqueia event loop) |
+| `orchestration/incremental-index.ts` | `status`, `diff`, `needsIndexing` agora async; `diff` usa `Promise.all` para checar todos os arquivos concorrentemente |
+| `orchestration/incremental-index.ts` | `markIndexed` agora async; adicionado `markIndexedWithHash` para callers que já têm o buffer |
+| `orchestration/incremental-index.ts` | `IncrementalIndex.hashBuffer(buf)` helper estático público |
+| `analysis/supply-chain-auditor.ts` | `editDistance` reescrito: O(n) memória (duas linhas rolling), early-exit quando `rowMin > maxDist` — O(m×n) → sublinear na prática para typosquatting |
+| `infrastructure/adapters/bridge.ts` | `retrievalSearch` remove `JSON.parse` — Rust agora retorna struct direto via NAPI |
+
+#### Rust
+
+| Arquivo | Mudança |
+|---|---|
+| `llm/embeddings.rs` | `BERT`: `std::sync::Mutex` → `std::sync::RwLock` — múltiplas threads rayon podem agora adquirir `.read()` concorrentemente em `embed_sync`; restaura o paralelismo real do `batch_embed` |
+| `api/napi_api.rs` | `retrieval_search` retorna `NapiRetrievalResult` (struct NAPI) em vez de `String` JSON — elimina serialização + parse round-trip por query |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| (pendente) | `perf(ts)` | Phase 2B worker pool, Set lookups, INDEX_CONCURRENCY cpu-scaled |
+| (pendente) | `perf(ts)` | Single buffer read per file: binary check, hash, content from one fs.readFile |
+| (pendente) | `perf(ts)` | Parallel subdirectory traversal, Phase 2D worker pool, event-driven watch stop |
+| (pendente) | `perf(ts)` | Async incremental index: concurrent diff, markIndexedWithHash, no sync I/O |
+| (pendente) | `perf(ts)` | editDistance early-exit with rolling rows and maxDist threshold |
+| (pendente) | `perf(core)` | BERT RwLock for concurrent batch_embed, zero-copy retrieval_search NAPI struct |
+
+### Tag
+```
+v0.14.0  (a criar)
+```
+
+### Pendente / próximas sessões
+- Adicionar KV-cache à inferência LLaMA (elimina custo O(n²) em textos longos)
+- Avaliar ANN index (HNSW) no vector store para escalar além de 10k docs
+- Persistência binária (bincode/postcard) para o vector store em vez de JSON
+- Verificar alinhamento do CI/CD (GitHub Actions) com arquitetura atual
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:

@@ -3,6 +3,14 @@ use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
 const UNEVEN_VERSION: &str = "0.13.0";
 
+/// NAPI-exposed retrieval result — returned directly as a JS object,
+/// eliminating the JSON string serialization + parse round-trip.
+#[napi(object)]
+pub struct NapiRetrievalResult {
+    pub documents: Vec<String>,
+    pub scores: Vec<f64>,
+}
+
 /// Native binding: Initialize Uneven engine
 #[napi]
 pub async fn init_engine(_config_json: String, threads: u32) -> Result<String> {
@@ -104,23 +112,25 @@ pub async fn llm_infer(prompt: String, max_tokens: u32, threads: u32) -> Result<
     Ok(json_response)
 }
 
-/// Native binding: Semantic search in vector store
+/// Native binding: Semantic search in vector store.
+///
+/// Returns a NapiRetrievalResult object directly — no JSON serialization.
+/// NAPI-RS maps the struct fields to JS object properties with zero
+/// string allocation, matching the same zero-copy pattern used by llm_embed.
 #[napi]
-pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<String> {
+pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<NapiRetrievalResult> {
     tracing::info!("napi: semantic search (embedding_dim={}, top_k={})", embedding.len(), top_k);
 
-    // Convert f64 to f32
     let embedding_f32: Vec<f32> = embedding.into_iter().map(|x| x as f32).collect();
 
     let results = retrieval::semantic_search(embedding_f32, top_k as usize)
         .await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Search failed: {}", e)))?;
 
-    // Serialize results to JSON string for easier transport
-    let json_result = serde_json::to_string(&results)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
-
-    Ok(json_result)
+    Ok(NapiRetrievalResult {
+        documents: results.documents,
+        scores: results.scores.into_iter().map(|x| x as f64).collect(),
+    })
 }
 
 /// Native binding: Store a single document with embedding in vector store.
