@@ -1,5 +1,16 @@
 name: CI
 
+# Runs on every push to main and on pull requests.
+# All jobs use a self-hosted Linux runner — zero Actions minutes consumed.
+#
+# Self-hosted runner setup (one-time):
+#   1. Go to: https://github.com/kreivesler/uneven/settings/actions/runners/new
+#   2. Select: Linux / x64
+#   3. Follow the install + configure steps on your machine
+#   4. Start the runner:  ./run.sh   (or install as a service: sudo ./svc.sh install && sudo ./svc.sh start)
+#
+# The runner is registered with the default labels: self-hosted, Linux, X64
+
 on:
   push:
     branches: [main]
@@ -9,7 +20,7 @@ on:
 jobs:
   lint-and-typecheck:
     name: TypeScript type check
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
 
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +38,8 @@ jobs:
         run: npx tsc --noEmit
 
   build-rust:
-    name: Build Rust (Linux)
-    runs-on: ubuntu-latest
+    name: Rust build + clippy
+    runs-on: [self-hosted, Linux, X64]
 
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +58,7 @@ jobs:
 
   test:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     needs: build-rust
 
     steps:
@@ -76,8 +87,8 @@ jobs:
 
   uneven-ci:
     name: Uneven AI CI pipeline
-    runs-on: ubuntu-latest
-    needs: [lint-and-typecheck]
+    runs-on: [self-hosted, Linux, X64]
+    needs: [lint-and-typecheck, build-rust]
     if: github.event_name == 'pull_request'
 
     steps:
@@ -89,11 +100,17 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Build TypeScript
-        run: npx tsc
+      - name: Build (TypeScript + Rust + prebuild)
+        run: npm run build
 
       - name: Run Uneven-AI CI
         run: node dist/cli/index.js ci --dir ./src --github --output .uneven/ci-summary.json
