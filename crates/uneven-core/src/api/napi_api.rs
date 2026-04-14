@@ -1,7 +1,7 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
-const UNEVEN_VERSION: &str = "0.13.0";
+const UNEVEN_VERSION: &str = "0.14.0";
 
 /// NAPI-exposed retrieval result — returned directly as a JS object,
 /// eliminating the JSON string serialization + parse round-trip.

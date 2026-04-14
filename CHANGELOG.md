@@ -5,6 +5,41 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-04-14
+
+### Performance — Rust core: vector store dual-backend
+
+- **`retrieval/mod.rs`**: replaced JSON persistence with bincode in the default HashMap backend —
+  10–50× smaller files, ~100× faster parse; atomic writes (tmp + rename) prevent corruption
+- **`retrieval/mod.rs`**: added optional HNSW backend (`--features vector-store`) via usearch —
+  O(log n) ANN search replaces O(n) brute-force; `StoreMeta` serialized with bincode; automatic
+  migration chain from legacy JSON and old bincode formats
+- **`retrieval/mod.rs`**: `VECTOR_STORE` changed from `Mutex` to `RwLock` — concurrent readers
+  no longer serialize during search
+- **`embeddings.rs`**: `BERT` changed from `Mutex` to `RwLock` — rayon threads in `batch_embed`
+  can now hold concurrent read locks, restoring true parallelism
+- **`api/napi_api.rs`**: `retrieval_search` returns `NapiRetrievalResult` struct instead of JSON
+  string — eliminates per-query `serde_json::to_string` + JS `JSON.parse` round-trip
+
+### Performance — TypeScript: indexing pipeline
+
+- **`engine.ts`**: `processFile` reads each file once (raw `Buffer`), reuses it for binary
+  detection, SHA-256 hash, and content extraction — eliminates two extra syscalls per file
+- **`engine.ts`**: `getFilesRecursive` parallelized with `Promise.all` — subdirectory traversal
+  no longer sequential
+- **`engine.ts`**: Phase 2B and Phase 2D use the same worker-pool pattern as Phase 2A —
+  `INDEX_CONCURRENCY` scales to `os.cpus().length`
+- **`engine.ts`**: `watch()` busy-wait loop replaced with event-driven `stopSignal` promise —
+  eliminates 1 s polling
+- **`engine.ts`**: `IGNORED_DIRS`, `SUPPORTED_EXTENSIONS`, `IGNORED_EXTENSIONS` converted to
+  module-level `Set` — O(1) lookup instead of O(n) array scan per file
+- **`incremental-index.ts`**: all sync I/O eliminated; `status`, `diff`, `needsIndexing` are
+  fully async; `diff` uses `Promise.all` for concurrent hash checks; `markIndexedWithHash`
+  avoids re-reading a file whose buffer was already read by the caller
+- **`supply-chain-auditor.ts`**: `editDistance` rewritten with two rolling rows (O(n) memory)
+  and early-exit when row minimum exceeds `maxDist` — O(m×n) → sublinear for typosquatting
+  threshold of 2
+
 ## [0.13.0] - 2026-04-13
 
 ### Fixed — Rust core: critical bug fixes and anti-pattern removal
