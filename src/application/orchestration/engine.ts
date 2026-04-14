@@ -13,9 +13,11 @@ import {
   initLlmEngine,
   unloadLocalModel,
   llmEmbed,
+  llmBatchEmbed,
   llmInfer,
   retrievalSearch,
   storeDocument,
+  storeDocumentsBatch,
   flushVectorStore,
   externalInfer,
 } from '../../infrastructure/adapters/bridge.js'
@@ -311,13 +313,22 @@ export class Uneven extends EventEmitter {
                 })
 
                 totalChunks += chunks.length
-                const chunkIds: string[] = []
-                for (const chunk of chunks) {
-                  const embedding = await llmEmbed(chunk.content)
-                  await storeDocument(chunk.id, filePath, chunk.content, isSpreadsheet ? 'spreadsheet' : 'file', embedding)
-                  chunkIds.push(chunk.id)
-                  totalEmbeddings++
-                }
+
+                // Batch-embed all chunks in one rayon-parallel Rust call,
+                // then store them all in a single write-lock acquisition.
+                const docType = isSpreadsheet ? 'spreadsheet' : 'file'
+                const contents = chunks.map(c => c.content)
+                const embeddings = await llmBatchEmbed(contents)
+                await storeDocumentsBatch(
+                  chunks.map(c => c.id),
+                  chunks.map(() => filePath),
+                  contents,
+                  chunks.map(() => docType),
+                  embeddings,
+                )
+
+                const chunkIds = chunks.map(c => c.id)
+                totalEmbeddings += chunks.length
 
                 this.incrementalIndex.markIndexed(filePath, chunkIds)
                 filesProcessedSinceLastSave++
@@ -377,18 +388,19 @@ export class Uneven extends EventEmitter {
             })
 
             totalChunks += chunks.length
-            const chunkIds: string[] = []
 
-            for (const chunk of chunks) {
-              try {
-                const embedding = await llmEmbed(chunk.content)
-                await storeDocument(chunk.id, filePath, chunk.content, 'file', embedding)
-                chunkIds.push(chunk.id)
-                totalEmbeddings++
-              } catch (error) {
-                this.logger.warning(`Files: Embedding error: ${error}`)
-              }
-            }
+            const contents2b = chunks.map(c => c.content)
+            const embeddings2b = await llmBatchEmbed(contents2b)
+            await storeDocumentsBatch(
+              chunks.map(c => c.id),
+              chunks.map(() => filePath),
+              contents2b,
+              chunks.map(() => 'file'),
+              embeddings2b,
+            )
+
+            const chunkIds = chunks.map(c => c.id)
+            totalEmbeddings += chunks.length
 
             this.incrementalIndex.markIndexed(filePath, chunkIds)
           } catch (error) {
@@ -420,15 +432,16 @@ export class Uneven extends EventEmitter {
               })
               totalChunks += chunks.length
 
-              for (const chunk of chunks) {
-                try {
-                  const embedding = await llmEmbed(chunk.content)
-                  await storeDocument(chunk.id, doc.path, chunk.content, 'database', embedding)
-                  totalEmbeddings++
-                } catch (error) {
-                  this.logger.warning(`Database: Embedding error: ${error}`)
-                }
-              }
+              const contents2c = chunks.map(c => c.content)
+              const embeddings2c = await llmBatchEmbed(contents2c)
+              await storeDocumentsBatch(
+                chunks.map(c => c.id),
+                chunks.map(() => doc.path),
+                contents2c,
+                chunks.map(() => 'database'),
+                embeddings2c,
+              )
+              totalEmbeddings += chunks.length
             } catch (error) {
               this.logger.warning(`Database: Chunking error for ${doc.id}: ${error}`)
             }
@@ -456,15 +469,16 @@ export class Uneven extends EventEmitter {
               // Chunk web content into smaller pieces
               const chunks = chunkDocument(doc.content, doc.id, 'md', doc.metadata)
 
-              for (const chunk of chunks) {
-                try {
-                  const embedding = await llmEmbed(chunk.content)
-                  await storeDocument(chunk.id, doc.url, chunk.content, 'url', embedding)
-                  totalEmbeddings++
-                } catch (error) {
-                  this.logger.warning(`Web: Embedding error: ${error}`)
-                }
-              }
+              const contents2d = chunks.map(c => c.content)
+              const embeddings2d = await llmBatchEmbed(contents2d)
+              await storeDocumentsBatch(
+                chunks.map(c => c.id),
+                chunks.map(() => doc.url),
+                contents2d,
+                chunks.map(() => 'url'),
+                embeddings2d,
+              )
+              totalEmbeddings += chunks.length
             } catch (error) {
               this.logger.warning(`Web: Error processing ${doc.url}: ${error}`)
             }

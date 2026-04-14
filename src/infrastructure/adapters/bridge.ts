@@ -149,14 +149,49 @@ export async function unloadLocalModel(): Promise<void> {
 export async function llmEmbed(text: string): Promise<number[]> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    const raw = await withTimeout(
-      nativeBinding.llmEmbed(text) as Promise<string>,
+    // Rust now returns Vec<f64> directly — no JSON round-trip
+    return await withTimeout(
+      nativeBinding.llmEmbed(text) as Promise<number[]>,
       LLM_EMBED_TIMEOUT_MS,
       'llmEmbed',
     )
-    return JSON.parse(raw)
   } catch (error) {
     throw new Error(`Failed to generate embedding: ${error}`)
+  }
+}
+
+export async function llmBatchEmbed(texts: string[]): Promise<number[][]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  if (texts.length === 0) return []
+  try {
+    // Rust runs all embeddings in parallel on the rayon thread pool.
+    // Scale timeout proportionally but cap at 4× single-embed budget —
+    // wall time ≈ single embed time when rayon has enough threads.
+    const timeoutMs = LLM_EMBED_TIMEOUT_MS * Math.min(4, Math.ceil(texts.length / 4) + 1)
+    return await withTimeout(
+      nativeBinding.llmBatchEmbed(texts) as Promise<number[][]>,
+      timeoutMs,
+      'llmBatchEmbed',
+    )
+  } catch (error) {
+    throw new Error(`Failed to batch generate embeddings: ${error}`)
+  }
+}
+
+export async function storeDocumentsBatch(
+  docIds:      string[],
+  docPaths:    string[],
+  docContents: string[],
+  docTypes:    string[],
+  embeddings:  number[][],
+): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  if (docIds.length === 0) return
+  try {
+    // Single NAPI round-trip + single RwLock::write() for all chunks
+    await nativeBinding.storeDocumentsBatch(docIds, docPaths, docContents, docTypes, embeddings)
+  } catch (error) {
+    throw new Error(`Failed to batch store documents: ${error}`)
   }
 }
 

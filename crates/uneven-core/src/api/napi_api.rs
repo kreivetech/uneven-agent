@@ -40,20 +40,47 @@ pub async fn unload_local_model() -> Result<()> {
     Ok(())
 }
 
-/// Native binding: Generate embedding for text
+/// Native binding: Generate embedding for text.
+///
+/// Returns the 384-dim vector directly as Vec<f64> — NAPI-RS maps this to a JS
+/// number[] with zero JSON round-trip, eliminating string allocation and parsing
+/// that was present in the previous String-based API.
 #[napi]
-pub async fn llm_embed(text: String) -> Result<String> {
+pub async fn llm_embed(text: String) -> Result<Vec<f64>> {
     tracing::debug!("napi: generating embedding for text (len={})", text.len());
 
     let embedding = llm::embed(&text)
         .await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Embedding failed: {}", e)))?;
 
-    // Serialize embedding to JSON string
-    let json_embedding = serde_json::to_string(&embedding)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
+    Ok(embedding.into_iter().map(|x| x as f64).collect())
+}
 
-    Ok(json_embedding)
+/// Native binding: Generate embeddings for a batch of texts in parallel.
+///
+/// Internally uses rayon::par_iter so all texts are embedded concurrently on
+/// the CPU thread pool. Wall time ≈ single embed time regardless of batch size
+/// (up to the number of rayon threads). Returns a Vec of Vec<f64> — one per
+/// input text, in the same order — with no JSON serialization overhead.
+#[napi]
+pub async fn llm_batch_embed(texts: Vec<String>) -> Result<Vec<Vec<f64>>> {
+    tracing::debug!("napi: batch embedding {} texts", texts.len());
+
+    if texts.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // batch_embed takes Vec<&str>; build refs from the owned strings
+    let refs: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
+
+    let embeddings = llm::batch_embed(refs)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Batch embedding failed: {}", e)))?;
+
+    Ok(embeddings
+        .into_iter()
+        .map(|v| v.into_iter().map(|x| x as f64).collect())
+        .collect())
 }
 
 /// Native binding: Run LLM inference
@@ -96,7 +123,9 @@ pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<String>
     Ok(json_result)
 }
 
-/// Native binding: Store document with embedding in vector store
+/// Native binding: Store a single document with embedding in vector store.
+/// Prefer store_documents_batch when indexing multiple chunks — it acquires
+/// the write lock only once instead of once per chunk.
 #[napi]
 pub async fn store_document(
     doc_id: String,
@@ -119,6 +148,43 @@ pub async fn store_document(
     retrieval::add_documents(vec![(doc, embedding_f32)])
         .await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Store document failed: {}", e)))
+}
+
+/// Native binding: Store multiple documents in a single write-lock acquisition.
+///
+/// All five slices must have the same length. This replaces N sequential
+/// store_document() calls with a single NAPI round-trip and a single
+/// RwLock::write() — critical for performance during batch indexing where
+/// a single file may produce dozens of chunks.
+#[napi]
+pub async fn store_documents_batch(
+    doc_ids:      Vec<String>,
+    doc_paths:    Vec<String>,
+    doc_contents: Vec<String>,
+    doc_types:    Vec<String>,
+    embeddings:   Vec<Vec<f64>>,
+) -> Result<()> {
+    let n = doc_ids.len();
+    if n == 0 { return Ok(()); }
+
+    tracing::debug!("napi: batch storing {} documents", n);
+
+    let docs: Vec<(retrieval::StoredDocument, Vec<f32>)> = doc_ids
+        .into_iter()
+        .zip(doc_paths)
+        .zip(doc_contents)
+        .zip(doc_types)
+        .zip(embeddings)
+        .map(|((((id, path), content), doc_type), emb)| {
+            let doc = retrieval::StoredDocument { id, path, content, doc_type };
+            let emb_f32: Vec<f32> = emb.into_iter().map(|x| x as f32).collect();
+            (doc, emb_f32)
+        })
+        .collect();
+
+    retrieval::add_documents(docs)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Batch store failed: {}", e)))
 }
 
 /// Native binding: Flush vector store to disk (call after batch indexing)
