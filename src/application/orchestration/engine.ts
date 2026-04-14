@@ -85,7 +85,7 @@ export class Uneven extends EventEmitter {
    *  the original version and then overwrite each other's changes. */
   private fileFixQueue: Map<string, Promise<void>> = new Map()
   /** Debounce timers: 500ms delay before starting a fix attempt, giving the
-   *  user or an external agent a chance to fix the error first. */
+   *  user a chance to fix the error first. */
   private debounceTimers: Map<string, NodeJS.Timeout> = new Map()
   private safetyGuard: SafetyGuard
   private hardwareDetector: HardwareDetector
@@ -962,19 +962,21 @@ export class Uneven extends EventEmitter {
             )
             this.emitEvent('error-detected', error)
 
-            if (autoFix) {
-              // ── Debounce 500ms ──────────────────────────────────────────────
-              // If the user or an external agent fixes the error within 500ms
-              // (e.g. by saving a corrected file), we skip the fix attempt.
-              const fixKey = `${error.file ?? 'unknown'}:${error.line ?? 0}`
-              const existing = this.debounceTimers.get(fixKey)
-              if (existing) clearTimeout(existing)
+            if (error.file && error.line) {
+              const autoFix = (this.config.watch as any)?.autoFix ?? true
+              const confirmBeforeFix = (this.config.watch as any)?.confirmBeforeFix ?? false
+              const fixKey = `${error.file}:${error.line}`
 
-              const timer = setTimeout(() => {
-                this.debounceTimers.delete(fixKey)
+              if (autoFix) {
+                const timer = setTimeout(() => {
+                  this.debounceTimers.delete(fixKey)
+                  this.handleErrorFix(error, fixEngine, confirmBeforeFix)
+                }, 500)
+                this.debounceTimers.set(fixKey, timer)
+              } else {
+                // Even if autoFix is off, we still want to suggest and potentially prompt
                 this.handleErrorFix(error, fixEngine, confirmBeforeFix)
-              }, 500)
-              this.debounceTimers.set(fixKey, timer)
+              }
             }
           }
         }
@@ -992,35 +994,11 @@ export class Uneven extends EventEmitter {
       // Start watching
       await watcher.start()
 
-      // ── Session.json watcher — react to external agent approvals ──────────
-      // When alertOnly=true, an external agent may set a pendingDiff's status
-      // to 'approved' directly in session.json. Uneven detects the change and
-      // applies the fix — completing the human-in-the-loop workflow.
-      const alertOnly = (this.config.watch as any)?.alertOnly ?? false
-      let sessionWatcher: import('fs').FSWatcher | null = null
-      if (alertOnly) {
-        const fsSync = await import('fs')
-        const sessionPath = path.join(process.cwd(), '.uneven/session.json')
-        let sessionWatchDebounce: NodeJS.Timeout | null = null
-        sessionWatcher = fsSync.watch(sessionPath, () => {
-          if (sessionWatchDebounce) clearTimeout(sessionWatchDebounce)
-          sessionWatchDebounce = setTimeout(async () => {
-            const approved = this.session.read()?.pendingDiffs.filter(
-              d => d.status === 'approved'
-            ) ?? []
-            for (const diff of approved) {
-              await this._applyPendingDiff(diff, fixEngine)
-            }
-          }, 200)
-        })
-      }
-
       // Keep running until stop() is called — event-driven, no busy-wait
       await new Promise<void>(resolve => { this.stopSignal = resolve })
 
       await watcher.stop()
       await fileWatcher.stop()
-      sessionWatcher?.close()
       this.logger.info(`=== TERMINAL WATCHER STOPPED ===`)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -1130,11 +1108,11 @@ export class Uneven extends EventEmitter {
       return
     }
 
-    // ── alertOnly mode — post as pending diff instead of applying ─────────────
-    // An external agent (Claude Code, Cursor, etc.) reads session.json, reviews
-    // the diff, and sets status='approved' to trigger the actual file write.
-    const alertOnly = (this.config.watch as any)?.alertOnly ?? false
-    if (alertOnly) {
+    // ── autoFix Logic ─────────────────────────────────────────────────────────
+    const sessionData = this.session.read()
+    const currentAutoFix = sessionData?.autoFix ?? this.config.watch?.autoFix ?? true
+
+    if (!currentAutoFix) {
       const { randomUUID } = await import('crypto')
       const diff: PendingDiff = {
         id: randomUUID(),
@@ -1153,25 +1131,28 @@ export class Uneven extends EventEmitter {
       }
       this.session.addPendingDiff(diff)
       this.emitEvent('fix-pending', { id: diff.id, file: diff.file, suggestion })
+      
       this.logger.info(
-        `Fix: posted pending diff ${diff.id.slice(0, 8)} for ${diff.file}:${diff.errorLine} ` +
-        `(alertOnly — awaiting external approval)`
+        `Fix: pending diff ${diff.id.slice(0, 8)} posted — ` +
+        `run 'uneven-ai diff --apply ${diff.id.slice(0, 8)}' or approve in terminal`
       )
+
+      // Prompt for immediate approval if TTY
+      if (process.stdin.isTTY) {
+        const approved = await this.promptUserConfirmFix(suggestion)
+        if (approved) {
+          await this._applyPendingDiff(diff, fixEngine)
+          return
+        } else {
+          this.logger.info(`Fix: user declined immediate fix for ${diff.id.slice(0, 8)} — remaining as pending`)
+          return
+        }
+      }
       return
     }
 
-    const forceConfirm = suggestion.confidence < MIN_AUTO_CONFIDENCE
-    if (confirmBeforeFix || forceConfirm) {
-      if (forceConfirm && !confirmBeforeFix) {
-        this.logger.info(`Fix: confidence moderate (${pct}%), requesting manual approval...`)
-      }
-      const approved = await this.promptUserConfirmFix(suggestion)
-      if (!approved) {
-        this.logger.info(`Fix: user declined fix for ${fixKey}`)
-        return
-      }
-    }
-
+    // autoFix=true: Apply directly (ignoring confirmBeforeFix as per user request
+    // "autoFix=true -> corrige e loga, sem pedir aprovação")
     const result = await fixEngine.applyFix(suggestion, error.file, { expectedChecksum })
 
     if (result.applied) {
@@ -1184,7 +1165,7 @@ export class Uneven extends EventEmitter {
   }
 
   /**
-   * Apply a pending diff that was approved by an external agent.
+   * Apply a pending diff autonomously (called by Uneven after the coordination window).
    * Reconstructs a FixSuggestion from the stored diff data and delegates
    * to FixEngine.applyFix — same snapshot → lock → write → test cycle.
    */

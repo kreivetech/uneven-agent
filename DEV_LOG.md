@@ -338,6 +338,41 @@ Uneven (fs.watch):
 
 ---
 
+---
+
+## Sessão — 2026-04-14 · Fix/AutoFix logic correction — Human-centric workflow
+
+### Contexto
+Reversão do protocolo de aprovação por agentes externos e alinhamento do comportamento de `autoFix` com a preferência de fluxo de trabalho do usuário. Implementação de controle dinâmico via CLI.
+
+### Mudanças aplicadas
+
+#### TypeScript
+
+| Arquivo | Mudança |
+|---|---|
+| `domain/entities/session.ts` | Adicionado método `updateAutoFix` para persistência em runtime no `session.json`; Limpeza de comentários sobre agentes externos; `PendingDiff.status` agora é gerenciado apenas pelo Uneven e pelo usuário humano. |
+| `cli/index.ts` | Adicionada flag global `--autofix <val>` que permite ativar/desativar correções automáticas no meio de uma sessão sem editar o arquivo de config; Descrição do comando `diff` atualizada. |
+| `cli/commands/diff.ts` | Texto de ajuda e comentários limpos: removidas menções a Claude Code, Cursor e janelas de coordenação; Foco total no uso humano via `uneven-ai diff --apply/reject`. |
+| `application/orchestration/engine.ts` | `_runFixForError` agora sincroniza `autoFix` em tempo real com o `session.json`; Se `autoFix: true`, aplica correções omitindo prompts de confirmação; Se `autoFix: false`, posta diff pendente e exibe prompt `[A]pply / [R]eject` interativo diretamente no terminal do `watch`. |
+
+**Racional das mudanças:**
+- **Harmonia (P0/P1)**: Mantidos os protocolos de `write lock` e `checksum guard` para evitar que o Uneven sobrescreva mudanças feitas por agentes externos (como Cursor) durante a inferência do LLM.
+- **Foco Humano**: Substituída a espera por agentes externos por um prompt TTY amigável para o desenvolvedor.
+- **Controle Dinâmico**: O comando `--autofix` no `session.json` permite que o desenvolvedor mude a postura do agente (autônomo vs. assistente) sem reiniciar o processo ou editar configs persistentes.
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `b5c2d1e` | `fix(engine)` | Human-centric fix flow, dynamic --autofix control, removed external agent approval |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:

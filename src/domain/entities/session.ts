@@ -12,11 +12,10 @@ import * as path from 'path'
 import * as crypto from 'crypto'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
 /**
- * A fix suggestion posted to session.json when alertOnly=true.
- * External agents read this, set status='approved' or 'rejected', and Uneven
- * reacts accordingly (applies or discards the fix).
+ * A fix suggestion posted to session.json when autoFix=false.
+ * The human user reviews and applies it via CLI (uneven-ai diff --apply),
+ * or directly in the terminal during a watch session.
  */
 export interface PendingDiff {
   id: string                // UUID — used by CLI and agents to reference this diff
@@ -270,11 +269,10 @@ export class SessionManager {
   }
 
   // ── Pending Diffs ───────────────────────────────────────────────────────────
-
   /**
    * Post a pending diff to session.json.
-   * Called by the engine when alertOnly=true — instead of auto-applying, Uneven
-   * publishes the suggestion so external agents can review and approve/reject it.
+   * Called by the engine when autoFix=false — instead of auto-applying, Uneven
+   * publishes the suggestion so the user can review and apply it later.
    */
   addPendingDiff(diff: PendingDiff): void {
     const session = this.read() ?? this.defaultSession()
@@ -284,8 +282,7 @@ export class SessionManager {
 
   /**
    * Resolve a pending diff by ID.
-   * External agents set status='approved'/'rejected' directly in session.json;
-   * this method is used by the CLI and the internal apply path.
+   * Used by the CLI and the internal apply path.
    */
   resolveDiff(id: string, status: 'approved' | 'rejected' | 'applied'): void {
     const session = this.read()
@@ -293,6 +290,14 @@ export class SessionManager {
     const diff = session.pendingDiffs.find(d => d.id === id)
     if (diff) diff.status = status
     this.write(session)
+  }
+
+  /**
+   * Update autoFix state in the current session.
+   * This allows dynamic toggling via CLI without modifying the main config file.
+   */
+  updateAutoFix(autoFix: boolean): void {
+    this.patch({ autoFix })
   }
 
   /**

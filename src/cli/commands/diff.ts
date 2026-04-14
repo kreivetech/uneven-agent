@@ -1,9 +1,11 @@
-/**
  * Diff command
  *
- * Lists, applies, and rejects pending fix suggestions posted by Uneven
- * when running in alertOnly mode. External agents (Claude Code, Cursor, etc.)
- * can also approve/reject diffs directly in .uneven/session.json.
+ * Lists and manages pending fix suggestions in autoFix=false mode.
+ * In this mode, Uneven posts the fix to session.json but does not apply it,
+ * allowing the user to review and apply it manually.
+ *
+ * The human user can use this command to inspect pending diffs,
+ * apply them (--apply), or reject them (--reject).
  */
 
 import chalk from 'chalk'
@@ -66,7 +68,7 @@ export async function diffCommand(options: {
   if (diffs.length === 0) {
     console.log('')
     console.log(chalk.yellow('No pending diffs.'))
-    console.log(chalk.dim('  Pending diffs appear when Uneven runs with alertOnly: true'))
+    console.log(chalk.dim('  Pending diffs appear when Uneven runs with autoFix: false'))
     console.log(chalk.dim('  and detects an error it can fix.'))
     console.log('')
     return
@@ -108,8 +110,6 @@ export async function diffCommand(options: {
     console.log(chalk.dim('Apply:  uneven-ai diff --apply <id>'))
     console.log(chalk.dim('Reject: uneven-ai diff --reject <id>'))
     console.log(chalk.dim('Clear:  uneven-ai diff --clear'))
-    console.log('')
-    console.log(chalk.dim('External agents: set status="approved" or "rejected" in .uneven/session.json'))
   }
   console.log('')
 }

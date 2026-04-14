@@ -49,6 +49,8 @@ program
   .version(pkg.version, '-v, --version', 'Show version')
   .helpOption(false)                  // disable Commander's -h/--help
   .addHelpCommand(false)              // disable "help [command]" subcommand
+  .option('--autofix <boolean>', 'Enable or disable auto-fix for the current session')
+
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 program
@@ -208,7 +210,8 @@ program
 // ─── Diff ─────────────────────────────────────────────────────────────────────
 program
   .command('diff')
-  .description('Review and apply pending fix suggestions (alertOnly mode)')
+  .description('Review and apply pending fix suggestions (autoFix=false mode)')
+
   .option('--apply <id>', 'Apply a pending diff by ID prefix')
   .option('--reject <id>', 'Reject a pending diff by ID prefix')
   .option('--clear', 'Clear all resolved (applied/rejected) diffs')
@@ -294,6 +297,21 @@ program
 program.parse(process.argv)
 
 const opts = program.opts()
+
+// Handle global --autofix flag
+if (opts.autofix !== undefined) {
+  const { SessionManager } = await import('../domain/entities/session.js')
+  const session = new SessionManager()
+  const val = opts.autofix === 'true' || opts.autofix === '1' || opts.autofix === 'yes'
+  session.updateAutoFix(val)
+  console.log(chalk.green(`✓ Auto-fix ${val ? 'enabled' : 'disabled'} for current session`))
+  
+  // If no other command was passed, exit after setting the flag
+  if (process.argv.slice(2).filter(a => !a.startsWith('--autofix')).length === 0) {
+    process.exit(0)
+  }
+}
+
 const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
 
 // opts.help is either true (flag passed) or undefined (not passed) — never
