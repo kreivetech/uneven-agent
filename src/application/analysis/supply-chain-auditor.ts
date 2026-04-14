@@ -35,19 +35,45 @@ const DANGEROUS_HOOKS = ['preinstall', 'install', 'postinstall', 'preuninstall',
 
 // ─── Levenshtein distance ─────────────────────────────────────────────────────
 
-function editDistance(a: string, b: string): number {
+/**
+ * Levenshtein distance with early-exit optimization.
+ *
+ * When maxDist is provided and the minimum possible distance for the current
+ * row already exceeds it, the function returns maxDist + 1 immediately.
+ * This avoids computing the full O(m×n) matrix when the caller only needs
+ * to know whether the distance is within a threshold (e.g. typosquatting ≤ 2).
+ */
+function editDistance(a: string, b: string, maxDist?: number): number {
   const m = a.length, n = b.length
-  const dp: number[][] = Array.from({ length: m + 1 }, (_, i) =>
-    Array.from({ length: n + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0))
-  )
+
+  // Trivial cases
+  if (m === 0) return n
+  if (n === 0) return m
+  if (maxDist !== undefined && Math.abs(m - n) > maxDist) return maxDist + 1
+
+  // Use two rolling rows instead of the full m×n matrix
+  let prev = Array.from({ length: n + 1 }, (_, j) => j)
+  let curr = new Array<number>(n + 1)
+
   for (let i = 1; i <= m; i++) {
+    curr[0] = i
+    let rowMin = curr[0]
+
     for (let j = 1; j <= n; j++) {
-      dp[i][j] = a[i-1] === b[j-1]
-        ? dp[i-1][j-1]
-        : 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])
+      curr[j] = a[i-1] === b[j-1]
+        ? prev[j-1]
+        : 1 + Math.min(prev[j], curr[j-1], prev[j-1])
+      if (curr[j] < rowMin) rowMin = curr[j]
     }
+
+    // Early-exit: if the minimum value in this row already exceeds maxDist,
+    // no path through the remaining rows can produce a smaller distance
+    if (maxDist !== undefined && rowMin > maxDist) return maxDist + 1
+
+    ;[prev, curr] = [curr, prev]
   }
-  return dp[m][n]
+
+  return prev[n]
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -222,7 +248,7 @@ export class SupplyChainAuditor {
       for (const popular of POPULAR_PACKAGES) {
         if (pkgName === popular) continue  // exact match = legitimate, skip to next popular
 
-        const dist = editDistance(pkgName, popular)
+        const dist = editDistance(pkgName, popular, 2)
         if (dist > 0 && dist <= 2 && pkgName.length >= popular.length - 2) {
           findings.push({
             severity: 'high', cvss: 8.8,
