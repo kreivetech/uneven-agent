@@ -133,6 +133,49 @@ v0.14.0  (a criar após commit pendente)
 
 ---
 
+## Sessão — 2026-04-14 · v0.14.1 → v0.15.0 (em andamento)
+
+### Contexto
+Auditoria de performance focada na inferência LLaMA local.
+Objetivo: reduzir tempo de resposta sem aumentar consumo de memória.
+
+### Mudanças aplicadas
+
+#### Rust
+
+| Arquivo | Mudança |
+|---|---|
+| `llm/inference.rs` | `LogitsProcessor` substitui `argmax` manual — suporta greedy (temperature=0) e sampling |
+| `llm/inference.rs` | `apply_repeat_penalty` com janela de 64 tokens gerados (penalty=1.1 default) — elimina loops que esgotam `max_tokens` sem EOS |
+| `llm/inference.rs` | Context-window guard: prompt truncado pela esquerda quando excede `max_context - max_tokens` (default 2048) — previne OOM em prompts longos |
+| `llm/inference.rs` | `tokens.reserve(max_tokens)` — elimina realocações O(log n) durante geração |
+| `llm/mod.rs` | `infer` e `infer_with_params` propagam `temperature`, `repeat_penalty`, `max_context` |
+| `llm/providers.rs` | Atualizado para nova assinatura de `run_inference` |
+| `api/napi_api.rs` | `llm_infer` aceita `temperature: f64` e `repeat_penalty: f64` |
+
+#### TypeScript
+
+| Arquivo | Mudança |
+|---|---|
+| `adapters/bridge.ts` | `llmInfer` aceita `temperature=0.0` e `repeatPenalty=1.1` como parâmetros opcionais com defaults conservadores |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `a6ab68b` | `perf(inference)` | LogitsProcessor, repetition penalty, context guard |
+
+### Tag
+```
+v0.15.0  (a criar)
+```
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction` (reduz latência percebida — maior impacto UX)
+- Verificar alinhamento do CI/CD (GitHub Actions) com arquitetura atual
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
