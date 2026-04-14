@@ -35,7 +35,7 @@ export class ErrorParser {
     const hasPython   = output.includes('Traceback') || output.includes('File "')
     const hasGo       = output.includes('.go:')
     const hasJava     = output.includes('.java:') || output.includes('Exception in thread')
-    const hasPHP      = output.includes('\nPHP ')
+    const hasPHP      = output.includes('\nPHP ') || output.startsWith('PHP ')
     const hasRuby     = output.includes('.rb:')
     const hasCobol    = output.includes('.cbl:') || output.includes('.cob:')
     const hasAssembly = output.includes('.asm:') || output.includes('.nasm:') || output.includes('.s:')
