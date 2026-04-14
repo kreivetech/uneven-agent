@@ -262,20 +262,25 @@ export class SupplyChainAuditor {
     // ── 4. Typosquatting detection ────────────────────────────────────────────
     // Only check directly declared deps — transitive would be too noisy
     if (declaredDeps.has(pkgName)) {
-      for (const popular of POPULAR_PACKAGES) {
-        if (pkgName === popular) continue  // exact match = legitimate, skip to next popular
+      // Skip scoped packages and very short names (e.g. 'qs', 'ws') — a
+      // length-1 edit from a 2-char popular package produces too many false
+      // positives for common short-named packages.
+      if (!pkgName.startsWith('@') && pkgName.length > 3) {
+        for (const popular of POPULAR_PACKAGES) {
+          if (pkgName === popular) continue  // exact match = legitimate, skip to next popular
 
-        const dist = editDistance(pkgName, popular, 2)
-        if (dist > 0 && dist <= 2 && pkgName.length >= popular.length - 2) {
-          findings.push({
-            severity: 'high', cvss: 8.8,
-            type: 'SupplyChain: Possible Typosquatting',
-            file: 'package.json',
-            message: `Package "${pkgName}" is very similar to popular package "${popular}" (edit distance: ${dist}) — possible typosquatting attack`,
-            recommendation: `Verify you intended to install "${pkgName}" and not "${popular}". Check the npm page and maintainer identity.`,
-            match: `${pkgName} ~ ${popular}`,
-          })
-          break
+          const dist = editDistance(pkgName, popular, 2)
+          if (dist > 0 && dist <= 2 && pkgName.length >= popular.length - 2) {
+            findings.push({
+              severity: 'high', cvss: 8.8,
+              type: 'SupplyChain: Possible Typosquatting',
+              file: 'package.json',
+              message: `Package "${pkgName}" is very similar to popular package "${popular}" (edit distance: ${dist}) — possible typosquatting attack`,
+              recommendation: `Verify you intended to install "${pkgName}" and not "${popular}". Check the npm page and maintainer identity.`,
+              match: `${pkgName} ~ ${popular}`,
+            })
+            break
+          }
         }
       }
     }
