@@ -200,6 +200,72 @@ v0.15.0  (a criar)
 
 ---
 
+## Sessão — 2026-04-14 · Infraestrutura de release local
+
+### Contexto
+GitHub Actions free tier (2000 min/mês) esgotado. Migração para build local
+com self-hosted runner para CI e script de release que elimina a dependência
+do Actions para tudo exceto os targets que exigem hardware macOS/Windows.
+
+### Problema raiz
+- `ci.yml` disparava em cada push ao main, consumindo ~15-20 min/push
+- `release.yml` consumia ~120 min/tag (3 OS tests + 5 builds + publish)
+
+### Solução implementada
+
+| Componente | Antes | Depois |
+|---|---|---|
+| CI (push/PR) | ubuntu-latest (~20 min/push) | self-hosted Linux (0 min) |
+| linux-x64 + linux-arm64 | ubuntu-latest no release.yml | build local nativo + cross-compile |
+| darwin-x64 + darwin-arm64 | macos-latest no release.yml | macos-latest (2 jobs, apenas no release) |
+| win32-x64 | windows-latest no release.yml | windows-latest (1 job, apenas no release) |
+| npm publish | ubuntu-latest no release.yml | local via `NPM_TOKEN` no script |
+
+**Consumo estimado:**
+- Antes: ~15-20 min × cada push + ~120 min × cada release
+- Depois: **0 min × cada push** + **~20 min × cada release** (só darwin + win32)
+
+### Arquivos criados/modificados
+
+| Arquivo | Mudança |
+|---|---|
+| `.cargo/config.toml` | Linkers de cross-compile: `aarch64-linux-gnu-gcc`, `x86_64-w64-mingw32-gcc` |
+| `scripts/local-release.sh` | Pipeline completo: preflight → linux builds → tsc → gh release → aguarda Actions → coleta darwin+win32 → npm publish |
+| `.github/workflows/ci.yml` | Todos os jobs migrados para `[self-hosted, Linux, X64]`; `uneven-ci` agora builda Rust antes de executar a CLI |
+| `.github/workflows/release.yml` | Apenas 3 jobs: darwin-x64, darwin-arm64, win32-x64. Sem testes, sem publish |
+| `.github/workflows/build.yml` | Atualizado para refletir mesma divisão — apenas darwin + win32 |
+
+### Setup necessário (one-time)
+```
+# Registrar o self-hosted runner na máquina Linux local:
+# https://github.com/kreivesler/uneven/settings/actions/runners/new
+# Selecionar: Linux / x64 → seguir instruções de instalação
+# Iniciar: ./run.sh   ou   sudo ./svc.sh install && sudo ./svc.sh start
+```
+
+### Uso do script de release
+```bash
+# Instalar pré-requisitos (uma vez):
+sudo apt-get install gcc-aarch64-linux-gnu
+# + instalar gh CLI: https://cli.github.com
+# + adicionar target Rust: rustup target add aarch64-unknown-linux-gnu
+
+# Executar release:
+NPM_TOKEN=<token> ./scripts/local-release.sh
+
+# Flags opcionais:
+# --skip-tests   pula preflight (tsc + clippy + npm test)
+# --skip-wait    publica sem aguardar darwin/win32 (apenas Linux no npm)
+```
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `14d1e9d` | `build` | Local release pipeline, self-hosted CI, Actions só darwin+win32 |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
