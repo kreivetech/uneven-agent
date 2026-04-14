@@ -138,22 +138,10 @@ build_linux() {
   size=$(du -sh prebuilds/linux-arm64/uneven_core.node | cut -f1)
   success "linux-arm64  $size"
 
-  # win32-x64 — MinGW cross-compile (x86_64-pc-windows-gnu)
-  # Uses C ABI via NAPI — compatible with Node.js on Windows despite MinGW vs MSVC.
-  if command -v x86_64-w64-mingw32-gcc &>/dev/null; then
-    info "Building win32-x64 (MinGW cross-compile)..."
-    cargo build --release -p uneven-core --target x86_64-pc-windows-gnu
-    mkdir -p prebuilds/win32-x64
-    cp target/x86_64-pc-windows-gnu/release/uneven_core.dll \
-       prebuilds/win32-x64/uneven_core.node
-    size=$(du -sh prebuilds/win32-x64/uneven_core.node | cut -f1)
-    success "win32-x64  $size  (MinGW)"
-    WIN32_LOCAL=true
-  else
-    warn "gcc-mingw-w64-x86-64 not found — win32-x64 will be built by GitHub Actions"
-    warn "To build locally: sudo apt-get install gcc-mingw-w64-x86-64 && rustup target add x86_64-pc-windows-gnu"
-    WIN32_LOCAL=false
-  fi
+  # win32-x64 — requires MSVC or Node.js Windows headers for NAPI linking.
+  # Cross-compiling NAPI bindings for Windows from Linux is not supported without
+  # libnode.dll import library. win32-x64 is handled by GitHub Actions (windows-latest).
+  WIN32_LOCAL=false
 }
 
 # ── Compile TypeScript ─────────────────────────────────────────────────────────

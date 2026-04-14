@@ -1,4 +1,4 @@
-name: Release (darwin builds)
+name: Release (darwin + win32 builds)
 
 # PAUSED — GitHub Actions free tier exhausted.
 # Trigger changed to manual (workflow_dispatch) to prevent queuing on tag push.
@@ -15,7 +15,7 @@ name: Release (darwin builds)
 # Current local build coverage:
 #   linux-x64    ✓ local (native)
 #   linux-arm64  ✓ local (aarch64 cross-compile)
-#   win32-x64    ✓ local (MinGW cross-compile)
+#   win32-x64    ✗ pending (NAPI requires libnode.dll — MSVC/Windows only)
 #   darwin-x64   ✗ pending (macOS hardware required)
 #   darwin-arm64 ✗ pending (macOS hardware required)
 #
@@ -38,18 +38,24 @@ on:
         required: true
 
 jobs:
-  build-darwin:
+  build-remote:
     name: Build ${{ matrix.prebuild }}
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
             prebuild: darwin-x64
 
-          - target: aarch64-apple-darwin
+          - os: macos-latest
+            target: aarch64-apple-darwin
             prebuild: darwin-arm64
+
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            prebuild: win32-x64
 
     steps:
       - uses: actions/checkout@v4
@@ -69,11 +75,20 @@ jobs:
       - name: Build uneven-core (release)
         run: cargo build --release -p uneven-core --target ${{ matrix.target }}
 
-      - name: Stage binary
+      - name: Stage binary (macOS)
+        if: matrix.os == 'macos-latest'
         run: |
           mkdir -p prebuilds/${{ matrix.prebuild }}
           cp target/${{ matrix.target }}/release/libuneven_core.dylib \
              prebuilds/${{ matrix.prebuild }}/uneven_core.node
+
+      - name: Stage binary (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
+          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll `
+                    prebuilds\${{ matrix.prebuild }}\uneven_core.node
 
       - name: Upload prebuild artifact
         uses: actions/upload-artifact@v4
