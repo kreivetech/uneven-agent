@@ -205,6 +205,18 @@ program
     await restoreCommand(options)
   })
 
+// ─── Diff ─────────────────────────────────────────────────────────────────────
+program
+  .command('diff')
+  .description('Review and apply pending fix suggestions (alertOnly mode)')
+  .option('--apply <id>', 'Apply a pending diff by ID prefix')
+  .option('--reject <id>', 'Reject a pending diff by ID prefix')
+  .option('--clear', 'Clear all resolved (applied/rejected) diffs')
+  .action(async (options: { apply?: string; reject?: string; clear?: boolean }) => {
+    const { diffCommand } = await import('./commands/diff.js')
+    await diffCommand(options)
+  })
+
 // ─── CI ───────────────────────────────────────────────────────────────────────
 program
   .command('ci')

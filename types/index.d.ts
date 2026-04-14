@@ -154,6 +154,7 @@ export type EventType =
   | 'fix-suggested'
   | 'fix-applied'
   | 'fix-reverted'
+  | 'fix-pending'
   | 'pentest-finding'
   | 'indexed'
   | 'warning'

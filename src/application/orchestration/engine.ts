@@ -30,7 +30,8 @@ import { DatabaseLoader } from '../../infrastructure/io/db-loader.js'
 import { WebScraper } from '../../infrastructure/io/web-scraper.js'
 import { ProcessWatcher } from '../../infrastructure/io/process-watcher.js'
 import { FileWatcher } from '../../infrastructure/io/file-watcher.js'
-import { FixEngine } from '../development/fix-engine.js'
+import { FixEngine, FixSuggestion } from '../development/fix-engine.js'
+import type { PendingDiff } from '../../domain/entities/session.js'
 import { SecurityAnalyzer } from '../analysis/security-analyzer.js'
 import { ActiveScanner } from '../analysis/active-scanner.js'
 import { PentestSecurityContext } from '../analysis/pentest-security-context.js'
@@ -991,11 +992,35 @@ export class Uneven extends EventEmitter {
       // Start watching
       await watcher.start()
 
+      // ── Session.json watcher — react to external agent approvals ──────────
+      // When alertOnly=true, an external agent may set a pendingDiff's status
+      // to 'approved' directly in session.json. Uneven detects the change and
+      // applies the fix — completing the human-in-the-loop workflow.
+      const alertOnly = (this.config.watch as any)?.alertOnly ?? false
+      let sessionWatcher: import('fs').FSWatcher | null = null
+      if (alertOnly) {
+        const fsSync = await import('fs')
+        const sessionPath = path.join(process.cwd(), '.uneven/session.json')
+        let sessionWatchDebounce: NodeJS.Timeout | null = null
+        sessionWatcher = fsSync.watch(sessionPath, () => {
+          if (sessionWatchDebounce) clearTimeout(sessionWatchDebounce)
+          sessionWatchDebounce = setTimeout(async () => {
+            const approved = this.session.read()?.pendingDiffs.filter(
+              d => d.status === 'approved'
+            ) ?? []
+            for (const diff of approved) {
+              await this._applyPendingDiff(diff, fixEngine)
+            }
+          }, 200)
+        })
+      }
+
       // Keep running until stop() is called — event-driven, no busy-wait
       await new Promise<void>(resolve => { this.stopSignal = resolve })
 
       await watcher.stop()
       await fileWatcher.stop()
+      sessionWatcher?.close()
       this.logger.info(`=== TERMINAL WATCHER STOPPED ===`)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -1105,6 +1130,36 @@ export class Uneven extends EventEmitter {
       return
     }
 
+    // ── alertOnly mode — post as pending diff instead of applying ─────────────
+    // An external agent (Claude Code, Cursor, etc.) reads session.json, reviews
+    // the diff, and sets status='approved' to trigger the actual file write.
+    const alertOnly = (this.config.watch as any)?.alertOnly ?? false
+    if (alertOnly) {
+      const { randomUUID } = await import('crypto')
+      const diff: PendingDiff = {
+        id: randomUUID(),
+        createdAt: new Date().toISOString(),
+        file: error.file ?? '',
+        errorCode: error.code ?? '',
+        errorMessage: error.message ?? '',
+        errorLine: error.line ?? 0,
+        explanation: suggestion.explanation,
+        suggestedFix: suggestion.suggestedFix,
+        beforeCode: suggestion.beforeCode,
+        afterCode: suggestion.afterCode,
+        confidence: suggestion.confidence,
+        expectedChecksum: expectedChecksum ?? '',
+        status: 'pending',
+      }
+      this.session.addPendingDiff(diff)
+      this.emitEvent('fix-pending', { id: diff.id, file: diff.file, suggestion })
+      this.logger.info(
+        `Fix: posted pending diff ${diff.id.slice(0, 8)} for ${diff.file}:${diff.errorLine} ` +
+        `(alertOnly — awaiting external approval)`
+      )
+      return
+    }
+
     const forceConfirm = suggestion.confidence < MIN_AUTO_CONFIDENCE
     if (confirmBeforeFix || forceConfirm) {
       if (forceConfirm && !confirmBeforeFix) {
@@ -1125,6 +1180,53 @@ export class Uneven extends EventEmitter {
     } else if (result.revertedDueToFailure) {
       this.logger.warning(`Fix: applied but tests failed — reverted ${error.file}`)
       this.emitEvent('fix-reverted', { suggestion, result })
+    }
+  }
+
+  /**
+   * Apply a pending diff that was approved by an external agent.
+   * Reconstructs a FixSuggestion from the stored diff data and delegates
+   * to FixEngine.applyFix — same snapshot → lock → write → test cycle.
+   */
+  private async _applyPendingDiff(diff: PendingDiff, fixEngine: FixEngine): Promise<void> {
+    this.logger.info(`Pending diff ${diff.id.slice(0, 8)} approved — applying to ${diff.file}`)
+
+    const suggestion: FixSuggestion = {
+      error: {
+        type: 'compiler',
+        severity: 'error',
+        code: diff.errorCode,
+        message: diff.errorMessage,
+        file: diff.file,
+        line: diff.errorLine,
+        column: 0,
+        context: [],
+        fullOutput: '',
+      },
+      explanation: diff.explanation,
+      suggestedFix: diff.suggestedFix,
+      beforeCode: diff.beforeCode,
+      afterCode: diff.afterCode,
+      confidence: diff.confidence,
+    }
+
+    const result = await fixEngine.applyFix(suggestion, diff.file, {
+      expectedChecksum: diff.expectedChecksum || undefined,
+    })
+
+    if (result.applied) {
+      this.session.resolveDiff(diff.id, 'applied')
+      this.logger.info(`Pending diff ${diff.id.slice(0, 8)} applied successfully`)
+      this.emitEvent('fix-applied', { suggestion, result, fromPendingDiff: true })
+    } else if (result.revertedDueToFailure) {
+      this.session.resolveDiff(diff.id, 'rejected')
+      this.logger.warning(`Pending diff ${diff.id.slice(0, 8)}: applied but tests failed — reverted`)
+      this.emitEvent('fix-reverted', { suggestion, result, fromPendingDiff: true })
+    } else {
+      this.logger.warning(
+        `Pending diff ${diff.id.slice(0, 8)}: could not apply — file may have changed. ` +
+        `Run 'uneven-ai diff reject ${diff.id.slice(0, 8)}' to clear it.`
+      )
     }
   }
 

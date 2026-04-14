@@ -13,6 +13,27 @@ import * as crypto from 'crypto'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+/**
+ * A fix suggestion posted to session.json when alertOnly=true.
+ * External agents read this, set status='approved' or 'rejected', and Uneven
+ * reacts accordingly (applies or discards the fix).
+ */
+export interface PendingDiff {
+  id: string                // UUID — used by CLI and agents to reference this diff
+  createdAt: string         // ISO 8601
+  file: string              // absolute path of the file to be fixed
+  errorCode: string         // e.g. "TS2339", "ReferenceError"
+  errorMessage: string      // full error message
+  errorLine: number         // 1-based line number of the error
+  explanation: string       // LLM explanation of why the error occurs
+  suggestedFix: string      // short description of the proposed fix
+  beforeCode: string        // original code block (captured at detection time)
+  afterCode: string         // proposed replacement code block
+  confidence: number        // 0–1
+  expectedChecksum: string  // SHA-256 of file at detection time — guards against stale applies
+  status: 'pending' | 'approved' | 'rejected' | 'applied'
+}
+
 export interface UnevenSession {
   sessionId: string
   startedAt: string
@@ -60,11 +81,7 @@ export interface UnevenSession {
     debounceMs: number
   }
 
-  pendingDiffs: Array<{
-    file: string
-    logEntry: string
-    status: 'pending' | 'approved' | 'rejected'
-  }>
+  pendingDiffs: PendingDiff[]
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -254,17 +271,44 @@ export class SessionManager {
 
   // ── Pending Diffs ───────────────────────────────────────────────────────────
 
-  addPendingDiff(file: string, logEntry: string): void {
+  /**
+   * Post a pending diff to session.json.
+   * Called by the engine when alertOnly=true — instead of auto-applying, Uneven
+   * publishes the suggestion so external agents can review and approve/reject it.
+   */
+  addPendingDiff(diff: PendingDiff): void {
     const session = this.read() ?? this.defaultSession()
-    session.pendingDiffs.push({ file, logEntry, status: 'pending' })
+    session.pendingDiffs.push(diff)
     this.write(session)
   }
 
-  resolveDiff(logEntry: string, status: 'approved' | 'rejected'): void {
+  /**
+   * Resolve a pending diff by ID.
+   * External agents set status='approved'/'rejected' directly in session.json;
+   * this method is used by the CLI and the internal apply path.
+   */
+  resolveDiff(id: string, status: 'approved' | 'rejected' | 'applied'): void {
     const session = this.read()
     if (!session) return
-    const diff = session.pendingDiffs.find(d => d.logEntry === logEntry)
+    const diff = session.pendingDiffs.find(d => d.id === id)
     if (diff) diff.status = status
+    this.write(session)
+  }
+
+  /**
+   * Return all pending diffs, newest first.
+   */
+  getPendingDiffs(): PendingDiff[] {
+    return [...(this.read()?.pendingDiffs ?? [])].reverse()
+  }
+
+  /**
+   * Remove all resolved (approved/rejected/applied) diffs, keeping only pending ones.
+   */
+  clearResolvedDiffs(): void {
+    const session = this.read()
+    if (!session) return
+    session.pendingDiffs = session.pendingDiffs.filter(d => d.status === 'pending')
     this.write(session)
   }
 
