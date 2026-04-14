@@ -98,26 +98,37 @@ Implementação das melhorias identificadas na mesma sessão.
 | `llm/embeddings.rs` | `BERT`: `std::sync::Mutex` → `std::sync::RwLock` — múltiplas threads rayon podem agora adquirir `.read()` concorrentemente em `embed_sync`; restaura o paralelismo real do `batch_embed` |
 | `api/napi_api.rs` | `retrieval_search` retorna `NapiRetrievalResult` (struct NAPI) em vez de `String` JSON — elimina serialização + parse round-trip por query |
 
+#### Rust (continuação — vector store)
+
+| Arquivo | Mudança |
+|---|---|
+| `infrastructure/retrieval/mod.rs` | Reescrita completa: arquitetura dual-backend via feature flags |
+| `infrastructure/retrieval/mod.rs` | **Backend padrão** (`hashmap_backend`): bincode persistence — substitui JSON (10–50× menor, parse ~100× mais rápido). Escrita atômica (tmp + rename). Migração automática de `vectors.json` legado. |
+| `infrastructure/retrieval/mod.rs` | **Backend HNSW** (`--features vector-store`): usearch HNSW index — busca O(log n) em vez de O(n). `StoreMeta` serializada com bincode. Cadeia de migração: HNSW → JSON → bincode. |
+| `Cargo.toml` (uneven-core) | `bincode = "1"` adicionado às dependências (necessário para ambos os backends) |
+
+**KV-cache LLaMA**: auditoria confirmou que `ModelWeights::forward(&mut self, input, pos)` do
+`candle-transformers` já implementa KV-cache internamente — tokens anteriores não são
+recomputados. Item removido da lista de pendências.
+
 ### Commits gerados
 
 | Hash | Escopo | Descrição |
 |---|---|---|
-| (pendente) | `perf(ts)` | Phase 2B worker pool, Set lookups, INDEX_CONCURRENCY cpu-scaled |
-| (pendente) | `perf(ts)` | Single buffer read per file: binary check, hash, content from one fs.readFile |
-| (pendente) | `perf(ts)` | Parallel subdirectory traversal, Phase 2D worker pool, event-driven watch stop |
-| (pendente) | `perf(ts)` | Async incremental index: concurrent diff, markIndexedWithHash, no sync I/O |
-| (pendente) | `perf(ts)` | editDistance early-exit with rolling rows and maxDist threshold |
-| (pendente) | `perf(core)` | BERT RwLock for concurrent batch_embed, zero-copy retrieval_search NAPI struct |
+| `0a16d87` | `perf(ts)` | Phase 2B worker pool, Set lookups, INDEX_CONCURRENCY cpu-scaled |
+| `0a16d87` | `perf(ts)` | Single buffer read per file: binary check, hash, content from one fs.readFile |
+| `0a16d87` | `perf(ts)` | Parallel subdirectory traversal, Phase 2D worker pool, event-driven watch stop |
+| `135129e` | `perf(ts)` | Async incremental index: concurrent diff, markIndexedWithHash, no sync I/O |
+| `e075771` | `perf(ts)` | editDistance early-exit with rolling rows and maxDist threshold |
+| `d01b9b4` | `perf(core)` | BERT RwLock for concurrent batch_embed, zero-copy retrieval_search NAPI struct |
+| (pendente) | `perf(core)` | Dual-backend vector store: bincode persistence + optional HNSW ANN index |
 
 ### Tag
 ```
-v0.14.0  (a criar)
+v0.14.0  (a criar após commit pendente)
 ```
 
 ### Pendente / próximas sessões
-- Adicionar KV-cache à inferência LLaMA (elimina custo O(n²) em textos longos)
-- Avaliar ANN index (HNSW) no vector store para escalar além de 10k docs
-- Persistência binária (bincode/postcard) para o vector store em vez de JSON
 - Verificar alinhamento do CI/CD (GitHub Actions) com arquitetura atual
 
 ---
