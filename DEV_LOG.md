@@ -263,10 +263,17 @@ NPM_TOKEN=<token> ./scripts/local-release.sh --skip-wait
 ```
 
 ### Estado atual do ambiente de build (2026-04-14)
-- Builds locais ativos: `linux-x64` (nativo), `linux-arm64` (aarch64 cross), `win32-x64` (MinGW)
-- Builds via Actions: `darwin-x64`, `darwin-arm64` (requerem macOS hardware)
-- GitHub Actions free tier esgotado — darwin jobs aguardam reset do ciclo de billing
-- v0.15.0 será publicado com `--skip-wait`: Linux + Windows no npm, darwin adicionado no próximo release
+- Builds locais ativos: `linux-x64` (nativo), `linux-arm64` (aarch64 cross-compile)
+- Builds via Actions (pausados): `darwin-x64`, `darwin-arm64`, `win32-x64`
+- Cross-compile Windows de Linux inviável: `napi-build` requer `libnode.dll` (Node.js Windows import library)
+- GitHub Actions free tier esgotado — todos os jobs remotos aguardam reset do ciclo de billing
+
+### Decisão — aguardar reset do Actions para publicar v0.15.0
+- **Não fazer push da tag v0.15.0 ainda** — a tag deve ser criada junto com o release completo
+- Continuar fazendo commits normalmente no `main` até o Actions resetar
+- `release.yml` está com trigger `workflow_dispatch` (manual) — push de tag não dispara nada
+- Quando o Actions liberar: rodar `./scripts/local-release.sh` normalmente (sem `--skip-wait`)
+- O script vai criar a tag, buildar linux localmente, aguardar darwin+win32 no Actions e publicar no npm
 
 ### Commits gerados
 
