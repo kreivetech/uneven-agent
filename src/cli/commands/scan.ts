@@ -46,7 +46,6 @@ export interface ScanOptions {
 
 export async function scanCommand(options: ScanOptions = {}): Promise<void> {
   const scanDir = options.dir ?? './src'
-  const dirs = [scanDir, 'package.json'].filter(Boolean)
   const projectRoot = process.cwd()
   const uneven_dir = path.join(projectRoot, '.uneven')
 
