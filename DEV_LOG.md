@@ -283,6 +283,61 @@ NPM_TOKEN=<token> ./scripts/local-release.sh --skip-wait
 
 ---
 
+## Sessão — 2026-04-14 · P2 — pendingDiffs (coexistência com agentes externos)
+
+### Contexto
+Implementação do protocolo `pendingDiffs` em `session.json` para coexistência
+entre o Uneven e agentes externos (Claude Code, Cursor, etc.) codando no mesmo projeto.
+
+### Comportamento implementado
+
+**Modo `alertOnly: true`** (em `uneven.config.ts`):
+- Uneven detecta erro → gera sugestão → **posta como pending diff em `session.json`** em vez de aplicar
+- Emite evento `fix-pending` com o ID do diff
+- O agente externo lê `session.json`, revisa `beforeCode`/`afterCode` e seta `status: 'approved'` ou `'rejected'`
+- Uneven detecta a aprovação via `fs.watch` em `session.json` e aplica automaticamente (com snapshot + lock + checksum guard)
+- O usuário também pode usar `uneven-ai diff --apply <id>` sem precisar do LLM ativo
+
+**Fluxo de colaboração:**
+```
+Uneven detecta erro
+  → suggestFix (LLM/heurística)
+  → confidence ≥ 0.5
+  → alertOnly=true → session.pendingDiffs.push({ status: 'pending', ... })
+  → emite 'fix-pending'
+
+Agente externo / usuário:
+  → lê session.json ou roda `uneven-ai diff`
+  → decide: approved / rejected
+
+Uneven (fs.watch):
+  → detecta status='approved'
+  → _applyPendingDiff → FixEngine.applyFix (snapshot + lock + write + test)
+  → seta status='applied'
+```
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `domain/entities/session.ts` | `PendingDiff` interface completa (id, errorCode, beforeCode, afterCode, checksum, status); `addPendingDiff` aceita objeto completo; `resolveDiff` por ID; `getPendingDiffs`, `clearResolvedDiffs` |
+| `application/orchestration/engine.ts` | Branch `alertOnly` em `_runFixForError`; `fs.watch` em `session.json`; método `_applyPendingDiff` |
+| `cli/commands/diff.ts` | Novo: `uneven-ai diff` — lista, aplica (sem LLM) e rejeita diffs pendentes |
+| `cli/index.ts` | Registra comando `diff` |
+| `types/index.d.ts` | Adiciona `'fix-pending'` ao `EventType` |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `e410c94` | `feat(engine)` | P2 — pendingDiffs protocol for agent coexistence (alertOnly mode) |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction` (reduz latência percebida)
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
