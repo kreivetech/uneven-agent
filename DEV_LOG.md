@@ -245,18 +245,28 @@ do Actions para tudo exceto os targets que exigem hardware macOS/Windows.
 
 ### Uso do script de release
 ```bash
-# Instalar pré-requisitos (uma vez):
-sudo apt-get install gcc-aarch64-linux-gnu
-# + instalar gh CLI: https://cli.github.com
-# + adicionar target Rust: rustup target add aarch64-unknown-linux-gnu
+# Pré-requisitos instalados na máquina de build (Ubuntu):
+#   rustup target add aarch64-unknown-linux-gnu x86_64-pc-windows-gnu
+#   sudo apt-get install gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64
+#   gh auth login  (autenticado como kreivesler)
+#   self-hosted runner instalado como serviço em ~/actions-runner
 
-# Executar release:
+# Executar release completo (aguarda darwin no Actions):
 NPM_TOKEN=<token> ./scripts/local-release.sh
 
-# Flags opcionais:
+# Publicar sem darwin (Actions com limite estourado ou não urgente):
+NPM_TOKEN=<token> ./scripts/local-release.sh --skip-wait
+
+# Flags disponíveis:
 # --skip-tests   pula preflight (tsc + clippy + npm test)
-# --skip-wait    publica sem aguardar darwin/win32 (apenas Linux no npm)
+# --skip-wait    publica imediatamente com Linux + Windows (sem darwin)
 ```
+
+### Estado atual do ambiente de build (2026-04-14)
+- Builds locais ativos: `linux-x64` (nativo), `linux-arm64` (aarch64 cross), `win32-x64` (MinGW)
+- Builds via Actions: `darwin-x64`, `darwin-arm64` (requerem macOS hardware)
+- GitHub Actions free tier esgotado — darwin jobs aguardam reset do ciclo de billing
+- v0.15.0 será publicado com `--skip-wait`: Linux + Windows no npm, darwin adicionado no próximo release
 
 ### Commits gerados
 
