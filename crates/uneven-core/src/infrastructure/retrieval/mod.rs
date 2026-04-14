@@ -43,11 +43,13 @@ pub struct StoredDocument {
 
 // ─── Storage paths ────────────────────────────────────────────────────────────
 
-const STORE_DIR:       &str = "./.uneven";
-const STORE_BIN:       &str = "./.uneven/vectors.bin";
-const STORE_JSON:      &str = "./.uneven/vectors.json";  // legacy — migration only
-const STORE_USEARCH:   &str = "./.uneven/vectors.usearch";
-const STORE_META_BIN:  &str = "./.uneven/vectors.meta.bin";
+const STORE_DIR:  &str = "./.uneven";
+const STORE_BIN:  &str = "./.uneven/vectors.bin";
+const STORE_JSON: &str = "./.uneven/vectors.json";  // legacy — migration only
+#[cfg(feature = "vector-store")]
+const STORE_USEARCH:  &str = "./.uneven/vectors.usearch";
+#[cfg(feature = "vector-store")]
+const STORE_META_BIN: &str = "./.uneven/vectors.meta.bin";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  DEFAULT BACKEND — HashMap + brute-force cosine + bincode persistence
@@ -107,7 +109,7 @@ mod hashmap_backend {
                     store.embeddings = legacy.embeddings;
                     store.documents  = legacy.documents;
                     tracing::info!("Migrated {n} documents from JSON");
-                    if write_binary(&*store).await.is_ok() {
+                    if write_binary(&store).await.is_ok() {
                         let _ = tokio::fs::remove_file(STORE_JSON).await;
                         tracing::info!("Migration complete — legacy JSON removed");
                     }
@@ -134,7 +136,7 @@ mod hashmap_backend {
 
     pub async fn flush() -> Result<(), UnevenError> {
         let store = STORE.read().await;
-        write_binary(&*store).await
+        write_binary(&store).await
     }
 
     pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, UnevenError> {
