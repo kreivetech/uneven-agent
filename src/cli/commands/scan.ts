@@ -62,6 +62,7 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
 
     if (options.json) {
       process.stdout.write(JSON.stringify(result, null, 2) + '\n')
+      await logger.flush()
       process.exit(result.findings.length > 0 ? 1 : 0)
     }
 
@@ -125,10 +126,12 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     const hasBlockers = result.findings.some(
       f => f.severity === 'critical' || f.severity === 'high'
     )
+    await logger.flush()
     process.exit(hasBlockers ? 1 : 0)
   } catch (error) {
     spinner.fail(chalk.red('✗ Scan failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    await logger.flush()
     process.exit(1)
   }
 }

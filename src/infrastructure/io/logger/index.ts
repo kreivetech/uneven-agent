@@ -142,6 +142,14 @@ export class Logger {
   }
 
   /**
+   * Wait for all enqueued log writes to complete.
+   * Call this before process.exit() to avoid truncating the log file.
+   */
+  async flush(): Promise<void> {
+    return this.writeQueue
+  }
+
+  /**
    * Write to log file — serialized through the write queue so concurrent
    * callers within the same process never interleave bytes.
    */
