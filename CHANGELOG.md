@@ -5,6 +5,22 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-04-14
+
+### Performance — local LLM inference
+
+- **`llm/inference.rs`**: replaced manual `argmax` with `candle_transformers::generation::LogitsProcessor` —
+  supports greedy decode (temperature=0, default) and temperature/top-p sampling
+- **`llm/inference.rs`**: added repetition penalty via `apply_repeat_penalty` on a 64-token sliding
+  window of generated output (default penalty=1.1) — prevents degenerate loops that previously
+  exhausted the full `max_tokens` budget without hitting EOS
+- **`llm/inference.rs`**: context-window guard — prompts exceeding `max_context - max_tokens` tokens
+  are truncated from the left (most-recent context kept); default `max_context=2048`
+- **`llm/inference.rs`**: `tokens.reserve(max_tokens)` — eliminates O(log n) Vec reallocations
+  during generation
+- **`api/napi_api.rs`**: `llm_infer` now accepts `temperature: f64` and `repeat_penalty: f64`;
+  TypeScript callers default to `temperature=0.0, repeatPenalty=1.1`
+
 ## [0.14.1] - 2026-04-14
 
 ### Fixed — CI
