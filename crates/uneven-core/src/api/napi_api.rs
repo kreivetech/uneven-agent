@@ -1,7 +1,7 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
-const UNEVEN_VERSION: &str = "0.12.6";
+const UNEVEN_VERSION: &str = "0.13.0";
 
 /// Native binding: Initialize Uneven engine
 #[napi]

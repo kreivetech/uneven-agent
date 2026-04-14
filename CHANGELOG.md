@@ -5,6 +5,71 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-04-13
+
+### Fixed — Rust core: critical bug fixes and anti-pattern removal
+
+- **`embeddings.rs`**: extracted `embed_sync()` synchronous path for `batch_embed` — previous
+  implementation called `futures::executor::block_on(generate_embedding())` inside rayon threads,
+  which panicked at runtime because `block_in_place` is only valid on tokio worker threads
+- **`retrieval/mod.rs`**: removed redundant `Arc` wrapping from `VECTOR_STORE` static —
+  `Lazy<RwLock<T>>` is already thread-safe; the extra `Arc` added indirection with no benefit
+- **`inference.rs`**: removed dead `prompt_len` variable and its `let _ = prompt_len` suppressor
+- **`retrieval/mod.rs`**: removed unused `use std::sync::Arc` import
+
+### Fixed — Rust core: performance and correctness (previous session)
+
+- **`napi_api.rs`**: replaced hardcoded `"0.12.3"` with `UNEVEN_VERSION` constant in `get_engine_info()`
+- **`napi_api.rs`**: removed `spawn_blocking(|| block_on(...))` anti-pattern — CPU-bound LLM
+  inference now offloaded correctly via `block_in_place` inside `run_inference`
+- **`inference.rs`**: removed `Arc` from `LLAMA`, `LOADED_MODEL`, `INTERRUPT` statics
+- **`embeddings.rs`**: wrapped BERT forward pass in `block_in_place` to prevent tokio starvation
+- **`retrieval/mod.rs`**: replaced O(n log n) full sort with O(n log k) min-heap in `semantic_search`;
+  replaced blocking `std::fs` calls with async `tokio::fs` in `init_store` and `persist_store`
+- **`error_parser.rs`**: regex compiled once via `Lazy<Regex>` instead of on every parse call
+- **`file_loader.rs`**: `is_supported()` changed from O(n) `Vec::contains` to O(1) `HashSet` lookup
+  via `OnceLock`; `FileLoader` struct is now zero-sized
+- **`port_scanner.rs`**: `scan_common_ports` changed from sequential to concurrent via `join_all`,
+  reducing wall time from ~9 s to ~1 s
+
+### Fixed — TypeScript layer: bugs and anti-patterns
+
+- **`git-manager.ts`**: `undoLastFix` and `listFixCommits` were grepping for `"uneven-ai"` but
+  `commitFix` generates messages with `"fix(uneven):"` — both commands were completely broken
+- **`bridge.ts`**: duplicate `process.env.UNEVEN_DEBUG` condition `|| process.env.UNEVEN_DEBUG`
+  removed (always evaluated the same branch)
+- **`logger/index.ts`**: duplicate `=== '1' || === '1'` condition collapsed to single check
+- **`process-watcher.ts`**: `command.split(' ')` replaced with quoted-arg-aware regex tokenizer —
+  commands with quoted arguments (e.g. `npm run "my script"`) were split incorrectly
+- **`process-lock.ts`**: `process.on()` replaced with `process.once()` for exit/signal handlers —
+  repeated `watch` invocations were stacking handlers
+- **`web-scraper.ts`**: `fetchMultiple` changed from sequential loop to `Promise.allSettled`;
+  `urlToId` hash upgraded from charCode-sum to FNV-1a 32-bit for better distribution
+- **`chunker.ts`**: removed O(n) `.includes()` guard before `.push()` in line-tracking loop —
+  was causing chunks to silently drop line references on large files
+- **`error-parser.ts`**: added O(1) pre-scan dispatch — only relevant parsers run per error,
+  skipping all 9 parsers for every line
+- **`data-analyst.ts`**: fixed `raw.length + (raw.length - raw.length)` expression (always
+  equalled `raw.length`) — total-before-filter count now captured correctly before filtering
+- **`sbom-generator.ts`**: stale fallback version updated
+- **`incremental-index.ts`**: `save()` now wraps atomic write in try/catch and unlinks temp file
+  on failure to prevent corrupted state replacing valid state on next run
+- **`cli/index.ts`**: dead third condition in help display logic removed
+
+### Fixed — TypeScript layer: second-pass subtle bugs
+
+- **`supply-chain-auditor.ts`**: phantom-package inner condition `const inLock` was always false
+  (outer `if` already guaranteed `!lockedPkgs.has(pkgName)`) — dead code removed
+- **`supply-chain-auditor.ts`**: typosquatting loop used `break` on exact name match, exiting
+  the entire popular-packages loop instead of skipping only that entry — changed to `continue`
+- **`engine.ts`**: shadowed `threads` re-declaration inside `if (isNativeAvailable())` removed;
+  fixed indentation that made `initLlmEngine` appear outside the conditional block
+
+### Changed
+
+- Version bumped to `0.13.0` across `package.json`, `Cargo.toml`, `napi_api.rs`,
+  `session.ts`, and `sbom-generator.ts`
+
 ## [0.12.0] - 2026-04-12
 
 ### Changed — Pure Clean Architecture Refactor (Stages 1 & 2)
