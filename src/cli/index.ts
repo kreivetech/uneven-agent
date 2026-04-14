@@ -284,7 +284,10 @@ program.parse(process.argv)
 const opts = program.opts()
 const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
 
-if (opts.help || (!process.argv.slice(2).length) || (!hasCommand && opts.help !== false)) {
+// opts.help is either true (flag passed) or undefined (not passed) — never
+// false — so the previous third condition (!hasCommand && opts.help !== false)
+// was always equivalent to !hasCommand, duplicating the second condition.
+if (opts.help || !hasCommand) {
   printHelp()
 }
 
