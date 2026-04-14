@@ -16,17 +16,34 @@ import * as crypto from 'crypto'
 import { Logger } from '../../infrastructure/index.js'
 import { type SecurityFinding } from './security-analyzer.js'
 
-// Popular packages to check typosquatting against
-const POPULAR_PACKAGES = [
+/**
+ * Canonical list of popular packages used by both MalwareScanner and
+ * SupplyChainAuditor for typosquatting detection.  Keep this as the single
+ * source of truth — importing the other scanner's list created divergence.
+ */
+export const POPULAR_PACKAGES = [
+  // Frameworks / UI
   'react', 'react-dom', 'vue', 'angular', 'svelte', 'next', 'nuxt',
-  'express', 'fastify', 'koa', 'hapi', 'nestjs',
-  'lodash', 'underscore', 'ramda', 'axios', 'fetch',
-  'typescript', 'eslint', 'prettier', 'webpack', 'vite', 'rollup', 'esbuild',
-  'jest', 'mocha', 'vitest', 'chai', 'sinon',
-  'prisma', 'sequelize', 'mongoose', 'typeorm',
-  'chalk', 'commander', 'yargs', 'dotenv', 'zod', 'yup',
-  'jsonwebtoken', 'bcrypt', 'passport', 'helmet',
+  // Backend
+  'express', 'fastify', 'koa', 'hapi', 'nest', 'nestjs',
+  // HTTP / utilities
+  'lodash', 'underscore', 'ramda', 'axios', 'got', 'node-fetch', 'fetch',
+  'moment', 'dayjs', 'date-fns', 'chalk', 'colors', 'ora',
+  // Build tools
+  'webpack', 'vite', 'rollup', 'esbuild', 'parcel',
+  // Testing
+  'jest', 'vitest', 'mocha', 'jasmine', 'chai', 'sinon',
+  // TypeScript / linting
+  'typescript', 'ts-node', 'eslint', 'prettier', 'babel',
+  // CLI / config
+  'commander', 'yargs', 'minimist', 'dotenv', 'zod', 'joi', 'yup',
+  // Database / ORM
+  'mongoose', 'sequelize', 'prisma', 'typeorm', 'knex',
+  // Realtime / messaging
   'socket.io', 'ws', 'ioredis', 'bull', 'amqplib',
+  // Auth / security
+  'uuid', 'bcrypt', 'jsonwebtoken', 'passport', 'helmet',
+  // Cloud / services
   'aws-sdk', 'stripe', 'twilio', 'nodemailer',
 ]
 
@@ -43,7 +60,7 @@ const DANGEROUS_HOOKS = ['preinstall', 'install', 'postinstall', 'preuninstall',
  * This avoids computing the full O(m×n) matrix when the caller only needs
  * to know whether the distance is within a threshold (e.g. typosquatting ≤ 2).
  */
-function editDistance(a: string, b: string, maxDist?: number): number {
+export function editDistance(a: string, b: string, maxDist?: number): number {
   const m = a.length, n = b.length
 
   // Trivial cases
