@@ -7,7 +7,8 @@
  * State persisted at .uneven/index-state.json
  */
 
-import * as fs from 'fs'
+import * as fsSync from 'fs'
+import * as fs from 'fs/promises'
 import * as crypto from 'crypto'
 import * as path from 'path'
 
@@ -57,41 +58,54 @@ export class IncrementalIndex {
 
   /**
    * Compute the status of a single file vs the last index.
+   * Async: uses non-blocking I/O for hash computation.
    */
-  status(filePath: string): FileStatus {
+  async status(filePath: string): Promise<FileStatus> {
     const abs = path.resolve(filePath)
 
-    if (!fs.existsSync(abs)) return 'deleted'
+    try {
+      await fs.access(abs)
+    } catch {
+      return 'deleted'
+    }
 
     const record = this.state.files[abs]
     if (!record) return 'new'
 
-    const currentHash = this.hashFile(abs)
+    const currentHash = await this.hashFileAsync(abs)
     return currentHash === record.hash ? 'unchanged' : 'modified'
   }
 
   /**
    * Compute the change set for a list of files.
+   * All status checks run concurrently via Promise.all.
    * Also detects deleted files (in state but no longer on disk).
    */
-  diff(filePaths: string[]): FileChangeSet {
+  async diff(filePaths: string[]): Promise<FileChangeSet> {
     const absSet = new Set(filePaths.map(f => path.resolve(f)))
     const result: FileChangeSet = { new: [], modified: [], unchanged: [], deleted: [] }
 
-    // Check each provided file
-    for (const abs of absSet) {
-      const s = this.status(abs)
+    // Check all files concurrently
+    const entries = await Promise.all(
+      [...absSet].map(async abs => ({ abs, s: await this.status(abs) }))
+    )
+
+    for (const { abs, s } of entries) {
       if (s === 'new') result.new.push(abs)
       else if (s === 'modified') result.modified.push(abs)
       else if (s === 'unchanged') result.unchanged.push(abs)
       else result.deleted.push(abs)
     }
 
-    // Find files in state that are no longer in the provided list (deleted from dirs)
-    for (const abs of Object.keys(this.state.files)) {
-      if (!absSet.has(abs) && !fs.existsSync(abs)) {
-        result.deleted.push(abs)
-      }
+    // Find files in state that are no longer on disk (deleted from dirs)
+    const stalePaths = Object.keys(this.state.files).filter(abs => !absSet.has(abs))
+    const staleChecks = await Promise.all(
+      stalePaths.map(async abs => {
+        try { await fs.access(abs); return null } catch { return abs }
+      })
+    )
+    for (const abs of staleChecks) {
+      if (abs !== null) result.deleted.push(abs)
     }
 
     return result
@@ -100,8 +114,8 @@ export class IncrementalIndex {
   /**
    * Returns only the files that need (re-)indexing: new + modified.
    */
-  needsIndexing(filePaths: string[]): string[] {
-    const changes = this.diff(filePaths)
+  async needsIndexing(filePaths: string[]): Promise<string[]> {
+    const changes = await this.diff(filePaths)
     return [...changes.new, ...changes.modified]
   }
 
@@ -109,20 +123,46 @@ export class IncrementalIndex {
 
   /**
    * Record a file as successfully indexed.
-   * Call this after embedding + storing all chunks for the file.
+   * Async: uses non-blocking stat and hash I/O.
    */
-  markIndexed(filePath: string, chunkIds: string[]): void {
+  async markIndexed(filePath: string, chunkIds: string[]): Promise<void> {
     const abs = path.resolve(filePath)
 
-    if (!fs.existsSync(abs)) return
+    let stat: fsSync.Stats
+    try {
+      stat = await fs.stat(abs)
+    } catch {
+      return
+    }
 
-    const stat = fs.statSync(abs)
-    const hash = this.hashFile(abs)
+    const hash = await this.hashFileAsync(abs)
 
     this.state.files[abs] = {
       path: abs,
       hash,
       size: stat.size,
+      indexedAt: new Date().toISOString(),
+      chunkIds,
+    }
+
+    this.state.updatedAt = new Date().toISOString()
+  }
+
+  /**
+   * Record a file using a pre-computed hash and size.
+   *
+   * Use this when the caller already holds the file buffer — it avoids
+   * reading the file a second time just to compute the hash.
+   *
+   * The hash must be a SHA-256 hex digest of the raw file bytes.
+   */
+  markIndexedWithHash(filePath: string, hash: string, size: number, chunkIds: string[]): void {
+    const abs = path.resolve(filePath)
+
+    this.state.files[abs] = {
+      path: abs,
+      hash,
+      size,
       indexedAt: new Date().toISOString(),
       chunkIds,
     }
@@ -157,18 +197,17 @@ export class IncrementalIndex {
 
   /**
    * Persist state to disk. Call after a batch of markIndexed() calls.
+   * Synchronous atomic write — rename() is atomic on POSIX so a concurrent
+   * reader never sees a partial file.
    */
   save(): void {
-    fs.mkdirSync(path.dirname(this.statePath), { recursive: true })
-    // Atomic write: write to a temp file then rename.
-    // rename() is atomic on POSIX — a concurrent reader never sees a partial file.
+    fsSync.mkdirSync(path.dirname(this.statePath), { recursive: true })
     const tmp = this.statePath + '.tmp'
     try {
-      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8')
-      fs.renameSync(tmp, this.statePath)
+      fsSync.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8')
+      fsSync.renameSync(tmp, this.statePath)
     } catch (err) {
-      // Clean up temp file so it does not silently replace state on next run
-      try { fs.unlinkSync(tmp) } catch { /* already gone */ }
+      try { fsSync.unlinkSync(tmp) } catch { /* already gone */ }
       throw err
     }
   }
@@ -178,8 +217,8 @@ export class IncrementalIndex {
    */
   clear(): void {
     this.state = this.emptyState()
-    if (fs.existsSync(this.statePath)) {
-      fs.unlinkSync(this.statePath)
+    if (fsSync.existsSync(this.statePath)) {
+      fsSync.unlinkSync(this.statePath)
     }
   }
 
@@ -193,12 +232,22 @@ export class IncrementalIndex {
     }
   }
 
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Compute SHA-256 hash of a raw file Buffer.
+   * Use this when the caller already holds the buffer to avoid an extra read.
+   */
+  static hashBuffer(buf: Buffer): string {
+    return crypto.createHash('sha256').update(buf).digest('hex')
+  }
+
   // ── Internal ─────────────────────────────────────────────────────────────────
 
   private load(): IndexState {
-    if (!fs.existsSync(this.statePath)) return this.emptyState()
+    if (!fsSync.existsSync(this.statePath)) return this.emptyState()
     try {
-      const raw = fs.readFileSync(this.statePath, 'utf8')
+      const raw = fsSync.readFileSync(this.statePath, 'utf8')
       const parsed = JSON.parse(raw) as IndexState
       if (parsed.version !== STATE_VERSION) return this.emptyState()
       return parsed
@@ -216,10 +265,10 @@ export class IncrementalIndex {
     }
   }
 
-  private hashFile(absPath: string): string {
+  private async hashFileAsync(absPath: string): Promise<string> {
     try {
-      const content = fs.readFileSync(absPath)
-      return crypto.createHash('sha256').update(content).digest('hex')
+      const buf = await fs.readFile(absPath)
+      return crypto.createHash('sha256').update(buf).digest('hex')
     } catch {
       return ''
     }
