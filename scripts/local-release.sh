@@ -59,6 +59,8 @@ TAG="v$VERSION"
 
 # Run ID is populated in wait_actions() and used in collect_remote_builds()
 ACTIONS_RUN_ID=""
+# Set to true by build_linux() if MinGW is available and win32 was built locally
+WIN32_LOCAL=false
 
 # ── Prerequisites ─────────────────────────────────────────────────────────────
 check_prereqs() {
@@ -114,15 +116,16 @@ preflight() {
   success "Pre-flight passed"
 }
 
-# ── Build native binaries (Linux only) ───────────────────────────────────────
+# ── Build native binaries (Linux + Windows via cross-compile) ────────────────
 build_linux() {
-  # linux-x64 — native (no cross-compile needed)
+  local size
+
+  # linux-x64 — native
   info "Building linux-x64 (native)..."
   cargo build --release -p uneven-core --target x86_64-unknown-linux-gnu
   mkdir -p prebuilds/linux-x64
   cp target/x86_64-unknown-linux-gnu/release/libuneven_core.so \
      prebuilds/linux-x64/uneven_core.node
-  local size
   size=$(du -sh prebuilds/linux-x64/uneven_core.node | cut -f1)
   success "linux-x64  $size"
 
@@ -134,6 +137,23 @@ build_linux() {
      prebuilds/linux-arm64/uneven_core.node
   size=$(du -sh prebuilds/linux-arm64/uneven_core.node | cut -f1)
   success "linux-arm64  $size"
+
+  # win32-x64 — MinGW cross-compile (x86_64-pc-windows-gnu)
+  # Uses C ABI via NAPI — compatible with Node.js on Windows despite MinGW vs MSVC.
+  if command -v x86_64-w64-mingw32-gcc &>/dev/null; then
+    info "Building win32-x64 (MinGW cross-compile)..."
+    cargo build --release -p uneven-core --target x86_64-pc-windows-gnu
+    mkdir -p prebuilds/win32-x64
+    cp target/x86_64-pc-windows-gnu/release/uneven_core.dll \
+       prebuilds/win32-x64/uneven_core.node
+    size=$(du -sh prebuilds/win32-x64/uneven_core.node | cut -f1)
+    success "win32-x64  $size  (MinGW)"
+    WIN32_LOCAL=true
+  else
+    warn "gcc-mingw-w64-x86-64 not found — win32-x64 will be built by GitHub Actions"
+    warn "To build locally: sudo apt-get install gcc-mingw-w64-x86-64 && rustup target add x86_64-pc-windows-gnu"
+    WIN32_LOCAL=false
+  fi
 }
 
 # ── Compile TypeScript ─────────────────────────────────────────────────────────
@@ -163,15 +183,27 @@ create_release() {
   info "Pushing tag to GitHub (this triggers the darwin+win32 Actions build)..."
   git push origin "$TAG"
 
-  info "Creating GitHub Release $TAG with Linux prebuilds..."
+  info "Creating GitHub Release $TAG..."
+  local assets=(
+    "prebuilds/linux-x64/uneven_core.node#linux-x64.node"
+    "prebuilds/linux-arm64/uneven_core.node#linux-arm64.node"
+  )
+  if [[ "${WIN32_LOCAL:-false}" == "true" ]]; then
+    assets+=("prebuilds/win32-x64/uneven_core.node#win32-x64.node")
+  fi
+
   gh release create "$TAG" \
     --title "Uneven AI $TAG" \
     --generate-notes \
-    "prebuilds/linux-x64/uneven_core.node#linux-x64.node" \
-    "prebuilds/linux-arm64/uneven_core.node#linux-arm64.node"
+    "${assets[@]}"
 
-  success "GitHub Release $TAG created — Linux binaries uploaded"
-  info "Darwin + win32 builds are running on GitHub Actions now..."
+  if [[ "${WIN32_LOCAL:-false}" == "true" ]]; then
+    success "GitHub Release $TAG created — Linux + Windows binaries uploaded"
+    info "Darwin builds are running on GitHub Actions now..."
+  else
+    success "GitHub Release $TAG created — Linux binaries uploaded"
+    info "Darwin + win32 builds are running on GitHub Actions now..."
+  fi
 }
 
 # ── Wait for GitHub Actions (darwin + win32) ──────────────────────────────────
@@ -182,7 +214,9 @@ wait_actions() {
     return
   fi
 
-  info "Waiting for GitHub Actions run (darwin + win32 builds) — ~15-20 min..."
+  local what="darwin + win32"
+  [[ "${WIN32_LOCAL:-false}" == "true" ]] && what="darwin"
+  info "Waiting for GitHub Actions run ($what builds) — ~15-20 min..."
   echo ""
 
   # Give Actions a moment to register the run
@@ -224,9 +258,12 @@ collect_remote_builds() {
     return
   fi
 
-  info "Downloading darwin + win32 artifacts from Actions..."
+  local remote_targets=(prebuild-darwin-x64 prebuild-darwin-arm64)
+  [[ "${WIN32_LOCAL:-false}" != "true" ]] && remote_targets+=(prebuild-win32-x64)
 
-  for name in prebuild-darwin-x64 prebuild-darwin-arm64 prebuild-win32-x64; do
+  info "Downloading ${remote_targets[*]} artifacts from Actions..."
+
+  for name in "${remote_targets[@]}"; do
     local platform="${name#prebuild-}"
     mkdir -p "prebuilds/$platform"
     gh run download "$ACTIONS_RUN_ID" \
@@ -238,11 +275,15 @@ collect_remote_builds() {
     success "Downloaded $platform  $size"
   done
 
-  info "Uploading darwin + win32 binaries to GitHub Release $TAG..."
-  gh release upload "$TAG" \
-    "prebuilds/darwin-x64/uneven_core.node#darwin-x64.node" \
-    "prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node" \
-    "prebuilds/win32-x64/uneven_core.node#win32-x64.node"
+  info "Uploading remote-built binaries to GitHub Release $TAG..."
+  local upload_assets=(
+    "prebuilds/darwin-x64/uneven_core.node#darwin-x64.node"
+    "prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node"
+  )
+  [[ "${WIN32_LOCAL:-false}" != "true" ]] && \
+    upload_assets+=("prebuilds/win32-x64/uneven_core.node#win32-x64.node")
+
+  gh release upload "$TAG" "${upload_assets[@]}"
 
   success "All 5 platform binaries uploaded to release"
   echo ""
