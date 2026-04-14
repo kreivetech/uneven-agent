@@ -140,3 +140,13 @@ Ao iniciar uma nova sessão de análise/correção:
 2. Verificar se há tag pendente de push: `git tag -l | tail -3`
 3. Confirmar versão atual: `cat package.json | grep version`
 4. Rodar `cargo check` e `npx tsc --noEmit` antes de qualquer mudança
+
+---
+
+## Regras inegociáveis de colaboração
+
+- Toda a conversa deve ser em **português do Brasil**
+- Documentação, código e commits em **inglês**
+- Tudo que for alterado deve ser **registrado no DEV_LOG**
+- Nunca se mencionar no projeto ou em commits como co-author, parceiro ou similar
+- Antes de executar qualquer `git commit`, a mensagem deve ser **apresentada e aprovada**
