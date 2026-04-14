@@ -373,6 +373,51 @@ Reversão do protocolo de aprovação por agentes externos e alinhamento do comp
 
 ---
 
+## Sessão — 2026-04-14 · Malware Scanner — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de malware scanner:
+`malware-scanner.ts`, `supply-chain-auditor.ts`, `scan.ts`.
+Dois passes: bugs de correctude/cobertura (P0/P1) e bugs de médio/baixo risco (P2/P3).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `malware-scanner.ts` | `isTestFile` usava `name.includes('__tests__')` — nunca detectava arquivos dentro do diretório `__tests__/` |
+| P1 | `malware-scanner.ts` + `supply-chain-auditor.ts` | `POPULAR_PACKAGES` duplicado com conteúdos divergentes (50 vs 31 pacotes) — typosquats de pacotes exclusivos a uma lista escapavam do outro scanner |
+| P1 | `malware-scanner.ts` | `levenshtein()` O(m×n) duplicado — `supply-chain-auditor.ts` já tinha `editDistance` otimizado (rolling rows + early-exit) desde v0.14.0 |
+| P1 | `scan.ts` | Variável `dirs` construída mas nunca passada a `scanner.scan()` — intenção de incluir `package.json` no scan de fontes nunca executada |
+| P1 | `malware-scanner.ts` | `peerDependencies` ausente de `allDeps` — supply-chain-auditor já incluía; inconsistência na cobertura |
+| P1 | `malware-scanner.ts` | Comentário enganoso no guard `if (!rule.pattern.global) break` — descrevia "re-flagging" mas o propósito real é prevenir loop infinito em regras não-global |
+| P2 | `supply-chain-auditor.ts` | Sem guarda de tamanho mínimo no typosquatting — pacotes curtos como `qs` disparavam falso positivo contra `ws` (editDistance=1) |
+| P2 | `malware-scanner.ts` | Prompt injection via `path.basename(filePath)` no prompt do LLM — filename não sanitizado |
+| P2 | `malware-scanner.ts` | `computeRiskLevel` — `critical` ignorava threshold de confidence (≥0.80) que `high` já respeitava; assimetria |
+| P2 | `scan.ts` + `logger/index.ts` | `process.exit()` sem aguardar flush da `writeQueue` do Logger — últimas entradas de log silenciosamente perdidas |
+| P3 | `malware-scanner.ts` | Invariante de serialização do loop de scan não documentado — `STATIC_RULES` tem estado mutável (`lastIndex`); paralelizar sem entender isso corromperia silenciosamente |
+| P3 | `malware-scanner.ts` | `dependenciesScanned` contava só deps diretas do `package.json`; `scanNodeModulesHooks` inspecionava transitivas sem incrementar o contador |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `e8fae93` | `fix(scanner)` | isTestFile — detect `__tests__` via filePath, not basename |
+| `98be142` | `fix(scanner)` | Unify POPULAR_PACKAGES and replace levenshtein with editDistance |
+| `9431078` | `fix(scanner)` | Remove dead dirs variable; add peerDependencies to dep scan |
+| `462711d` | `fix(scanner)` | Clarify non-global regex break guard in STATIC_RULES loop |
+| `ff7be1b` | `fix(scanner)` | Add minimum name length guard to typosquatting in supply-chain-auditor |
+| `d4faa58` | `fix(scanner)` | Sanitize filename in LLM evaluation prompt |
+| `d4aa161` | `fix(scanner)` | Apply confidence threshold symmetrically in computeRiskLevel |
+| `0f88ec2` | `fix(scan)` | Flush logger before process.exit to prevent log truncation |
+| `e50de37` | `fix(scanner)` | Document sequential scan invariant; fix dependenciesScanned count |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
