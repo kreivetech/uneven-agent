@@ -27,10 +27,21 @@ export interface FixSuggestion {
 }
 
 export interface FixOptions {
-  createBranch?: boolean   // default: true (when in git repo)
-  commitFix?: boolean      // default: true (when in git repo)
-  runTests?: boolean       // default: true (when framework detected)
+  createBranch?: boolean    // default: true (when in git repo)
+  commitFix?: boolean       // default: true (when in git repo)
+  runTests?: boolean        // default: true (when framework detected)
   revertOnFailure?: boolean // default: true — revert fix if tests fail
+  /** SHA-256 of the file at the time the error was detected.
+   *  When provided, applyFix aborts if the file changed between detection
+   *  and the write — prevents overwriting concurrent agent edits. */
+  expectedChecksum?: string
+}
+
+/** Callbacks that forward write-lock operations to the SessionManager.
+ *  Injected from the Engine so FixEngine stays decoupled from session state. */
+export interface LockCallbacks {
+  acquire: (name: string) => Promise<string>
+  release: (lockId: string) => void
 }
 
 export interface FixApplyResult {
@@ -52,14 +63,16 @@ export class FixEngine {
   private fixAttempts: Map<string, number> = new Map()
   private readonly MAX_RETRIES = 5
   private safetyGuard: SafetyGuard
+  private lock: LockCallbacks | null
 
-  constructor(logger: Logger, retriever?: KnowledgeRetriever) {
+  constructor(logger: Logger, retriever?: KnowledgeRetriever, lock?: LockCallbacks) {
     this.logger = logger
     this.snapshots = new SnapshotManager()
     this.git = new GitManager(logger)
     this.testRunner = new TestRunner(logger)
     this.retriever = retriever ?? null
     this.safetyGuard = new SafetyGuard(this.logger)
+    this.lock = lock ?? null
   }
 
   /**
@@ -757,48 +770,74 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
         this.logger.info(`Fix: Working on branch ${result.branch}`)
       }
 
-      // 3. Read + validate line
-      const content = await fs.readFile(filePath, 'utf-8')
-      const errorLine = fix.error.line - 1
+      // 3. Acquire write lock → read → checksum verify → write → release lock
+      //    Lock is held only for the read+write window (< 100ms) so external
+      //    agents are blocked for the minimum possible time.
+      let lockId: string | null = null
+      try {
+        if (this.lock) {
+          lockId = await this.lock.acquire('uneven-autofix')
+        }
 
-      if (errorLine < 0 || errorLine >= content.split('\n').length) {
-        this.logger.warning(`Fix: Error line ${fix.error.line} out of range`)
-        await this.rollbackBranch(result.branch, originalBranch)
-        return result
-      }
+        const content = await fs.readFile(filePath, 'utf-8')
+        const errorLine = fix.error.line - 1
 
-      // 4. Write fix
-      //    - RAF + LLM fix with real afterCode → replace the error line
-      //    - Heuristic fix with comment-only afterCode → skip file write (suggestion is logged)
-      const isRealCode = fix.afterCode
-        && !fix.afterCode.trimStart().startsWith('//')
-        && fix.afterCode.trim() !== ''
+        if (errorLine < 0 || errorLine >= content.split('\n').length) {
+          this.logger.warning(`Fix: Error line ${fix.error.line} out of range`)
+          await this.rollbackBranch(result.branch, originalBranch)
+          return result
+        }
 
-      if (!isRealCode) {
-        // No executable code to apply — surface suggestion without touching the file
-        this.logger.info(
-          `Fix: Suggestion available but no auto-apply code — manual action needed: ${fix.suggestedFix}`
+        // ── Concurrent-edit guard ──────────────────────────────────────────
+        // If a checksum was recorded at error-detection time, verify the file
+        // hasn't been modified since then (e.g. by the user or another agent).
+        if (opts.expectedChecksum) {
+          const { createHash } = await import('crypto')
+          const currentChecksum = createHash('sha256').update(content).digest('hex')
+          if (currentChecksum !== opts.expectedChecksum) {
+            this.logger.warning(
+              `Fix: ${filePath} was modified after error detection — aborting to avoid overwrite`
+            )
+            await this.rollbackBranch(result.branch, originalBranch)
+            return result
+          }
+        }
+
+        // 4. Write fix
+        //    - RAF + LLM fix with real afterCode → replace the error line
+        //    - Heuristic fix with comment-only afterCode → skip file write
+        const isRealCode = fix.afterCode
+          && !fix.afterCode.trimStart().startsWith('//')
+          && fix.afterCode.trim() !== ''
+
+        if (!isRealCode) {
+          this.logger.info(
+            `Fix: Suggestion available but no auto-apply code — manual action needed: ${fix.suggestedFix}`
+          )
+          await this.rollbackBranch(result.branch, originalBranch)
+          return result
+        }
+
+        const contentLines = content.split('\n')
+
+        // Smart replacement: handle multiline fixes; preserve indentation
+        const originalLine = contentLines[errorLine]
+        const indentation = originalLine.match(/^\s*/)?.[0] || ''
+        const fixedLines = fix.afterCode.split('\n').map((line, idx) =>
+          idx === 0 ? line : indentation + line
         )
-        await this.rollbackBranch(result.branch, originalBranch)
-        return result
+
+        contentLines.splice(errorLine, 1, ...fixedLines)
+        const fixedContent = contentLines.join('\n')
+
+        await fs.writeFile(filePath, fixedContent, 'utf-8')
+        result.applied = true
+        this.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced with ${fixedLines.length} lines)`)
+      } finally {
+        if (this.lock && lockId) {
+          this.lock.release(lockId)
+        }
       }
-
-      const contentLines = content.split('\n')
-      
-      // Smart replacement: handle multiline fixes (afterCode)
-      // preserve indentation of the first line
-      const originalLine = contentLines[errorLine]
-      const indentation = originalLine.match(/^\s*/)?.[0] || ''
-      const fixedLines = fix.afterCode.split('\n').map((line, idx) => 
-        idx === 0 ? line : indentation + line
-      )
-      
-      contentLines.splice(errorLine, 1, ...fixedLines)
-      const fixedContent = contentLines.join('\n')
-
-      await fs.writeFile(filePath, fixedContent, 'utf-8')
-      result.applied = true
-      this.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced with ${fixedLines.length} lines)`)
 
       // 5. Run tests
       if (runTests) {
@@ -813,7 +852,7 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
 
           if (revertOnFailure) {
             this.logger.info('Fix: Reverting fix due to test failures...')
-            this.snapshots.restoreLatest(filePath)
+            await this.snapshots.restoreLatest(filePath)
             await this.rollbackBranch(result.branch, originalBranch)
             result.applied = false
             result.revertedDueToFailure = true

@@ -8,7 +8,8 @@
  * snapshot manifest so `uneven restore` can work without any external state.
  */
 
-import * as fs from 'fs'
+import * as fs from 'fs/promises'
+import { mkdirSync } from 'fs'
 import * as path from 'path'
 import * as crypto from 'crypto'
 
@@ -44,7 +45,8 @@ export class SnapshotManager {
   constructor(projectRoot: string = process.cwd()) {
     this.snapshotsDir = path.join(projectRoot, SNAPSHOTS_DIR)
     this.manifestPath = path.join(projectRoot, MANIFEST_FILE)
-    this.ensureDir()
+    // Sync mkdir in constructor — only runs once at startup
+    mkdirSync(this.snapshotsDir, { recursive: true })
   }
 
   // ── Core Operations ─────────────────────────────────────────────────────────
@@ -56,11 +58,9 @@ export class SnapshotManager {
   async take(filePath: string, reason: string): Promise<Snapshot> {
     const absolutePath = path.resolve(filePath)
 
-    if (!fs.existsSync(absolutePath)) {
-      throw new Error(`Snapshot: file not found: ${absolutePath}`)
-    }
+    const content = await fs.readFile(absolutePath)
+      .catch(() => { throw new Error(`Snapshot: file not found: ${absolutePath}`) })
 
-    const content = fs.readFileSync(absolutePath)
     const checksum = crypto.createHash('sha256').update(content).digest('hex')
     const id = crypto.randomUUID()
     const timestamp = Date.now()
@@ -70,8 +70,7 @@ export class SnapshotManager {
     const backupName = `${timestamp}-${shortHash}-${filename}`
     const backupPath = path.join(this.snapshotsDir, backupName)
 
-    // Write backup
-    fs.writeFileSync(backupPath, content)
+    await fs.writeFile(backupPath, content)
 
     const snapshot: Snapshot = {
       id,
@@ -83,32 +82,28 @@ export class SnapshotManager {
       checksum,
     }
 
-    // Update manifest
-    const manifest = this.readManifest()
+    const manifest = await this.readManifest()
     manifest.snapshots.push(snapshot)
     this.pruneOld(manifest)
-    this.writeManifest(manifest)
+    await this.writeManifest(manifest)
 
     return snapshot
   }
 
   /**
    * Restore a file from snapshot by snapshot ID.
-   * Returns true on success.
+   * Returns the restored snapshot.
    */
-  restore(snapshotId: string): Snapshot {
-    const manifest = this.readManifest()
+  async restore(snapshotId: string): Promise<Snapshot> {
+    const manifest = await this.readManifest()
     const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
 
     if (!snapshot) {
       throw new Error(`Snapshot not found: ${snapshotId}`)
     }
 
-    if (!fs.existsSync(snapshot.backupPath)) {
-      throw new Error(`Backup file missing: ${snapshot.backupPath}`)
-    }
-
-    const backup = fs.readFileSync(snapshot.backupPath)
+    const backup = await fs.readFile(snapshot.backupPath)
+      .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
     // Verify checksum before restoring
     const checksum = crypto.createHash('sha256').update(backup).digest('hex')
@@ -116,9 +111,8 @@ export class SnapshotManager {
       throw new Error(`Snapshot ${snapshotId} checksum mismatch — backup may be corrupted`)
     }
 
-    // Restore
-    fs.mkdirSync(path.dirname(snapshot.originalPath), { recursive: true })
-    fs.writeFileSync(snapshot.originalPath, backup)
+    await fs.mkdir(path.dirname(snapshot.originalPath), { recursive: true })
+    await fs.writeFile(snapshot.originalPath, backup)
 
     return snapshot
   }
@@ -126,9 +120,9 @@ export class SnapshotManager {
   /**
    * Restore the most recent snapshot for a specific file.
    */
-  restoreLatest(filePath: string): Snapshot {
+  async restoreLatest(filePath: string): Promise<Snapshot> {
     const absolutePath = path.resolve(filePath)
-    const manifest = this.readManifest()
+    const manifest = await this.readManifest()
 
     const matching = manifest.snapshots
       .filter(s => s.originalPath === absolutePath)
@@ -144,8 +138,8 @@ export class SnapshotManager {
   /**
    * List all snapshots, optionally filtered by file path.
    */
-  list(filePath?: string): Snapshot[] {
-    const manifest = this.readManifest()
+  async list(filePath?: string): Promise<Snapshot[]> {
+    const manifest = await this.readManifest()
 
     if (!filePath) {
       return [...manifest.snapshots].reverse() // newest first
@@ -160,93 +154,80 @@ export class SnapshotManager {
   /**
    * Delete a specific snapshot by ID.
    */
-  delete(snapshotId: string): void {
-    const manifest = this.readManifest()
+  async delete(snapshotId: string): Promise<void> {
+    const manifest = await this.readManifest()
     const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
 
     if (!snapshot) return
 
-    if (fs.existsSync(snapshot.backupPath)) {
-      fs.unlinkSync(snapshot.backupPath)
-    }
+    await fs.unlink(snapshot.backupPath).catch(() => {})
 
     manifest.snapshots = manifest.snapshots.filter(s => s.id !== snapshotId)
-    this.writeManifest(manifest)
+    await this.writeManifest(manifest)
   }
 
   /**
-   * Delete all snapshots for a file.
+   * Delete all snapshots, optionally for a specific file only.
    */
-  deleteAll(filePath?: string): void {
-    const manifest = this.readManifest()
+  async deleteAll(filePath?: string): Promise<void> {
+    const manifest = await this.readManifest()
 
     const toDelete = filePath
       ? manifest.snapshots.filter(s => s.originalPath === path.resolve(filePath))
       : manifest.snapshots
 
-    for (const snapshot of toDelete) {
-      if (fs.existsSync(snapshot.backupPath)) {
-        fs.unlinkSync(snapshot.backupPath)
-      }
-    }
+    await Promise.all(toDelete.map(s => fs.unlink(s.backupPath).catch(() => {})))
 
     manifest.snapshots = filePath
       ? manifest.snapshots.filter(s => s.originalPath !== path.resolve(filePath))
       : []
 
-    this.writeManifest(manifest)
+    await this.writeManifest(manifest)
   }
 
   /**
    * Returns disk usage of all snapshots in bytes.
    */
-  diskUsage(): number {
-    const manifest = this.readManifest()
+  async diskUsage(): Promise<number> {
+    const manifest = await this.readManifest()
     return manifest.snapshots.reduce((sum, s) => sum + s.size, 0)
   }
 
   // ── Internal ─────────────────────────────────────────────────────────────────
 
-  private ensureDir(): void {
-    fs.mkdirSync(this.snapshotsDir, { recursive: true })
-  }
-
-  private readManifest(): SnapshotManifest {
-    if (!fs.existsSync(this.manifestPath)) {
-      return { snapshots: [], maxSnapshots: MAX_SNAPSHOTS }
-    }
+  private async readManifest(): Promise<SnapshotManifest> {
     try {
-      const raw = fs.readFileSync(this.manifestPath, 'utf8')
+      const raw = await fs.readFile(this.manifestPath, 'utf8')
       return JSON.parse(raw)
     } catch {
       return { snapshots: [], maxSnapshots: MAX_SNAPSHOTS }
     }
   }
 
-  private writeManifest(manifest: SnapshotManifest): void {
-    fs.writeFileSync(this.manifestPath, JSON.stringify(manifest, null, 2), 'utf8')
+  private async writeManifest(manifest: SnapshotManifest): Promise<void> {
+    await fs.writeFile(this.manifestPath, JSON.stringify(manifest, null, 2), 'utf8')
   }
 
   /**
-   * Remove oldest snapshots when limit is exceeded, deleting their backup files too.
+   * Remove oldest snapshots when limit is exceeded, deleting their backup files.
+   * Synchronous — called from take() before writeManifest.
    */
   private pruneOld(manifest: SnapshotManifest): void {
     const max = manifest.maxSnapshots ?? MAX_SNAPSHOTS
 
     if (manifest.snapshots.length <= max) return
 
-    const toRemove = manifest.snapshots
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .slice(0, manifest.snapshots.length - max)
+    const sorted = [...manifest.snapshots].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    )
+    const toRemove = sorted.slice(0, manifest.snapshots.length - max)
+    const removeIds = new Set(toRemove.map(s => s.id))
 
+    // Best-effort async deletion — don't await, manifest update is the source of truth
     for (const snapshot of toRemove) {
-      if (fs.existsSync(snapshot.backupPath)) {
-        fs.unlinkSync(snapshot.backupPath)
-      }
+      fs.unlink(snapshot.backupPath).catch(() => {})
     }
 
-    manifest.snapshots = manifest.snapshots.filter(
-      s => !toRemove.find(r => r.id === s.id)
-    )
+    manifest.snapshots = manifest.snapshots.filter(s => !removeIds.has(s.id))
   }
 }

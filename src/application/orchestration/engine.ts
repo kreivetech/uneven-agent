@@ -79,6 +79,13 @@ export class Uneven extends EventEmitter {
   private unloadTimer: NodeJS.Timeout | null = null
   /** Tracking fix attempts per error key in current session to prevent loops */
   private sessionFixAttempts: Map<string, number> = new Map()
+  /** Per-file fix queue: ensures fixes for the same file are serialized.
+   *  Concurrent fixes on different lines of the same file would both read
+   *  the original version and then overwrite each other's changes. */
+  private fileFixQueue: Map<string, Promise<void>> = new Map()
+  /** Debounce timers: 500ms delay before starting a fix attempt, giving the
+   *  user or an external agent a chance to fix the error first. */
+  private debounceTimers: Map<string, NodeJS.Timeout> = new Map()
   private safetyGuard: SafetyGuard
   private hardwareDetector: HardwareDetector
   /** Resolves the watch() keep-alive promise when stop() is called */
@@ -936,7 +943,10 @@ export class Uneven extends EventEmitter {
       await fileWatcher.start()
 
       const retriever = new KnowledgeRetriever(this.logger)
-      const fixEngine = new FixEngine(this.logger, retriever)
+      const fixEngine = new FixEngine(this.logger, retriever, {
+        acquire: (name) => this.session.acquireLock(name),
+        release: (lockId) => this.session.releaseLock(lockId),
+      })
       let errorCount = 0
 
       // Handle process errors
@@ -951,9 +961,19 @@ export class Uneven extends EventEmitter {
             )
             this.emitEvent('error-detected', error)
 
-            // Try to suggest and apply fix
             if (autoFix) {
-              this.handleErrorFix(error, fixEngine, confirmBeforeFix)
+              // ── Debounce 500ms ──────────────────────────────────────────────
+              // If the user or an external agent fixes the error within 500ms
+              // (e.g. by saving a corrected file), we skip the fix attempt.
+              const fixKey = `${error.file ?? 'unknown'}:${error.line ?? 0}`
+              const existing = this.debounceTimers.get(fixKey)
+              if (existing) clearTimeout(existing)
+
+              const timer = setTimeout(() => {
+                this.debounceTimers.delete(fixKey)
+                this.handleErrorFix(error, fixEngine, confirmBeforeFix)
+              }, 500)
+              this.debounceTimers.set(fixKey, timer)
             }
           }
         }
@@ -992,18 +1012,20 @@ export class Uneven extends EventEmitter {
    *  - When confirmBeforeFix=true, always prompts the user [A]pply / [S]kip / [V]iew
    *  - 'fix-applied' event fires ONLY after a successful disk write
    */
-  private async handleErrorFix(
+  private handleErrorFix(
     error: any,
     fixEngine: FixEngine,
     confirmBeforeFix: boolean
-  ): Promise<void> {
-    // ── Rate limit: one fix attempt per file:line at a time ──────────────────
-    const fixKey = `${error.file ?? 'unknown'}:${error.line ?? 0}`
-    
-    // ── Anti-loop: stop after 5 attempts in the same session ─────────────────
+  ): void {
+    const fixKey  = `${error.file ?? 'unknown'}:${error.line ?? 0}`
+    const fileKey = error.file ?? 'unknown'
+
+    // ── Anti-loop: stop after 5 attempts per error in this session ────────────
     const attempts = this.sessionFixAttempts.get(fixKey) || 0
     if (attempts >= 5) {
-      this.logger.warning(`Fix Loop Protection: max attempts reached (5) for ${fixKey}. Suspending auto-fix for this error.`)
+      this.logger.warning(
+        `Fix Loop Protection: max attempts (5) reached for ${fixKey}. Suspending.`
+      )
       this.emitEvent('warning', { message: `Auto-fix suspended for ${fixKey} after 5 failed attempts.` })
       return
     }
@@ -1015,68 +1037,94 @@ export class Uneven extends EventEmitter {
     }
     this.activeFixes.add(fixKey)
 
-    try {
-      // In production mode / autoFix disabled — skip silently
-      if (this.config.watch?.autoFix === false) {
-        this.logger.debug('Auto-fix disabled in configuration')
+    // ── Per-file serialization ─────────────────────────────────────────────────
+    // Chain this fix attempt onto the tail of the per-file queue.
+    // This prevents two concurrent fixes for different lines of the same file
+    // from both reading the original version and then overwriting each other.
+    const prev = this.fileFixQueue.get(fileKey) ?? Promise.resolve()
+    const next = prev.then(() =>
+      this._runFixForError(error, fixKey, fixEngine, confirmBeforeFix)
+        .catch(err => this.logger.warning(`Error during fix attempt: ${err}`))
+        .finally(() => this.activeFixes.delete(fixKey))
+    )
+    this.fileFixQueue.set(fileKey, next)
+    // Clean up the queue entry once the chain resolves so it doesn't grow forever
+    next.then(() => {
+      if (this.fileFixQueue.get(fileKey) === next) this.fileFixQueue.delete(fileKey)
+    })
+  }
+
+  /**
+   * Core fix logic — always runs serialized per-file via handleErrorFix's queue.
+   */
+  private async _runFixForError(
+    error: any,
+    fixKey: string,
+    fixEngine: FixEngine,
+    confirmBeforeFix: boolean
+  ): Promise<void> {
+    if (this.config.watch?.autoFix === false) {
+      this.logger.debug('Auto-fix disabled in configuration')
+      return
+    }
+
+    // ── Snapshot file checksum at detection time ───────────────────────────────
+    // Passed to applyFix so it can abort if the file is modified while the
+    // LLM is generating the suggestion (e.g. user or external agent edits it).
+    let expectedChecksum: string | undefined
+    if (error.file) {
+      try {
+        const { createHash } = await import('crypto')
+        const { readFile } = await import('fs/promises')
+        const content = await readFile(error.file, 'utf-8')
+        expectedChecksum = createHash('sha256').update(content).digest('hex')
+      } catch {
+        // File unreadable or deleted — proceed without guard
+      }
+    }
+
+    const suggestion = await fixEngine.suggestFix(error)
+
+    if (!suggestion) {
+      this.logger.debug(`No fix suggestion for: ${error.code}`)
+      return
+    }
+
+    const pct = (suggestion.confidence * 100).toFixed(0)
+    this.logger.info(`Fix suggestion (${pct}% confidence): ${suggestion.explanation}`)
+    this.emitEvent('fix-suggested', suggestion)
+
+    // ── Confidence gate ────────────────────────────────────────────────────────
+    const MIN_AUTO_CONFIDENCE  = 0.8
+    const MIN_RELIABLE_CONFIDENCE = 0.5
+
+    if (suggestion.confidence < MIN_RELIABLE_CONFIDENCE) {
+      this.logger.warning(
+        `Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`
+      )
+      return
+    }
+
+    const forceConfirm = suggestion.confidence < MIN_AUTO_CONFIDENCE
+    if (confirmBeforeFix || forceConfirm) {
+      if (forceConfirm && !confirmBeforeFix) {
+        this.logger.info(`Fix: confidence moderate (${pct}%), requesting manual approval...`)
+      }
+      const approved = await this.promptUserConfirmFix(suggestion)
+      if (!approved) {
+        this.logger.info(`Fix: user declined fix for ${fixKey}`)
         return
       }
+    }
 
-      const suggestion = await fixEngine.suggestFix(error)
+    const result = await fixEngine.applyFix(suggestion, error.file, { expectedChecksum })
 
-      if (!suggestion) {
-        this.logger.debug(`No fix suggestion for: ${error.code}`)
-        return
-      }
-
-      const pct = (suggestion.confidence * 100).toFixed(0)
-      this.logger.info(`Fix suggestion (${pct}% confidence): ${suggestion.explanation}`)
-
-      // Emit suggestion event BEFORE any user prompt — lets CLI display it
-      this.emitEvent('fix-suggested', suggestion)
-
-      // ── Confidence gate ───────────────────────────────────────────────────
-      // MIN_AUTO_CONFIDENCE: 0.8 (Correções com confiança < 80% exigem confirmação humana)
-      const MIN_AUTO_CONFIDENCE = 0.8
-      const MIN_RELIABLE_CONFIDENCE = 0.5
-
-      if (suggestion.confidence < MIN_RELIABLE_CONFIDENCE) {
-        this.logger.warning(
-          `Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`
-        )
-        return
-      }
-
-      // ── Authorization dialog ──────────────────────────────────────────────
-      // Se a confiança estiver entre 0.5 e 0.8, FORÇAMOS a confirmação
-      const forceConfirm = suggestion.confidence < MIN_AUTO_CONFIDENCE
-      
-      if (confirmBeforeFix || forceConfirm) {
-        if (forceConfirm && !confirmBeforeFix) {
-          this.logger.info(`Fix: confidence moderate (${pct}%), requesting manual approval...`)
-        }
-        const approved = await this.promptUserConfirmFix(suggestion)
-        if (!approved) {
-          this.logger.info(`Fix: user declined fix for ${fixKey}`)
-          return
-        }
-      }
-
-      // ── Apply the fix ─────────────────────────────────────────────────────
-      const result = await fixEngine.applyFix(suggestion, error.file)
-
-      if (result.applied) {
-        this.logger.info(`Fix applied successfully to ${error.file}`)
-        // Event fires AFTER successful disk write
-        this.emitEvent('fix-applied', { suggestion, result })
-      } else if (result.revertedDueToFailure) {
-        this.logger.warning(`Fix: applied but tests failed — reverted ${error.file}`)
-        this.emitEvent('fix-reverted', { suggestion, result })
-      }
-    } catch (err) {
-      this.logger.warning(`Error during fix attempt: ${err}`)
-    } finally {
-      this.activeFixes.delete(fixKey)
+    if (result.applied) {
+      this.logger.info(`Fix applied successfully to ${error.file}`)
+      this.emitEvent('fix-applied', { suggestion, result })
+    } else if (result.revertedDueToFailure) {
+      this.logger.warning(`Fix: applied but tests failed — reverted ${error.file}`)
+      this.emitEvent('fix-reverted', { suggestion, result })
     }
   }
 

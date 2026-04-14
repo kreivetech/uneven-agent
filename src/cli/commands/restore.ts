@@ -18,7 +18,7 @@ export async function restoreCommand(options: {
 
   // ── List mode ──────────────────────────────────────────────────────────────
   if (options.list) {
-    const all = snapshots.list(options.file)
+    const all = await snapshots.list(options.file)
 
     if (all.length === 0) {
       console.log(chalk.yellow('No snapshots found.'))
@@ -41,7 +41,7 @@ export async function restoreCommand(options: {
       console.log('')
     }
 
-    const usageMb = (snapshots.diskUsage() / 1024 / 1024).toFixed(2)
+    const usageMb = ((await snapshots.diskUsage()) / 1024 / 1024).toFixed(2)
     console.log(chalk.dim(`Total: ${all.length} snapshots, ${usageMb} MB`))
     console.log('')
     console.log(chalk.dim(`Restore with: uneven-ai restore --id <id>`))
@@ -53,7 +53,7 @@ export async function restoreCommand(options: {
   if (options.id) {
     const spinner = ora(`Restoring snapshot ${options.id.slice(0, 8)}...`).start()
     try {
-      const snapshot = snapshots.restore(options.id)
+      const snapshot = await snapshots.restore(options.id)
       spinner.succeed(chalk.green(`✓ Restored: ${snapshot.originalPath}`))
       console.log(chalk.dim(`  From snapshot taken at ${new Date(snapshot.createdAt).toLocaleString()}`))
       console.log(chalk.dim(`  Reason: ${snapshot.reason}`))
@@ -68,7 +68,7 @@ export async function restoreCommand(options: {
   if (options.file) {
     const spinner = ora(`Restoring latest snapshot for ${options.file}...`).start()
     try {
-      const snapshot = snapshots.restoreLatest(options.file)
+      const snapshot = await snapshots.restoreLatest(options.file)
       spinner.succeed(chalk.green(`✓ Restored: ${snapshot.originalPath}`))
       console.log(chalk.dim(`  Snapshot taken at ${new Date(snapshot.createdAt).toLocaleString()}`))
       console.log(chalk.dim(`  Reason: ${snapshot.reason}`))
