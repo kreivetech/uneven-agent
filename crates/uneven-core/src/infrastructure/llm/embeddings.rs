@@ -11,7 +11,6 @@
 
 use crate::UnevenError;
 use once_cell::sync::Lazy;
-use std::sync::Arc;
 use tokio::sync::RwLock;
 
 /// Embedding dimension produced by all-MiniLM-L6-v2
@@ -94,12 +93,12 @@ mod candle_state {
 
 // Global BERT state — lazily initialized, None until model files are found
 #[cfg(feature = "llm")]
-static BERT: Lazy<Arc<std::sync::Mutex<Option<candle_state::BertState>>>> =
-    Lazy::new(|| Arc::new(std::sync::Mutex::new(None)));
+static BERT: Lazy<std::sync::Mutex<Option<candle_state::BertState>>> =
+    Lazy::new(|| std::sync::Mutex::new(None));
 
 /// Whether the model was already attempted (avoids repeated disk checks)
-static MODEL_INIT_DONE: Lazy<Arc<RwLock<bool>>> =
-    Lazy::new(|| Arc::new(RwLock::new(false)));
+static MODEL_INIT_DONE: Lazy<RwLock<bool>> =
+    Lazy::new(|| RwLock::new(false));
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
@@ -185,19 +184,37 @@ pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError>
 
     // Perform all embeddings in parallel on the rayon thread pool.
     // block_in_place yields the tokio thread while rayon runs.
+    //
+    // IMPORTANT: we call embed_sync() directly here — never block_on() inside
+    // a rayon thread, because rayon threads are not tokio worker threads and
+    // block_in_place (used inside generate_embedding) would panic on them.
     let results: Vec<Result<Vec<f32>, UnevenError>> =
         tokio::task::block_in_place(|| {
-            texts
-                .par_iter()
-                .map(|t| {
-                    // Each rayon thread runs its own single-threaded mini-runtime
-                    // to drive the async generate_embedding call synchronously.
-                    futures::executor::block_on(generate_embedding(t))
-                })
-                .collect()
+            texts.par_iter().map(|t| embed_sync(t)).collect()
         });
 
     results.into_iter().collect()
+}
+
+/// Synchronous embedding — called from rayon threads inside batch_embed.
+///
+/// Mirrors generate_embedding but stays fully synchronous so it is safe to
+/// call from any thread (tokio worker or rayon). Never use block_on here.
+fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
+    if text.is_empty() {
+        return Err(UnevenError::LlmError("Cannot embed empty text".to_string()));
+    }
+
+    #[cfg(feature = "llm")]
+    {
+        let guard = BERT.lock().unwrap();
+        if let Some(state) = guard.as_ref() {
+            return candle_state::embed_text(text, state)
+                .map_err(|e| UnevenError::LlmError(format!("BERT embed failed: {e}")));
+        }
+    }
+
+    Ok(hash_embed(text))
 }
 
 /// Returns true when the real Candle BERT model is loaded and active

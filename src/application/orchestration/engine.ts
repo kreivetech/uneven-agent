@@ -114,8 +114,7 @@ export class Uneven extends EventEmitter {
         // Pass provider so local model is only loaded when explicitly configured.
         // API providers (claude, openai, gemini, ollama) skip local model loading
         // and stay under 512 MB RAM — only the embeddings model is loaded.
-        const threads = this.config.brain?.local?.threads ?? 4
-      await initLlmEngine(provider, threads)
+        await initLlmEngine(provider, threads)
       }
 
       this.logger.info('Uneven engine initialized successfully')

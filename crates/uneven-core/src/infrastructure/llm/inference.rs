@@ -84,7 +84,6 @@ mod candle_infer {
 
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
         let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
-        let prompt_len = tokens.len();
 
         for step in 0..max_tokens {
             if INTERRUPT.load(Ordering::SeqCst) {
@@ -120,7 +119,6 @@ mod candle_infer {
             generated.push(next);
         }
 
-        let _ = prompt_len; // suppress unused warning
         let text = state.tokenizer
             .decode(&generated, true)
             .map_err(|e| anyhow::anyhow!("Decode: {e}"))?;

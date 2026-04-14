@@ -7,7 +7,6 @@
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
 use std::collections::{BinaryHeap, HashMap};
-use std::sync::Arc;
 use tokio::sync::RwLock;
 use once_cell::sync::Lazy;
 
@@ -26,11 +25,11 @@ pub struct StoredDocument {
 }
 
 /// Vector store state (in-memory for now, would persist with usearch)
-static VECTOR_STORE: Lazy<Arc<RwLock<VectorStoreState>>> = Lazy::new(|| {
-    Arc::new(RwLock::new(VectorStoreState {
+static VECTOR_STORE: Lazy<RwLock<VectorStoreState>> = Lazy::new(|| {
+    RwLock::new(VectorStoreState {
         embeddings: HashMap::new(),
         documents: HashMap::new(),
-    }))
+    })
 });
 
 struct VectorStoreState {

@@ -152,19 +152,15 @@ export class SupplyChainAuditor {
 
     // ── 1. Phantom package ───────────────────────────────────────────────────
     if (!declaredDeps.has(pkgName) && !lockedPkgs.has(pkgName)) {
-      // Check if it's a transitive dep (in lockfile but not declared directly)
-      const inLock = lockedPkgs.has(pkgName)
-      if (!inLock) {
-        findings.push({
-          severity: 'high', cvss: 8.1,
-          type: 'SupplyChain: Phantom Package',
-          file: `node_modules/${pkgName}/package.json`,
-          message: `Package "${pkgName}@${installedVersion}" is installed but not declared in package.json or package-lock.json — possible supply chain injection`,
-          recommendation: `Run npm ls ${pkgName} to trace the dependency. If unexpected, remove and audit your lock file.`,
-          match: pkgName,
-        })
-        return  // no further checks needed for phantom
-      }
+      findings.push({
+        severity: 'high', cvss: 8.1,
+        type: 'SupplyChain: Phantom Package',
+        file: `node_modules/${pkgName}/package.json`,
+        message: `Package "${pkgName}@${installedVersion}" is installed but not declared in package.json or package-lock.json — possible supply chain injection`,
+        recommendation: `Run npm ls ${pkgName} to trace the dependency. If unexpected, remove and audit your lock file.`,
+        match: pkgName,
+      })
+      return  // no further checks needed for phantom
     }
 
     // ── 2. Version drift ─────────────────────────────────────────────────────
@@ -224,7 +220,7 @@ export class SupplyChainAuditor {
     // Only check directly declared deps — transitive would be too noisy
     if (declaredDeps.has(pkgName)) {
       for (const popular of POPULAR_PACKAGES) {
-        if (pkgName === popular) break  // exact match = legitimate
+        if (pkgName === popular) continue  // exact match = legitimate, skip to next popular
 
         const dist = editDistance(pkgName, popular)
         if (dist > 0 && dist <= 2 && pkgName.length >= popular.length - 2) {
