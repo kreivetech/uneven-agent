@@ -133,7 +133,7 @@ v0.14.0  (a criar após commit pendente)
 
 ---
 
-## Sessão — 2026-04-14 · v0.14.1 → v0.15.0 (em andamento)
+## Sessão — 2026-04-14 · v0.14.1 → v0.15.0 (continuação)
 
 ### Contexto
 Auditoria de performance focada na inferência LLaMA local.
@@ -165,12 +165,36 @@ Objetivo: reduzir tempo de resposta sem aumentar consumo de memória.
 |---|---|---|
 | `a6ab68b` | `perf(inference)` | LogitsProcessor, repetition penalty, context guard |
 
+#### Fix engine — correções de corretude e confiabilidade (P0+P1)
+
+| Arquivo | Mudança |
+|---|---|
+| `domain/entities/snapshot.ts` | Todo I/O convertido para `fs/promises` (async); constructor mantém `mkdirSync` |
+| `cli/commands/restore.ts` | `await` adicionado em todas as chamadas ao `SnapshotManager` |
+| `application/development/fix-engine.ts` | Interface `LockCallbacks` injetada no construtor; guard de checksum (`expectedChecksum`) antes da escrita; lock adquirido ao redor da escrita de arquivo |
+| `application/orchestration/engine.ts` | `fileFixQueue: Map<string, Promise<void>>` serializa fixes por arquivo; `debounceTimers` com 500 ms antes de iniciar qualquer fix; checksum capturado no momento da detecção do erro; `LockCallbacks` conectado ao `SessionManager.acquireLock/releaseLock` |
+
+**Racional de cada correção:**
+- **Serialização por arquivo (P0)**: sem fila, dois erros no mesmo arquivo podiam gerar duas escritas concorrentes sobrescrevendo uma à outra.
+- **Checksum guard (P0)**: se o LLM demorar e o usuário ou um agente externo já corrigir o arquivo, a escrita é abortada (mismatch → skip).
+- **Lock de escrita (P1)**: usa o protocolo `session.json` existente (`acquireLock/releaseLock`) que já existia mas nunca era chamado em `applyFix`.
+- **Debounce 500 ms (P1)**: janela de cortesia para o usuário ou agente externo autocorrigir antes do Uneven agir.
+- **Async snapshots (P1)**: `SnapshotManager` bloqueava o event loop com `fs.writeFileSync` durante backups — migrado para `fs/promises`.
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `a6ab68b` | `perf(inference)` | LogitsProcessor, repetition penalty, context guard |
+| `1a36ff4` | `fix(engine)` | P0+P1: write serialization, lock, checksum guard, async snapshots, debounce |
+
 ### Tag
 ```
 v0.15.0  (a criar)
 ```
 
 ### Pendente / próximas sessões
+- **P2 (sessão separada)**: protocolo `pendingDiffs` em `session.json` — quando `alertOnly` ou agente externo está presente, postar fix como diff pendente em vez de auto-aplicar
 - Streaming de tokens via NAPI `ThreadsafeFunction` (reduz latência percebida — maior impacto UX)
 - Verificar alinhamento do CI/CD (GitHub Actions) com arquitetura atual
 
