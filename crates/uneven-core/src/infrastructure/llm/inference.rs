@@ -20,6 +20,8 @@ mod candle_infer {
     use candle_core::{Device, Tensor};
     use candle_core::quantized::gguf_file;
     use candle_transformers::models::quantized_llama::ModelWeights;
+    use candle_transformers::generation::LogitsProcessor;
+    use candle_transformers::utils::apply_repeat_penalty;
     use tokenizers::Tokenizer;
     use std::sync::atomic::Ordering;
     use super::INTERRUPT;
@@ -73,17 +75,57 @@ mod candle_infer {
         Ok(LlamaState { model, tokenizer, device, eos_token })
     }
 
+    /// Generate text from `prompt`.
+    ///
+    /// * `temperature` — 0.0 = greedy argmax (fastest, deterministic);
+    ///   0.6–0.8 = mild sampling (more natural).
+    /// * `top_p` — nucleus sampling threshold; `None` disables it.
+    /// * `repeat_penalty` — values > 1.0 penalise recently-seen tokens,
+    ///   reducing loops.  1.1 is a safe default; 1.0 disables the penalty.
+    /// * `max_context` — hard cap on prompt + output tokens.  Prompts
+    ///   longer than `max_context - max_tokens` are truncated from the left
+    ///   (most-recent tokens kept).
     pub fn generate(
         state: &mut LlamaState,
         prompt: &str,
         max_tokens: usize,
+        temperature: f64,
+        top_p: Option<f64>,
+        repeat_penalty: f32,
+        max_context: usize,
     ) -> anyhow::Result<String> {
         let encoding = state.tokenizer
             .encode(prompt, true)
             .map_err(|e| anyhow::anyhow!("Tokenize: {e}"))?;
 
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
+
+        // ── Context-window guard ──────────────────────────────────────────────
+        // Keep at most (max_context - max_tokens) prompt tokens.
+        // Truncate from the left so the most recent context is preserved.
+        let max_prompt_tokens = max_context.saturating_sub(max_tokens);
+        if tokens.len() > max_prompt_tokens {
+            let excess = tokens.len() - max_prompt_tokens;
+            tokens.drain(..excess);
+            tracing::warn!(
+                "Inference: prompt truncated by {} tokens to fit max_context={}",
+                excess, max_context
+            );
+        }
+
+        // Pre-allocate space for the generated tokens — avoids log(n) reallocations
+        tokens.reserve(max_tokens);
         let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
+
+        // ── Logits processor ─────────────────────────────────────────────────
+        // temperature = 0 → Sampling::ArgMax (greedy, identical to previous behaviour)
+        // temperature > 0 → temperature / top-p sampling
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .subsec_nanos() as u64;
+        let temp_opt = if temperature < 1e-7 { None } else { Some(temperature) };
+        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, top_p);
 
         for step in 0..max_tokens {
             if INTERRUPT.load(Ordering::SeqCst) {
@@ -91,7 +133,8 @@ mod candle_infer {
                 break;
             }
 
-            // On first step feed full prompt; subsequent steps feed single new token
+            // Step 0: feed the full prompt so the KV-cache is populated.
+            // Steps 1+: feed only the last generated token at its position.
             let context_start = if step == 0 { 0 } else { tokens.len() - 1 };
             let input_slice = &tokens[context_start..];
             let pos = context_start;
@@ -108,10 +151,18 @@ mod candle_infer {
                 }
             };
 
-            // Greedy decode
-            let next = last_logits
-                .argmax(candle_core::D::Minus1)?
-                .to_scalar::<u32>()?;
+            // ── Repetition penalty ────────────────────────────────────────────
+            // Apply to the most recent 64 generated tokens.  Penalising the full
+            // prompt would make the model avoid re-using the user's own vocabulary,
+            // so we limit the window to generated output only.
+            let last_logits = if repeat_penalty != 1.0 && !generated.is_empty() {
+                let start = generated.len().saturating_sub(64);
+                apply_repeat_penalty(&last_logits, repeat_penalty, &generated[start..])?
+            } else {
+                last_logits
+            };
+
+            let next = logits_processor.sample(&last_logits)?;
 
             if next == state.eos_token { break; }
 
@@ -195,14 +246,23 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
 }
 
 /// Run text generation on the currently-loaded model.
+///
+/// * `temperature`    — 0.0 = greedy; 0.7 = mild sampling
+/// * `top_p`          — nucleus sampling threshold (None = off)
+/// * `repeat_penalty` — 1.0 = off; 1.1 = mild penalty (recommended default)
+/// * `max_context`    — sliding-window size in tokens; prompt is trimmed when
+///   it would exceed `max_context - max_tokens`
 pub async fn run_inference(
     prompt: &str,
     max_tokens: usize,
+    temperature: f64,
+    top_p: Option<f64>,
+    repeat_penalty: f32,
+    max_context: usize,
 ) -> Result<String, UnevenError> {
     tracing::info!(
-        "Inference: prompt_len={} max_tokens={}",
-        prompt.len(),
-        max_tokens
+        "Inference: prompt_len={} max_tokens={} temperature={} repeat_penalty={}",
+        prompt.len(), max_tokens, temperature, repeat_penalty
     );
 
     #[cfg(feature = "llm")]
@@ -213,7 +273,10 @@ pub async fn run_inference(
             // signals tokio to move pending tasks off this thread while we run,
             // preventing executor starvation without spawning a new thread.
             return tokio::task::block_in_place(|| {
-                candle_infer::generate(state, prompt, max_tokens)
+                candle_infer::generate(
+                    state, prompt, max_tokens,
+                    temperature, top_p, repeat_penalty, max_context,
+                )
             })
             .map_err(|e| UnevenError::LlmError(format!("Generation failed: {e}")));
         }

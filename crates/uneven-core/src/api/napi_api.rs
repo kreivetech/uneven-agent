@@ -92,20 +92,37 @@ pub async fn llm_batch_embed(texts: Vec<String>) -> Result<Vec<Vec<f64>>> {
 }
 
 /// Native binding: Run LLM inference
+///
+/// * `temperature`    — 0.0 = greedy argmax (default); 0.7 = mild sampling
+/// * `repeat_penalty` — 1.0 = disabled; 1.1 = mild penalty (default)
 #[napi]
-pub async fn llm_infer(prompt: String, max_tokens: u32, threads: u32) -> Result<String> {
-    tracing::info!("napi: running inference (prompt_len={}, max_tokens={}, threads={})", prompt.len(), max_tokens, threads);
+pub async fn llm_infer(
+    prompt: String,
+    max_tokens: u32,
+    threads: u32,
+    temperature: f64,
+    repeat_penalty: f64,
+) -> Result<String> {
+    tracing::info!(
+        "napi: running inference (prompt_len={}, max_tokens={}, temperature={}, repeat_penalty={})",
+        prompt.len(), max_tokens, temperature, repeat_penalty
+    );
 
     // Reset interrupt flag so previous interrupts don't block new generation
     llm::reset_local_interrupt();
 
-    // infer_with_params drives an async call chain; the CPU-heavy Candle work
-    // inside uses block_in_place, so we can await it directly on this thread.
-    let response = llm::infer_with_params(&prompt, max_tokens as usize, "llama-3.2-1b", threads)
-        .await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
+    let response = llm::infer_with_params(
+        &prompt,
+        max_tokens as usize,
+        "llama-3.2-1b",
+        threads,
+        temperature,
+        repeat_penalty as f32,
+        2048,  // max_context: 2 k token sliding window
+    )
+    .await
+    .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
 
-    // Serialize response to JSON string
     let json_response = serde_json::to_string(&response)
         .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
 

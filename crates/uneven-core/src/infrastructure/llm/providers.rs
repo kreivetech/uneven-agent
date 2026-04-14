@@ -38,7 +38,10 @@ pub async fn route_inference(
 ) -> Result<String, UnevenError> {
     match provider {
         Provider::Local => {
-            super::inference::run_inference(prompt, max_tokens).await
+            super::inference::run_inference(
+                prompt, max_tokens,
+                0.0, None, 1.1, 2048,
+            ).await
         }
         Provider::OpenAi => {
             Err(UnevenError::LlmError(

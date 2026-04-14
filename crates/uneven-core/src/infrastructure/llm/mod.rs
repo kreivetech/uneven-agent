@@ -77,14 +77,20 @@ pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError>
     embeddings::batch_embed(texts).await
 }
 
-/// Run inference on LLM
+/// Run inference on LLM with conservative defaults.
 ///
-/// Returns LlmResponse with generated content
+/// Returns LlmResponse with generated content.
 pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     tracing::info!("Running LLM inference (prompt len={})", prompt.len());
 
-    // Run inference with default model and max_tokens=512
-    let content = inference::run_inference(prompt, 512).await?;
+    let content = inference::run_inference(
+        prompt,
+        512,
+        0.0,        // greedy — deterministic
+        None,       // top_p off
+        1.1,        // mild repetition penalty
+        2048,       // 2 k context window
+    ).await?;
 
     Ok(LlmResponse {
         content,
@@ -93,21 +99,27 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     })
 }
 
-/// Run inference with custom parameters
+/// Run inference with custom parameters.
+///
+/// * `temperature`    — 0.0 = greedy; 0.7 = mild sampling
+/// * `repeat_penalty` — 1.0 = off; 1.1 = recommended default
+/// * `max_context`    — context-window cap (tokens); 2048 is a safe default
 pub async fn infer_with_params(
     prompt: &str,
     max_tokens: usize,
     model: &str,
     threads: u32,
+    temperature: f64,
+    repeat_penalty: f32,
+    max_context: usize,
 ) -> Result<LlmResponse, UnevenError> {
     tracing::info!(
-        "Running LLM inference with params: model={}, max_tokens={}, threads={}",
-        model,
-        max_tokens,
-        threads
+        "Running LLM inference with params: model={}, max_tokens={}, \
+         threads={}, temperature={}, repeat_penalty={}, max_context={}",
+        model, max_tokens, threads, temperature, repeat_penalty, max_context
     );
 
-    // Load model if different from default — warn if not found
+    // Load model if different from current — warn if not found
     match inference::load_model(model, threads).await {
         Ok(()) => {}
         Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
@@ -116,7 +128,11 @@ pub async fn infer_with_params(
         Err(e) => return Err(e),
     }
 
-    let content = inference::run_inference(prompt, max_tokens).await?;
+    let content = inference::run_inference(
+        prompt, max_tokens,
+        temperature, None,
+        repeat_penalty, max_context,
+    ).await?;
 
     Ok(LlmResponse {
         content,

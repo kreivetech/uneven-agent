@@ -91,7 +91,7 @@ export interface NativeEngine {
   initLlmEngine(provider: string, threads: number): Promise<string>
   unloadLocalModel(): Promise<void>
   llmEmbed(text: string): Promise<string>
-  llmInfer(prompt: string, maxTokens: number, threads: number): Promise<string>
+  llmInfer(prompt: string, maxTokens: number, threads: number, temperature: number, repeatPenalty: number): Promise<string>
   interruptLocalInference(): void
   resetLocalInterrupt(): void
   retrievalSearch(embedding: number[], topK: number): Promise<{ documents: string[]; scores: number[] }>
@@ -199,11 +199,13 @@ export async function llmInfer(
   prompt: string,
   maxTokens: number,
   threads: number = 4,
+  temperature: number = 0.0,   // 0.0 = greedy; 0.7 = mild sampling
+  repeatPenalty: number = 1.1, // 1.0 = off; 1.1 = mild penalty
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
     const raw = await withTimeout(
-      nativeBinding.llmInfer(prompt, maxTokens, threads) as Promise<string>,
+      nativeBinding.llmInfer(prompt, maxTokens, threads, temperature, repeatPenalty) as Promise<string>,
       LLM_INFER_TIMEOUT_MS,
       'llmInfer',
     )
