@@ -1,58 +1,60 @@
-name: Release (darwin + win32 builds)
+name: Release (darwin builds)
 
-# Triggered by a tag push from scripts/local-release.sh.
+# PAUSED — GitHub Actions free tier exhausted.
+# Trigger changed to manual (workflow_dispatch) to prevent queuing on tag push.
 #
-# This workflow handles ONLY the 3 targets that require remote OS hardware:
-#   - darwin-x64   (macOS Intel)
-#   - darwin-arm64 (Apple Silicon)
-#   - win32-x64    (Windows MSVC)
+# To re-enable automatic darwin builds when Actions is available:
+#   1. Restore the push trigger below
+#   2. Remove workflow_dispatch (or keep both)
 #
-# linux-x64 and linux-arm64 are built locally by scripts/local-release.sh.
-# npm publish is also handled locally by that script (it waits for this workflow).
+# on:
+#   push:
+#     tags:
+#       - 'v*'
 #
-# Flow:
-#   local-release.sh                        release.yml (this file)
-#   ─────────────────────                   ──────────────────────────────────
-#   1. pre-flight (tsc, clippy, tests)
-#   2. build linux-x64 + linux-arm64
-#   3. npx tsc
-#   4. git tag + push tag         ──────▶   5. darwin-x64 build
-#                                           6. darwin-arm64 build
-#                                           7. win32-x64 build
-#                                           8. upload artifacts to Actions run
-#   9. gh run watch (waits here)  ◀──────
-#   10. download artifacts
-#   11. gh release upload
-#   12. npm publish
+# Current local build coverage:
+#   linux-x64    ✓ local (native)
+#   linux-arm64  ✓ local (aarch64 cross-compile)
+#   win32-x64    ✓ local (MinGW cross-compile)
+#   darwin-x64   ✗ pending (macOS hardware required)
+#   darwin-arm64 ✗ pending (macOS hardware required)
+#
+# When ready to add darwin binaries to an existing release:
+#   1. Trigger this workflow manually via GitHub UI or:
+#      gh workflow run release.yml --ref vX.Y.Z
+#   2. Download artifacts and upload to the release:
+#      gh run download <run-id> --name prebuild-darwin-x64 --dir prebuilds/darwin-x64
+#      gh run download <run-id> --name prebuild-darwin-arm64 --dir prebuilds/darwin-arm64
+#      gh release upload vX.Y.Z prebuilds/darwin-x64/uneven_core.node#darwin-x64.node \
+#                                prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node
+#   3. Republish npm with darwin included:
+#      npm publish --access public
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build darwin binaries for (e.g. v0.15.0)'
+        required: true
 
 jobs:
-  # ── Build native binaries ────────────────────────────────────────────────────
-  build-native:
+  build-darwin:
     name: Build ${{ matrix.prebuild }}
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            target: x86_64-apple-darwin
+          - target: x86_64-apple-darwin
             prebuild: darwin-x64
 
-          - os: macos-latest
-            target: aarch64-apple-darwin
+          - target: aarch64-apple-darwin
             prebuild: darwin-arm64
-
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            prebuild: win32-x64
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -67,20 +69,11 @@ jobs:
       - name: Build uneven-core (release)
         run: cargo build --release -p uneven-core --target ${{ matrix.target }}
 
-      - name: Stage binary (macOS)
-        if: matrix.os == 'macos-latest'
+      - name: Stage binary
         run: |
           mkdir -p prebuilds/${{ matrix.prebuild }}
           cp target/${{ matrix.target }}/release/libuneven_core.dylib \
              prebuilds/${{ matrix.prebuild }}/uneven_core.node
-
-      - name: Stage binary (Windows)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
-          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll `
-                    prebuilds\${{ matrix.prebuild }}\uneven_core.node
 
       - name: Upload prebuild artifact
         uses: actions/upload-artifact@v4
