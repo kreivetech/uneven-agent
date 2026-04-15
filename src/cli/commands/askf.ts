@@ -182,41 +182,43 @@ export async function askfCommand(
       const readline = await import('readline/promises')
       const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
 
-      for (const file of files) {
-        // --- Security: Path Traversal Protection ---
-        const safeFilename = path.normalize(file.filename).replace(/^(\.\.(\/|\\|$))+/, '')
-        const filePath = path.resolve(process.cwd(), safeFilename)
-        
-        // Ensure path is still within process.cwd().
-        // Append sep so "/tmp/proj" does not accept "/tmp/proj-evil/".
-        if (!filePath.startsWith(process.cwd() + path.sep)) {
-          console.log(t.rust('  ⚠  ') + t.dim(`Skipping unsafe path: ${file.filename}`))
-          continue
-        }
+      try {
+        for (const file of files) {
+          // --- Security: Path Traversal Protection ---
+          const safeFilename = path.normalize(file.filename).replace(/^(\.\.(\/|\\|$))+/, '')
+          const filePath = path.resolve(process.cwd(), safeFilename)
 
-        const dir = path.dirname(filePath)
-
-        // --- UX: Overwrite Confirmation ---
-        let exists = false
-        try { await fs.access(filePath); exists = true } catch {}
-
-        if (exists && !overwriteAll) {
-          const choice = (await rl.question(t.rust(`  ?  File ${file.filename} exists. Overwrite? [y/n/a] `))).toLowerCase().trim()
-          if (choice === 'a') overwriteAll = true
-          else if (choice !== 'y') {
-            console.log(t.dim(`     Skipping ${file.filename}`))
+          // Ensure path is still within process.cwd().
+          // Append sep so "/tmp/proj" does not accept "/tmp/proj-evil/".
+          if (!filePath.startsWith(process.cwd() + path.sep)) {
+            console.log(t.rust('  ⚠  ') + t.dim(`Skipping unsafe path: ${file.filename}`))
             continue
           }
+
+          const dir = path.dirname(filePath)
+
+          // --- UX: Overwrite Confirmation ---
+          let exists = false
+          try { await fs.access(filePath); exists = true } catch {}
+
+          if (exists && !overwriteAll) {
+            const choice = (await rl.question(t.rust(`  ?  File ${file.filename} exists. Overwrite? [y/n/a] `))).toLowerCase().trim()
+            if (choice === 'a') overwriteAll = true
+            else if (choice !== 'y') {
+              console.log(t.dim(`     Skipping ${file.filename}`))
+              continue
+            }
+          }
+
+          await fs.mkdir(dir, { recursive: true })
+          await fs.writeFile(filePath, file.content, 'utf-8')
+
+          const sizeKb = (Buffer.byteLength(file.content, 'utf-8') / 1024).toFixed(1)
+          console.log(t.green('  ✓  ') + t.crystal(file.filename) + t.dim(` (${sizeKb} KB)`))
         }
-
-        await fs.mkdir(dir, { recursive: true })
-        await fs.writeFile(filePath, file.content, 'utf-8')
-
-        const sizeKb = (Buffer.byteLength(file.content, 'utf-8') / 1024).toFixed(1)
-        console.log(t.green('  ✓  ') + t.crystal(file.filename) + t.dim(` (${sizeKb} KB)`))
+      } finally {
+        rl.close()
       }
-
-      rl.close()
       blank()
 
       // Strip markers from sanitized answer for clean summary
