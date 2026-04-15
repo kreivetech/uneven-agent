@@ -418,6 +418,54 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-14 · Terminal Watch — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de terminal watch:
+`process-watcher.ts`, `file-watcher.ts`, `engine.ts` (seção watch), `process-lock.ts`.
+Dois passes: bugs de correctude/confiabilidade (P0/P1) e race conditions/edge cases (P2/P3).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `process-watcher.ts` | `stop()` chamava `kill()` antes de setar `isRunning=false` — exit handler via signal firing assincronamente via `process.kill()` ainda via `isRunning=true` e agendava restart após stop deliberado (processo zombie) |
+| P0 | `engine.ts` | `stop()` não limpa `debounceTimers` — timers pendentes do último burst de erros continuavam disparando após stop, alocando LLM calls orfãs |
+| P0 | `engine.ts` | `_runFixForError` sem guard de `running` antes do `await suggestFix()` — parada do watch durante inferência LLM (10–30 s) resultava em fix application em processo stopped |
+| P1 | `process-watcher.ts` | Sem limite no buffer de stdout/stderr — processo verboso de longa duração (horas) consumia memória sem bound |
+| P1 | `process-watcher.ts` | `restartTimer` não armazenado — `stop()` durante janela de 2 s de restart deixava timer órfão que spawava processo zombie sem listeners ativos |
+| P1 | `process-watcher.ts` | `restartCount` nunca resetava — processo que crashava depois de 30 min de uptime estável esgotava quota de restarts imediatamente |
+| P1 | `process-watcher.ts` | Sem evento `'stopped'` no max-restarts — `watch()` bloqueava no `stopSignal` para sempre após o processo desistir de reiniciar |
+| P1 | `engine.ts` | Erro de spawn (ENOENT) em `event.data.message` silenciosamente descartado — apenas `event.data.errors[]` era tratado |
+| P1 | `engine.ts` | Sem handler `watcher.on('stopped')` no engine — `stopSignal` jamais resolvido após max-restarts |
+| P1 | `engine.ts` | `promptUserConfirmFix` retornava `true` em non-TTY — auto-aprovava em CI/Docker quando `autoFix=false` (contrato explicitamente violado) |
+| P2 | `engine.ts` | Debounce split: path `autoFix=true` com debounce, path `autoFix=false` sem — burst de 15 erros com `autoFix=false` promoveria o usuário 15 vezes para o mesmo arquivo |
+| P2 | `file-watcher.ts` | `this.running = true` definido após `await ready` — se `stop()` fosse chamado durante o scan inicial, `!this.running` era falso e o FSWatcher era deixado aberto (leak) |
+| P2 | `engine.ts` | Shadow variables `const autoFix` e `const confirmBeforeFix` no handler de erros redeclarando os mesmos nomes com `(this.config.watch as any)` — valor idêntico, mas shadowing ocultava o tipo estático e impedia o compilador de detectar divergências futuras |
+| P3 | `process-lock.ts` | TOCTOU entre `existsSync` e `writeFileSync` — outra instância podia criar o lockfile nessa janela e ter o conteúdo silenciosamente sobrescrito |
+| P3 | `process-lock.ts` | `process.once('SIGINT'/'SIGTERM')` acumulava handlers em chamadas repetidas de `acquire()` (testes, reinícios) — MaxListenersExceededWarning em sessões longas |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `59dac56` | `fix(process-watcher)` | Set isRunning=false before kill; store restartTimer; emit 'stopped' on max-restarts |
+| `dfeba9c` | `fix(engine)` | Clear debounceTimers on stop; add running guard in _runFixForError |
+| `d5c9c57` | `fix(engine)` | Surface spawn errors; add watcher.on('stopped') handler |
+| `35253cb` | `fix(engine)` | non-TTY promptUserConfirmFix returns false (was true) |
+| `6a82d38` | `fix(engine)` | Unify debounce for both autoFix paths in error handler |
+| `3aafc65` | `fix(process-watcher)` | Cap stdout/stderr buffers at 100 KB; reset restartCount after 30 s stability |
+| `e4475b5` | `fix(file-watcher)` | Set running=true right after watcher creation, not after ready event |
+| `b0e8f29` | `refactor(engine)` | Remove autoFix/confirmBeforeFix shadow variables in error handler |
+| `7c1019d` | `fix(process-lock)` | Atomic O_EXCL lock creation; fix SIGINT/SIGTERM handler accumulation |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
