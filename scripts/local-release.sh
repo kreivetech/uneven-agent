@@ -168,8 +168,12 @@ create_release() {
   info "Creating git tag $TAG..."
   git tag -a "$TAG" -m "Release $TAG"
 
-  info "Pushing tag to GitHub (this triggers the darwin+win32 Actions build)..."
+  info "Pushing tag to GitHub..."
   git push origin "$TAG"
+  info "NOTE: release.yml uses workflow_dispatch — trigger it manually after this step:"
+  REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "kreivesler/uneven")
+  info "  gh workflow run release.yml --ref $TAG --field tag=$TAG"
+  info "  or via GitHub UI: https://github.com/$REPO/actions/workflows/release.yml"
 
   info "Creating GitHub Release $TAG..."
   local assets=(
@@ -207,26 +211,30 @@ wait_actions() {
   info "Waiting for GitHub Actions run ($what builds) — ~15-20 min..."
   echo ""
 
-  # Give Actions a moment to register the run
+  # Give Actions a moment to register the run.
+  # release.yml is triggered by workflow_dispatch, so we poll for the most
+  # recent dispatch run (no tag-based filter is available via gh run list).
   local attempts=0
   while [[ -z "$ACTIONS_RUN_ID" ]] && (( attempts < 24 )); do
     sleep 5
     ACTIONS_RUN_ID=$(
       gh run list \
         --workflow=release.yml \
-        --event=push \
-        --limit=5 \
-        --json databaseId,headBranch \
-        --jq ".[] | select(.headBranch == \"$TAG\") | .databaseId" \
-        2>/dev/null | head -1 || true
+        --event=workflow_dispatch \
+        --limit=1 \
+        --json databaseId \
+        --jq '.[0].databaseId' \
+        2>/dev/null || true
     )
     (( attempts++ ))
   done
 
   if [[ -z "$ACTIONS_RUN_ID" ]]; then
-    warn "Could not detect the GitHub Actions run for $TAG."
-    warn "You can wait manually, then re-run with:"
-    warn "  npm publish --access public  (after darwin/win artifacts are uploaded to the release)"
+    warn "Could not detect a workflow_dispatch run of release.yml."
+    warn "Make sure you triggered it manually before running this script, or trigger now:"
+    warn "  gh workflow run release.yml --ref $TAG --field tag=$TAG"
+    warn "Then publish manually once artifacts are ready:"
+    warn "  npm publish --access public"
     die "Could not find run. Check: gh run list --workflow=release.yml"
   fi
 
