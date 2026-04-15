@@ -142,21 +142,27 @@ export async function askfCommand(
     const uneven = new Uneven(config)
     await uneven.init()
 
-    let fullAnswer = ''
+    let streamingStarted = false
     const answer = await uneven.ask(buildPrompt(question, sessionId), (token) => {
       if (spinner.isSpinning) {
         spinner.stop()
         blank()
         console.log(t.dim('  ┌─ Response'))
+        process.stdout.write(t.dim('  │  '))
+        streamingStarted = true
       }
-      process.stdout.write(t.dim('  │  ') + t.crystal(token) + '\n')
-      fullAnswer += token
+      const parts = token.split('\n')
+      for (let i = 0; i < parts.length; i++) {
+        if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
+        process.stdout.write(t.crystal(parts[i]))
+      }
     })
 
-    if (spinner.isSpinning) {
-      spinner.stop()
-    } else {
+    if (streamingStarted) {
+      process.stdout.write('\n')
       console.log(t.dim('  └─ Done'))
+    } else {
+      if (spinner.isSpinning) spinner.stop()
     }
 
     // Parse for file blocks (try ID-based markers first, then fallback to standard markdown blocks)
