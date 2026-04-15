@@ -96,7 +96,7 @@ interface OllamaResponse {
 // ─── Defaults ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_MODELS: Record<string, string> = {
-  openai: 'gpt-5.4-mini',
+  openai: 'gpt-4o-mini',
   claude: 'claude-sonnet-4-6',
   gemini: 'gemini-2.5-flash',
   ollama: 'llama-4',
