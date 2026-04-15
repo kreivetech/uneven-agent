@@ -39,6 +39,12 @@ const CODE_EXTENSIONS = new Set([
 
 const MAX_FILE_SIZE = 500 * 1024  // skip files > 500 KB
 
+/** Directories skipped during recursive file collection. */
+const SKIP_DIRS = new Set([
+  'node_modules', '.git', 'dist', 'build',
+  '.next', '.nuxt', 'coverage', '__pycache__', 'target', 'vendor',
+])
+
 // ─── File walker ──────────────────────────────────────────────────────────────
 
 async function walkDir(dir: string, found: string[] = []): Promise<string[]> {
@@ -52,9 +58,7 @@ async function walkDir(dir: string, found: string[] = []): Promise<string[]> {
   for (const entry of entries) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      const skip = ['node_modules', '.git', 'dist', 'build', '.next', '.nuxt',
-                    'coverage', '__pycache__', 'target', 'vendor']
-      if (!skip.includes(entry.name)) await walkDir(full, found)
+      if (!SKIP_DIRS.has(entry.name)) await walkDir(full, found)
     } else if (entry.isFile() && CODE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
       found.push(full)
     }
