@@ -127,7 +127,7 @@ export class LLMSecurityReviewer {
     for (const pattern of patterns) {
       sanitized = sanitized.replace(pattern, (match, p1) => {
         // preserve the label if it's the first group
-        if (p1 && match.includes(':') || match.includes('=')) {
+        if (p1 && (match.includes(':') || match.includes('='))) {
           return match.replace(/["'].+["']/, '"[MASKED]"')
         }
         return '[MASKED]'
