@@ -149,6 +149,9 @@ function parseRustErrors(lines: string[]): ParsedError[] {
 /**
  * Parse Python errors
  */
+// Matches a Python exception line: "ExceptionClass: message" or "ExceptionClass"
+const PYTHON_EXCEPTION_LINE = /^([A-Za-z][A-Za-z0-9_.]*(?:Error|Exception|Warning|KeyboardInterrupt|SystemExit|GeneratorExit|StopIteration))\s*(?::\s*(.+))?$/
+
 function parsePythonErrors(lines: string[]): ParsedError[] {
   const errors: ParsedError[] = []
 
@@ -157,25 +160,33 @@ function parsePythonErrors(lines: string[]): ParsedError[] {
 
     // Match: File "script.py", line 10, in <module>
     const fileMatch = line.match(/File "(.+?)",\s*line\s+(\d+)/)
+    if (!fileMatch) continue
 
-    if (fileMatch) {
-      const [, file, lineNum] = fileMatch
+    const [, file, lineNum] = fileMatch
 
-      // Next line usually has the error type and message
-      if (i + 1 < lines.length) {
-        const errorLine = lines[i + 1]
-        const [errorType, errorMsg] = errorLine.split(':', 2)
+    // In a Python traceback, each "File" frame is followed by the code line
+    // that was executing — NOT the exception. The exception appears at the END
+    // of the traceback (after all frames). Only emit an error for the LAST
+    // "File" frame in the traceback: i.e., when lines[i+2] (skip the code
+    // line) is the actual exception line matching ExceptionClass: message.
+    // This prevents emitting one ParsedError per frame with wrong code/message.
+    const nextFrame = lines[i + 1]  // code line being executed (skip it)
+    const exceptionLine = lines[i + 2]  // candidate exception line
 
+    if (exceptionLine !== undefined) {
+      const excMatch = exceptionLine.match(PYTHON_EXCEPTION_LINE)
+      if (excMatch) {
+        const [, exceptionType, exMessage] = excMatch
         errors.push({
           type: 'runtime',
           severity: 'error',
           file,
           line: parseInt(lineNum),
           column: 0,
-          message: errorMsg?.trim() || errorLine,
-          code: errorType?.trim() || 'PythonError',
+          message: exMessage?.trim() || exceptionType,
+          code: exceptionType,
           context: getContext(lines, i),
-          fullOutput: `${line}\n${errorLine}`,
+          fullOutput: `${line}\n${nextFrame ?? ''}\n${exceptionLine}`,
         })
       }
     }
