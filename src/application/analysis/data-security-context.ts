@@ -146,7 +146,9 @@ export class DataSecurityContext {
     for (const col of this.policy.blockedColumns) {
       if (col.startsWith('*')) {
         const suffix = col.slice(1)
-        this.columnPatterns.push({ col, rx: new RegExp(`\\w+${escapeRegex(suffix)}\\b`, 'i') })
+        // \w* (zero-or-more) instead of \w+ so a column whose name IS the
+        // suffix (e.g. a column literally named "_password") is also matched.
+        this.columnPatterns.push({ col, rx: new RegExp(`\\w*${escapeRegex(suffix)}\\b`, 'i') })
       } else {
         this.columnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
       }
