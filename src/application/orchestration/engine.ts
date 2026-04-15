@@ -1066,6 +1066,14 @@ export class Uneven extends EventEmitter {
     fixEngine: FixEngine,
     confirmBeforeFix: boolean
   ): Promise<void> {
+    // Guard: stop() may have been called while this fix was queued.
+    // LLM inference can take 10–30 s — without this check, applyFix would
+    // write to disk after the user has already exited the watch session.
+    if (!this.running) {
+      this.logger.debug(`Fix: engine stopped — discarding queued fix for ${fixKey}`)
+      return
+    }
+
     if (this.config.watch?.autoFix === false) {
       this.logger.debug('Auto-fix disabled in configuration')
       return
@@ -1087,6 +1095,13 @@ export class Uneven extends EventEmitter {
     }
 
     const suggestion = await fixEngine.suggestFix(error)
+
+    // Second guard: LLM inference can span 10–30 s. Re-check running state
+    // after it resolves so we do not apply a fix to a stopped session.
+    if (!this.running) {
+      this.logger.debug(`Fix: engine stopped during inference — discarding suggestion for ${fixKey}`)
+      return
+    }
 
     if (!suggestion) {
       this.logger.debug(`No fix suggestion for: ${error.code}`)
@@ -1272,6 +1287,15 @@ export class Uneven extends EventEmitter {
    */
   async stop(): Promise<void> {
     this.running = false
+
+    // Cancel all pending fix debounce timers. Without this, a timer that
+    // was set 100 ms before stop() fires 500 ms later, calls handleErrorFix,
+    // and ultimately applies a file write after the engine has stopped.
+    for (const timer of this.debounceTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.debounceTimers.clear()
+
     this.stopSignal?.()
     this.stopSignal = null
     this.logger.info('Uneven stopped')
