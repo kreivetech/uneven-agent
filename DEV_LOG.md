@@ -507,6 +507,45 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-14 · Structured Log — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de structured log:
+`infrastructure/io/logger/index.ts`, `infrastructure/utils/error-parser.ts`, `cli/commands/log.ts`.
+Dois passes: bugs de correctude (P0/P1) e qualidade/edge cases (P2).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `error-parser.ts` | `parseGenericErrors`: `'FATAL'.toLowerCase()`→`'fatal'`, `'WARN'.toLowerCase()`→`'warn'` — nem um pertence à união `'error'\|'warning'\|'info'`; cast `as` escondia o problema em runtime |
+| P0 | `error-parser.ts` | `parseRustErrors`: loop procurava `-->` nas linhas ACIMA do erro — mas no formato Rust `-->` vem ABAIXO; `file`, `line`, `column` sempre ficavam como `unknown:0:0` |
+| P0 | `error-parser.ts` | `getContext(lines, lineNum)`: passava número de linha do ficheiro-fonte (e.g. 847) como índice no array do terminal output (30 linhas) → slice fora do range → context sempre vazio |
+| P1 | `logger/index.ts` | `securityFinding()`: `if (line)` falsy para `line === 0` — linha suprimida silenciosamente para erros sem localização conhecida |
+| P1 | `error-parser.ts` | `parsePythonErrors`: lia `lines[i+1]` como exception line — para tracebacks multi-frame é o código executado, não a excepção; `code` e `message` sempre errados |
+| P2 | `logger/index.ts` | `fixApplied()`: triple backtick em `before`/`after` fechava prematuramente o code block Markdown, corrompendo o resto do log |
+| P2 | `error-parser.ts` | `parseGenericErrors`: `.match()` executado duas vezes com o mesmo regex — resultado da primeira chamada descartado |
+| P2 | `logger/index.ts` | `getTimestamp()` retornava apenas `HH:MM:SS` — sem data; sessões cross-midnight ou correlação com CI impossível |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `aa410f3` | `fix(error-parser)` | Map FATAL→'error' and WARN→'warning' in parseGenericErrors |
+| `ba41d24` | `fix(error-parser)` | parseRustErrors — search forward for --> location line |
+| `9842074` | `fix(error-parser)` | getContext must receive terminal output index, not source line number |
+| `9f225bb` | `fix(logger)` | Use line != null in securityFinding to avoid suppressing line 0 |
+| `2e8636a` | `fix(error-parser)` | parsePythonErrors — read exception at frame boundary, not i+1 |
+| `006fa71` | `fix(logger)` | Escape triple backticks in fixApplied before/after code blocks |
+| `72525eb` | `fix(logger)` | Include date in getTimestamp (YYYY-MM-DD HH:MM:SS) |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
