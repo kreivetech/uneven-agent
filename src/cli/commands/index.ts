@@ -45,91 +45,91 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
 
   const releaseLock = await acquireLock('index')
 
-  // ── Pre-scan ─────────────────────────────────────────────────────────────────
-  process.stdout.write(chalk.dim('  Scanning files…'))
-  const plan = await uneven.planIndex(maxFileBytes)
-  process.stdout.write('\n\n')
-
-  printPlan(plan, maxFileBytes)
-
-  // ── Dry-run: stop here ────────────────────────────────────────────────────────
-  if (options.dryRun) {
-    console.log(chalk.hex('#a8c8ff')('  Dry run — nothing indexed.\n'))
-    return
-  }
-
-  // ── If no files to index, bail early ─────────────────────────────────────────
-  if (plan.totalFiles === 0 && plan.hardSkipFiles.length === 0) {
-    console.log(chalk.dim('  Nothing to index.\n'))
-    return
-  }
-
-  // ── Prompt user ───────────────────────────────────────────────────────────────
-  const skipPaths = new Set<string>()
-
-  // Hard-skip files are always excluded — inform the user
-  for (const f of plan.hardSkipFiles) {
-    skipPaths.add(f.filePath)
-  }
-
-  let proceed = true
-
-  if (process.stdin.isTTY) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-    try {
-      // If API provider with non-trivial cost, always ask
-      const needsConfirm = !plan.isFree || plan.largeFiles.length > 0
-
-      if (needsConfirm) {
-        const choices = plan.largeFiles.length > 0
-          ? '[Y]es  [S]kip large files  [C]ancel'
-          : '[Y]es  [C]ancel'
-
-        const answer = (await rl.question(
-          chalk.hex('#a8c8ff')(`  Proceed? ${choices} > `)
-        )).trim().toUpperCase()
-
-        if (answer === 'C' || answer === 'CANCEL') {
-          console.log(chalk.dim('  Cancelled.\n'))
-          proceed = false
-        } else if ((answer === 'S' || answer === 'SKIP') && plan.largeFiles.length > 0) {
-          for (const f of plan.largeFiles) skipPaths.add(f.filePath)
-          const saved = plan.largeFiles.reduce((s, f) => s + f.estimatedChunks, 0)
-          console.log(
-            chalk.dim(`  Skipping ${plan.largeFiles.length} large file(s) — saves ~${saved} chunks\n`)
-          )
-        }
-      }
-    } finally {
-      rl.close()
-    }
-  } else if (options.skipLarge) {
-    // Non-interactive CI: --skip-large flag auto-skips
-    for (const f of plan.largeFiles) skipPaths.add(f.filePath)
-  }
-
-  if (!proceed) return
-
-  // ── Index ─────────────────────────────────────────────────────────────────────
-  console.log(chalk.dim('  Indexing…'))
-
-  let indexed = 0
-  let warnings = 0
-
-  uneven.on('indexed', () => { indexed++ })
-  uneven.on('warning', () => { warnings++ })
-
   try {
-    await uneven.index(skipPaths)
+    // ── Pre-scan ───────────────────────────────────────────────────────────────
+    process.stdout.write(chalk.dim('  Scanning files…'))
+    const plan = await uneven.planIndex(maxFileBytes)
+    process.stdout.write('\n\n')
 
-    console.log(chalk.hex('#00ff8c')('\n  ✓ Knowledge base indexed successfully'))
-    if (warnings > 0) {
-      console.log(chalk.yellow(`  ⚠  ${warnings} file(s) had warnings — check .uneven/log.md`))
+    printPlan(plan, maxFileBytes)
+
+    // ── Dry-run: stop here ──────────────────────────────────────────────────────
+    if (options.dryRun) {
+      console.log(chalk.hex('#a8c8ff')('  Dry run — nothing indexed.\n'))
+      return
     }
-    console.log(chalk.dim('  Your project is ready for querying\n'))
-  } catch (error) {
-    console.error(chalk.red(`\n  ✗ Indexing failed: ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+
+    // ── If no files to index, bail early ───────────────────────────────────────
+    if (plan.totalFiles === 0 && plan.hardSkipFiles.length === 0) {
+      console.log(chalk.dim('  Nothing to index.\n'))
+      return
+    }
+
+    // ── Prompt user ─────────────────────────────────────────────────────────────
+    const skipPaths = new Set<string>()
+
+    // Hard-skip files are always excluded — inform the user
+    for (const f of plan.hardSkipFiles) {
+      skipPaths.add(f.filePath)
+    }
+
+    let proceed = true
+
+    if (process.stdin.isTTY) {
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+      try {
+        // If API provider with non-trivial cost, always ask
+        const needsConfirm = !plan.isFree || plan.largeFiles.length > 0
+
+        if (needsConfirm) {
+          const choices = plan.largeFiles.length > 0
+            ? '[Y]es  [S]kip large files  [C]ancel'
+            : '[Y]es  [C]ancel'
+
+          const answer = (await rl.question(
+            chalk.hex('#a8c8ff')(`  Proceed? ${choices} > `)
+          )).trim().toUpperCase()
+
+          if (answer === 'C' || answer === 'CANCEL') {
+            console.log(chalk.dim('  Cancelled.\n'))
+            proceed = false
+          } else if ((answer === 'S' || answer === 'SKIP') && plan.largeFiles.length > 0) {
+            for (const f of plan.largeFiles) skipPaths.add(f.filePath)
+            const saved = plan.largeFiles.reduce((s, f) => s + f.estimatedChunks, 0)
+            console.log(
+              chalk.dim(`  Skipping ${plan.largeFiles.length} large file(s) — saves ~${saved} chunks\n`)
+            )
+          }
+        }
+      } finally {
+        rl.close()
+      }
+    } else if (options.skipLarge) {
+      // Non-interactive CI: --skip-large flag auto-skips
+      for (const f of plan.largeFiles) skipPaths.add(f.filePath)
+    }
+
+    if (!proceed) return
+
+    // ── Index ───────────────────────────────────────────────────────────────────
+    console.log(chalk.dim('  Indexing…'))
+
+    let warnings = 0
+
+    uneven.on('warning', () => { warnings++ })
+
+    try {
+      await uneven.index(skipPaths)
+
+      console.log(chalk.hex('#00ff8c')('\n  ✓ Knowledge base indexed successfully'))
+      if (warnings > 0) {
+        console.log(chalk.yellow(`  ⚠  ${warnings} file(s) had warnings — check .uneven/log.md`))
+      }
+      console.log(chalk.dim('  Your project is ready for querying\n'))
+    } catch (error) {
+      console.error(chalk.red(`\n  ✗ Indexing failed: ${error instanceof Error ? error.message : String(error)}`))
+      throw error
+    }
   } finally {
     releaseLock()
   }
