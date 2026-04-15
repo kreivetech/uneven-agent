@@ -586,6 +586,43 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Data Analyst — segundo audit, lógica e segurança
+
+### Contexto
+Segunda varredura focada na funcionalidade de data analyst interativo:
+`cli/commands/analyze.ts`, `application/analysis/data-analyst.ts`,
+`application/analysis/data-security-context.ts`, `infrastructure/io/db-loader.ts`.
+Foco em fluxos de execução, segurança de prompt LLM e edge cases de banco de dados.
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `analyze.ts` | Approval gate com fallthrough: qualquer input ≠ `S`/`E` (Enter vazio, `N`, `Q`) executava a query diretamente. Corrigido: apenas `A`/`APPROVE` executa — qualquer outra entrada é tratada como skip |
+| P1 | `data-analyst.ts` | MongoDB `executeQuery` ignorava cláusula WHERE completamente: `find({})` retornava todos os documentos. Adicionado `parseMongoWhereClause()` que extrai condições de igualdade e converte para filtro Mongo |
+| P1 | `data-analyst.ts` | `generateSQL` enviava o schema completo (até 80 tabelas) ao LLM sem truncação — risco de overflow do context window do modelo local. Aplicado `slice(0, 40)`, consistente com o `slice(0, 20)` já existente em `suggestAnalyses` |
+| P1 | `data-security-context.ts` | `buildPromptRules()` cortava lista de colunas bloqueadas em 30 com `slice(0, 30)`: 23 das 53 colunas padrão ficavam fora do prompt LLM (e.g. `oauth_secret`, `mfa_secret`, `pin`, `birthdate`). Removido o cap |
+| P2 | `data-analyst.ts` | `introspectMongo` inferia schema com `findOne()` único: coleções vazias retornavam só `_id`; coleções heterogêneas perdiam campos ausentes no primeiro documento. Agora amostra 20 documentos e faz união de campos |
+| P2 | `db-loader.ts` | `find({}).toArray()` e `select()` sem LIMIT — risco de OOM ao indexar tabelas com milhões de linhas. Adicionado `LOAD_LIMIT = 10_000` constante aplicado a MongoDB e SQL |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `70a2b72` | `fix(analyze)` | Require explicit A/APPROVE to execute — reject unrecognized input |
+| `cc41db8` | `fix(data-analyst)` | Parse and apply WHERE clause for MongoDB executeQuery |
+| `6bcb95e` | `fix(data-analyst)` | Truncate schema in generateSQL prompt to prevent LLM context overflow |
+| `b860fce` | `fix(data-security-context)` | Remove arbitrary slice(0,30) cap in buildPromptRules |
+| `66e83f5` | `fix(data-analyst)` | Sample multiple documents for MongoDB schema inference |
+| `20db706` | `fix(db-loader)` | Add LOAD_LIMIT to loadDocuments queries to prevent OOM |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
