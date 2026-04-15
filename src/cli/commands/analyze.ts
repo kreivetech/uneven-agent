@@ -348,7 +348,7 @@ async function runBatchDashboard(
   const spinner = ora(chalk.cyan('Initializing Batch Job…')).start()
   
   const jobId = `job_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`
-  const job = await jobManager.createJob(jobId, analyst.getDbType() || 'unknown', tables, 'Automated Dashboard')
+  const job = await jobManager.createJob(jobId, dbUrl, tables, 'Automated Dashboard')
   const results: any[] = []
 
   // Ensure we're disconnected before starting the loop
