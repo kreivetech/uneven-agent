@@ -842,6 +842,38 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Init command — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade `uneven-ai init`:
+`cli/commands/init.ts`, `domain/services/hardware-detector.ts`,
+`infrastructure/utils/config-loader.ts`.
+Dois passes: bugs de correctude/alto risco (P0/P1) e bugs de médio risco (P2).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `init.ts` | Downloads não-atômicos: SIGINT/SIGKILL durante download deixava arquivo parcial em `destPath`; `fileExists()` retornava `true` na próxima execução e o modelo corrompido era silenciosamente aceito. Corrigido com tmp+rename — padrão já usado em `incremental-index.ts` |
+| P0 | `init.ts` | `readline` não fechado se `rl.question()` rejeitar (Ctrl+C/EOF durante prompt do provider) — stdin ficava preso, processo não encerrava. Corrigido com try/finally |
+| P1 | `init.ts` | `fetch()` sem `AbortSignal.timeout` — CDN lenta ou stalled travava o `init` indefinidamente. Todos os outros `fetch` do codebase receberam timeout em v0.7.3; `init.ts` ficou de fora. Corrigido: timeout de 20 min |
+| P1 | `init.ts` | `hardware.gpu.recommendation.gpuLayers` detectado e exibido mas nunca aplicado ao config. `saveConfig` e `makeConfig` sempre usavam `gpuLayers: 32` — usuário com 1.5 GB VRAM recebia 32 camadas e crashava em runtime. Corrigido: propagado do detector |
+| P1 | `init.ts` | Input inválido no prompt de provider caia silenciosamente para `'local'`; `ok('Brain set to Local LLM')` imprimia como escolha deliberada. Corrigido: `warn()` explícito quando `providerMap[choice]` é undefined |
+| P1 | `init.ts` | `uneven-reports/` criada em Step 1 mas ausente do `.gitignore` — relatórios HTML de pentest/Excel de análise de dados commitados acidentalmente. Corrigido: adicionado ao bloco `# Uneven` com check independente para re-run idempotente |
+| P2 | `init.ts` | `res.body!.getReader()` fora do try/catch — se `body` fosse null, `writer` (arquivo 0-byte em disco) não era destruído nem deletado; `fileExists()` aceitava o artefato vazio. Corrigido: null check + throw dentro do try |
+| P2 | `init.ts` | `threads: 2` em `saveConfig` vs `threads: 4` em `makeConfig` e `config-loader.ts` DEFAULTS — runtime JSON e template TS divergentes desde o primeiro `init`. Corrigido: ambos derivam de `Math.max(2, Math.min(hardware.cpuCores, 8))` |
+| P2 | `init.ts` | Lógica de `defaultModel` duplicada em `makeConfig()` e `initCommand()` — armadilha de manutenção, já havia divergência com `threads`. Corrigido: função pura `defaultModelFor(provider)` |
+| P2 | `init.ts` | `User-Agent` hardcoded como `'uneven-ai-init/0.7.1'` (projeto em v0.15.0). Corrigido: usa a variável `version` já lida do `package.json` |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| (pendente) | `fix(init)` | Atomic downloads, readline finally, fetch timeout, gpu layers, invalid input, gitignore, body null, threads, defaultModelFor, User-Agent |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:

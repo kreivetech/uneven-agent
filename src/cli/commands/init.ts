@@ -46,15 +46,21 @@ const LLAMA_FILES = [
   },
 ]
 
-// ─── Config template ──────────────────────────────────────────────────────────
+// ─── Config helpers ───────────────────────────────────────────────────────────
 
-function makeConfig(provider: string): string {
-  const model =
-    provider === 'local'  ? 'llama-3.2-1b-q8' :
-    provider === 'ollama' ? 'llama3.2' :
-    provider === 'claude' ? 'claude-sonnet-4-6' :
-    provider === 'openai' ? 'gpt-4o-mini' :
-    'gemini-2.0-flash'
+function defaultModelFor(provider: string): string {
+  const MAP: Record<string, string> = {
+    local:  'llama-3.2-1b-q8',
+    ollama: 'llama3.2',
+    claude: 'claude-sonnet-4-6',
+    openai: 'gpt-4o-mini',
+    gemini: 'gemini-2.0-flash',
+  }
+  return MAP[provider] ?? 'gemini-2.0-flash'
+}
+
+function makeConfig(provider: string, threads: number, gpuLayers: number): string {
+  const model = defaultModelFor(provider)
 
   const envVar =
     provider === 'claude' ? 'ANTHROPIC_API_KEY' :
@@ -76,8 +82,8 @@ const config: UnevenConfig = {
     temperature: 0.3,
     maxTokens: 2048,
     local: {
-      threads: 4,
-      gpuLayers: 32,
+      threads: ${threads},
+      gpuLayers: ${gpuLayers},
       unloadTimeout: 10,
     },
   },
@@ -121,7 +127,11 @@ export default config
 
 // ─── Download helper ──────────────────────────────────────────────────────────
 
-async function downloadFile(url: string, destPath: string, label: string): Promise<void> {
+// 20-minute hard cap: generous for the 1.4 GB LLaMA model on slow connections,
+// strict enough to surface stalled CDN transfers instead of hanging forever.
+const DOWNLOAD_TIMEOUT_MS = 20 * 60 * 1000
+
+async function downloadFile(url: string, destPath: string, label: string, version: string): Promise<void> {
   const spinner = ora({
     text: t.dim(`Downloading ${label}...`),
     color: 'blue',
@@ -129,7 +139,10 @@ async function downloadFile(url: string, destPath: string, label: string): Promi
 
   await fs.mkdir(path.dirname(destPath), { recursive: true })
 
-  const res = await fetch(url, { headers: { 'User-Agent': 'uneven-ai-init/0.7.1' } })
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    headers: { 'User-Agent': `uneven-ai-init/${version}` },
+  })
 
   if (!res.ok) {
     spinner.fail(t.rust(`Download failed: ${label} — HTTP ${res.status}`))
@@ -139,10 +152,17 @@ async function downloadFile(url: string, destPath: string, label: string): Promi
   const total = parseInt(res.headers.get('content-length') ?? '0', 10)
   let downloaded = 0
 
-  const writer = fsSync.createWriteStream(destPath)
-  const reader = res.body!.getReader()
+  // Write to a .tmp file and rename atomically on success.
+  // A Ctrl+C or SIGKILL mid-download leaves only the .tmp behind, which
+  // fileExists() does not check — so the next run restarts cleanly instead
+  // of silently accepting a corrupt partial file.
+  const tmpPath = destPath + '.tmp'
+  const writer = fsSync.createWriteStream(tmpPath)
 
   try {
+    if (!res.body) throw new Error(`No response body for ${url}`)
+    const reader = res.body.getReader()
+
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
@@ -161,11 +181,12 @@ async function downloadFile(url: string, destPath: string, label: string): Promi
       writer.on('finish', resolve)
       writer.on('error', reject)
     })
+    await fs.rename(tmpPath, destPath)
     const sizeMb = (downloaded / 1024 / 1024).toFixed(1)
     spinner.succeed(t.green('✓ ') + t.crystal(label) + t.dim(` (${sizeMb} MB)`))
   } catch (err) {
     writer.destroy()
-    await fs.unlink(destPath).catch(() => {})
+    await fs.unlink(tmpPath).catch(() => {})
     spinner.fail(t.rust(`Failed: ${label}`))
     throw err
   }
@@ -182,18 +203,22 @@ export async function initCommand(): Promise<void> {
   let version = ''
   try {
     const pkg = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf-8'))
-    version = `v${pkg.version}`
+    version = pkg.version
   } catch { version = '' }
 
-  box.header(version)
+  box.header(version ? `v${version}` : '')
 
-  // ── Step 0: Hardware Diagnostic ────────────────────────────────────────────
   // ── Step 0: Hardware Diagnostic ────────────────────────────────────────────
   const diagnosticDir = path.join(process.cwd(), '.uneven')
   const diagnosticLogger = new Logger(path.join(diagnosticDir, 'logs', 'init.md'))
   const detector = new HardwareDetector(diagnosticLogger)
   const hardware = await detector.detectSystem()
-  
+
+  const recommendedThreads = Math.max(2, Math.min(hardware.cpuCores, 8))
+  const recommendedGpuLayers = hardware.gpu.detected
+    ? hardware.gpu.recommendation.gpuLayers
+    : 0
+
   if (hardware.isWeakSystem) {
     warn('Low hardware detected!')
     info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB`)
@@ -238,14 +263,23 @@ export async function initCommand(): Promise<void> {
 
   blank()
 
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
-  rl.close()
-
   const providerMap: Record<string, string> = {
     '1': 'local', '2': 'gemini', '3': 'ollama', '4': 'openai', '5': 'claude',
   }
-  const provider = providerMap[choice] ?? 'local'
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  let choice: string
+  try {
+    choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
+  } finally {
+    rl.close()
+  }
+
+  const selectedProvider = providerMap[choice]
+  if (!selectedProvider) {
+    warn(`Invalid choice "${choice}" — defaulting to Local LLM`)
+  }
+  const provider = selectedProvider ?? 'local'
 
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
@@ -255,28 +289,21 @@ export async function initCommand(): Promise<void> {
   if (await fileExists(newConfigPath)) {
     warn('uneven.config.ts already exists — keeping it')
   } else {
-    await fs.writeFile(newConfigPath, makeConfig(provider))
+    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers))
     ok('uneven.config.ts created')
   }
 
-  const defaultModel =
-    provider === 'local'  ? 'llama-3.2-1b-q8' :
-    provider === 'ollama' ? 'llama3.2' :
-    provider === 'claude' ? 'claude-sonnet-4-6' :
-    provider === 'openai' ? 'gpt-4o-mini' :
-    'gemini-2.0-flash'
-
   await saveConfig({
-    brain: { 
-      provider: provider as any, 
-      model: defaultModel, 
-      temperature: 0.3, 
+    brain: {
+      provider: provider as any,
+      model: defaultModelFor(provider),
+      temperature: 0.3,
       maxTokens: 2048,
       local: {
-        threads: 2,
-        gpuLayers: 32,
-        unloadTimeout: 10
-      }
+        threads: recommendedThreads,
+        gpuLayers: recommendedGpuLayers,
+        unloadTimeout: 10,
+      },
     },
     knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
     watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
@@ -288,11 +315,17 @@ export async function initCommand(): Promise<void> {
   const gitignorePath = path.join(process.cwd(), '.gitignore')
   try {
     const existing = await fs.readFile(gitignorePath, 'utf-8')
-    if (!existing.includes('.uneven')) {
-      await fs.appendFile(gitignorePath, '\n# Uneven\n.uneven/\nmodels/\n')
+    // Check each entry independently so re-running init after a partial setup
+    // only appends what is actually missing — avoids duplicating existing entries.
+    const needsBlock = !existing.includes('.uneven')
+    const needsReports = !existing.includes('uneven-reports')
+    if (needsBlock) {
+      await fs.appendFile(gitignorePath, '\n# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
+    } else if (needsReports) {
+      await fs.appendFile(gitignorePath, 'uneven-reports/\n')
     }
   } catch {
-    await fs.writeFile(gitignorePath, '# Uneven\n.uneven/\nmodels/\n')
+    await fs.writeFile(gitignorePath, '# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
   }
   ok('.gitignore updated')
 
@@ -306,7 +339,7 @@ export async function initCommand(): Promise<void> {
       info(`${path.basename(f.dest)} already present — skipping`)
       continue
     }
-    await downloadFile(f.url, f.dest, path.basename(f.dest))
+    await downloadFile(f.url, f.dest, path.basename(f.dest), version)
   }
 
   // ── Step 6: LLaMA model (local only) ──────────────────────────────────────
@@ -321,7 +354,7 @@ export async function initCommand(): Promise<void> {
         continue
       }
       try {
-        await downloadFile(f.url, f.dest, path.basename(f.dest))
+        await downloadFile(f.url, f.dest, path.basename(f.dest), version)
       } catch {
         blank()
         warn(`Could not download ${path.basename(f.dest)} automatically.`)
