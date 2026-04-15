@@ -813,6 +813,35 @@ de blocos FILE/END_FILE, confirmação de overwrite e proteção de path travers
 
 ---
 
+## Sessão — 2026-04-15 · Index command — audit de bugs
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade `uneven-ai index`:
+`cli/commands/index.ts`, `application/orchestration/engine.ts` (Phase 2B).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `index.ts` | Lock adquirido na L46 mas três caminhos de saída antecipada (dry-run, nothing-to-index, user-cancelled) faziam `return` sem chamar `releaseLock()` — processo seguinte bloqueava indefinidamente |
+| P0 | `index.ts` | `process.exit(1)` no `catch` do bloco de indexação impedia a execução do `finally { releaseLock() }` — Node.js não executa finally após `process.exit()` em async. Lock vazado em todo erro de indexação |
+| P1 | `engine.ts` | Phase 2B (`knowledge.files`) não verificava `skipPaths` — arquivos excluídos pelo usuário via [S]kip ainda eram indexados se listados em `knowledge.files` |
+| P1 | `engine.ts` | Phase 2B sem verificação de `HARD_SKIP_BYTES` — arquivos enormes listados em `knowledge.files` eram lidos integralmente em memória via `fs.readFile` sem checar tamanho antes |
+| P2 | `engine.ts` | Phase 2B sem `bufferIsBinary` check — binários desperdiçavam chamadas de embed |
+| P2 | `engine.ts` | Phase 2B sem guard `!content.trim()` — arquivos vazios desperdiçavam chamadas de embed |
+| P2 | `engine.ts` | Phase 2B não incrementava `filesProcessedSinceLastSave` nem disparava saves periódicos — conjuntos grandes de arquivos específicos perdiam todo o progresso em caso de crash |
+| Low | `index.ts` | Variável `indexed` declarada e incrementada via `uneven.on('indexed', ...)` mas nunca usada no output (evento dispara uma vez ao final, não por arquivo) — dead code removido |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `ca6f54e` | `fix(index)` | Release lock on all exit paths and remove dead counter |
+| `7820a83` | `fix(engine)` | Align Phase 2B file guards with Phase 2A |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
