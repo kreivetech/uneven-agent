@@ -141,6 +141,48 @@ pub async fn infer_with_params(
     })
 }
 
+/// Run inference with custom parameters and per-token streaming callback.
+///
+/// Identical to `infer_with_params` except `on_token` is called for each
+/// incremental piece of text as it is produced. Returns a complete
+/// `LlmResponse` with the full text and actual tokens generated.
+pub async fn infer_with_params_streaming(
+    prompt: &str,
+    max_tokens: usize,
+    model: &str,
+    threads: u32,
+    temperature: f64,
+    repeat_penalty: f32,
+    max_context: usize,
+    on_token: impl Fn(String) + Send + 'static,
+) -> Result<LlmResponse, UnevenError> {
+    tracing::info!(
+        "Running streaming LLM inference: model={}, max_tokens={}, temperature={}",
+        model, max_tokens, temperature
+    );
+
+    match inference::load_model(model, threads).await {
+        Ok(()) => {}
+        Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
+            tracing::warn!("Model '{}' not found — streaming inference unavailable", model);
+        }
+        Err(e) => return Err(e),
+    }
+
+    let (content, tokens_used) = inference::run_inference_streaming(
+        prompt, max_tokens,
+        temperature, None,
+        repeat_penalty, max_context,
+        on_token,
+    ).await?;
+
+    Ok(LlmResponse {
+        content,
+        tokens_used,
+        model: model.to_string(),
+    })
+}
+
 /// Request an interrupt of the current local inference
 pub fn interrupt_local_inference() {
     inference::interrupt();
