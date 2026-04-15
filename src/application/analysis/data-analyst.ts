@@ -372,7 +372,13 @@ Suggestions:`
       }
     }
 
+    // Cap at 40 tables to keep the prompt within the local LLM's context window.
+    // suggestAnalyses uses 20; here we allow more since accuracy matters more.
+    // Tables beyond the cap are still protected by Layers 1-3 — they just won't
+    // be available for LLM-generated queries in this session.
+    const GENERATE_TABLE_LIMIT = 40
     const schemaText = this.schema
+      .slice(0, GENERATE_TABLE_LIMIT)
       .map(t => {
         const cols = t.columns.map(c => `    ${c.name} ${c.type}${c.nullable ? '' : ' NOT NULL'}`).join(',\n')
         return `  Table: ${t.name}${t.rowCount != null ? ` (~${t.rowCount} rows)` : ''}\n${cols}`
