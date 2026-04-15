@@ -870,7 +870,7 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 | Hash | Escopo | Descrição |
 |---|---|---|
-| (pendente) | `fix(init)` | Atomic downloads, readline finally, fetch timeout, gpu layers, invalid input, gitignore, body null, threads, defaultModelFor, User-Agent |
+| `4f28df5` | `fix(init)` | Atomic downloads, readline finally, fetch timeout, gpu layers, invalid input, gitignore, body null, threads, defaultModelFor, User-Agent |
 
 ---
 
