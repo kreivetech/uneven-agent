@@ -901,6 +901,34 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Fix/autofix — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) das funcionalidades `uneven-ai fix`, `autofix` e `diff`:
+`application/orchestration/engine.ts`, `cli/commands/diff.ts`,
+`cli/commands/ask.ts`, `application/analysis/security-analyzer.ts`.
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `engine.ts` | Early return nas linhas 1132-1135 quando `config.watch?.autoFix === false` disparava antes do check de sessão na linha 1183 — todos os erros eram descartados silenciosamente sem nenhum `pendingDiff` ser postado. `autoFix: false` via `uneven.config.ts` era completamente inoperante. Corrigido: bloco removido (a lógica em 1183 já cobre ambos os casos) |
+| P0 | `diff.ts` | Arquivo iniciava com ` * Diff command` sem o `/**` de abertura do JSDoc — gerava dezenas de erros de parsing do tsc que saturavam o output e mascaravam todos os outros erros reais do projeto |
+| P1 | `engine.ts` | `'uneven-ai diff reject ...'` no hint exibido ao usuário — faltava `--` antes de `reject`. Corrigido: `'uneven-ai diff --reject ...'` |
+| P1 | `ask.ts` | `guardian` declarado dentro do bloco `try` (linha 26) mas chamado em `catch` (linha 82) — `Cannot find name 'guardian'` em runtime ao capturar qualquer erro. Corrigido: declarado antes do try com `let guardian: InstanceType<...> | undefined`; catch usa `guardian?.stop()` |
+| P2 | `security-analyzer.ts` | `let mc` declarado duas vezes no mesmo function scope — uma para o loop `COOKIE_CALL` (~linha 899) e outra para `CORS_BLOCK` (~linha 1047). Erro de redeclaração de bloco no TypeScript. Corrigido: segundo loop renomeado para `mc2` |
+
+**Nota sobre mascaramento:** os erros de `ask.ts` e `security-analyzer.ts` só foram revelados após corrigir o `/**` em `diff.ts`. A saturação do output do tsc pelo arquivo com parsing corrompido ocultava todos os outros erros — `grep -v diff.ts` retornava vazio antes da correção.
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `b6cbc95` | `fix(fix/autofix)` | Audit fixes across engine, ask, security-analyzer, and diff |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
