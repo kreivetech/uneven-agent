@@ -600,12 +600,14 @@ export class SecurityAnalyzer {
 
   // ── Security header check ─────────────────────────────────────────────────
 
-  async scanHeaders(): Promise<SecurityFinding[]> {
+  async scanHeaders(dirs: string[] = [process.cwd()]): Promise<SecurityFinding[]> {
     await this.logger.info('Headers: scanning server configuration files')
     const findings: SecurityFinding[] = []
 
-    // Collect all JS/TS files that might configure HTTP servers
-    const dirs = [process.cwd()]
+    // Collect all JS/TS files that might configure HTTP servers.
+    // Previously hardcoded to process.cwd(), ignoring the dirs argument that
+    // every other scanner respects — headers were always scanned project-wide
+    // even when the caller passed a narrower set of directories.
     const files = await this.collectFiles(dirs)
     const serverFiles = files.filter(f => {
       const base = path.basename(f).toLowerCase()
@@ -1133,7 +1135,7 @@ export class SecurityAnalyzer {
       this.scanConfigurations(dirs),
       this.scanDependencies(),
       this.scanDependenciesExpanded(),
-      this.scanHeaders(),
+      this.scanHeaders(dirs),
     ])
 
     const all = dedup([...secrets, ...entropy, ...owasp, ...injections, ...configs, ...deps, ...depsExpanded, ...headers])
