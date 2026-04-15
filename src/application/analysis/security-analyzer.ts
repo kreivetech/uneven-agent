@@ -1044,16 +1044,16 @@ export class SecurityAnalyzer {
       // and origin:'*' was in a completely separate cors config for a different
       // route — the combination was flagged even though they never co-existed.
       const CORS_BLOCK = /cors\s*\(\s*\{([^}]{0,500})\}/gs
-      let mc: RegExpExecArray | null
+      let mc2: RegExpExecArray | null
       CORS_BLOCK.lastIndex = 0
-      while ((mc = CORS_BLOCK.exec(content)) !== null) {
-        const block = mc[1]
+      while ((mc2 = CORS_BLOCK.exec(content)) !== null) {
+        const block = mc2[1]
         if (/credentials\s*:\s*true/i.test(block) && /origin\s*:\s*['"]?\*/i.test(block)) {
           findings.push({
             severity: 'high', cvss: 8.1,
             type: 'Config: CORS credentials + wildcard',
             file: filePath,
-            line: content.slice(0, mc.index).split('\n').length,
+            line: content.slice(0, mc2.index).split('\n').length,
             message: 'cors() called with credentials: true AND origin: * in the same options object — browsers reject this combination and it exposes cookies/auth to any origin',
             recommendation: "Replace origin: '*' with an explicit allowlist when credentials: true is needed.",
             match: block.slice(0, 60),

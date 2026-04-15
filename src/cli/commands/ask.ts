@@ -15,6 +15,7 @@ export async function askCommand(
   options: { provider?: string; model?: string } = {}
 ): Promise<void> {
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
+  let guardian: InstanceType<typeof ResourceGuardian> | undefined
 
   try {
     const config = await loadConfig()
@@ -23,7 +24,7 @@ export async function askCommand(
     const uneven = new Uneven(config)
     await uneven.init()
 
-    const guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
+    guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
     
     // Start guardian with a callback to handle safety interrupts
     guardian.start((reason) => {
@@ -79,7 +80,7 @@ export async function askCommand(
   } catch (error) {
     if (spinner.isSpinning) spinner.fail(t.rust('Ask failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    guardian.stop()
+    guardian?.stop()
     process.exit(1)
   }
 }

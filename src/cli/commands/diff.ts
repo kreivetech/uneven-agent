@@ -1,3 +1,4 @@
+/**
  * Diff command
  *
  * Lists and manages pending fix suggestions in autoFix=false mode.

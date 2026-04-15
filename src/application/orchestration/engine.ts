@@ -1129,11 +1129,6 @@ export class Uneven extends EventEmitter {
       return
     }
 
-    if (this.config.watch?.autoFix === false) {
-      this.logger.debug('Auto-fix disabled in configuration')
-      return
-    }
-
     // ── Snapshot file checksum at detection time ───────────────────────────────
     // Passed to applyFix so it can abort if the file is modified while the
     // LLM is generating the suggestion (e.g. user or external agent edits it).
@@ -1276,7 +1271,7 @@ export class Uneven extends EventEmitter {
     } else {
       this.logger.warning(
         `Pending diff ${diff.id.slice(0, 8)}: could not apply — file may have changed. ` +
-        `Run 'uneven-ai diff reject ${diff.id.slice(0, 8)}' to clear it.`
+        `Run 'uneven-ai diff --reject ${diff.id.slice(0, 8)}' to clear it.`
       )
     }
   }
