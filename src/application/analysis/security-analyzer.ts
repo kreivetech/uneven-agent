@@ -555,14 +555,22 @@ export class SecurityAnalyzer {
     }
 
     // ── npm audit integration ────────────────────────────────────────────────
-    // If npm audit --json is available, also surface its findings
+    // execSync was used here previously but it blocked the event loop for up
+    // to 15 s on slow networks, stalling all other parallel scanners inside
+    // runFullAudit()'s Promise.all(). Use execFile (async) instead.
     try {
-      const { execSync } = await import('child_process')
-      const auditOutput = execSync('npm audit --json', {
-        cwd: process.cwd(),
-        timeout: 15000,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'ignore'],
+      const auditOutput = await new Promise<string>((resolve, reject) => {
+        const { execFile } = require('child_process')
+        execFile(
+          'npm', ['audit', '--json'],
+          { cwd: process.cwd(), timeout: 15000, encoding: 'utf-8' },
+          (err: any, stdout: string) => {
+            // npm audit exits with code 1 when vulnerabilities are found —
+            // that is not a failure condition for us; the JSON is still valid.
+            if (err && !stdout) { reject(err); return }
+            resolve(stdout ?? '')
+          }
+        )
       })
       const audit = JSON.parse(auditOutput)
       const vulnerabilities = audit.vulnerabilities ?? audit.advisories ?? {}
@@ -584,7 +592,7 @@ export class SecurityAnalyzer {
           cvss: vuln.cvss?.score,
         })
       }
-    } catch { /* npm audit not available or no vulnerabilities */ }
+    } catch { /* npm audit not available, no vulnerabilities, or no package.json */ }
 
     await this.logger.info(`Dependencies: ${findings.length} findings`)
     return findings
