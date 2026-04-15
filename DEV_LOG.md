@@ -466,6 +466,47 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-14 · Pentester Mode — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de pentester mode:
+`pentest-security-context.ts`, `security-analyzer.ts`, `pentest.ts`, `security-reporter.ts`.
+Dois passes: bugs de segurança e correctude (P0/P1) e qualidade/falsos positivos (P2/P3).
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `pentest-security-context.ts` | Regex credential spray `[5-9]\d{1,}` bloqueava 50–99 mas deixava passar 100–499 (`hydra -t 100` não era bloqueado) |
+| P0 | `pentest-security-context.ts` | `matchesTarget()` CIDR: regex não capturava 4º octeto — para prefix > /24 `octets[3]` era `undefined`, qualquer alvo em rede `/25`–`/32` era sempre rejeitado |
+| P0 | `pentest.ts` | `isValidTarget()` aceitava `999.999.999.999` e `192.168.1.1/99` — octetos e prefixos sem validação de range |
+| P1 | `security-analyzer.ts` | `execSync('npm audit')` bloqueava o event loop até 15 s; dentro do `Promise.all()` de `runFullAudit()` isso travava todos os 7 outros scanners paralelos |
+| P1 | `security-analyzer.ts` | `scanHeaders()` ignorava o parâmetro `dirs` — hardcoded `[process.cwd()]` internamente; `runFullAudit()` também não passava `dirs` |
+| P1 | `security-analyzer.ts` | Check CORS `credentials:true + origin:*` era file-level — falso positivo quando as duas configs estavam em chamadas `cors()` diferentes no mesmo arquivo |
+| P2 | `security-analyzer.ts` | `COOKIE_CALL` regex `[^)]{10,}` parava na primeira `)` dentro do valor do cookie — options object excluído do match, todos os flags (httpOnly/secure/sameSite) nunca detectados |
+| P2 | `security-analyzer.ts` | `cookie` sem `\b` em `COOKIE_CALL` — capturava `_cookieHelper(`, `cookieStore(`, etc. |
+| P3 | `security-analyzer.ts` | Array `skip` em `walkDir` recriado a cada iteração de diretório — promovido a `SKIP_DIRS: Set` de módulo |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `8e15d08` | `fix(pentest-context)` | Block credential spray at >=50 threads (was missing 100-499) |
+| `7a964bb` | `fix(pentest-context)` | matchesTarget CIDR — capture 4th octet; support /25-/32 via bitmask |
+| `e7b79ea` | `fix(pentest)` | Validate IP octet range and CIDR prefix in isValidTarget |
+| `dcaaae4` | `fix(security-analyzer)` | Replace execSync npm audit with async execFile |
+| `ccb5094` | `fix(security-analyzer)` | scanHeaders respects dirs parameter |
+| `4dd5afa` | `fix(security-analyzer)` | Scope CORS wildcard+credentials check to each cors() block |
+| `1802c70` | `fix(security-analyzer)` | Fix COOKIE_CALL regex — capture options object, add \b |
+| `51fdb17` | `perf(security-analyzer)` | Hoist walkDir skip list to module-level Set |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
