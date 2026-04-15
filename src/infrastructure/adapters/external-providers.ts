@@ -338,11 +338,14 @@ export class ExternalProviders {
           const startIdx = markerIdx + marker.length
           let endIdx = -1
 
-          // Search for closing quote, respecting escaped quotes \"
+          // Search for closing quote, respecting escaped quotes \".
+          // Count consecutive backslashes before the quote — if odd, the quote
+          // is escaped; if even (including zero), the quote closes the string.
           for (let i = startIdx; i < buffer.length; i++) {
-            if (buffer[i] === '"' && buffer[i - 1] !== '\\') {
-              endIdx = i
-              break
+            if (buffer[i] === '"') {
+              let backslashes = 0
+              for (let j = i - 1; j >= startIdx && buffer[j] === '\\'; j--) backslashes++
+              if (backslashes % 2 === 0) { endIdx = i; break }
             }
           }
 
