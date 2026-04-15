@@ -1022,16 +1022,26 @@ export class SecurityAnalyzer {
       }
 
       // ── CORS: credentials with wildcard origin ─────────────────────────────
-      const hasCorsCredentials = /credentials\s*:\s*true/i.test(content)
-      const hasWildcardOrigin = /origin\s*:\s*['"]?\*/i.test(content)
-      if (hasCorsCredentials && hasWildcardOrigin) {
-        findings.push({
-          severity: 'high', cvss: 8.1,
-          type: 'Config: CORS credentials + wildcard',
-          file: filePath,
-          message: 'CORS configured with credentials: true AND origin: * — browsers will reject this and it exposes cookies/auth to any origin',
-          recommendation: "Replace origin: '*' with an explicit allowlist when credentials: true is needed.",
-        })
+      // Check within each cors({...}) block, not file-wide. A file-wide check
+      // produced false positives when credentials:true was in one cors config
+      // and origin:'*' was in a completely separate cors config for a different
+      // route — the combination was flagged even though they never co-existed.
+      const CORS_BLOCK = /cors\s*\(\s*\{([^}]{0,500})\}/gs
+      let mc: RegExpExecArray | null
+      CORS_BLOCK.lastIndex = 0
+      while ((mc = CORS_BLOCK.exec(content)) !== null) {
+        const block = mc[1]
+        if (/credentials\s*:\s*true/i.test(block) && /origin\s*:\s*['"]?\*/i.test(block)) {
+          findings.push({
+            severity: 'high', cvss: 8.1,
+            type: 'Config: CORS credentials + wildcard',
+            file: filePath,
+            line: content.slice(0, mc.index).split('\n').length,
+            message: 'cors() called with credentials: true AND origin: * in the same options object — browsers reject this combination and it exposes cookies/auth to any origin',
+            recommendation: "Replace origin: '*' with an explicit allowlist when credentials: true is needed.",
+            match: block.slice(0, 60),
+          })
+        }
       }
     }
 
