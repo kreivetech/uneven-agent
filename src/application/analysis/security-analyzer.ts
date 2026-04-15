@@ -879,42 +879,55 @@ export class SecurityAnalyzer {
       if (!content) continue
 
       // ── Cookie security flags ──────────────────────────────────────────────
-      // Match cookie() or res.cookie() calls and check options
-      const COOKIE_CALL = /(?:res\.cookie|cookie|setCookie)\s*\([^)]{10,}\)/gs
+      // Match res.cookie() / setCookie() / cookie() calls and capture options.
+      //
+      // Two previous bugs:
+      //  1. `[^)]{10,}` stopped at the first `)` inside the value string
+      //     (e.g. res.cookie('x','val()',{...})) so the options object was
+      //     never included in the match — httpOnly/secure/sameSite checks
+      //     always returned false (false negatives).
+      //  2. bare `cookie` without a word boundary matched `_cookie(`,
+      //     `cookieStore(`, etc. causing false positives.
+      //
+      // Fix: capture up to the closing `})` of the options object using a
+      // balanced `\{[^}]*\}` group, and require a word boundary before cookie.
+      const COOKIE_CALL = /(?:res\.cookie|\bcookie\b|setCookie)\s*\([^,]+,[^,]+,\s*(\{[^}]*\})\s*\)/gs
       let mc: RegExpExecArray | null
       COOKIE_CALL.lastIndex = 0
       while ((mc = COOKIE_CALL.exec(content)) !== null) {
-        const block = mc[0]
+        // mc[1] is the captured options object `{...}` — check flags there
+        // instead of mc[0] (the full call) to avoid matching cookie name/value.
+        const opts = mc[1] ?? ''
         const line = content.slice(0, mc.index).split('\n').length
 
-        if (!/httpOnly\s*:\s*true/i.test(block)) {
+        if (!/httpOnly\s*:\s*true/i.test(opts)) {
           findings.push({
             severity: 'medium', cvss: 5.4,
             type: 'Config: Cookie Missing httpOnly',
             file: filePath, line,
             message: 'Cookie set without httpOnly: true — accessible via JavaScript (XSS theft risk)',
             recommendation: "Always set cookies with { httpOnly: true } to prevent client-side script access.",
-            match: block.slice(0, 60),
+            match: opts.slice(0, 60),
           })
         }
-        if (!/secure\s*:\s*true/i.test(block)) {
+        if (!/secure\s*:\s*true/i.test(opts)) {
           findings.push({
             severity: 'medium', cvss: 5.9,
             type: 'Config: Cookie Missing secure',
             file: filePath, line,
             message: 'Cookie set without secure: true — transmitted over HTTP in plain text',
             recommendation: "Set { secure: true } to restrict cookies to HTTPS connections.",
-            match: block.slice(0, 60),
+            match: opts.slice(0, 60),
           })
         }
-        if (!/sameSite\s*:/i.test(block)) {
+        if (!/sameSite\s*:/i.test(opts)) {
           findings.push({
             severity: 'low', cvss: 3.5,
             type: 'Config: Cookie Missing sameSite',
             file: filePath, line,
             message: 'Cookie set without sameSite — may be vulnerable to CSRF attacks',
             recommendation: "Set { sameSite: 'strict' } or 'lax' depending on cross-site requirements.",
-            match: block.slice(0, 60),
+            match: opts.slice(0, 60),
           })
         }
       }
