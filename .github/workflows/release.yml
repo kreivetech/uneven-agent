@@ -41,6 +41,7 @@ jobs:
   build-remote:
     name: Build ${{ matrix.prebuild }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

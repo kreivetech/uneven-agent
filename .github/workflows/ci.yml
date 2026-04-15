@@ -21,6 +21,7 @@ jobs:
   lint-and-typecheck:
     name: TypeScript type check
     runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +41,7 @@ jobs:
   build-rust:
     name: Rust build + clippy
     runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +62,7 @@ jobs:
     name: Tests
     runs-on: [self-hosted, Linux, X64]
     needs: [lint-and-typecheck, build-rust]
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -88,8 +91,9 @@ jobs:
   uneven-ci:
     name: Uneven AI CI pipeline
     runs-on: [self-hosted, Linux, X64]
-    needs: [lint-and-typecheck, build-rust]
+    needs: [lint-and-typecheck, build-rust, test]
     if: github.event_name == 'pull_request'
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -127,3 +131,4 @@ jobs:
             .uneven/security-report.md
             .uneven/security-report.html
           retention-days: 30
+          if-no-files-found: warn
