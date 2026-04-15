@@ -215,7 +215,11 @@ export async function llmInfer(
       LLM_INFER_TIMEOUT_MS,
       'llmInfer',
     )
-    return JSON.parse(raw)
+    try {
+      return JSON.parse(raw)
+    } catch (parseError) {
+      throw new Error(`llmInfer returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
+    }
   } catch (error) {
     throw new Error(`Failed to run inference: ${error}`)
   }
