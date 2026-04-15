@@ -979,7 +979,24 @@ export class Uneven extends EventEmitter {
               }
             }
           }
+        } else if (event.data.message) {
+          // Process-level spawn error (e.g. ENOENT — command not found).
+          // Previously this branch was silently dropped because the handler
+          // only checked for event.data.errors[]. Surface it as a warning.
+          this.logger.error(`Watch process error: ${event.data.message}`)
+          this.emitEvent('warning', { message: `Watch process error: ${event.data.message}` })
         }
+      })
+
+      // Handle watcher stopped (e.g. max restarts exceeded).
+      // Without this handler stopSignal is never resolved and watch() blocks
+      // forever after the child process gives up restarting.
+      watcher.on('stopped', (_event: any) => {
+        this.logger.warning('Watch: process stopped after max restarts — ending watch session')
+        this.emitEvent('warning', { message: 'Watch process stopped after max restarts' })
+        this.stopSignal?.()
+        this.stopSignal = null
+        this.running = false
       })
 
       // Handle process exit

@@ -17,7 +17,7 @@ export interface WatcherOptions {
 }
 
 export interface WatcherEvent {
-  type: 'start' | 'output' | 'error' | 'exit' | 'restart'
+  type: 'start' | 'output' | 'error' | 'exit' | 'restart' | 'stopped'
   timestamp: Date
   data: any
 }
@@ -217,6 +217,10 @@ export class ProcessWatcher {
     } else {
       this.logger.warning(`Process: Max restarts exceeded`)
       this.isRunning = false
+      // Emit 'stopped' so the engine can resolve its keep-alive promise.
+      // Without this event, watch() blocks on stopSignal forever after the
+      // process gives up restarting.
+      this.emitEvent('stopped', { reason: 'max-restarts' })
     }
   }
 
