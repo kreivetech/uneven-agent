@@ -146,7 +146,8 @@ async function downloadFile(url: string, destPath: string, label: string): Promi
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
-      writer.write(Buffer.from(value))
+      const canContinue = writer.write(Buffer.from(value))
+      if (!canContinue) await new Promise<void>(resolve => writer.once('drain', resolve))
       downloaded += value.length
       if (total > 0) {
         const pct = ((downloaded / total) * 100).toFixed(0)
