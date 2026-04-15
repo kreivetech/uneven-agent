@@ -1,7 +1,7 @@
 name: Build native binaries (manual)
 
-# Manual trigger only — test that darwin + win32 compile without triggering a release.
-# Linux builds are handled locally by scripts/local-release.sh.
+# Manual trigger only — smoke-test that all platforms compile without triggering a release.
+# The full automated release (all 5 platforms + npm publish) lives in release.yml.
 on:
   workflow_dispatch:
 
