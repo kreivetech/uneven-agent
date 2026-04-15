@@ -92,6 +92,7 @@ export interface NativeEngine {
   unloadLocalModel(): Promise<void>
   llmEmbed(text: string): Promise<string>
   llmInfer(prompt: string, maxTokens: number, threads: number, temperature: number, repeatPenalty: number): Promise<string>
+  llmInferStream(prompt: string, maxTokens: number, threads: number, temperature: number, repeatPenalty: number, onToken: (err: Error | null, token?: string) => void): Promise<string>
   interruptLocalInference(): void
   resetLocalInterrupt(): void
   retrievalSearch(embedding: number[], topK: number): Promise<{ documents: string[]; scores: number[] }>
@@ -222,6 +223,36 @@ export async function llmInfer(
     }
   } catch (error) {
     throw new Error(`Failed to run inference: ${error}`)
+  }
+}
+
+export async function llmInferStream(
+  prompt: string,
+  onToken: (token: string) => void,
+  maxTokens: number,
+  threads: number = 4,
+  temperature: number = 0.0,
+  repeatPenalty: number = 1.1,
+): Promise<{ content: string; tokens_used: number; model: string }> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    // napi v3 ThreadsafeFunction uses Node-callback style: (err, value).
+    // Adapt to the clean (token: string) => void contract exposed to callers.
+    const raw = await withTimeout(
+      nativeBinding.llmInferStream(
+        prompt, maxTokens, threads, temperature, repeatPenalty,
+        (err: Error | null, token?: string) => { if (!err && token) onToken(token) },
+      ) as Promise<string>,
+      LLM_INFER_TIMEOUT_MS,
+      'llmInferStream',
+    )
+    try {
+      return JSON.parse(raw)
+    } catch (parseError) {
+      throw new Error(`llmInferStream returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
+    }
+  } catch (error) {
+    throw new Error(`Failed to run streaming inference: ${error}`)
   }
 }
 

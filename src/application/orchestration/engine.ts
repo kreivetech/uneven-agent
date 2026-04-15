@@ -15,6 +15,7 @@ import {
   llmEmbed,
   llmBatchEmbed,
   llmInfer,
+  llmInferStream,
   retrievalSearch,
   storeDocument,
   storeDocumentsBatch,
@@ -854,8 +855,13 @@ export class Uneven extends EventEmitter {
 
       if (provider === 'local') {
         const threads = this.config.brain?.local?.threads ?? 4
-        const result = await llmInfer(fullPrompt, maxTokens, threads)
-        response = result.content
+        if (onToken) {
+          const result = await llmInferStream(fullPrompt, onToken, maxTokens, threads)
+          response = result.content
+        } else {
+          const result = await llmInfer(fullPrompt, maxTokens, threads)
+          response = result.content
+        }
       } else {
         const extProviders = new ExternalProviders(this.logger)
         const apiKey = this.config.brain?.apiKey
