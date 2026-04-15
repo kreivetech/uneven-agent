@@ -214,6 +214,11 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
         printSQLBox(sqlToRun)
         const confirm = (await rl.question(chalk.yellow('  Confirm execution? [Y/n] > '))).trim()
         if (confirm.toLowerCase() === 'n') { console.log(chalk.dim('  Cancelled.\n')); continue }
+      } else if (approval !== 'A' && approval !== 'APPROVE') {
+        // Any input that is not an explicit A/APPROVE is treated as skip —
+        // never fall through to execution on Enter, N, Q, or garbage input.
+        console.log(chalk.dim('  Not approved — skipped. Type A to approve, E to edit, S to skip.\n'))
+        continue
       }
 
       // ── Safety check (last line before execution) ──────────────────────────
