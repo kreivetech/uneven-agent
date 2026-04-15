@@ -415,7 +415,25 @@ export class Uneven extends EventEmitter {
         const workers2b = Array.from({ length: INDEX_CONCURRENCY }, async () => {
           while (nextIndex2b < toIndex.length) {
             const filePath = toIndex[nextIndex2b++]
+
+            // Honour user-excluded paths (e.g. [S]kip selection in CLI)
+            if (skipPaths.has(filePath)) {
+              this.logger.debug(`Files: skipping user-excluded file ${filePath}`)
+              continue
+            }
+
             try {
+              const stats = await fs.stat(filePath).catch(() => null)
+              if (!stats) continue
+
+              if (stats.size >= HARD_SKIP_BYTES) {
+                await this.logger.warning(
+                  `Files: skipping ${filePath} — ${formatBytes(stats.size)} exceeds hard limit`
+                )
+                this.emitEvent('warning', { message: `Skipped oversized file: ${filePath}` })
+                continue
+              }
+
               const ext = filePath.split('.').pop()?.toLowerCase() || 'txt'
               const isSpreadsheet = ['xlsx', 'xls', 'csv'].includes(ext)
               const isWord = ext === 'docx'
@@ -424,6 +442,11 @@ export class Uneven extends EventEmitter {
               const rawBuffer = await fs.readFile(filePath).catch(() => null)
               if (!rawBuffer) continue
 
+              if (!isSpreadsheet && !isWord && !isPdf && this.bufferIsBinary(rawBuffer)) {
+                this.logger.debug(`Files: ${filePath} is binary, skipping`)
+                continue
+              }
+
               const content = isSpreadsheet
                 ? await this.readExcelFile(filePath, rawBuffer)
                 : isWord
@@ -431,6 +454,8 @@ export class Uneven extends EventEmitter {
                   : isPdf
                     ? await this.readPdfFile(filePath, rawBuffer)
                     : rawBuffer.toString('utf-8')
+
+              if (!content.trim()) continue
 
               const docId = `file_${this.hashPath(filePath)}`
               const chunks = chunkDocument(content, docId, isSpreadsheet || isWord || isPdf ? 'md' : ext, {
@@ -458,6 +483,11 @@ export class Uneven extends EventEmitter {
                 rawBuffer.length,
                 chunkIds,
               )
+              filesProcessedSinceLastSave++
+
+              if (filesProcessedSinceLastSave >= FILES_PER_SAVE) {
+                await saveProgress()
+              }
             } catch (error) {
               this.logger.warning(`Files: Error loading ${filePath}: ${error}`)
             }
