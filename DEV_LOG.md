@@ -758,6 +758,34 @@ e extrai o sufixo `full[prev_len..]`. Isso lida corretamente com:
 
 ---
 
+## Sessão — 2026-04-15 · Ask command — audit de bugs
+
+### Contexto
+Análise criteriosa da funcionalidade `ask`: `cli/commands/ask.ts`,
+`application/orchestration/engine.ts`, `domain/services/safety-guard.ts`.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P1 | `ask.ts` | `'\n'` após cada token no callback de streaming — cada subpalavra aparecia em sua própria linha. Corrigido: tokens fluem inline; `  │  ` escrito uma vez no início; newlines embutidos na resposta repetem o prefixo de borda |
+| P1 | `engine.ts` | `config.brain.temperature` nunca lido no caminho local — `llmInfer` e `llmInferStream` usavam `0.0` independentemente do que o usuário configurou. Agora lê `config.brain.temperature ?? 0.0` |
+| P2 | `ask.ts` | `fullAnswer` acumulava tokens mas nunca era lida — variável morta eliminada (substituída por `streamingStarted`) |
+| P2 | `ask.ts` | `guardian.stop()` ausente no catch antes de `process.exit(1)` — guardian iniciado na entrada nunca parado em caso de erro |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `9bf5a62` | `fix(ask)` | Stream tokens inline — remove newline after each token |
+| `3f3a30b` | `fix(engine)` | Forward config.brain.temperature to local inference |
+| `9c4670a` | `fix(ask)` | Stop ResourceGuardian before process.exit on error |
+
+### Pendente / próximas sessões
+- Nenhuma pendência técnica em aberto
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
