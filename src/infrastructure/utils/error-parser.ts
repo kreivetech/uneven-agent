@@ -107,19 +107,24 @@ function parseRustErrors(lines: string[]): ParsedError[] {
       const msgMatch = line.match(/^error(?:\[[^\]]+\])?: (.+)$/)
       const message = msgMatch ? msgMatch[1] : line.substring(6)
 
-      // Look for file:line info in previous lines
+      // Look for the " --> file:line:col" annotation in the lines AFTER
+      // the error header. Rust compiler output is:
+      //   error[E0425]: cannot find value `x`    ← line i
+      //    --> src/main.rs:10:5                  ← line i+1 (or i+2)
+      // The previous code searched BACKWARDS (i-1 … i-5) and never found
+      // the location, leaving every Rust error as unknown:0:0.
       let file = 'unknown'
       let lineNum = 0
       let colNum = 0
+      let arrowIdx = i  // track where --> was found for context
 
-      for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
-        const fileLine = lines[j]
-        const fileMatch = fileLine.match(/-->\s+(.+?):(\d+):(\d+)/)
-
+      for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
+        const fileMatch = lines[j].match(/-->\s+(.+?):(\d+):(\d+)/)
         if (fileMatch) {
           file = fileMatch[1]
           lineNum = parseInt(fileMatch[2])
           colNum = parseInt(fileMatch[3])
+          arrowIdx = j
           break
         }
       }
@@ -132,7 +137,7 @@ function parseRustErrors(lines: string[]): ParsedError[] {
         column: colNum,
         message,
         code,
-        context: getContext(lines, lineNum),
+        context: getContext(lines, arrowIdx),
         fullOutput: line,
       })
     }
