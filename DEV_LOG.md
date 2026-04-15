@@ -786,6 +786,33 @@ Análise criteriosa da funcionalidade `ask`: `cli/commands/ask.ts`,
 
 ---
 
+## Sessão — 2026-04-15 · Askf command — audit de bugs
+
+### Contexto
+Análise criteriosa da funcionalidade `askf` (ask com criação de arquivos):
+`cli/commands/askf.ts`. Funcionalidade distinta de `ask` — inclui parser
+de blocos FILE/END_FILE, confirmação de overwrite e proteção de path traversal.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P1 | `askf.ts` | Mesmo bug de streaming `\n` da `ask` — cada token exibido em linha própria |
+| P1 | `askf.ts` | Parsing e summary extraídos de `fullAnswer` (pré-`sanitizeResponse`) — conteúdo de arquivo escrito em disco bypassava filtros de segurança do engine; corrigido usando `answer` (pós-sanitização), o que também cobre o caminho não-streaming onde `fullAnswer` seria string vazia |
+| P2 | `askf.ts` | Path traversal: `startsWith(cwd)` sem separador aceitava diretórios irmãos com prefixo idêntico (e.g. `/tmp/proj-evil` aceito quando cwd=`/tmp/proj`); corrigido com `cwd + path.sep` |
+| P2 | `askf.ts` | `rl.close()` fora de `finally` — erro em `fs.mkdir`/`writeFile` dentro do loop vazava a interface readline deixando stdin aberto e bloqueando o encerramento do processo |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `397b63f` | `fix(askf)` | Stream tokens inline — same fix as ask command |
+| `fbcf065` | `fix(askf)` | Parse files and summary from sanitized answer, not raw tokens |
+| `256de17` | `fix(askf)` | Add path.sep to startsWith check to prevent sibling dir bypass |
+| `190162f` | `fix(askf)` | Close readline interface in finally to prevent stdin leak |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
