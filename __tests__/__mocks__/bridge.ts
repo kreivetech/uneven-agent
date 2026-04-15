@@ -14,6 +14,15 @@ export const llmInfer = jest.fn(async (_prompt: string, _maxTokens: number) => (
   tokens_used: 50,
   model: 'llama3.2-mock',
 }))
+export const llmInferStream = jest.fn(async (
+  _prompt: string,
+  onToken: (token: string) => void,
+  _maxTokens: number,
+) => {
+  const content = 'EXPLANATION: Type mismatch\nFIX: Use correct type\nAFTER_CODE: const x: number = 0'
+  for (const token of content.split(' ')) onToken(token + ' ')
+  return { content, tokens_used: 50, model: 'llama3.2-mock' }
+})
 export const retrievalSearch = jest.fn(async () => ({ documents: [], scores: [] }))
 export const storeDocument = jest.fn(async () => {})
 export const flushVectorStore = jest.fn(async () => {})
