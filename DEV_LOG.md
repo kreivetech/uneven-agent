@@ -968,6 +968,7 @@ CLI pipeline, CI/CD. Sem regressões — `cargo check` e `npx tsc --noEmit` reto
 | Hash | Escopo | Descrição |
 |---|---|---|
 | `322ec75` | `chore(release)` | Bump version to 0.16.0 and update CHANGELOG |
+| `fcf8b28` | `refactor(llm)` | Introduce GenerateParams and InferParams structs to fix too_many_arguments clippy error |
 
 ---
 
