@@ -176,6 +176,110 @@ mod candle_infer {
 
         Ok(text)
     }
+
+    /// Generate text from `prompt`, invoking `on_token` for each piece as it is
+    /// produced. Uses the same generation loop as `generate` so all parameters
+    /// have identical semantics.
+    ///
+    /// Each call to `on_token` receives the incremental text suffix since the
+    /// previous call. Decoding is done on the full `generated` slice each step
+    /// and the new suffix is taken — this correctly handles multi-byte tokens
+    /// and BPE subword boundaries.
+    ///
+    /// Returns `(full_text, tokens_generated)`.
+    pub fn generate_streaming(
+        state: &mut LlamaState,
+        prompt: &str,
+        max_tokens: usize,
+        temperature: f64,
+        top_p: Option<f64>,
+        repeat_penalty: f32,
+        max_context: usize,
+        on_token: impl Fn(String),
+    ) -> anyhow::Result<(String, usize)> {
+        let encoding = state.tokenizer
+            .encode(prompt, true)
+            .map_err(|e| anyhow::anyhow!("Tokenize: {e}"))?;
+
+        let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
+
+        let max_prompt_tokens = max_context.saturating_sub(max_tokens);
+        if tokens.len() > max_prompt_tokens {
+            let excess = tokens.len() - max_prompt_tokens;
+            tokens.drain(..excess);
+            tracing::warn!(
+                "Inference(stream): prompt truncated by {} tokens to fit max_context={}",
+                excess, max_context
+            );
+        }
+
+        tokens.reserve(max_tokens);
+        let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
+
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .subsec_nanos() as u64;
+        let temp_opt = if temperature < 1e-7 { None } else { Some(temperature) };
+        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, top_p);
+
+        // Byte offset into the decoded string up to the previous step.
+        // Taking `full[prev_len..]` gives the incremental piece without
+        // needing a separate per-token decode, which handles multi-byte
+        // characters and BPE edge cases correctly.
+        let mut prev_text_len: usize = 0;
+
+        for step in 0..max_tokens {
+            if INTERRUPT.load(Ordering::SeqCst) {
+                tracing::warn!("Inference(stream): generation interrupted");
+                break;
+            }
+
+            let context_start = if step == 0 { 0 } else { tokens.len() - 1 };
+            let input_slice = &tokens[context_start..];
+            let pos = context_start;
+
+            let input = Tensor::new(input_slice, &state.device)?.unsqueeze(0)?;
+            let logits = state.model.forward(&input, pos)?;
+
+            let last_logits = {
+                let l = logits.squeeze(0)?;
+                if l.dims().len() == 2 { l.get(l.dim(0)? - 1)? } else { l }
+            };
+
+            let last_logits = if repeat_penalty != 1.0 && !generated.is_empty() {
+                let start = generated.len().saturating_sub(64);
+                apply_repeat_penalty(&last_logits, repeat_penalty, &generated[start..])?
+            } else {
+                last_logits
+            };
+
+            let next = logits_processor.sample(&last_logits)?;
+            if next == state.eos_token { break; }
+
+            tokens.push(next);
+            generated.push(next);
+
+            // Decode full generated slice and extract the new suffix.
+            // Skips emission if the boundary is not on a valid char boundary
+            // (can happen with partial multi-byte sequences mid-token).
+            if let Ok(full) = state.tokenizer.decode(&generated, true) {
+                if full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
+                    let piece = full[prev_text_len..].to_string();
+                    prev_text_len = full.len();
+                    if !piece.is_empty() {
+                        on_token(piece);
+                    }
+                }
+            }
+        }
+
+        let full_text = state.tokenizer
+            .decode(&generated, true)
+            .map_err(|e| anyhow::anyhow!("Decode: {e}"))?;
+
+        Ok((full_text, generated.len()))
+    }
 }
 
 // ─── Global state ─────────────────────────────────────────────────────────────
@@ -283,6 +387,56 @@ pub async fn run_inference(
     }
 
     // No model loaded
+    let current = LOADED_MODEL.read().await;
+    if current.is_none() {
+        return Err(UnevenError::LlmError(
+            "No local model loaded. Run `uneven init` or set provider to \
+             'claude', 'openai', 'gemini', or 'ollama' in uneven.config.ts."
+                .to_string(),
+        ));
+    }
+
+    Err(UnevenError::LlmError(
+        "LLM feature not enabled in this build.".to_string()
+    ))
+}
+
+/// Run streaming text generation on the currently-loaded model.
+///
+/// Calls `on_token` with each incremental piece of text as it is produced.
+/// Returns `(full_text, tokens_generated)` when generation completes.
+///
+/// `on_token` must be `Fn` (not `FnOnce`) — it is called once per token
+/// step. Being `Send + 'static` allows it to be moved into `block_in_place`.
+pub async fn run_inference_streaming(
+    prompt: &str,
+    max_tokens: usize,
+    temperature: f64,
+    top_p: Option<f64>,
+    repeat_penalty: f32,
+    max_context: usize,
+    on_token: impl Fn(String) + Send + 'static,
+) -> Result<(String, usize), UnevenError> {
+    tracing::info!(
+        "Inference(stream): prompt_len={} max_tokens={} temperature={} repeat_penalty={}",
+        prompt.len(), max_tokens, temperature, repeat_penalty
+    );
+
+    #[cfg(feature = "llm")]
+    {
+        let mut guard = LLAMA.lock().await;
+        if let Some(state) = guard.as_mut() {
+            return tokio::task::block_in_place(|| {
+                candle_infer::generate_streaming(
+                    state, prompt, max_tokens,
+                    temperature, top_p, repeat_penalty, max_context,
+                    on_token,
+                )
+            })
+            .map_err(|e| UnevenError::LlmError(format!("Streaming generation failed: {e}")));
+        }
+    }
+
     let current = LOADED_MODEL.read().await;
     if current.is_none() {
         return Err(UnevenError::LlmError(
