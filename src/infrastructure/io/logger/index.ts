@@ -120,7 +120,10 @@ export class Logger {
     if (file) {
       entry += `**File:** ${file}\n`
     }
-    if (line) {
+    // `if (line)` was falsy for line === 0, silently omitting the field.
+    // Several parsers legitimately emit line:0 for errors without a known
+    // position. Use != null so 0 is written but undefined/null is still skipped.
+    if (line != null) {
       entry += `**Line:** ${line}\n`
     }
 
