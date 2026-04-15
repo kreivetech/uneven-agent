@@ -47,20 +47,20 @@ if (!binaryExists) {
 
 console.log(`
 ╔══════════════════════════════════════════════════════════════╗
-║  Uneven AI — Autonomous Local Development Agent                 ║
+║  Uneven AI — Autonomous Local Development Agent              ║
 ╠══════════════════════════════════════════════════════════════╣
 ║                                                              ║
 ║  Quick start:                                                ║
-║    uneven-ai init          Initialize in your project           ║
-║    uneven-ai index         Index your codebase                  ║
-║    uneven-ai ask "..."     Ask about your code                  ║
+║    uneven-ai init          Initialize in your project        ║
+║    uneven-ai index         Index your codebase               ║
+║    uneven-ai ask "..."     Ask about your code               ║
 ║                                                              ║
-║  Configure your AI provider in uneven.config.ts:            ║
+║  Configure your AI provider in uneven.config.ts:             ║
 ║    provider: 'local'    -> use local LLM (download ~1.4 GB)  ║
 ║    provider: 'claude'   -> set ANTHROPIC_API_KEY             ║
 ║    provider: 'openai'   -> set OPENAI_API_KEY                ║
 ║    provider: 'ollama'   -> start Ollama locally              ║
 ║                                                              ║
-║  Docs: https://github.com/kreivesler/uneven              ║
+║  Docs: https://github.com/kreivesler/uneven                  ║
 ╚══════════════════════════════════════════════════════════════╝
 `)
