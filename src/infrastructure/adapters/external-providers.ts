@@ -179,14 +179,15 @@ export class ExternalProviders {
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let fullContent = ''
-      while (true) {
+      let streamDone = false
+      while (!streamDone) {
         const { done, value } = await reader.read()
         if (done) break
         const chunk = decoder.decode(value)
         for (const line of chunk.split('\n')) {
           if (line.startsWith('data: ')) {
             const dataStr = line.slice(6).trim()
-            if (dataStr === '[DONE]') break
+            if (dataStr === '[DONE]') { streamDone = true; break }
             try {
               const data = JSON.parse(dataStr)
               const token = data.choices[0]?.delta?.content ?? ''
