@@ -967,16 +967,19 @@ export class Uneven extends EventEmitter {
               const confirmBeforeFix = (this.config.watch as any)?.confirmBeforeFix ?? false
               const fixKey = `${error.file}:${error.line}`
 
-              if (autoFix) {
-                const timer = setTimeout(() => {
-                  this.debounceTimers.delete(fixKey)
-                  this.handleErrorFix(error, fixEngine, confirmBeforeFix)
-                }, 500)
-                this.debounceTimers.set(fixKey, timer)
-              } else {
-                // Even if autoFix is off, we still want to suggest and potentially prompt
+              // Both paths use the same 500 ms debounce. Without debounce on
+              // the autoFix=false path, a compiler burst (e.g. 15 TS errors
+              // from one save) would call handleErrorFix 15 times immediately,
+              // queuing 15 sequential LLM calls and prompting the user 15 times
+              // for the same file. The debounce coalesces them per fixKey.
+              const existingTimer = this.debounceTimers.get(fixKey)
+              if (existingTimer) clearTimeout(existingTimer)
+
+              const timer = setTimeout(() => {
+                this.debounceTimers.delete(fixKey)
                 this.handleErrorFix(error, fixEngine, confirmBeforeFix)
-              }
+              }, 500)
+              this.debounceTimers.set(fixKey, timer)
             }
           }
         } else if (event.data.message) {
