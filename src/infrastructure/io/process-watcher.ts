@@ -29,6 +29,8 @@ export class ProcessWatcher {
   private isRunning: boolean = false
   private restartCount: number = 0
   private listeners: Map<string, Set<(event: WatcherEvent) => void>> = new Map()
+  /** Pending restart timer — stored so stop() can cancel it before it fires. */
+  private restartTimer: NodeJS.Timeout | null = null
 
   constructor(options: WatcherOptions, logger: Logger) {
     this.options = options
@@ -55,12 +57,23 @@ export class ProcessWatcher {
   async stop(): Promise<void> {
     this.logger.info('Process: Stopping watcher')
 
+    // Set isRunning false BEFORE kill() so the 'exit' handler that fires
+    // asynchronously after the signal sees isRunning=false and does not
+    // schedule a new restart via attemptRestart().
+    this.isRunning = false
+
+    // Cancel any pending restart timer that was waiting to call startProcess().
+    // Without this, a timer set during the last crash would fire after stop()
+    // and spawn a zombie process with no active listeners.
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer)
+      this.restartTimer = null
+    }
+
     if (this.process) {
       this.process.kill()
       this.process = null
     }
-
-    this.isRunning = false
   }
 
   /**
@@ -160,7 +173,10 @@ export class ProcessWatcher {
         this.logger.info(`Process: Exited with code ${code}`)
         this.emitEvent('exit', { code, stdout: stdoutBuffer, stderr: stderrBuffer })
 
-        if (this.options.autoRestart && code !== 0) {
+        // Guard isRunning: when stop() kills the process the exit code is null
+        // (killed by signal), and null !== 0 would be true — without this check
+        // attemptRestart() fires even after a deliberate stop().
+        if (this.options.autoRestart && this.isRunning && code !== 0) {
           this.attemptRestart()
         }
       })
@@ -188,9 +204,15 @@ export class ProcessWatcher {
       this.logger.info(`Process: Restarting (attempt ${this.restartCount}/${maxRestarts})`)
       this.emitEvent('restart', { attempt: this.restartCount })
 
-      // Wait 2 seconds before restarting
-      setTimeout(() => {
-        this.startProcess()
+      // Store the timer reference so stop() can cancel it if called during
+      // the 2s wait — without this, startProcess() fires after stop() and
+      // spawns a zombie child with no active listeners.
+      this.restartTimer = setTimeout(() => {
+        this.restartTimer = null
+        // Double-check: stop() may have been called during the 2s window
+        if (this.isRunning) {
+          this.startProcess()
+        }
       }, 2000)
     } else {
       this.logger.warning(`Process: Max restarts exceeded`)
