@@ -1,4 +1,5 @@
 use napi::bindgen_prelude::*;
+use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
 const UNEVEN_VERSION: &str = "0.15.0";
@@ -242,6 +243,51 @@ pub fn interrupt_local_inference() {
 #[napi]
 pub fn reset_local_interrupt() {
     llm::reset_local_interrupt();
+}
+
+/// Native binding: Run LLM inference with per-token streaming callback.
+///
+/// Calls `on_token` for each incremental piece of text as it is generated.
+/// Uses `ThreadsafeFunction` so the callback fires on the Node.js event loop
+/// while the Candle generation loop runs in `block_in_place` on a tokio thread,
+/// allowing the JS caller to receive tokens progressively.
+///
+/// Returns the same JSON payload as `llm_infer` once generation completes.
+#[napi]
+pub async fn llm_infer_stream(
+    prompt: String,
+    max_tokens: u32,
+    threads: u32,
+    temperature: f64,
+    repeat_penalty: f64,
+    on_token: ThreadsafeFunction<String>,
+) -> Result<String> {
+    tracing::info!(
+        "napi: streaming inference (prompt_len={}, max_tokens={}, temperature={}, repeat_penalty={})",
+        prompt.len(), max_tokens, temperature, repeat_penalty
+    );
+
+    llm::reset_local_interrupt();
+
+    let response = llm::infer_with_params_streaming(
+        &prompt,
+        max_tokens as usize,
+        "llama-3.2-1b",
+        threads,
+        temperature,
+        repeat_penalty as f32,
+        2048,
+        move |token: String| {
+            on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);
+        },
+    )
+    .await
+    .map_err(|e| Error::new(Status::GenericFailure, format!("Streaming inference failed: {}", e)))?;
+
+    let json_response = serde_json::to_string(&response)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
+
+    Ok(json_response)
 }
 
 /// Native binding: External provider inference (stub — routing happens in TypeScript)
