@@ -22,7 +22,10 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
-import { execSync } from 'child_process'
+import { execFile as execFileCb, execSync } from 'child_process'
+import { promisify } from 'util'
+
+const execFile = promisify(execFileCb)
 
 const CHARTJS_CDN = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js'
 
@@ -78,7 +81,7 @@ export class ReportPackager {
     const exeName = `${baseName}.exe`
     const exePath = path.join(options.outputDir, exeName)
 
-    this.runPkg(viewerPath, exePath, target)
+    await this.runPkg(viewerPath, exePath, target)
 
     // Cleanup temp
     await fs.rm(tmpDir, { recursive: true, force: true })
@@ -217,7 +220,7 @@ process.on('SIGINT', () => {
 
   // ─── pkg runner ────────────────────────────────────────────────────────────
 
-  private runPkg(scriptPath: string, outputPath: string, target: string): void {
+  private async runPkg(scriptPath: string, outputPath: string, target: string): Promise<void> {
     // Map our target names to pkg target strings
     const pkgTargets: Record<string, string> = {
       'win-x64':    'node18-win-x64',
@@ -229,19 +232,26 @@ process.on('SIGINT', () => {
 
     const pkgTarget = pkgTargets[target] ?? 'node18-win-x64'
 
-    // Prefer local pkg, fall back to npx
-    let pkgCmd: string
+    // Prefer local pkg, fall back to npx. Use execFile with an arg array so
+    // scriptPath and outputPath are never interpreted by a shell — no injection
+    // risk even if the paths contain quotes or other shell metacharacters.
+    // execFile is also non-blocking, keeping the event loop responsive during
+    // the up-to-5-minute pkg build.
+    let pkgBin: string
+    let baseArgs: string[]
     try {
       execSync('pkg --version', { stdio: 'ignore' })
-      pkgCmd = 'pkg'
+      pkgBin = 'pkg'
+      baseArgs = []
     } catch {
-      pkgCmd = 'npx pkg'
+      pkgBin = 'npx'
+      baseArgs = ['pkg']
     }
 
-    const cmd = `${pkgCmd} "${scriptPath}" --targets ${pkgTarget} --output "${outputPath}" --compress GZip`
+    const args = [...baseArgs, scriptPath, '--targets', pkgTarget, '--output', outputPath, '--compress', 'GZip']
 
     try {
-      execSync(cmd, { stdio: 'inherit', timeout: 300_000 }) // 5 min timeout
+      await execFile(pkgBin, args, { stdio: 'inherit', timeout: 300_000 } as any)
     } catch (err: any) {
       throw new Error(
         `pkg failed to build executable.\n` +
