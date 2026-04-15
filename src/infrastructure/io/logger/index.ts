@@ -94,10 +94,14 @@ export class Logger {
     after: string,
     explanation: string
   ): Promise<void> {
+    // Escape any sequence of 3+ backticks inside before/after so they cannot
+    // prematurely close the fenced Markdown code block. Insert a zero-width
+    // space (U+200B) after the 2nd backtick to break the fence sequence.
+    const escapeFence = (s: string) => s.replace(/(`{2,})/g, (m) => m.slice(0, 2) + '\u200b' + m.slice(2))
     const entry = `## [${this.getTimestamp()}] ✅ Fix Applied\n\n` +
       `**File:** ${file}\n\n` +
-      `**Before:**\n\`\`\`\n${before}\n\`\`\`\n\n` +
-      `**After:**\n\`\`\`\n${after}\n\`\`\`\n\n` +
+      `**Before:**\n\`\`\`\n${escapeFence(before)}\n\`\`\`\n\n` +
+      `**After:**\n\`\`\`\n${escapeFence(after)}\n\`\`\`\n\n` +
       `**Explanation:** ${explanation}\n\n---\n\n`
     await this.write(entry)
   }
