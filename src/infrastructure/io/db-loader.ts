@@ -14,6 +14,9 @@ export interface DatabaseDocument {
   metadata: Record<string, string>
 }
 
+/** Maximum rows/documents indexed per table or collection */
+const LOAD_LIMIT = 10_000
+
 export class DatabaseLoader {
   private dbConfig: DbConfig
   private logger: Logger
@@ -91,7 +94,7 @@ export class DatabaseLoader {
           this.logger.debug(`Querying MongoDB collection: ${collection}`)
 
           try {
-            const docs = await db.collection(collection).find({}).toArray()
+            const docs = await db.collection(collection).find({}).limit(LOAD_LIMIT).toArray()
 
             for (let i = 0; i < docs.length; i++) {
               const doc = docs[i]
@@ -120,7 +123,7 @@ export class DatabaseLoader {
           this.logger.debug(`Querying ${this.dbType} table: ${table}`)
 
           try {
-            const rows = await this.connection(table).select()
+            const rows = await this.connection(table).select().limit(LOAD_LIMIT)
 
             for (let i = 0; i < rows.length; i++) {
               const row = rows[i]
