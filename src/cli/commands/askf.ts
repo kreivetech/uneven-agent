@@ -165,10 +165,12 @@ export async function askfCommand(
       if (spinner.isSpinning) spinner.stop()
     }
 
-    // Parse for file blocks (try ID-based markers first, then fallback to standard markdown blocks)
-    let files = parseFilesWithId(fullAnswer, sessionId)
+    // Parse the sanitized answer so file content passes through sanitizeResponse.
+    // answer is post-sanitized; also covers the non-streaming path where
+    // streaming never started and fullAnswer would be empty.
+    let files = parseFilesWithId(answer, sessionId)
     if (files.length === 0) {
-      files = parseFiles(fullAnswer)
+      files = parseFiles(answer)
     }
 
     if (files.length > 0) {
@@ -216,8 +218,8 @@ export async function askfCommand(
       rl.close()
       blank()
 
-      // Strip markers from printed answer for clean summary
-      const explanation = fullAnswer
+      // Strip markers from sanitized answer for clean summary
+      const explanation = answer
         .replace(new RegExp(`FILE_${sessionId}:\\s*\\S+\\n\`\`\`[\\w]*\\n[\\s\\S]*?\`\`\`\\s*END_FILE_${sessionId}\\n?`, 'g'), '')
         .trim()
 
