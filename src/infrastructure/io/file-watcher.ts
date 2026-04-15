@@ -73,6 +73,11 @@ export class FileWatcher {
       },
     })
 
+    // Mark running immediately after the watcher is created so that any stop()
+    // call arriving during the initial scan (before 'ready') finds running=true
+    // and correctly invokes watcher.close() instead of bailing out with a leak.
+    this.running = true
+
     this.watcher.on('add', (path) => this.handleEvent('add', path))
     this.watcher.on('change', (path) => this.handleEvent('change', path))
     this.watcher.on('unlink', (path) => this.handleEvent('unlink', path))
@@ -93,7 +98,6 @@ export class FileWatcher {
       })
     })
 
-    this.running = true
     this.logger.info(`FileWatcher: started (${this.options.paths.length} path(s))`)
   }
 
