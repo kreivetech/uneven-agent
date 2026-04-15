@@ -5,6 +5,208 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-04-15
+
+### Added — NAPI streaming inference
+
+- **`inference.rs`**: `generate_streaming` and `run_inference_streaming` — token-by-token generation
+  via callback, enabling progressive output instead of waiting for full completion
+- **`llm/orchestrator.rs`**: `infer_with_params_streaming` wires the streaming path end-to-end
+- **`api/napi_api.rs`**: `llm_infer_stream` exposed as a NAPI function with `ThreadsafeFunction`
+  callback — each generated token is delivered to JS as it is produced
+- **`bridge.ts`**: `llmInferStream` bound and wired into `engine.ts ask()` — `ask` and `askf`
+  commands now stream tokens inline instead of printing the full response at once
+- **`test/mocks`**: `llmInferStream` mock added to simulate token-by-token delivery in unit tests
+
+### Added — pendingDiffs protocol (autoFix=false agent coexistence)
+
+- **`engine.ts`**: P2 pendingDiffs protocol — when `autoFix: false`, detected errors are posted
+  to `session.json` as `PendingDiff` records instead of being discarded; agents or the human
+  user can inspect, apply, or reject them independently
+- **`cli/commands/diff.ts`**: `uneven-ai diff` command — lists pending diffs, applies them with
+  `--apply <id>` (checksum guard + snapshot + atomic write), rejects with `--reject <id>`,
+  clears resolved history with `--clear`
+
+### Fixed — autoFix pipeline: P0+P1 correctness
+
+- **`engine.ts`**: P0 — concurrent writes to the same file during autoFix now serialized via a
+  per-file `fileFixQueue` — without this, two rapid errors in the same file could produce an
+  interleaved, corrupted result
+- **`engine.ts`**: P0 — session lock (`acquireLock`/`releaseLock`) now wraps file writes;
+  snapshot taken before every write to support `uneven-ai restore`
+- **`engine.ts`**: P0 — checksum guard before `applyFix` aborts if the file was modified between
+  error detection and LLM response, preventing the fix from being applied to the wrong version
+- **`engine.ts`**: P0 — removed early return at the `autoFix=false` branch that silently discarded
+  all errors before the session check at line 1183 — `autoFix: false` via `uneven.config.ts`
+  was completely inoperative; `pendingDiff` was never posted
+- **`engine.ts`**: P1 — 500 ms debounce applied to both autoFix paths; debounce timers cleared on
+  `stop()` to prevent a queued fix from firing after the engine shuts down
+- **`engine.ts`**: P1 — `promptUserConfirmFix` returns `false` in non-TTY environments instead
+  of hanging indefinitely waiting for stdin
+- **`engine.ts`**: P1 — `autoFix`/`confirmBeforeFix` shadow variables removed from error handler
+  closure — outer config values now used directly, eliminating stale-capture bug
+
+### Fixed — malware scanner
+
+- **`supply-chain-auditor.ts`**: `levenshtein` call in typosquatting explanation replaced with
+  `editDistance` — function was removed in v0.14.0 audit but one call site in the explanation
+  string was missed; caused `ReferenceError` at runtime on any project with typosquat findings
+- **`supply-chain-auditor.ts`**: unified `POPULAR_PACKAGES` list; minimum name length guard added
+  to typosquatting — single-character package names produced false positives with edit distance 1
+- **`malware-scanner.ts`**: `isTestFile` now detects `__tests__` directories via `filePath`
+  instead of `basename` — test files in `__tests__/` were scanned and flagged as production code
+- **`malware-scanner.ts`**: `computeRiskLevel` now applies confidence threshold symmetrically —
+  low-confidence findings no longer elevated the risk level
+- **`malware-scanner.ts`**: `dependenciesScanned` count fixed — was always `0` due to wrong
+  variable reference
+- **`malware-scanner.ts`**: LLM evaluation prompt now sanitizes the filename — special characters
+  in filenames could break the prompt structure
+- **`malware-scanner.ts`**: non-global regex in `STATIC_RULES` loop now uses `break` guard
+  correctly; `peerDependencies` added to dependency scan scope; dead `dirs` variable removed
+- **`scan.ts`**: `spinner.stop()` → `spinner.succeed('Scan complete')` — spinner disappeared
+  silently with no completion feedback
+- **`scan.ts`**: logger flushed before `process.exit` to prevent log truncation on findings
+- **`cli/index.ts`**: `--report` help text corrected from `.uneven/` to `uneven-reports/`
+
+### Fixed — pentest & security analyzer
+
+- **`security-analyzer.ts`**: `COOKIE_CALL` regex rewritten — options object now captured via
+  `\{[^}]*\}` group; `\b` word boundary added before `cookie` to eliminate false positives on
+  `_cookie(` and `cookieStore(`
+- **`security-analyzer.ts`**: CORS wildcard+credentials check scoped to each individual
+  `cors({...})` block — file-wide flag produced false positives when the two options appeared in
+  separate route configs that never co-existed
+- **`security-analyzer.ts`**: `scanHeaders` now respects the `dirs` parameter — was ignoring it
+  and always scanning the full project
+- **`security-analyzer.ts`**: `execSync npm audit` replaced with async `execFile` — blocked the
+  event loop and could not be interrupted
+- **`security-analyzer.ts`**: `walkDir` skip list hoisted to module-level `Set` — was
+  reallocated on every call
+- **`security-analyzer.ts`**: `let mc` redeclaration in CORS_BLOCK loop renamed to `mc2` —
+  TypeScript block-scoped variable redeclaration error in same function scope
+- **`pentest-context.ts`**: `matchesTarget` CIDR — captures 4th octet correctly; supports
+  `/25`–`/32` prefixes that were silently rejected
+- **`pentest-context.ts`**: credential spray blocked at `>= 50` threads — the `100–499` range
+  was missing from the guard condition
+- **`pentest.ts`**: IP octet range and CIDR prefix validated on input — malformed targets
+  previously reached the scanner unchecked
+
+### Fixed — terminal watch engine
+
+- **`process-lock.ts`**: lock file created with `O_EXCL` (atomic) — race between two processes
+  reading "no lock exists" then both writing was possible with the old check-then-create pattern;
+  signal handler accumulation on repeated `watch` invocations fixed with `once`
+- **`watcher.ts`**: zombie process prevention — `ProcessWatcher` now guards against
+  restart-after-stop; output buffers capped at 100 KB to prevent OOM on runaway processes;
+  `restartCount` reset after stability window; spawn errors surfaced; `watch()` resolves on max
+  restarts
+- **`file-watcher.ts`**: `running = true` set before the `ready` event so that `stop()` called
+  immediately after `start()` actually closes the watcher
+
+### Fixed — data analyst & document intel
+
+- **`db-loader.ts`**: `LOAD_LIMIT` applied to `loadDocuments` queries — unbounded `SELECT *` on
+  large tables caused OOM on the analyst pipeline
+- **`data-analyst.ts`**: MongoDB schema inference now samples multiple documents — single-document
+  sample missed fields that only appeared in a subset of records
+- **`data-analyst.ts`**: `generateSQL` prompt truncated when schema exceeds context budget —
+  oversized schema was silently overflowing LLM context
+- **`data-analyst.ts`**: MongoDB `executeQuery` now parses and applies `WHERE` clause filters —
+  all MongoDB queries previously returned unfiltered collections
+- **`data-analyst.ts`**: SQLite `PRAGMA table_info` now quotes the table name — table names with
+  spaces or reserved words caused a parse error
+- **`data-security-context.ts`**: wildcard column regex fixed to match single-segment names;
+  arbitrary `slice(0, 30)` cap on `buildPromptRules` removed — truncated security rules were
+  silently omitted from the LLM prompt
+- **`analyze.ts`**: requires explicit `A` or `APPROVE` to execute destructive queries — any
+  truthy input previously approved execution
+- **`analyze.ts`**: `dbUrl` (not `dbType`) now passed to `jobManager.createJob` — job was
+  created without a connection string, failing on first query
+- **`report-packager.ts`**: `execSync` replaced with async `execFile`; shell injection in
+  filename argument fixed
+- **`dashboard-generator.ts`**: `</script>` escaped in JSON chart data to prevent XSS when
+  the dashboard HTML is served from a web origin
+- **`excel-exporter.ts`**: `require()` replaced with ESM-compatible dynamic `import()`
+- **`llm-security-reviewer.ts`**: operator precedence bug in `sanitizeContext` fixed — `&&`
+  was binding tighter than intended, causing some sensitive patterns to pass through unsanitized
+
+### Fixed — logger & error parser
+
+- **`logger/index.ts`**: `getTimestamp` now includes date (`YYYY-MM-DD HH:MM:SS`) — log entries
+  across midnight were indistinguishable
+- **`logger/index.ts`**: triple backticks in `fixApplied` before/after code blocks escaped —
+  unescaped backticks broke the Markdown fence in the log file
+- **`logger/index.ts`**: `securityFinding` uses `line != null` — `line === 0` (first line of
+  file) was treated as falsy and silently omitted from the log
+- **`error-parser.ts`**: `parsePythonErrors` reads exception message at the frame boundary, not
+  at `i+1` — off-by-one caused the wrong line to be stored as the error message
+- **`error-parser.ts`**: `getContext` now receives the terminal output index, not the source line
+  number — produced context slices from the wrong position
+- **`error-parser.ts`**: `parseRustErrors` searches forward for the `-->` location line —
+  fixed cases where the location appeared after the error header, not on the same line
+- **`error-parser.ts`**: `FATAL` mapped to `'error'` and `WARN` mapped to `'warning'` in
+  `parseGenericErrors` — unrecognized severity strings were dropped
+
+### Fixed — CLI commands
+
+- **`init.ts`**: downloads are now atomic (`.tmp` + rename) — SIGINT during download no longer
+  leaves a partial file that `fileExists()` accepts as valid on the next run
+- **`init.ts`**: `readline` wrapped in `try/finally` — `rl.close()` now called on Ctrl+C or
+  EOF during the provider prompt, preventing stdin from being held open
+- **`init.ts`**: `fetch()` for model downloads now carries `AbortSignal.timeout(20 * 60 * 1000)`
+  — stalled CDN connections previously blocked `init` indefinitely
+- **`init.ts`**: `hardware.gpu.recommendation.gpuLayers` now propagated to both `saveConfig` and
+  `makeConfig` — was detected and displayed but always overridden by the hardcoded `gpuLayers: 32`
+  default; users with 1.5 GB VRAM received 32 layers and crashed at runtime
+- **`init.ts`**: invalid provider choice now emits a `warn()` instead of silently defaulting —
+  a typo during setup produced no diagnostic
+- **`init.ts`**: `uneven-reports/` added to `.gitignore` — HTML pentest and Excel data reports
+  were committed accidentally
+- **`init.ts`**: `res.body` null check moved inside the try block so the partial file descriptor
+  is cleaned up before throwing
+- **`init.ts`**: `threads` value now derived from `Math.max(2, Math.min(hardware.cpuCores, 8))`
+  in both `saveConfig` and `makeConfig` — the two had diverged (2 vs 4)
+- **`init.ts`**: `defaultModelFor(provider)` pure function extracted — duplicate model-resolution
+  logic in `makeConfig` and `initCommand` had already diverged
+- **`init.ts`**: `User-Agent` updated to use the runtime `version` string instead of hardcoded
+  `'uneven-ai-init/0.7.1'`
+- **`ask.ts`**: `guardian` hoisted before the `try` block so `catch` can call `guardian?.stop()`
+  — was a block-scope error; `ResourceGuardian` was never stopped on exception
+- **`ask.ts`**: `config.brain.temperature` forwarded to local inference — `ask` was always using
+  the default temperature regardless of user config
+- **`ask.ts`**: tokens now streamed inline — each token was printed on a new line instead of
+  appended to the current line
+- **`askf.ts`**: `readline` interface closed in `finally` to prevent stdin leak on any exit path
+- **`askf.ts`**: `path.sep` added to `startsWith` check — sibling directories sharing a prefix
+  (e.g. `src/foo-extra`) could bypass the allowed-paths guard
+- **`askf.ts`**: files and summary parsed from the sanitized answer, not from raw tokens —
+  streaming tokens arrived in arbitrary chunks, making per-token parsing unreliable
+- **`index.ts` (CLI)**: lock released on all exit paths including early-return guards — a failed
+  file read during indexing left the lock held indefinitely
+- **`engine.ts` (index)**: Phase 2B file guards aligned with Phase 2A — binary, ignored-dir, and
+  extension checks were missing from the Phase 2B worker path
+- **`diff.ts`**: missing `/**` JSDoc opening delimiter added — absence generated dozens of tsc
+  parse errors that saturated compiler output and masked all other real type errors in the project
+- **`engine.ts`**: `'uneven-ai diff reject'` hint corrected to `'uneven-ai diff --reject'`
+
+### Fixed — CI/CD pipeline
+
+- **`.github/workflows`**: `timeout-minutes` added to all jobs — runaway builds previously
+  consumed the full Actions quota before timing out
+- **`.github/workflows`**: `uneven-ci` job dependency chain fixed; `lint-and-typecheck` added as
+  a required dependency of the test job
+- **`local-release.sh`**: `wait_actions` fixed for `workflow_dispatch` trigger — was polling the
+  wrong event type and timing out immediately
+- **`build/release`**: tag-push trigger restored for darwin and win32 Actions builds
+- **`postinstall.ts`**: banner box alignment corrected
+
+### Changed
+
+- Version bumped to `0.16.0` across `package.json`, `Cargo.toml`, `napi_api.rs`, `session.ts`,
+  and `sbom-generator.ts`
+- Local release pipeline added (`build/local-release.sh`) — Linux builds locally, darwin and
+  win32 via Actions; win32 cross-compile via MinGW auto-detected if `gcc-mingw` is installed
+
 ## [0.15.0] - 2026-04-14
 
 ### Performance — local LLM inference

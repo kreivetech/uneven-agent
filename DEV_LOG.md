@@ -929,6 +929,48 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Release v0.16.0
+
+### Contexto
+Bump de versão após múltiplas sessões de audit e correção realizadas em 2026-04-15.
+Todas as funcionalidades core auditadas: init, scan, fix/autofix, ask, askf, index,
+engine, malware scanner, security analyzer, pentest, data analyst, logger, error parser,
+CLI pipeline, CI/CD. Sem regressões — `cargo check` e `npx tsc --noEmit` retornam exit 0.
+
+### Escopo do release
+
+| Categoria | Sessões | Bugs corrigidos |
+|---|---|---|
+| NAPI streaming inference | 1 | feat: llm_infer_stream, llmInferStream, streaming ask |
+| PendingDiffs protocol | 1 | feat: autoFix=false posting diffs, diff command |
+| autoFix pipeline P0+P1 | 1 | 5 bugs (serialização, lock, checksum, early-return, debounce) |
+| Malware scanner | 2 | 9 + 3 bugs |
+| Pentest & security analyzer | 1 | 8 bugs |
+| Terminal watch engine | 1 | 9 bugs |
+| Data analyst & document intel | 2 | 12 bugs |
+| Logger & error parser | 1 | 7 bugs |
+| CLI commands (init/scan/ask/askf/index) | 4 | 17 bugs |
+| CI/CD pipeline | 1 | 5 bugs |
+| Fix/autofix/diff audit | 1 | 5 bugs |
+
+### Arquivos de versão bumped
+
+| Arquivo | De | Para |
+|---|---|---|
+| `package.json` | 0.15.0 | 0.16.0 |
+| `Cargo.toml` (workspace) | 0.15.0 | 0.16.0 |
+| `crates/uneven-core/src/api/napi_api.rs` | 0.15.0 | 0.16.0 |
+| `src/domain/entities/session.ts` | 0.15.0 | 0.16.0 |
+| `src/application/analysis/sbom-generator.ts` | 0.15.0 | 0.16.0 |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| (pendente) | `chore(release)` | Bump version to 0.16.0 |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
