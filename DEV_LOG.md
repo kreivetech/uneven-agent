@@ -623,6 +623,39 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · CI/CD Pipeline — audit de bugs
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da pipeline de CI/CD:
+`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/build.yml`,
+`scripts/local-release.sh`, `scripts/postinstall.cjs`.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `local-release.sh` | `wait_actions()` usava `--event=push` mas `release.yml` agora usa `workflow_dispatch` — filtro nunca casava, `ACTIONS_RUN_ID` ficava sempre vazio, loop esgotava 24 tentativas e chamava `die`. Pipeline de release completamente quebrado |
+| P0 | `local-release.sh` | `create_release()` dizia "this triggers the darwin+win32 Actions build" mas trigger `push.tags` estava comentado em `release.yml` — push da tag não disparava nada. Corrigido com instruções de trigger manual |
+| P1 | `ci.yml` | `test` job só `needs: build-rust` — erros de TypeScript não bloqueavam a execução dos testes. CI podia reportar verde com erros de tipo. Adicionado `lint-and-typecheck` ao `needs` |
+| P1 | `ci.yml` / `release.yml` / `build.yml` | Nenhum `timeout-minutes` em nenhum job — runner self-hosted travado bloqueava o runner indefinidamente. Adicionados timeouts: type-check 10min, build-rust 20min, test 15min, uneven-ci 20min, release 30min, verify 5min |
+| P2 | `ci.yml` | `uneven-ci` não dependia de `test` — análise rodava com testes falhando. Adicionado `test` ao `needs` |
+| P2 | `postinstall.cjs` | 6 linhas do banner com largura errada (3 com +3 chars, 1 com -1, 1 com -4) — borda direita `║` desalinhada para todos os usuários que instalam o pacote. Corrigidas para 62 chars de conteúdo interior |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `89b6c7f` | `fix(local-release)` | Fix wait_actions for workflow_dispatch trigger |
+| `3655685` | `fix(ci)` | Add lint-and-typecheck to test job dependencies |
+| `cfcd167` | `fix(ci/release/build)` | Add timeout-minutes to all jobs and fix uneven-ci dependency |
+| `c8ac7b2` | `fix(postinstall)` | Correct banner box alignment |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
