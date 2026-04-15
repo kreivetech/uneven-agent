@@ -963,8 +963,6 @@ export class Uneven extends EventEmitter {
             this.emitEvent('error-detected', error)
 
             if (error.file && error.line) {
-              const autoFix = (this.config.watch as any)?.autoFix ?? true
-              const confirmBeforeFix = (this.config.watch as any)?.confirmBeforeFix ?? false
               const fixKey = `${error.file}:${error.line}`
 
               // Both paths use the same 500 ms debounce. Without debounce on
