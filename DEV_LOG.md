@@ -967,7 +967,7 @@ CLI pipeline, CI/CD. Sem regressões — `cargo check` e `npx tsc --noEmit` reto
 
 | Hash | Escopo | Descrição |
 |---|---|---|
-| (pendente) | `chore(release)` | Bump version to 0.16.0 |
+| `322ec75` | `chore(release)` | Bump version to 0.16.0 and update CHANGELOG |
 
 ---
 
