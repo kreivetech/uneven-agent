@@ -29,6 +29,11 @@ export class ProcessLock {
   private lockPath: string
   private held = false
 
+  /** Stored handler references so a second acquire() can remove the first set. */
+  private exitHandler:    (() => void) | null = null
+  private sigintHandler:  (() => void) | null = null
+  private sigtermHandler: (() => void) | null = null
+
   constructor(projectRoot: string = process.cwd()) {
     this.lockPath = path.join(projectRoot, '.uneven', 'uneven.lock')
   }
@@ -42,6 +47,9 @@ export class ProcessLock {
   acquire(command: string): LockData | null {
     fs.mkdirSync(path.dirname(this.lockPath), { recursive: true })
 
+    // Remove stale lock before attempting atomic creation.
+    // A live-process check here avoids spending an O_EXCL open only to fail
+    // with EEXIST when the file was created by a healthy process.
     if (fs.existsSync(this.lockPath)) {
       const existing = this.readLock()
 
@@ -59,24 +67,51 @@ export class ProcessLock {
       command,
       startedAt: new Date().toISOString(),
     }
+    const content = JSON.stringify(data, null, 2)
 
     try {
-      // O_EXCL flag would be ideal but isn't available in writeFileSync;
-      // this window is small enough for single-user developer workflows
-      fs.writeFileSync(this.lockPath, JSON.stringify(data, null, 2), 'utf8')
+      // O_CREAT | O_EXCL makes the file creation atomic: if another process
+      // wins the TOCTOU race between the existsSync check above and this open,
+      // the OS returns EEXIST and we treat it the same as the "lock held" path.
+      const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY
+      const fd = fs.openSync(this.lockPath, flags, 0o600)
+      try {
+        fs.writeSync(fd, content)
+      } finally {
+        fs.closeSync(fd)
+      }
+
       this.held = true
-
-      // Ensure lock is always released when process exits (even on Ctrl+C).
-      // Use once() so repeated acquire() calls (e.g. in tests) do not stack
-      // duplicate handlers — each new acquisition replaces the previous one.
-      process.once('exit',   () => this.release())
-      process.once('SIGINT',  () => { this.release(); process.exit(130) })
-      process.once('SIGTERM', () => { this.release(); process.exit(143) })
-
+      this.registerSignalHandlers()
       return null  // success
-    } catch (err) {
+    } catch (err: any) {
+      if (err.code === 'EEXIST') {
+        // Another process created the file in the TOCTOU window — check if live
+        const owner = this.readLock()
+        if (owner && this.isAlive(owner.pid)) return owner
+        // Owner is dead — proceed without a lock (non-fatal for single-user workflows)
+      }
       return null  // could not write lock — proceed without one (non-fatal)
     }
+  }
+
+  /**
+   * Register SIGINT/SIGTERM/exit handlers, removing any previous handlers this
+   * instance registered so repeated acquire() calls (e.g. in tests) do not
+   * accumulate duplicate entries on the process emitter.
+   */
+  private registerSignalHandlers(): void {
+    if (this.exitHandler)    process.removeListener('exit',    this.exitHandler)
+    if (this.sigintHandler)  process.removeListener('SIGINT',  this.sigintHandler)
+    if (this.sigtermHandler) process.removeListener('SIGTERM', this.sigtermHandler)
+
+    this.exitHandler    = () => this.release()
+    this.sigintHandler  = () => { this.release(); process.exit(130) }
+    this.sigtermHandler = () => { this.release(); process.exit(143) }
+
+    process.once('exit',    this.exitHandler)
+    process.once('SIGINT',  this.sigintHandler)
+    process.once('SIGTERM', this.sigtermHandler)
   }
 
   /**
