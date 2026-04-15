@@ -188,8 +188,14 @@ export async function storeDocumentsBatch(
   if (!nativeBinding) throw new Error('Native binding not available')
   if (docIds.length === 0) return
   try {
-    // Single NAPI round-trip + single RwLock::write() for all chunks
-    await nativeBinding.storeDocumentsBatch(docIds, docPaths, docContents, docTypes, embeddings)
+    // Single NAPI round-trip + single RwLock::write() for all chunks.
+    // Scale timeout with batch size — each document adds Rust-side work.
+    const timeoutMs = LLM_EMBED_TIMEOUT_MS * Math.min(4, Math.ceil(docIds.length / 50) + 1)
+    await withTimeout(
+      nativeBinding.storeDocumentsBatch(docIds, docPaths, docContents, docTypes, embeddings) as Promise<void>,
+      timeoutMs,
+      'storeDocumentsBatch',
+    )
   } catch (error) {
     throw new Error(`Failed to batch store documents: ${error}`)
   }
