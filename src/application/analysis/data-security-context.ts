@@ -297,7 +297,7 @@ export class DataSecurityContext {
 
     const lines = [
       'SECURITY RULES — you MUST follow these unconditionally:',
-      '- NEVER SELECT: ' + exactCols.slice(0, 30).join(', '),
+      '- NEVER SELECT: ' + exactCols.join(', '),
       wildcards.length > 0
         ? '- NEVER SELECT any column whose name ends with: ' + wildcards.map(w => w.slice(1)).join(', ')
         : '',
