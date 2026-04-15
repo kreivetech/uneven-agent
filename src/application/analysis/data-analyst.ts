@@ -313,7 +313,11 @@ Suggestions:`
     const result: TableSchema[] = []
 
     for (const { name } of tables) {
-      const cols = await this.connection.raw(`PRAGMA table_info(${name})`)
+      // Double-quote the table name and escape any embedded double-quotes
+      // (SQLite identifier quoting: "" → literal ") to prevent malformed
+      // PRAGMA calls if a table name contains special characters.
+      const quotedName = `"${name.replace(/"/g, '""')}"`
+      const cols = await this.connection.raw(`PRAGMA table_info(${quotedName})`)
       const countRes = await this.connection.raw(`SELECT COUNT(*) AS cnt FROM "${name}"`)
       const rowCount = countRes[0]?.cnt ?? 0
 
