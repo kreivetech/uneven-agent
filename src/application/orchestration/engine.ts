@@ -854,12 +854,13 @@ export class Uneven extends EventEmitter {
       let response: string
 
       if (provider === 'local') {
-        const threads = this.config.brain?.local?.threads ?? 4
+        const threads     = this.config.brain?.local?.threads ?? 4
+        const temperature = this.config.brain?.temperature    ?? 0.0
         if (onToken) {
-          const result = await llmInferStream(fullPrompt, onToken, maxTokens, threads)
+          const result = await llmInferStream(fullPrompt, onToken, maxTokens, threads, temperature)
           response = result.content
         } else {
-          const result = await llmInfer(fullPrompt, maxTokens, threads)
+          const result = await llmInfer(fullPrompt, maxTokens, threads, temperature)
           response = result.content
         }
       } else {
