@@ -546,6 +546,46 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Document Intel — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de document intel / data analyst:
+`cli/commands/analyze.ts`, `application/analysis/data-analyst.ts`, `application/analysis/excel-exporter.ts`,
+`application/analysis/dashboard-generator.ts`, `application/analysis/report-packager.ts`,
+`application/analysis/data-security-context.ts`, `application/analysis/llm-security-reviewer.ts`,
+`application/development/analyst-job-manager.ts`, `infrastructure/io/db-loader.ts`.
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `excel-exporter.ts` | `require('exceljs')` em projeto com `"type": "module"` lança `ReferenceError: require is not defined`; substituído por `import('exceljs')` dinâmico com destructure do `default` export |
+| P0 | `dashboard-generator.ts` | XSS no HTML gerado: `JSON.stringify` não escapa `</script>`, permitindo que valores do banco terminem prematuramente o bloco `<script>` e injetem código |
+| P1 | `llm-security-reviewer.ts` | Precedência de operadores: `p1 && x \|\| y` avaliava como `(p1 && x) \|\| y`; strings base64 com `=` entravam no branch de preservação de label em vez do branch de mascaramento — segredos não redactados |
+| P1 | `data-analyst.ts` | `PRAGMA table_info(${name})` sem quotes — nome de tabela com `"` ou caracteres especiais gera PRAGMA malformado; corrigido com `"${name.replace(/"/g, '""')}"` |
+| P1 | `report-packager.ts` | `execSync` bloqueava o event loop por até 5 min durante build `pkg`; paths interpolados na string de comando permitiam shell injection — substituído por `execFile` async com array de argumentos |
+| P2 | `analyze.ts` | `createJob(id, analyst.getDbType() \|\| 'unknown', ...)` passava o dialecto (e.g. `'postgresql'`) no campo `dbUrl`, corrompendo o estado persistido do job |
+| P2 | `data-security-context.ts` | Regex wildcard `\w+${suffix}\b` exige ao menos 1 char antes do sufixo — colunas com nome exatamente igual ao sufixo (e.g. `_password`) não eram detectadas no `auditSQL`; `\w+` → `\w*` |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `1f5e30f` | `fix(excel-exporter)` | Replace require() with ESM-compatible import() |
+| `e42aa8a` | `fix(dashboard-generator)` | Escape `</script>` in JSON chart data to prevent XSS |
+| `1ef3818` | `fix(llm-security-reviewer)` | Correct operator precedence in sanitizeContext |
+| `2ed7c1a` | `fix(data-analyst)` | Quote table name in SQLite PRAGMA table_info call |
+| `b2cbfba` | `fix(report-packager)` | Replace execSync with async execFile and fix shell injection |
+| `67415bf` | `fix(analyze)` | Pass dbUrl (not dbType) to jobManager.createJob |
+| `67285af` | `fix(data-security-context)` | Fix wildcard column regex to match single-segment names |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
