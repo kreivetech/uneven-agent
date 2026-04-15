@@ -1,41 +1,18 @@
 name: Release (darwin + win32 builds)
 
-# PAUSED — GitHub Actions free tier exhausted.
-# Trigger changed to manual (workflow_dispatch) to prevent queuing on tag push.
+# Triggered automatically when a version tag is pushed.
+# Builds darwin-x64, darwin-arm64, and win32-x64 native binaries and
+# uploads them as artifacts to be collected by local-release.sh.
 #
-# To re-enable automatic darwin builds when Actions is available:
-#   1. Restore the push trigger below
-#   2. Remove workflow_dispatch (or keep both)
-#
-# on:
-#   push:
-#     tags:
-#       - 'v*'
-#
-# Current local build coverage:
-#   linux-x64    ✓ local (native)
-#   linux-arm64  ✓ local (aarch64 cross-compile)
-#   win32-x64    ✗ pending (NAPI requires libnode.dll — MSVC/Windows only)
-#   darwin-x64   ✗ pending (macOS hardware required)
-#   darwin-arm64 ✗ pending (macOS hardware required)
-#
-# When ready to add darwin binaries to an existing release:
-#   1. Trigger this workflow manually via GitHub UI or:
-#      gh workflow run release.yml --ref vX.Y.Z
-#   2. Download artifacts and upload to the release:
-#      gh run download <run-id> --name prebuild-darwin-x64 --dir prebuilds/darwin-x64
-#      gh run download <run-id> --name prebuild-darwin-arm64 --dir prebuilds/darwin-arm64
-#      gh release upload vX.Y.Z prebuilds/darwin-x64/uneven_core.node#darwin-x64.node \
-#                                prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node
-#   3. Republish npm with darwin included:
-#      npm publish --access public
+# Linux builds are handled locally by scripts/local-release.sh.
+# That script: builds linux-x64 + linux-arm64, creates the GitHub Release,
+# pushes the tag (which triggers this workflow), waits for it to complete,
+# downloads the artifacts, uploads them to the release, then npm-publishes.
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag to build darwin binaries for (e.g. v0.15.0)'
-        required: true
+  push:
+    tags:
+      - 'v*'
 
 jobs:
   build-remote:
@@ -60,8 +37,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
