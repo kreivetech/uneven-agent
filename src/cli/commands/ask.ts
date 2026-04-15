@@ -41,19 +41,28 @@ export async function askCommand(
       }
     })
 
-    let fullAnswer = ''
+    let streamingStarted = false
     const answer = await uneven.ask(question, (token) => {
       if (spinner.isSpinning) {
         spinner.stop()
         blank()
         console.log(t.dim('  ┌─ Response'))
+        process.stdout.write(t.dim('  │  '))
+        streamingStarted = true
       }
-      process.stdout.write(t.dim('  │  ') + t.crystal(token) + '\n')
-      fullAnswer += token
+      // Tokens flow inline; handle embedded newlines by repeating the border prefix
+      const parts = token.split('\n')
+      for (let i = 0; i < parts.length; i++) {
+        if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
+        process.stdout.write(t.crystal(parts[i]))
+      }
     })
 
-    if (spinner.isSpinning) {
-      spinner.stop()
+    if (streamingStarted) {
+      process.stdout.write('\n')
+      console.log(t.dim('  └─ Done'))
+    } else {
+      if (spinner.isSpinning) spinner.stop()
       blank()
       console.log(t.dim('  ┌─ Question'))
       console.log(t.dim('  │  ') + t.accent(question))
@@ -63,8 +72,6 @@ export async function askCommand(
       for (const line of answer.split('\n')) {
         console.log('     ' + t.crystal(line))
       }
-    } else {
-      console.log(t.dim('  └─ Done'))
     }
 
     guardian.stop()
