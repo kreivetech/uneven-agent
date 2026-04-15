@@ -656,6 +656,48 @@ Análise criteriosa (senior engineer + QA) da pipeline de CI/CD:
 
 ---
 
+## Sessão — 2026-04-15 · Local LLM — audit de bugs
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade de LLM local e provedores externos:
+`src/infrastructure/adapters/bridge.ts`, `src/infrastructure/adapters/external-providers.ts`,
+`src/infrastructure/utils/timeout.ts`, `src/cli/commands/init.ts`.
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `bridge.ts` | `retrievalSearch` sem `withTimeout` — única operação NAPI crítica sem proteção; podia travar o processo indefinidamente |
+| P0 | `bridge.ts` | `storeDocumentsBatch` sem `withTimeout` — indexações grandes podiam travar indefinidamente; timeout agora escala com tamanho do batch |
+| P1 | `bridge.ts` | `llmInfer`: `JSON.parse(raw)` relançado pelo `catch` externo como erro genérico, perdendo o conteúdo real retornado pelo Rust — inner try/catch agora inclui `raw` na mensagem |
+| P0 | `external-providers.ts` | `DEFAULT_MODELS.openai: 'gpt-5.4-mini'` — modelo inexistente; retornava HTTP 404 em toda chamada. Corrigido para `'gpt-4o-mini'` |
+| P1 | `external-providers.ts` | OpenAI streaming: `break` no `[DONE]` só saía do `for` interno; `while(true)` externo continuava lendo chunks após o fim da stream. Corrigido com flag `streamDone` |
+| P1 | `external-providers.ts` | Ollama `AbortSignal.timeout(60_000)` — inferência local em CPU facilmente excede 60 s para respostas longas. Aumentado para 600 s |
+| P2 | `external-providers.ts` | Gemini API key no query string (`?key=...`) — exposta em logs HTTP, proxies e devtools. Movida para header `X-Goog-Api-Key` |
+| P2 | `external-providers.ts` | Gemini streaming: `buffer[i-1] !== '\\'` falha para `\\` antes de `"` (backslash escapado). Corrigido contando paridade de backslashes consecutivos |
+| P2 | `init.ts` | `downloadFile`: `writer.write()` sem controle de backpressure — para o modelo LLaMA (~1.4 GB) a fila interna do stream crescia sem limite se o disco fosse mais lento que a rede |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `b2750a3` | `fix(bridge)` | Add withTimeout to retrievalSearch |
+| `7e6f560` | `fix(bridge)` | Add scaled withTimeout to storeDocumentsBatch |
+| `a13e050` | `fix(bridge)` | Preserve raw Rust output on llmInfer JSON parse failure |
+| `19492ed` | `fix(providers)` | Correct default OpenAI model name |
+| `8b6e01c` | `fix(providers)` | Stop OpenAI stream reader on [DONE] sentinel |
+| `22d9583` | `fix(providers)` | Raise Ollama AbortSignal timeout to 10 minutes |
+| `6aabe61` | `fix(providers)` | Move Gemini API key from URL to X-Goog-Api-Key header |
+| `2460db2` | `fix(providers)` | Fix Gemini streaming escape check for double backslash |
+| `95537fa` | `fix(init)` | Respect backpressure when writing downloaded model files |
+
+### Pendente / próximas sessões
+- Streaming de tokens via NAPI `ThreadsafeFunction`
+- Verificar CI/CD quando Actions resetar
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
