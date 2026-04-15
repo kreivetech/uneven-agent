@@ -300,13 +300,13 @@ export class ExternalProviders {
     if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
 
     const action = onToken ? 'streamGenerateContent' : 'generateContent'
-    const endpoint = `https://generativelanguage.googleapis.com/v1/models/${model}:${action}?key=${apiKey}`
+    const endpoint = `https://generativelanguage.googleapis.com/v1/models/${model}:${action}`
     this.logger.debug(`Gemini: POST models/${model}:${action}`)
 
     const res = await fetch(endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(60_000),
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': apiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
