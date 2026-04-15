@@ -396,7 +396,7 @@ export class ExternalProviders {
 
     const res = await fetch(endpoint, {
       method: 'POST',
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(600_000), // 10 min — local inference varies widely by hardware
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
