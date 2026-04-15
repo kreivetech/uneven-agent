@@ -79,7 +79,7 @@ function parseTypeScriptErrors(lines: string[]): ParsedError[] {
         column: parseInt(colNum),
         message,
         code,
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -174,7 +174,7 @@ function parsePythonErrors(lines: string[]): ParsedError[] {
           column: 0,
           message: errorMsg?.trim() || errorLine,
           code: errorType?.trim() || 'PythonError',
-          context: getContext(lines, parseInt(lineNum)),
+          context: getContext(lines, i),
           fullOutput: `${line}\n${errorLine}`,
         })
       }
@@ -220,7 +220,7 @@ function parseGoErrors(lines: string[]): ParsedError[] {
         column: parseInt(colNum),
         message,
         code,
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -262,7 +262,7 @@ function parseJavaErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code,
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
       continue
@@ -293,7 +293,7 @@ function parseJavaErrors(lines: string[]): ParsedError[] {
         column: 0,
         message: exMessage || exceptionType,
         code: exceptionType.split('.').pop() || 'JAVA_RUNTIME',
-        context: getContext(lines, lineNum),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -350,7 +350,7 @@ function parsePHPErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code,
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -389,7 +389,7 @@ function parseRubyErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code,
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
       continue
@@ -408,7 +408,7 @@ function parseRubyErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code: 'SyntaxError',
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -436,7 +436,7 @@ function parseCobolErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code: 'COBOL_ERR',
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -464,7 +464,7 @@ function parseAssemblyErrors(lines: string[]): ParsedError[] {
         column: 0,
         message,
         code: 'ASM_ERR',
-        context: getContext(lines, parseInt(lineNum)),
+        context: getContext(lines, i),
         fullOutput: line,
       })
     }
@@ -511,11 +511,18 @@ function parseGenericErrors(lines: string[]): ParsedError[] {
 }
 
 /**
- * Get surrounding context lines from terminal output
+ * Get surrounding context lines from terminal output.
+ *
+ * @param lines   - The terminal output split into lines.
+ * @param lineIdx - 0-based index of the matched error line within `lines`.
+ *                  Callers must pass the loop variable `i`, NOT the source
+ *                  file line number. Using the source line number (e.g. 847)
+ *                  to index a 30-line terminal output always produced an empty
+ *                  or out-of-range slice — useless context.
  */
-function getContext(lines: string[], lineNum: number, contextLines = 2): string[] {
-  const start = Math.max(0, lineNum - 1 - contextLines)
-  const end = Math.min(lines.length, lineNum + contextLines)
+function getContext(lines: string[], lineIdx: number, contextLines = 2): string[] {
+  const start = Math.max(0, lineIdx - contextLines)
+  const end = Math.min(lines.length, lineIdx + contextLines + 1)
 
   return lines.slice(start, end)
 }
