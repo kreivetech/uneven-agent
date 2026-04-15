@@ -247,7 +247,11 @@ export async function retrievalSearch(
   try {
     // Rust now returns a NapiRetrievalResult object directly — no JSON round-trip.
     // scores come back as f64 (number[]) matching the existing contract.
-    return await nativeBinding.retrievalSearch(embedding, topK)
+    return await withTimeout(
+      nativeBinding.retrievalSearch(embedding, topK) as Promise<{ documents: string[]; scores: number[] }>,
+      LLM_EMBED_TIMEOUT_MS,
+      'retrievalSearch',
+    )
   } catch (error) {
     throw new Error(`Failed to search vector store: ${error}`)
   }
