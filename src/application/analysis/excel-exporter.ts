@@ -30,8 +30,7 @@ export class ExcelExporter {
    * Export a single query result to an xlsx file.
    */
   async exportSingle(result: QueryResult, options: ExportOptions): Promise<ExportResult> {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const ExcelJS: any = await Promise.resolve().then(() => require('exceljs')).catch(() => {
+    const { default: ExcelJS }: any = await import('exceljs').catch(() => {
       throw new Error('exceljs not installed. Run: npm install exceljs')
     })
     const wb: any = new ExcelJS.Workbook()
@@ -58,8 +57,7 @@ export class ExcelExporter {
     results: Array<{ result: QueryResult; sheetName: string }>,
     options: ExportOptions
   ): Promise<ExportResult> {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const ExcelJS: any = await Promise.resolve().then(() => require('exceljs')).catch(() => {
+    const { default: ExcelJS }: any = await import('exceljs').catch(() => {
       throw new Error('exceljs not installed. Run: npm install exceljs')
     })
     const wb: any = new ExcelJS.Workbook()
