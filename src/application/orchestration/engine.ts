@@ -1250,10 +1250,12 @@ export class Uneven extends EventEmitter {
    * Returns true → apply, false → skip.
    */
   private async promptUserConfirmFix(suggestion: any): Promise<boolean> {
-    // Non-interactive environment: auto-approve (same as confirmBeforeFix=false)
+    // Non-interactive environment: skip the fix. autoFix=false means the user
+    // explicitly requires approval before any write — auto-approving in a
+    // non-TTY context (Docker, piped input, CI) contradicts that contract.
     if (!process.stdin.isTTY) {
-      this.logger.debug('Fix: stdin not TTY — auto-approving in non-interactive mode')
-      return true
+      this.logger.debug('Fix: stdin not TTY — skipping fix, approval required but unavailable')
+      return false
     }
 
     const { createInterface } = await import('readline/promises')
