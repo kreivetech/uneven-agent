@@ -22,6 +22,12 @@ export interface WatcherEvent {
   data: any
 }
 
+/** Maximum bytes kept in the rolling stdout/stderr buffers per process run. */
+const MAX_OUTPUT_BUFFER = 100 * 1024  // 100 KB
+/** A process that runs longer than this without crashing is considered stable;
+ *  restartCount is reset so the next crash gets a fresh quota of retries. */
+const STABLE_AFTER_MS = 30_000  // 30 seconds
+
 export class ProcessWatcher {
   private process: ChildProcess | null = null
   private logger: Logger
@@ -31,6 +37,8 @@ export class ProcessWatcher {
   private listeners: Map<string, Set<(event: WatcherEvent) => void>> = new Map()
   /** Pending restart timer — stored so stop() can cancel it before it fires. */
   private restartTimer: NodeJS.Timeout | null = null
+  /** Stability timer — resets restartCount after STABLE_AFTER_MS of uptime. */
+  private stableTimer: NodeJS.Timeout | null = null
 
   constructor(options: WatcherOptions, logger: Logger) {
     this.options = options
@@ -68,6 +76,11 @@ export class ProcessWatcher {
     if (this.restartTimer) {
       clearTimeout(this.restartTimer)
       this.restartTimer = null
+    }
+
+    if (this.stableTimer) {
+      clearTimeout(this.stableTimer)
+      this.stableTimer = null
     }
 
     if (this.process) {
@@ -131,6 +144,19 @@ export class ProcessWatcher {
 
       this.emitEvent('start', { command: this.options.command })
 
+      // Start stability timer — if the process survives STABLE_AFTER_MS without
+      // crashing, reset restartCount so a future crash gets a fresh retry quota.
+      if (this.stableTimer) clearTimeout(this.stableTimer)
+      this.stableTimer = setTimeout(() => {
+        this.stableTimer = null
+        if (this.restartCount > 0) {
+          this.restartCount = 0
+          this.logger.debug(`Process: stable for ${STABLE_AFTER_MS / 1000}s — restart counter reset`)
+        }
+      }, STABLE_AFTER_MS)
+
+      // Rolling output buffers — capped at MAX_OUTPUT_BUFFER to prevent
+      // unbounded memory growth in long-running processes (hours of verbose output).
       let stdoutBuffer = ''
       let stderrBuffer = ''
 
@@ -138,6 +164,9 @@ export class ProcessWatcher {
       this.process.stdout?.on('data', (data: Buffer) => {
         const text = data.toString()
         stdoutBuffer += text
+        if (stdoutBuffer.length > MAX_OUTPUT_BUFFER) {
+          stdoutBuffer = stdoutBuffer.slice(stdoutBuffer.length - MAX_OUTPUT_BUFFER)
+        }
 
         this.logger.debug(`Process stdout: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stdout', data: text })
@@ -155,6 +184,9 @@ export class ProcessWatcher {
       this.process.stderr?.on('data', (data: Buffer) => {
         const text = data.toString()
         stderrBuffer += text
+        if (stderrBuffer.length > MAX_OUTPUT_BUFFER) {
+          stderrBuffer = stderrBuffer.slice(stderrBuffer.length - MAX_OUTPUT_BUFFER)
+        }
 
         this.logger.debug(`Process stderr: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stderr', data: text })
@@ -197,6 +229,13 @@ export class ProcessWatcher {
    * Attempt to restart the process
    */
   private attemptRestart(): void {
+    // Process crashed before stabilizing — cancel the stability timer so it
+    // does not reset restartCount while we are mid-restart sequence.
+    if (this.stableTimer) {
+      clearTimeout(this.stableTimer)
+      this.stableTimer = null
+    }
+
     const maxRestarts = this.options.maxRestarts || 3
 
     if (this.restartCount < maxRestarts) {
