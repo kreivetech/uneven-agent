@@ -341,14 +341,27 @@ Suggestions:`
     const result: TableSchema[] = []
 
     for (const col of collections) {
-      const sample = await db.collection(col.name).findOne({})
       const count = await db.collection(col.name).estimatedDocumentCount()
-      const columns: ColumnInfo[] = sample
-        ? Object.entries(sample).map(([k, v]) => ({
-            name: k,
-            type: Array.isArray(v) ? 'array' : typeof v,
-            nullable: true,
-          }))
+
+      // Sample up to 20 documents to build a union of all field names and
+      // types. A single findOne() misses fields that only appear in some
+      // documents, and returns a near-empty schema for heterogeneous collections.
+      const samples: Record<string, unknown>[] = await db
+        .collection(col.name)
+        .find({})
+        .limit(20)
+        .toArray()
+
+      // Build a field→type map; last-seen type wins on conflicts
+      const fieldMap = new Map<string, string>()
+      for (const doc of samples) {
+        for (const [k, v] of Object.entries(doc)) {
+          fieldMap.set(k, Array.isArray(v) ? 'array' : typeof v)
+        }
+      }
+
+      const columns: ColumnInfo[] = fieldMap.size > 0
+        ? Array.from(fieldMap.entries()).map(([name, type]) => ({ name, type, nullable: true }))
         : [{ name: '_id', type: 'ObjectId', nullable: false }]
 
       result.push({ name: col.name, columns, rowCount: count })
