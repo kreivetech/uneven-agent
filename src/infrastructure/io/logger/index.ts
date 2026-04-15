@@ -142,10 +142,13 @@ export class Logger {
    */
   private getTimestamp(): string {
     const now = new Date()
-    const hours = String(now.getHours()).padStart(2, '0')
+    const date  = now.toISOString().split('T')[0]           // YYYY-MM-DD
+    const hours   = String(now.getHours()).padStart(2, '0')
     const minutes = String(now.getMinutes()).padStart(2, '0')
     const seconds = String(now.getSeconds()).padStart(2, '0')
-    return `${hours}:${minutes}:${seconds}`
+    // Include date so log entries remain unambiguous across midnight and are
+    // directly correlatable with git history, CI timestamps, and system logs.
+    return `${date} ${hours}:${minutes}:${seconds}`
   }
 
   /**
