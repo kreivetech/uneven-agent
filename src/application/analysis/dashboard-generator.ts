@@ -262,12 +262,16 @@ function buildChartSection(result: QueryResult, chartType: ChartType): string {
     }))
   }
 
-  const chartData = JSON.stringify({
+  // Escape </script> inside JSON to prevent premature termination of the
+  // surrounding <script> block when database values contain that sequence.
+  const escapeScript = (json: string) => json.replace(/<\/script>/gi, '<\\/script>')
+
+  const chartData = escapeScript(JSON.stringify({
     labels: chartType === 'scatter' ? undefined : labels,
     datasets,
-  })
+  }))
 
-  const chartOptions = JSON.stringify({
+  const chartOptions = escapeScript(JSON.stringify({
     responsive: true,
     plugins: {
       legend: { labels: { color: '#94a3b8' } },
@@ -277,7 +281,7 @@ function buildChartSection(result: QueryResult, chartType: ChartType): string {
       x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
       y: { ticks: { color: '#64748b' }, grid: { color: '#334155' } },
     },
-  })
+  }))
 
   return `<canvas id="mainChart"></canvas>
 <script>
