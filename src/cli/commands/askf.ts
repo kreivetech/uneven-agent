@@ -187,8 +187,9 @@ export async function askfCommand(
         const safeFilename = path.normalize(file.filename).replace(/^(\.\.(\/|\\|$))+/, '')
         const filePath = path.resolve(process.cwd(), safeFilename)
         
-        // Ensure path is still within process.cwd()
-        if (!filePath.startsWith(process.cwd())) {
+        // Ensure path is still within process.cwd().
+        // Append sep so "/tmp/proj" does not accept "/tmp/proj-evil/".
+        if (!filePath.startsWith(process.cwd() + path.sep)) {
           console.log(t.rust('  ⚠  ') + t.dim(`Skipping unsafe path: ${file.filename}`))
           continue
         }
