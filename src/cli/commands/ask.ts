@@ -79,6 +79,7 @@ export async function askCommand(
   } catch (error) {
     if (spinner.isSpinning) spinner.fail(t.rust('Ask failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    guardian.stop()
     process.exit(1)
   }
 }
