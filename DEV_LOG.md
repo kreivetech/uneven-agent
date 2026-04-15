@@ -874,6 +874,33 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Scan command — audit de bugs sutis e alto risco
+
+### Contexto
+Análise criteriosa (senior engineer + QA) da funcionalidade `uneven-ai scan`:
+`cli/commands/scan.ts`, `application/analysis/malware-scanner.ts`,
+`application/analysis/supply-chain-auditor.ts`.
+Sem mudança de objetivo — apenas correções de bugs existentes.
+
+### Bugs identificados e corrigidos
+
+| Prioridade | Arquivo | Bug |
+|---|---|---|
+| P0 | `malware-scanner.ts` | `levenshtein(depName, similar)` chamado na string de `explanation` do typosquatting — função não existe no scope (removida na sessão de audit anterior, chamada esquecida). `ReferenceError` em runtime em qualquer projeto com typosquat detectado. Corrigido: `editDistance(depName, similar)` |
+| P1 | `scan.ts` | `spinner.stop()` — spinner desaparecia silenciosamente ao terminar o scan, sem feedback de conclusão. Corrigido: `spinner.succeed('Scan complete')` |
+| P2 | `cli/index.ts` | Help text de `--report` dizia `.uneven/` mas relatórios são salvos em `uneven-reports/malware-scans/`. Corrigido. |
+
+**Nota sobre P0:** o erro era mascarado pela saída do tsc porque `diff.ts` tem erros de parsing que saturam o output — `grep -v diff.ts` mostrava vazio. Confirmado com `tsc --noEmit --strict src/application/analysis/malware-scanner.ts`.
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `14d66e7` | `fix(scanner)` | Replace levenshtein call with editDistance in typosquatting explanation |
+| `4bd8c50` | `fix(scan)` | Succeed spinner on scan completion and correct --report help text |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
