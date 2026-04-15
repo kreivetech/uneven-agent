@@ -476,23 +476,29 @@ function parseGenericErrors(lines: string[]): ParsedError[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
 
-    // Match: ERROR: or FATAL: or similar
-    if (line.match(/^\s*(ERROR|FATAL|WARN):\s+(.+)$/i)) {
-      const match = line.match(/^\s*(ERROR|FATAL|WARN):\s+(.+)$/i)
+    // Match: ERROR: or FATAL: or WARN: or similar
+    const match = line.match(/^\s*(ERROR|FATAL|WARN):\s+(.+)$/i)
+    if (match) {
+      // Map to the valid ParsedError severity union.
+      // 'FATAL'.toLowerCase() === 'fatal' and 'WARN'.toLowerCase() === 'warn' —
+      // neither is a valid member of 'error'|'warning'|'info', so the previous
+      // `as` cast silently produced wrong runtime values that never matched
+      // downstream severity checks.
+      const keyword = match[1].toUpperCase()
+      const severity: ParsedError['severity'] =
+        keyword === 'WARN' ? 'warning' : 'error'
 
-      if (match) {
-        errors.push({
-          type: 'unknown',
-          severity: match[1].toLowerCase() as 'error' | 'warning',
-          file: 'unknown',
-          line: 0,
-          column: 0,
-          message: match[2],
-          code: match[1],
-          context: [line],
-          fullOutput: line,
-        })
-      }
+      errors.push({
+        type: 'unknown',
+        severity,
+        file: 'unknown',
+        line: 0,
+        column: 0,
+        message: match[2],
+        code: match[1],
+        context: [line],
+        fullOutput: line,
+      })
     }
   }
 
