@@ -698,6 +698,66 @@ Sem mudança de objetivo — apenas correções de bugs existentes.
 
 ---
 
+## Sessão — 2026-04-15 · Streaming NAPI — ThreadsafeFunction token-by-token
+
+### Contexto
+Implementação da pendência de streaming de tokens via NAPI `ThreadsafeFunction`.
+Antes: `llmInfer` bloqueava até Rust terminar de gerar todos os tokens e
+retornava o texto completo — terminal ficava mudo por 10–30 s.
+Depois: `llmInferStream` entrega cada piece de texto ao JS conforme é gerado.
+
+### Arquitetura implementada
+
+```
+Rust (tokio block_in_place)          Node.js event loop
+─────────────────────────────        ──────────────────
+generate_streaming()                 await llmInferStream()
+  → decode suffix per token              ← onToken("Hello")
+  → on_token.call(Ok(piece),             ← onToken(" world")
+       NonBlocking)           ──→        ← onToken("!")
+  → ...                                  ← resolves with full JSON
+```
+
+- `ThreadsafeFunction<String>` recebida diretamente via `FromNapiValue` (napi v3.8.4)
+- `.call(Ok(piece), NonBlocking)` enfileira callbacks no event loop do Node.js
+- `block_in_place` mantém o tokio worker ocupado sem esgotar o executor
+- O event loop do Node.js processa os callbacks entre seus próprios microtasks
+- `engine.ts ask()`: usa `llmInferStream` quando `onToken` é fornecido, `llmInfer` quando não — externos já faziam o mesmo
+
+### Detalhe: decode incremental
+
+`generate_streaming` decodifica o slice `generated[0..=i]` a cada passo
+e extrai o sufixo `full[prev_len..]`. Isso lida corretamente com:
+- Tokens multi-byte (caracteres Unicode que cruzam fronteiras de token)
+- Subpalavras BPE onde a decodificação individual difere da decodificação conjunta
+- Guard `is_char_boundary` previne panic em sequências parciais
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `infrastructure/llm/inference.rs` | `generate_streaming` (candle) + `run_inference_streaming` (API pública) |
+| `infrastructure/llm/mod.rs` | `infer_with_params_streaming` |
+| `api/napi_api.rs` | `llm_infer_stream` — NAPI binding com `ThreadsafeFunction<String>` |
+| `infrastructure/adapters/bridge.ts` | `llmInferStream` exportada; adapter do Node-callback-style para `(token) => void` |
+| `application/orchestration/engine.ts` | `ask()` usa `llmInferStream` quando `onToken` fornecido no caminho local |
+| `__tests__/__mocks__/bridge.ts` | Mock de `llmInferStream` com entrega token-a-token simulada |
+
+### Commits gerados
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `e49e227` | `feat(inference)` | add generate_streaming and run_inference_streaming |
+| `671aa8d` | `feat(llm)` | add infer_with_params_streaming to llm orchestrator |
+| `30fa997` | `feat(napi)` | expose llm_infer_stream with ThreadsafeFunction callback |
+| `760a11c` | `feat(bridge)` | add llmInferStream and wire into engine.ts ask() |
+| `985c6bd` | `test(mocks)` | add llmInferStream mock that simulates token-by-token delivery |
+
+### Pendente / próximas sessões
+- Verificar CI/CD quando Actions resetar (não há mais pendência — GitHub Pro ativo desde 16/04/2026)
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
