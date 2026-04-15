@@ -59,7 +59,7 @@ jobs:
   test:
     name: Tests
     runs-on: [self-hosted, Linux, X64]
-    needs: build-rust
+    needs: [lint-and-typecheck, build-rust]
 
     steps:
       - uses: actions/checkout@v4
