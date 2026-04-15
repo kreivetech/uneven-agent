@@ -13,6 +13,21 @@ use once_cell::sync::Lazy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
+// ─── Generation parameters ────────────────────────────────────────────────────
+
+/// Parameters controlling a single generation pass.
+///
+/// Passed by reference to `generate` and `generate_streaming` to avoid
+/// exceeding clippy's `too_many_arguments` limit and to make call sites
+/// self-documenting.
+pub struct GenerateParams {
+    pub max_tokens:     usize,
+    pub temperature:    f64,
+    pub top_p:          Option<f64>,
+    pub repeat_penalty: f32,
+    pub max_context:    usize,
+}
+
 // ─── Candle inference (feature = "llm") ──────────────────────────────────────
 
 #[cfg(feature = "llm")]
@@ -88,11 +103,7 @@ mod candle_infer {
     pub fn generate(
         state: &mut LlamaState,
         prompt: &str,
-        max_tokens: usize,
-        temperature: f64,
-        top_p: Option<f64>,
-        repeat_penalty: f32,
-        max_context: usize,
+        p: &super::GenerateParams,
     ) -> anyhow::Result<String> {
         let encoding = state.tokenizer
             .encode(prompt, true)
@@ -103,19 +114,19 @@ mod candle_infer {
         // ── Context-window guard ──────────────────────────────────────────────
         // Keep at most (max_context - max_tokens) prompt tokens.
         // Truncate from the left so the most recent context is preserved.
-        let max_prompt_tokens = max_context.saturating_sub(max_tokens);
+        let max_prompt_tokens = p.max_context.saturating_sub(p.max_tokens);
         if tokens.len() > max_prompt_tokens {
             let excess = tokens.len() - max_prompt_tokens;
             tokens.drain(..excess);
             tracing::warn!(
                 "Inference: prompt truncated by {} tokens to fit max_context={}",
-                excess, max_context
+                excess, p.max_context
             );
         }
 
         // Pre-allocate space for the generated tokens — avoids log(n) reallocations
-        tokens.reserve(max_tokens);
-        let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
+        tokens.reserve(p.max_tokens);
+        let mut generated: Vec<u32> = Vec::with_capacity(p.max_tokens);
 
         // ── Logits processor ─────────────────────────────────────────────────
         // temperature = 0 → Sampling::ArgMax (greedy, identical to previous behaviour)
@@ -124,10 +135,10 @@ mod candle_infer {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .subsec_nanos() as u64;
-        let temp_opt = if temperature < 1e-7 { None } else { Some(temperature) };
-        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, top_p);
+        let temp_opt = if p.temperature < 1e-7 { None } else { Some(p.temperature) };
+        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, p.top_p);
 
-        for step in 0..max_tokens {
+        for step in 0..p.max_tokens {
             if INTERRUPT.load(Ordering::SeqCst) {
                 tracing::warn!("Inference: generation interrupted");
                 break;
@@ -155,9 +166,9 @@ mod candle_infer {
             // Apply to the most recent 64 generated tokens.  Penalising the full
             // prompt would make the model avoid re-using the user's own vocabulary,
             // so we limit the window to generated output only.
-            let last_logits = if repeat_penalty != 1.0 && !generated.is_empty() {
+            let last_logits = if p.repeat_penalty != 1.0 && !generated.is_empty() {
                 let start = generated.len().saturating_sub(64);
-                apply_repeat_penalty(&last_logits, repeat_penalty, &generated[start..])?
+                apply_repeat_penalty(&last_logits, p.repeat_penalty, &generated[start..])?
             } else {
                 last_logits
             };
@@ -190,11 +201,7 @@ mod candle_infer {
     pub fn generate_streaming(
         state: &mut LlamaState,
         prompt: &str,
-        max_tokens: usize,
-        temperature: f64,
-        top_p: Option<f64>,
-        repeat_penalty: f32,
-        max_context: usize,
+        p: &super::GenerateParams,
         on_token: impl Fn(String),
     ) -> anyhow::Result<(String, usize)> {
         let encoding = state.tokenizer
@@ -203,25 +210,25 @@ mod candle_infer {
 
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
 
-        let max_prompt_tokens = max_context.saturating_sub(max_tokens);
+        let max_prompt_tokens = p.max_context.saturating_sub(p.max_tokens);
         if tokens.len() > max_prompt_tokens {
             let excess = tokens.len() - max_prompt_tokens;
             tokens.drain(..excess);
             tracing::warn!(
                 "Inference(stream): prompt truncated by {} tokens to fit max_context={}",
-                excess, max_context
+                excess, p.max_context
             );
         }
 
-        tokens.reserve(max_tokens);
-        let mut generated: Vec<u32> = Vec::with_capacity(max_tokens);
+        tokens.reserve(p.max_tokens);
+        let mut generated: Vec<u32> = Vec::with_capacity(p.max_tokens);
 
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .subsec_nanos() as u64;
-        let temp_opt = if temperature < 1e-7 { None } else { Some(temperature) };
-        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, top_p);
+        let temp_opt = if p.temperature < 1e-7 { None } else { Some(p.temperature) };
+        let mut logits_processor = LogitsProcessor::new(seed, temp_opt, p.top_p);
 
         // Byte offset into the decoded string up to the previous step.
         // Taking `full[prev_len..]` gives the incremental piece without
@@ -229,7 +236,7 @@ mod candle_infer {
         // characters and BPE edge cases correctly.
         let mut prev_text_len: usize = 0;
 
-        for step in 0..max_tokens {
+        for step in 0..p.max_tokens {
             if INTERRUPT.load(Ordering::SeqCst) {
                 tracing::warn!("Inference(stream): generation interrupted");
                 break;
@@ -247,9 +254,9 @@ mod candle_infer {
                 if l.dims().len() == 2 { l.get(l.dim(0)? - 1)? } else { l }
             };
 
-            let last_logits = if repeat_penalty != 1.0 && !generated.is_empty() {
+            let last_logits = if p.repeat_penalty != 1.0 && !generated.is_empty() {
                 let start = generated.len().saturating_sub(64);
-                apply_repeat_penalty(&last_logits, repeat_penalty, &generated[start..])?
+                apply_repeat_penalty(&last_logits, p.repeat_penalty, &generated[start..])?
             } else {
                 last_logits
             };
@@ -378,8 +385,8 @@ pub async fn run_inference(
             // preventing executor starvation without spawning a new thread.
             return tokio::task::block_in_place(|| {
                 candle_infer::generate(
-                    state, prompt, max_tokens,
-                    temperature, top_p, repeat_penalty, max_context,
+                    state, prompt,
+                    &GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context },
                 )
             })
             .map_err(|e| UnevenError::LlmError(format!("Generation failed: {e}")));
@@ -428,8 +435,8 @@ pub async fn run_inference_streaming(
         if let Some(state) = guard.as_mut() {
             return tokio::task::block_in_place(|| {
                 candle_infer::generate_streaming(
-                    state, prompt, max_tokens,
-                    temperature, top_p, repeat_penalty, max_context,
+                    state, prompt,
+                    &GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context },
                     on_token,
                 )
             })

@@ -112,17 +112,17 @@ pub async fn llm_infer(
     // Reset interrupt flag so previous interrupts don't block new generation
     llm::reset_local_interrupt();
 
-    let response = llm::infer_with_params(
-        &prompt,
-        max_tokens as usize,
-        "llama-3.2-1b",
+    let params = llm::InferParams {
+        model:          "llama-3.2-1b".to_string(),
         threads,
+        max_tokens:     max_tokens as usize,
         temperature,
-        repeat_penalty as f32,
-        2048,  // max_context: 2 k token sliding window
-    )
-    .await
-    .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
+        repeat_penalty: repeat_penalty as f32,
+        max_context:    2048,
+    };
+    let response = llm::infer_with_params(&prompt, &params)
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
 
     let json_response = serde_json::to_string(&response)
         .map_err(|e| Error::new(Status::GenericFailure, format!("JSON serialization failed: {}", e)))?;
@@ -269,14 +269,17 @@ pub async fn llm_infer_stream(
 
     llm::reset_local_interrupt();
 
+    let params = llm::InferParams {
+        model:          "llama-3.2-1b".to_string(),
+        threads,
+        max_tokens:     max_tokens as usize,
+        temperature,
+        repeat_penalty: repeat_penalty as f32,
+        max_context:    2048,
+    };
     let response = llm::infer_with_params_streaming(
         &prompt,
-        max_tokens as usize,
-        "llama-3.2-1b",
-        threads,
-        temperature,
-        repeat_penalty as f32,
-        2048,
+        &params,
         move |token: String| {
             on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);
         },

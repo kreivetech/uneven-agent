@@ -17,6 +17,20 @@ pub struct LlmResponse {
     pub model: String,
 }
 
+/// Parameters for a top-level inference call.
+///
+/// Passed by reference to `infer_with_params` and `infer_with_params_streaming`
+/// to avoid exceeding clippy's `too_many_arguments` limit and to make call
+/// sites self-documenting.
+pub struct InferParams {
+    pub model:          String,
+    pub threads:        u32,
+    pub max_tokens:     usize,
+    pub temperature:    f64,
+    pub repeat_penalty: f32,
+    pub max_context:    usize,
+}
+
 /// Initialize LLM module.
 ///
 /// Always initializes the embedding model (small, always needed for semantic
@@ -106,38 +120,34 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
 /// * `max_context`    — context-window cap (tokens); 2048 is a safe default
 pub async fn infer_with_params(
     prompt: &str,
-    max_tokens: usize,
-    model: &str,
-    threads: u32,
-    temperature: f64,
-    repeat_penalty: f32,
-    max_context: usize,
+    params: &InferParams,
 ) -> Result<LlmResponse, UnevenError> {
     tracing::info!(
         "Running LLM inference with params: model={}, max_tokens={}, \
          threads={}, temperature={}, repeat_penalty={}, max_context={}",
-        model, max_tokens, threads, temperature, repeat_penalty, max_context
+        params.model, params.max_tokens, params.threads,
+        params.temperature, params.repeat_penalty, params.max_context
     );
 
     // Load model if different from current — warn if not found
-    match inference::load_model(model, threads).await {
+    match inference::load_model(&params.model, params.threads).await {
         Ok(()) => {}
         Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!("Model '{}' not found — using stub inference", model);
+            tracing::warn!("Model '{}' not found — using stub inference", params.model);
         }
         Err(e) => return Err(e),
     }
 
     let content = inference::run_inference(
-        prompt, max_tokens,
-        temperature, None,
-        repeat_penalty, max_context,
+        prompt, params.max_tokens,
+        params.temperature, None,
+        params.repeat_penalty, params.max_context,
     ).await?;
 
     Ok(LlmResponse {
         content,
-        tokens_used: max_tokens,
-        model: model.to_string(),
+        tokens_used: params.max_tokens,
+        model: params.model.clone(),
     })
 }
 
@@ -148,38 +158,33 @@ pub async fn infer_with_params(
 /// `LlmResponse` with the full text and actual tokens generated.
 pub async fn infer_with_params_streaming(
     prompt: &str,
-    max_tokens: usize,
-    model: &str,
-    threads: u32,
-    temperature: f64,
-    repeat_penalty: f32,
-    max_context: usize,
+    params: &InferParams,
     on_token: impl Fn(String) + Send + 'static,
 ) -> Result<LlmResponse, UnevenError> {
     tracing::info!(
         "Running streaming LLM inference: model={}, max_tokens={}, temperature={}",
-        model, max_tokens, temperature
+        params.model, params.max_tokens, params.temperature
     );
 
-    match inference::load_model(model, threads).await {
+    match inference::load_model(&params.model, params.threads).await {
         Ok(()) => {}
         Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!("Model '{}' not found — streaming inference unavailable", model);
+            tracing::warn!("Model '{}' not found — streaming inference unavailable", params.model);
         }
         Err(e) => return Err(e),
     }
 
     let (content, tokens_used) = inference::run_inference_streaming(
-        prompt, max_tokens,
-        temperature, None,
-        repeat_penalty, max_context,
+        prompt, params.max_tokens,
+        params.temperature, None,
+        params.repeat_penalty, params.max_context,
         on_token,
     ).await?;
 
     Ok(LlmResponse {
         content,
         tokens_used,
-        model: model.to_string(),
+        model: params.model.clone(),
     })
 }
 
