@@ -167,7 +167,7 @@ program
   .command('scan')
   .description('Detect malicious code patterns and compromised npm packages in your project')
   .option('-d, --dir <path>', 'Directory to scan', './src')
-  .option('-r, --report', 'Generate HTML + Markdown report in .uneven/')
+  .option('-r, --report', 'Generate HTML + Markdown report in uneven-reports/')
   .option('--json', 'Output findings as JSON (for CI integration)')
   .action(async (options) => {
     const { scanCommand } = await import('./commands/scan.js')

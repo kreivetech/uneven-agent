@@ -58,7 +58,7 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     const scanner = new MalwareScanner(logger)
     const result = await scanner.scan([scanDir], projectRoot)
 
-    spinner.stop()
+    spinner.succeed('Scan complete')
 
     if (options.json) {
       process.stdout.write(JSON.stringify(result, null, 2) + '\n')
