@@ -463,8 +463,9 @@ SQL:`
       } else if (this.dbType === 'sqlite') {
         rows = await withTimeout<Record<string, unknown>[]>(this.connection.raw(sql), DB_QUERY_TIMEOUT_MS, 'SQL query')
       } else if (this.dbType === 'mongodb') {
-        // MongoDB: parse the pseudo-SQL to extract collection name and run a find()
-        // Supports "SELECT ... FROM <collection> [WHERE ...] [LIMIT n]"
+        // MongoDB: parse the pseudo-SQL to extract collection name, WHERE filter,
+        // and LIMIT, then run a find() with the resulting filter document.
+        // Supports: SELECT ... FROM <collection> [WHERE <field> = <value> [AND ...]] [LIMIT n]
         const fromMatch = /FROM\s+(\w+)/i.exec(sql)
         const limitMatch = /LIMIT\s+(\d+)/i.exec(sql)
         if (!fromMatch) {
@@ -472,9 +473,10 @@ SQL:`
         }
         const collName = fromMatch[1]
         const limit = limitMatch ? parseInt(limitMatch[1]) : 100
+        const filter = parseMongoWhereClause(sql)
         const db = this.connection.db()
         const docs = await withTimeout<any[]>(
-          db.collection(collName).find({}).limit(limit).toArray(),
+          db.collection(collName).find(filter).limit(limit).toArray(),
           DB_QUERY_TIMEOUT_MS,
           'MongoDB find',
         )
@@ -526,6 +528,49 @@ export function isSafeQuery(sql: string): boolean {
   // Block dangerous keywords; PRAGMA is allowed only for safe introspection commands
   const dangerous = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE|EXEC|EXECUTE|PRAGMA\s+(?!TABLE_INFO|INDEX_LIST|FOREIGN_KEY_LIST))\b/
   return !dangerous.test(normalized)
+}
+
+/**
+ * Extract simple equality conditions from a SQL WHERE clause and convert them
+ * to a MongoDB filter document.
+ *
+ * Supports: field = 'value', field = 123, field = true/false/null,
+ *           combined with AND (OR is not converted — returns {} on OR clauses).
+ * Conditions that cannot be parsed are silently skipped so the query still
+ * runs rather than throwing, matching the best-effort nature of pseudo-SQL.
+ */
+function parseMongoWhereClause(sql: string): Record<string, unknown> {
+  // Extract the WHERE clause (everything between WHERE and ORDER/LIMIT/GROUP/end)
+  const whereMatch = /WHERE\s+(.+?)(?:\s+(?:ORDER|LIMIT|GROUP|HAVING)\b|$)/is.exec(sql)
+  if (!whereMatch) return {}
+
+  const whereClause = whereMatch[1].trim()
+
+  // Bail out on OR conditions — too complex to map reliably to Mongo filter
+  if (/\bOR\b/i.test(whereClause)) return {}
+
+  const filter: Record<string, unknown> = {}
+
+  // Match field = value pairs (AND-separated)
+  // Handles: field = 'string', field = "string", field = number, field = true/false/null
+  const conditionRx = /(\w+)\s*=\s*(?:'([^']*)'|"([^"]*)"|(true|false|null|-?\d+(?:\.\d+)?))/gi
+  let match: RegExpExecArray | null
+  while ((match = conditionRx.exec(whereClause)) !== null) {
+    const field = match[1]
+    const strVal = match[2] ?? match[3]
+    const literalVal = match[4]
+
+    if (strVal !== undefined) {
+      filter[field] = strVal
+    } else if (literalVal !== undefined) {
+      if (literalVal === 'true')  filter[field] = true
+      else if (literalVal === 'false') filter[field] = false
+      else if (literalVal === 'null')  filter[field] = null
+      else filter[field] = parseFloat(literalVal)
+    }
+  }
+
+  return filter
 }
 
 function sanitizeUrl(url: string): string {
