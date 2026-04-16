@@ -24,6 +24,65 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-16 · askf parser bugs + testes
+
+### Contexto
+
+Auditoria do comando `askf` (geração de arquivos via LLM). Dois bugs no parser de resposta
+encontrados e corrigidos; funções exportadas e 11 testes unitários escritos.
+
+### Problema 1 — Pattern 3 gerava arquivos espúrios a partir de blocos de exemplo
+
+`parseFiles` (fallback parser) no Pattern 3 criava um arquivo `output.<ext>` para qualquer
+bloco de código sem comentário de filename. Ou seja, se o LLM incluísse trechos de código
+na seção de explicação após os arquivos declarados, cada trecho virava um arquivo em disco —
+sobrescrevendo uns aos outros silenciosamente. Corrigido: Pattern 3 agora ignora blocos
+sem `filenameHint`; apenas blocos com comentário de filename (`// server.ts`, `<!-- index.html -->`)
+são parseados como arquivo.
+
+### Problema 2 — `parseFilesWithId` falhava se LLM inserisse linha em branco antes do fence
+
+O regex exigia `\n` imediatamente seguido de ` ``` `. Se o LLM inserisse uma linha vazia
+(ou espaço extra) entre o nome do arquivo e o bloco de código, o parse falhava silenciosamente
+e o fallback tentava outros padrões, potencialmente capturando conteúdo errado. Corrigido com
+`\s*\n\s*` para tolerar espaço/linha em branco entre o filename e a abertura do fence.
+
+### Funções exportadas para testabilidade
+
+`parseFiles` e `parseFilesWithId` eram funções privadas — não podiam ser testadas sem mockar
+o comando inteiro. Exportadas seguindo o mesmo padrão de `isValidTarget`.
+
+### Testes criados
+
+`__tests__/askf-parser.test.ts` — 11 testes cobrindo:
+- `parseFilesWithId`: bloco único, múltiplos arquivos, linha em branco tolerada, session ID errado
+- `parseFiles` Pattern 1: marcador `FILE:` com fences, múltiplos arquivos
+- `parseFiles` Pattern 2: marcador `FILE:` sem fences
+- `parseFiles` Pattern 3: comentário `// filename`, comentário HTML, rejeição de blocos sem filename
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `src/cli/commands/askf.ts` | Pattern 3 não cria `output.*` sem filename; `parseFilesWithId` tolera whitespace; funções exportadas |
+| `__tests__/askf-parser.test.ts` | 11 testes unitários |
+
+### Estado final
+
+| Check | Resultado |
+|---|---|
+| `npm test -- --testPathPattern=askf-parser` | ✅ 11/11 |
+
+### Commits
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `(pendente)` | `fix(askf)` | fix parser bugs in parseFiles pattern 3 and parseFilesWithId whitespace |
+| `(pendente)` | `test(askf)` | unit tests for parseFiles and parseFilesWithId |
+| `(pendente)` | `docs(dev-log)` | document askf parser bugs and tests |
+
+---
+
 ## Sessão — 2026-04-16 · Excel/CSV indexing bugs
 
 ### Contexto
