@@ -5,6 +5,14 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.5] - 2026-04-16
+
+### Fixed
+
+- **config**: `uneven.config.ts` changes now applied automatically on every command — no longer requires manual edit of `.uneven/config.json` or re-running `uneven init`
+- **init**: default Gemini model changed from `gemini-2.0-flash` to `gemini-2.5-flash`
+- **index-planner**: added `gemini-2.5-flash` pricing entry to cost estimation table
+
 ## [1.0.4] - 2026-04-16
 
 ### Fixed
