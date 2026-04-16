@@ -22,7 +22,7 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
-import { execFile as execFileCb, execSync } from 'child_process'
+import { execFile as execFileCb, spawn } from 'child_process'
 import { promisify } from 'util'
 
 const execFile = promisify(execFileCb)
@@ -221,7 +221,6 @@ process.on('SIGINT', () => {
   // ─── pkg runner ────────────────────────────────────────────────────────────
 
   private async runPkg(scriptPath: string, outputPath: string, target: string): Promise<void> {
-    // Map our target names to pkg target strings
     const pkgTargets: Record<string, string> = {
       'win-x64':    'node18-win-x64',
       'win-arm64':  'node18-win-arm64',
@@ -232,15 +231,11 @@ process.on('SIGINT', () => {
 
     const pkgTarget = pkgTargets[target] ?? 'node18-win-x64'
 
-    // Prefer local pkg, fall back to npx. Use execFile with an arg array so
-    // scriptPath and outputPath are never interpreted by a shell — no injection
-    // risk even if the paths contain quotes or other shell metacharacters.
-    // execFile is also non-blocking, keeping the event loop responsive during
-    // the up-to-5-minute pkg build.
+    // Prefer local pkg (async check), fall back to npx.
     let pkgBin: string
     let baseArgs: string[]
     try {
-      execSync('pkg --version', { stdio: 'ignore' })
+      await execFile('pkg', ['--version'], { timeout: 5_000 })
       pkgBin = 'pkg'
       baseArgs = []
     } catch {
@@ -250,15 +245,22 @@ process.on('SIGINT', () => {
 
     const args = [...baseArgs, scriptPath, '--targets', pkgTarget, '--output', outputPath, '--compress', 'GZip']
 
-    try {
-      await execFile(pkgBin, args, { stdio: 'inherit', timeout: 300_000 } as any)
-    } catch (err: any) {
-      throw new Error(
+    // Use spawn so stdout/stderr stream to the terminal in real time.
+    await new Promise<void>((resolve, reject) => {
+      const proc = spawn(pkgBin, args, { stdio: 'inherit' })
+      proc.on('close', code => {
+        if (code === 0) resolve()
+        else reject(new Error(
+          `pkg exited with code ${code}.\n` +
+          `Make sure pkg is available: npm install -g pkg`
+        ))
+      })
+      proc.on('error', err => reject(new Error(
         `pkg failed to build executable.\n` +
         `Make sure pkg is available: npm install -g pkg\n` +
         `Original error: ${err.message}`
-      )
-    }
+      )))
+    })
   }
 
   // ─── Chart.js fetcher ──────────────────────────────────────────────────────
