@@ -11,7 +11,7 @@
 >
 > Embeds a **local LLM**, indexes your entire codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, and generates **shareable reports** — all from a single CLI.
 >
-> **Rust-powered high-performance engine** with **Modular Clean Architecture**. Zero network dependencies.
+> **High-performance native engine** with **Modular Clean Architecture**. Zero network dependencies.
 
 ## 🏗️ Architecture
 
@@ -63,7 +63,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 
 > Uneven AI itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
 
-### Local brain (LLaMA via Candle — no API, no cloud)
+### Local brain (LLaMA — no API, no cloud)
 
 | Item | Minimum | Recommended |
 |---|---|---|
@@ -72,7 +72,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
 | OS | Linux, macOS, Windows 11 (Native) | Linux / macOS |
 
-> The independent local mode loads a high-precision neural model directly into system memory. This ensures 100% offline operation and absolute data sovereignty with zero external dependencies.
+> The independent local mode loads a neural model directly into system memory. This ensures 100% offline operation and absolute data sovereignty with zero external dependencies.
 
 ---
 
