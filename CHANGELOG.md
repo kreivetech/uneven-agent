@@ -5,6 +5,43 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-04-15
+
+### Added — Test suite
+
+- **`__tests__/engine.test.ts`**: 26 unit tests covering the orchestration engine — `init()`,
+  `stop()`, `handleErrorFix()` (anti-loop, deduplication, file queue), `_runFixForError()`
+  (confidence gate, autoFix on/off paths, fix-applied/fix-reverted/fix-pending events)
+- **`crates/.../error_parser.rs`**: 9 Rust unit tests — TypeScript, absolute path, relative,
+  nested path formats; edge cases: empty string, missing column, plain URL rejection
+- **`crates/.../retrieval/mod.rs`**: 11 Rust unit tests — `cosine_sim` (identical, orthogonal,
+  opposite, mismatched lengths, empty vectors) and `assemble_context` (empty, single, multiple
+  documents, score formatting, header presence)
+- **`crates/.../providers.rs`**: 4 Rust unit tests — all valid providers, case-insensitive
+  parsing, unknown provider error, error message content
+- **`crates/.../embeddings.rs`**: 7 pure Rust unit tests — `normalize_l2` (unit vector, scaling,
+  zero-vector error), `hash_embed` (dimension, normalization, determinism, distinctness), `fnv3`
+  (determinism, collision); existing 4 model-dependent tests fixed (`#[ignore]` + multi-thread
+  runtime to prevent `block_in_place` panic)
+- **Total**: 135 TypeScript tests (7 suites) + 34 Rust tests (0 failures, 4 ignored)
+
+### Added — CI workflow
+
+- **`.github/workflows/ci.yml`**: `cargo test --lib` added to `build-rust` job — pure Rust
+  unit tests run on every push to `main`; Jest job decoupled from full Rust build (bridge
+  mocked, binary not required); `cargo clippy -D warnings` catches lint regressions before
+  they reach a release tag
+
+### Fixed — ESM test infrastructure
+
+- **`jest.config.cjs`**: bridge `moduleNameMapper` patterns reordered before the `.js` stripper
+  so patterns match `bridge.js` before the extension is stripped
+- **`__tests__/engine.test.ts`**: uses `jest.unstable_mockModule()` + explicit
+  `import { jest } from '@jest/globals'` — required for `--experimental-vm-modules` where
+  `jest` is not injected as a bare global into ESM module scope
+- **`__tests__/error-parser.test.ts`**: Python traceback fixture corrected — added the
+  intermediate executing-code line that the parser requires to identify the last stack frame
+
 ## [0.16.0] - 2026-04-15
 
 ### Added — NAPI streaming inference

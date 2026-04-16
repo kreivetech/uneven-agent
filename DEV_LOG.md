@@ -24,6 +24,51 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-15 · v0.16.0 → v1.0.0
+
+### Contexto
+
+Última sessão antes da tag v1.0.0. Foco em cobertura de testes e CI funcional.
+Todos os checks verdes (clippy, tsc, 135 testes TS, 34 testes Rust) antes do bump.
+
+### Problema 1 — Testes ESM incompatíveis com `--experimental-vm-modules`
+
+`jest.mock()` no topo do módulo não funciona com `--experimental-vm-modules` porque o `jest`
+global não está disponível durante a avaliação do módulo ESM. Solução: `jest.unstable_mockModule()`
+dentro de `beforeAll` + `import { jest } from '@jest/globals'` explícito. O bridge mock foi movido
+para dentro do test via factory inline (evita carregar `__mocks__/bridge.ts` em contexto ESM sem
+globals). Os padrões do `moduleNameMapper` para bridge foram reordenados antes do `.js` stripper.
+
+### Problema 2 — Testes Rust existentes falhando (`block_in_place`)
+
+Os 3 testes de embedding existentes usavam `#[tokio::test]` que usa single-thread runtime,
+mas `generate_embedding` usa `block_in_place` internamente, que exige multi-thread. Corrigido
+com `#[tokio::test(flavor = "multi_thread", worker_threads = 2)]` + `#[ignore]` (requerem
+modelo Candle em disco — não rodam em CI).
+
+### Problema 3 — Fixture Python errado em `error-parser.test.ts`
+
+O fixture tinha 2 linhas mas o parser espera 3 (File frame → código executando → exceção).
+Adicionada a linha de código intermediária. Suite passou de 134/135 para 135/135.
+
+### Commits
+
+- `dfc806e` test(engine): 26 unit tests para o motor de orquestração
+- `a98819b` test(rust): 34 unit tests Rust + `cargo test --lib` no CI
+- `de2ef29` fix(test): fixture Python do error-parser corrigido
+- `(este)` chore(release): bump v1.0.0 + CHANGELOG + DEV_LOG
+
+### Estado final
+
+| Check | Resultado |
+|---|---|
+| `cargo clippy -D warnings` | ✅ limpo |
+| `cargo test --lib` | ✅ 34/34 (4 ignored) |
+| `npx tsc --noEmit` | ✅ sem erros |
+| `npm test` | ✅ 135/135 |
+
+---
+
 ## Sessão — 2026-04-13 · v0.12.6 → v0.13.0
 
 ### Contexto

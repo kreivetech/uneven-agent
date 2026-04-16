@@ -117,7 +117,7 @@ export async function diffCommand(options: {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function findDiff(diffs: PendingDiff[], idPrefix: string): PendingDiff | undefined {
+export function findDiff(diffs: PendingDiff[], idPrefix: string): PendingDiff | undefined {
   return diffs.find(d => d.id.startsWith(idPrefix) && d.status === 'pending')
 }
 
@@ -139,7 +139,7 @@ function statusLabel(status: PendingDiff['status']): string {
  *   3. Replace beforeCode with afterCode in the file
  *   4. Mark the diff as 'applied' in session.json
  */
-async function applyDiff(diff: PendingDiff, session: SessionManager): Promise<void> {
+export async function applyDiff(diff: PendingDiff, session: SessionManager): Promise<void> {
   if (!diff.file) throw new Error('Diff has no file path')
 
   const absPath = path.isAbsolute(diff.file)
