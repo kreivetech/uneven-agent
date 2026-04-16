@@ -113,6 +113,7 @@ jobs:
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
             "prebuild-out/uneven_core.node#${{ matrix.prebuild }}.node" \
+            --repo "${{ github.repository }}" \
             --clobber
         env:
           GH_TOKEN: ${{ github.token }}
