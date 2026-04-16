@@ -412,27 +412,35 @@ async function runBatchDashboard(
   spinner.succeed(chalk.green(`Batch Job Complete: ${results.length} tables analyzed.`))
 
   if (results.length > 0) {
-    const dashGen = new (await import('../../application/index.js')).DashboardGenerator()
-    const packager = new (await import('../../application/index.js')).ReportPackager()
-    
-    process.stdout.write(chalk.dim('\n  Consolidating results into dashboard…'))
-    
-    // For simplicity in batch mode, we create one combined dashboard or a series
-    // Here we generate one final HTML with all successful table results
-    // actually, DashboardGenerator.generate expects ONE QueryResult. 
-    // We'll need to adapt or generate multiple files.
-    
+    const { DashboardGenerator, ReportPackager } = await import('../../application/index.js')
+    const dashGen = new DashboardGenerator()
+    const packager = new ReportPackager()
+
+    process.stdout.write(chalk.dim('\n  Consolidating results into dashboards…\n'))
+
     for (const r of results) {
       const dash = await dashGen.generate(r.result, {
         outputDir: reportDir,
         fileName: `${r.label}.html`,
         title: `Analysis: ${r.table}`,
       })
-      console.log(chalk.dim(`\n    • ${r.table} → ${path.relative(process.cwd(), dash.filePath)}`))
-    }
+      console.log(chalk.dim(`    • ${r.table} → ${path.relative(process.cwd(), dash.filePath)}`))
 
-    if (options.packageExe) {
-      console.log(chalk.yellow('\n  Tip: Use "uneven package" to bundle these reports if combined exe is needed.'))
+      if (options.packageExe) {
+        const pkgSpinner = ora(`Building .exe for ${r.table}…`).start()
+        try {
+          const pkg = await packager.package(dash.filePath, {
+            outputDir: reportDir,
+            title: `Analysis: ${r.table}`,
+          })
+          pkgSpinner.succeed(chalk.green(`  📦 ${r.table}.exe (${pkg.sizeMb}MB)`))
+          if (!pkg.offline) {
+            console.log(chalk.yellow('       ⚠  Chart.js unavailable offline — charts show as tables'))
+          }
+        } catch (err: any) {
+          pkgSpinner.fail(chalk.red(`  ✗ exe build failed for ${r.table}: ${err.message}`))
+        }
+      }
     }
   }
 
