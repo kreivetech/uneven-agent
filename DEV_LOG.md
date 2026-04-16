@@ -1356,6 +1356,41 @@ the tag. There is no race condition in practice.
 
 ---
 
+## Session — 2026-04-16 · CI fix: idempotent npm publish
+
+### Context
+Two Actions runs were triggered for the same tag (`v1.0.5`):
+1. First `local-release.sh` attempt failed at `gh release create` (asset naming
+   bug), but the tag had already been pushed → Actions run #1 started.
+2. Tag was deleted and re-pushed after the fix → Actions run #2 started.
+3. Both runs completed the `publish` job. Run #1 published successfully.
+   Run #2 hit `403 Forbidden — You cannot publish over the previously published versions`.
+
+### Root cause
+Any re-tag scenario (bug during release, manual retag, rerun) causes duplicate
+Actions runs that both try to publish the same version to npm.
+
+### Fix
+The `publish` step now checks if the version already exists on the registry
+before calling `npm publish`. If it does, it logs a message and exits cleanly.
+
+```bash
+VERSION=$(node -p "require('./package.json').version")
+if npm view "uneven-ai@$VERSION" version 2>/dev/null | grep -qF "$VERSION"; then
+  echo "uneven-ai@$VERSION is already published — skipping."
+else
+  npm publish --access public
+fi
+```
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| `5520413` | `fix(ci)` | Skip npm publish if version already exists — idempotent publish job |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
