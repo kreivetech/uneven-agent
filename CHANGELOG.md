@@ -5,6 +5,14 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-04-15
+
+### Fixed
+
+- **CI (release)**: rename prebuild assets to unique filenames (`linux-x64.node`, etc.) before
+  uploading to GitHub Release — previously all 5 platforms shared the name `uneven_core.node`,
+  causing asset upload to fail with HTTP 404
+
 ## [1.0.1] - 2026-04-15
 
 ### Fixed
