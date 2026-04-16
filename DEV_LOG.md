@@ -80,12 +80,37 @@ antes de qualquer chamada ao servidor. Corrigido para `'UNVN'`.
 | `src/infrastructure/license/gate.ts` | 18 | `uneven license` → `uneven-ai license` |
 | `src/infrastructure/license/verifier.ts` | 27 | prefixo `'TMR'` → `'UNVN'` |
 
+### Problema 6 — `isValidTarget` sem cobertura de testes
+
+`src/cli/commands/pentest.ts` expõe `isValidTarget()` — a única função pura não trivial
+entre todos os 18 comandos CLI. Tem histórico de dois bugs P0 (octetos > 255 e prefixos
+CIDR > 32 aceitos silenciosamente). Função exportada e 12 testes escritos em
+`__tests__/pentest-isvalidtarget.test.ts` cobrindo IPv4, CIDR, hostname, wildcard,
+localhost e casos de borda.
+
+| Arquivo | Mudança |
+|---|---|
+| `src/cli/commands/pentest.ts` | `isValidTarget` exportada |
+| `__tests__/pentest-isvalidtarget.test.ts` | 12 testes unitários |
+
+### Estado final
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ sem erros |
+| `npm test` | ✅ 159/159 (era 147) |
+
 ### Commits
 
-- `(pendente)` fix(packager): replace execFile with spawn for pkg stdio streaming
-- `(pendente)` fix(analyze): --package-exe now works in batch mode
-- `(pendente)` fix(dashboard): correct chart gridline colors for light theme
-- `(pendente)` fix(license): correct UNVN key prefix in parseKey and command hint in gate
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `1046654` | `fix(packager)` | replace execFile with spawn for pkg stdio streaming |
+| `2cc33c4` | `fix(analyze)` | --package-exe now works in batch mode |
+| `b7fbbdf` | `fix(dashboard)` | correct chart gridline colors for light theme |
+| `a7f7ba5` | `fix(license)` | correct UNVN key prefix in parseKey and command hint in gate |
+| `92f26f4` | `docs(dev-log)` | document analyze audit and license activation fixes |
+| `(pendente)` | `test(pentest)` | unit tests for isValidTarget — IPv4, CIDR, hostname, edge cases |
+| `(pendente)` | `docs(dev-log)` | document isValidTarget tests |
 
 ---
 
