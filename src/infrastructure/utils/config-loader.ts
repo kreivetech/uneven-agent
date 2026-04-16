@@ -4,15 +4,17 @@
  * Reads .uneven/config.json, written by `uneven init`.
  * Falls back to safe defaults when the file is missing.
  *
- * Note: uneven.config.ts is the human-readable source of truth, but it
- * cannot be imported at runtime without a TypeScript compiler. The JSON
- * copy is generated at init time and kept in sync.
+ * Note: uneven.config.ts is the human-readable source of truth. On every
+ * loadConfig() call the loader parses uneven.config.ts (if present) and
+ * syncs any changes into config.json — so edits to the TS file are always
+ * picked up without having to re-run `uneven init`.
  */
 
 import * as fs from 'fs/promises'
 import type { UnevenConfig } from '../../../types/index.js'
 
-const CONFIG_FILE = '.uneven/config.json'
+const CONFIG_FILE    = '.uneven/config.json'
+const TS_CONFIG_FILE = 'uneven.config.ts'
 
 const DEFAULTS: UnevenConfig = {
   brain: { 
@@ -31,16 +33,224 @@ const DEFAULTS: UnevenConfig = {
   log: { path: './.uneven/log.md' },
 }
 
+// ─── uneven.config.ts parser ─────────────────────────────────────────────────
+
+/**
+ * Extract the body of a named object section from TypeScript source.
+ * Handles nested braces and quoted strings correctly.
+ * Returns null if the key is not found.
+ */
+function extractSection(src: string, key: string): string | null {
+  const re = new RegExp(`\\b${key}\\s*:\\s*\\{`)
+  const m = re.exec(src)
+  if (!m) return null
+
+  let depth = 0
+  let start = -1
+  let inStr = false
+  let strChar = ''
+
+  for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+    const ch = src[i]
+    if (inStr) {
+      if (ch === strChar && src[i - 1] !== '\\') inStr = false
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inStr = true; strChar = ch; continue }
+    if (ch === '{') { if (depth === 0) start = i + 1; depth++ }
+    else if (ch === '}') { depth--; if (depth === 0) return src.slice(start, i) }
+  }
+  return null
+}
+
+function strVal(section: string, key: string): string | undefined {
+  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*['"\`]([^'"\`]+)['"\`]`))
+  return m?.[1]
+}
+
+function numVal(section: string, key: string): number | undefined {
+  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*([\\d.]+)`))
+  return m ? parseFloat(m[1]) : undefined
+}
+
+function boolVal(section: string, key: string): boolean | undefined {
+  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*(true|false)`))
+  return m ? m[1] === 'true' : undefined
+}
+
+function arrVal(section: string, key: string): string[] | undefined {
+  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`))
+  if (!m) return undefined
+  return m[1].split(',')
+    .map(s => s.trim().replace(/^['"`]|['"`]$/g, ''))
+    .filter(Boolean)
+}
+
+/**
+ * Parse uneven.config.ts as text and return a partial config overlay.
+ * Only fields that are explicitly set in the TS file are included.
+ * Returns null if the file is absent or yields nothing parseable.
+ */
+async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
+  let src: string
+  try {
+    src = await fs.readFile(TS_CONFIG_FILE, 'utf-8')
+  } catch {
+    return null
+  }
+
+  const result: Partial<UnevenConfig> = {}
+
+  // brain
+  const brainSrc = extractSection(src, 'brain')
+  if (brainSrc) {
+    const provider = strVal(brainSrc, 'provider') as UnevenConfig['brain']['provider'] | undefined
+    const model    = strVal(brainSrc, 'model')
+    const temp     = numVal(brainSrc, 'temperature')
+    const maxTok   = numVal(brainSrc, 'maxTokens')
+    if (provider ?? model ?? temp ?? maxTok) {
+      result.brain = { provider: provider!, model: model! }
+      if (temp  !== undefined) result.brain.temperature = temp
+      if (maxTok !== undefined) result.brain.maxTokens   = maxTok
+
+      const localSrc = extractSection(brainSrc, 'local')
+      if (localSrc) {
+        result.brain.local = {}
+        const threads       = numVal(localSrc, 'threads')
+        const gpuLayers     = numVal(localSrc, 'gpuLayers')
+        const unloadTimeout = numVal(localSrc, 'unloadTimeout')
+        if (threads       !== undefined) result.brain.local.threads       = threads
+        if (gpuLayers     !== undefined) result.brain.local.gpuLayers     = gpuLayers
+        if (unloadTimeout !== undefined) result.brain.local.unloadTimeout = unloadTimeout
+      }
+    }
+  }
+
+  // knowledge
+  const knowledgeSrc = extractSection(src, 'knowledge')
+  if (knowledgeSrc) {
+    const dirs  = arrVal(knowledgeSrc, 'dirs')
+    const files = arrVal(knowledgeSrc, 'files')
+    const urls  = arrVal(knowledgeSrc, 'urls')
+    if (dirs ?? files ?? urls) {
+      result.knowledge = {}
+      if (dirs)  result.knowledge.dirs  = dirs
+      if (files) result.knowledge.files = files
+      if (urls)  result.knowledge.urls  = urls
+    }
+  }
+
+  // watch
+  const watchSrc = extractSection(src, 'watch')
+  if (watchSrc) {
+    const terminal         = strVal(watchSrc, 'terminal')
+    const autoFix          = boolVal(watchSrc, 'autoFix')
+    const confirmBeforeFix = boolVal(watchSrc, 'confirmBeforeFix')
+    const alertOnly        = boolVal(watchSrc, 'alertOnly')
+    const dirs             = arrVal(watchSrc, 'dirs')
+    if (terminal ?? autoFix ?? confirmBeforeFix ?? alertOnly ?? dirs) {
+      result.watch = {}
+      if (terminal                  !== undefined) result.watch.terminal         = terminal
+      if (autoFix                   !== undefined) result.watch.autoFix          = autoFix
+      if (confirmBeforeFix          !== undefined) result.watch.confirmBeforeFix = confirmBeforeFix
+      if (alertOnly                 !== undefined) result.watch.alertOnly        = alertOnly
+      if (dirs)                                    result.watch.dirs             = dirs
+    }
+  }
+
+  // log
+  const logSrc = extractSection(src, 'log')
+  if (logSrc) {
+    const logPath          = strVal(logSrc, 'path')
+    const append           = boolVal(logSrc, 'append')
+    const includeTimestamp = boolVal(logSrc, 'includeTimestamp')
+    const includeDiff      = boolVal(logSrc, 'includeDiff')
+    if (logPath ?? append ?? includeTimestamp ?? includeDiff) {
+      result.log = {}
+      if (logPath           !== undefined) result.log.path             = logPath
+      if (append            !== undefined) result.log.append           = append
+      if (includeTimestamp  !== undefined) result.log.includeTimestamp = includeTimestamp
+      if (includeDiff       !== undefined) result.log.includeDiff      = includeDiff
+    }
+  }
+
+  // pentester (top-level scalar fields only; nested objects are rare to change)
+  const pentesterSrc = extractSection(src, 'pentester')
+  if (pentesterSrc) {
+    const enabled  = boolVal(pentesterSrc, 'enabled')
+    const mode     = strVal(pentesterSrc, 'mode') as UnevenConfig['pentester'] extends infer P
+      ? P extends { mode?: infer M } ? M : never : never
+    const severity = strVal(pentesterSrc, 'severity') as UnevenConfig['pentester'] extends infer P
+      ? P extends { severity?: infer S } ? S : never : never
+    if (enabled ?? mode ?? severity) {
+      result.pentester = {}
+      if (enabled  !== undefined) result.pentester.enabled  = enabled
+      if (mode)                   result.pentester.mode     = mode
+      if (severity)               result.pentester.severity = severity
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result : null
+}
+
+/**
+ * Parse uneven.config.ts and sync any changes into .uneven/config.json.
+ * Called automatically at the top of loadConfig() — the user never has to
+ * re-run `uneven init` just because they edited the TS config file.
+ */
+async function syncConfigFromTs(): Promise<void> {
+  const overlay = await parseConfigTs()
+  if (!overlay) return
+
+  let current: Partial<UnevenConfig> = {}
+  let currentJson = ''
+  try {
+    currentJson = await fs.readFile(CONFIG_FILE, 'utf-8')
+    current = JSON.parse(currentJson) as Partial<UnevenConfig>
+  } catch { /* config.json absent — will be created */ }
+
+  const merged: UnevenConfig = {
+    brain: {
+      ...DEFAULTS.brain,
+      ...current.brain,
+      ...overlay.brain,
+      local: {
+        ...DEFAULTS.brain.local,
+        ...current.brain?.local,
+        ...overlay.brain?.local,
+      },
+    },
+    knowledge: { ...DEFAULTS.knowledge, ...current.knowledge, ...overlay.knowledge },
+    watch:     { ...DEFAULTS.watch,     ...current.watch,     ...overlay.watch },
+    log:       { ...DEFAULTS.log,       ...current.log,       ...overlay.log },
+    ...((overlay.pentester ?? current.pentester)
+      ? { pentester: { ...current.pentester, ...overlay.pentester } }
+      : {}),
+  }
+
+  const mergedJson = JSON.stringify(merged, null, 2)
+  if (mergedJson !== currentJson) {
+    await fs.mkdir('.uneven', { recursive: true })
+    await fs.writeFile(CONFIG_FILE, mergedJson)
+  }
+}
+
+// ─── Public API ───────────────────────────────────────────────────────────────
+
 /**
  * Load Uneven config from .uneven/config.json.
- * Falls back to defaults if the file does not exist (e.g. before `uneven init`).
+ * Automatically syncs uneven.config.ts → config.json first, so any edits
+ * to the TS file are reflected without re-running `uneven init`.
+ * Falls back to defaults if neither file exists (e.g. before `uneven init`).
  */
 export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<UnevenConfig> {
+  await syncConfigFromTs()
+
   let config: UnevenConfig
   try {
     const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<UnevenConfig>
-    
+
     config = {
       brain:     { ...DEFAULTS.brain,     ...parsed.brain },
       knowledge: { ...DEFAULTS.knowledge, ...parsed.knowledge },

@@ -1054,6 +1054,64 @@ Audit of routes and default models in `src/infrastructure/adapters/external-prov
 
 ---
 
+## Session — 2026-04-16 · Index config sync + Gemini 2.5-flash default
+
+### Context
+Two independent issues reported by the user after editing `uneven.config.ts`:
+1. Changes to `brain.provider` / `brain.model` in `uneven.config.ts` were not reflected
+   in `.uneven/config.json` after running `uneven-ai index` — requiring a manual JSON edit.
+2. The default Gemini model set by `uneven init` was `gemini-2.0-flash` instead of `gemini-2.5-flash`.
+
+### Root cause — config sync
+
+`loadConfig()` in `config-loader.ts` read only `.uneven/config.json`, which is generated
+once by `uneven init`. There was no mechanism to propagate edits from `uneven.config.ts`
+(the user-facing source of truth) back to the JSON file. Every command that calls
+`loadConfig()` would silently ignore TS-side changes.
+
+### Fix — automatic sync on loadConfig()
+
+Added a self-contained TS parser to `config-loader.ts`:
+
+- `extractSection(src, key)` — walks the source character by character, tracking brace
+  depth and quoted strings, to reliably extract any named object block.
+- `strVal / numVal / boolVal / arrVal` — extract typed scalar and array values from a
+  section body using targeted regex patterns.
+- `parseConfigTs()` — reads `uneven.config.ts` and assembles a `Partial<UnevenConfig>`
+  with only the fields that are explicitly present in the file.
+- `syncConfigFromTs()` — merges the parsed overlay on top of the existing `config.json`
+  (deep-merge for `brain.local`) and rewrites the file only when the content has changed.
+
+`loadConfig()` now calls `syncConfigFromTs()` first — every CLI command automatically
+picks up TS config edits without re-running `init`.
+
+### Fix — Gemini default model
+
+| File | Change |
+|---|---|
+| `src/cli/commands/init.ts` | `defaultModelFor('gemini')` changed from `gemini-2.0-flash` to `gemini-2.5-flash` (both in the map and in the fallback) |
+| `src/domain/services/index-planner.ts` | Added `gemini-2.5-flash` entry to `COST_TABLE` (same price tier as 2.0-flash: $0.000075/1K tokens) |
+
+`src/infrastructure/adapters/external-providers.ts` already had `gemini-2.5-flash` as
+the runtime default — only `init` and the cost table were stale.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `src/infrastructure/utils/config-loader.ts` | `syncConfigFromTs()`, `parseConfigTs()`, `extractSection()`, `strVal/numVal/boolVal/arrVal`; `loadConfig()` now calls sync first |
+| `src/cli/commands/init.ts` | `defaultModelFor`: `gemini-2.0-flash` → `gemini-2.5-flash` |
+| `src/domain/services/index-planner.ts` | Added `gemini-2.5-flash` to COST_TABLE |
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| (pending) | `fix(config)` | Sync uneven.config.ts to config.json on every loadConfig call |
+| (pending) | `fix(init)` | Set gemini-2.5-flash as default Gemini model |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
