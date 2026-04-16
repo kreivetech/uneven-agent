@@ -1017,6 +1017,29 @@ CLI pipeline, CI/CD. Sem regressões — `cargo check` e `npx tsc --noEmit` reto
 
 ---
 
+## Session — 2026-04-16 · External providers — endpoint and model name fixes
+
+### Context
+Audit of routes and default models in `src/infrastructure/adapters/external-providers.ts`.
+
+### Bugs fixed
+
+| Priority | File | Bug |
+|---|---|---|
+| P1 | `external-providers.ts` | Gemini endpoint `/v1/` → `/v1beta/` — `/v1/` works for `gemini-2.5-flash` but `/v1beta/` is the correct endpoint for all models, including future ones |
+| P1 | `external-providers.ts` | `DEFAULT_MODELS.ollama: 'llama-4'` — name does not exist in the Ollama registry; corrected to `'llama4'` (aliases: `llama4:scout`, `llama4:maverick`) |
+
+### Gemini model confirmed via API
+`gemini-2.5-flash` is the most modern stable model available. Gemini 3.x variants are still in preview.
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| (this) | `fix(providers)` | Correct Gemini endpoint to v1beta and Ollama model name to llama4 |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:

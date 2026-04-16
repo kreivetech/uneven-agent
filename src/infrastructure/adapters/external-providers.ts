@@ -99,7 +99,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   openai: 'gpt-4o-mini',
   claude: 'claude-sonnet-4-6',
   gemini: 'gemini-2.5-flash',
-  ollama: 'llama-4',
+  ollama: 'llama4',
 }
 
 // ─── Main class ──────────────────────────────────────────────────────────────
@@ -300,7 +300,7 @@ export class ExternalProviders {
     if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
 
     const action = onToken ? 'streamGenerateContent' : 'generateContent'
-    const endpoint = `https://generativelanguage.googleapis.com/v1/models/${model}:${action}`
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}`
     this.logger.debug(`Gemini: POST models/${model}:${action}`)
 
     const res = await fetch(endpoint, {
