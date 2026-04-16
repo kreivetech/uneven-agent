@@ -37,3 +37,85 @@ impl ErrorParser {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── happy-path formats ─────────────────────────────────────────────────
+
+    #[test]
+    fn parses_typescript_error() {
+        let out = "src/app.ts:42:5 - error TS2339: Property 'foo' does not exist";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.file,   "src/app.ts");
+        assert_eq!(ev.line,   42);
+        assert_eq!(ev.column, 5);
+        assert!(ev.message.contains("src/app.ts"));
+    }
+
+    #[test]
+    fn parses_absolute_path() {
+        let out = "/home/user/project/src/main.rs:15:3: error[E0382]: use of moved value";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.file,   "/home/user/project/src/main.rs");
+        assert_eq!(ev.line,   15);
+        assert_eq!(ev.column, 3);
+    }
+
+    #[test]
+    fn parses_relative_dotslash_path() {
+        let out = "./lib/util.ts:100:12: SyntaxError";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.file,   "./lib/util.ts");
+        assert_eq!(ev.line,   100);
+        assert_eq!(ev.column, 12);
+    }
+
+    #[test]
+    fn parses_nested_path() {
+        let out = "crates/core/src/lib.rs:7:1 warning: unused import";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.file,   "crates/core/src/lib.rs");
+        assert_eq!(ev.line,   7);
+        assert_eq!(ev.column, 1);
+    }
+
+    #[test]
+    fn message_is_first_line() {
+        let out = "src/foo.ts:1:1: first line\nsrc/bar.ts:2:2: second line";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.message, "src/foo.ts:1:1: first line");
+    }
+
+    #[test]
+    fn stack_trace_is_full_output() {
+        let out = "src/foo.ts:1:1: err\nstack line 2";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.stack_trace, out);
+    }
+
+    // ── no-match cases ─────────────────────────────────────────────────────
+
+    #[test]
+    fn returns_none_for_empty_string() {
+        assert!(ErrorParser::parse_error("").is_none());
+    }
+
+    #[test]
+    fn returns_none_when_no_pattern() {
+        assert!(ErrorParser::parse_error("no errors here at all").is_none());
+    }
+
+    #[test]
+    fn returns_none_for_missing_column() {
+        // only one colon-number pair — not enough for file:line:col
+        assert!(ErrorParser::parse_error("file.ts:42").is_none());
+    }
+
+    #[test]
+    fn returns_none_for_plain_url() {
+        // URL has no digit:digit after the host
+        assert!(ErrorParser::parse_error("https://example.com/api/v1").is_none());
+    }
+}

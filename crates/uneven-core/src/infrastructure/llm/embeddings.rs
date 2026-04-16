@@ -292,29 +292,99 @@ pub fn normalize_l2(vec: &mut [f32]) -> Result<(), UnevenError> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    // ── Pure function tests (no model, always run) ─────────────────────────
+
+    #[test]
+    fn normalize_l2_unit_vector_is_unchanged() {
+        let mut v = vec![1.0_f32, 0.0, 0.0];
+        normalize_l2(&mut v).unwrap();
+        assert!((v[0] - 1.0).abs() < 1e-6);
+        assert!(v[1].abs() < 1e-6);
+    }
+
+    #[test]
+    fn normalize_l2_scales_to_unit_norm() {
+        let mut v = vec![3.0_f32, 4.0]; // norm = 5.0
+        normalize_l2(&mut v).unwrap();
+        let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-6, "norm={norm}");
+        assert!((v[0] - 0.6).abs() < 1e-6);
+        assert!((v[1] - 0.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn normalize_l2_zero_vector_returns_err() {
+        let mut v = vec![0.0_f32, 0.0, 0.0];
+        assert!(normalize_l2(&mut v).is_err());
+    }
+
+    #[test]
+    fn hash_embed_output_dimension() {
+        let emb = hash_embed("hello world");
+        assert_eq!(emb.len(), EMBEDDING_DIM);
+    }
+
+    #[test]
+    fn hash_embed_is_normalized() {
+        let emb = hash_embed("test input");
+        let norm: f32 = emb.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-5, "norm={norm}");
+    }
+
+    #[test]
+    fn hash_embed_is_deterministic() {
+        let a = hash_embed("same text");
+        let b = hash_embed("same text");
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn hash_embed_differs_for_different_inputs() {
+        let a = hash_embed("async rust tokio");
+        let b = hash_embed("SELECT * FROM users");
+        let dot: f32 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
+        assert!(dot < 0.99, "embeddings too similar: dot={dot}");
+    }
+
+    #[test]
+    fn fnv3_is_deterministic() {
+        assert_eq!(fnv3(1, 2, 3), fnv3(1, 2, 3));
+    }
+
+    #[test]
+    fn fnv3_different_inputs_differ() {
+        assert_ne!(fnv3(1, 2, 3), fnv3(3, 2, 1));
+        assert_ne!(fnv3(0, 0, 0), fnv3(0, 0, 1));
+    }
+
+    // ── Candle model tests (require model file on disk — skipped in CI) ────
+
+    #[ignore = "requires Candle model file on disk"]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_embedding_dimension() {
         let emb = generate_embedding("hello world").await.unwrap();
         assert_eq!(emb.len(), EMBEDDING_DIM);
     }
 
-    #[tokio::test]
+    #[ignore = "requires Candle model file on disk"]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_embedding_normalized() {
         let emb = generate_embedding("test sentence").await.unwrap();
         let norm: f32 = emb.iter().map(|x| x * x).sum::<f32>().sqrt();
         assert!((norm - 1.0).abs() < 0.001, "norm={norm}");
     }
 
-    #[tokio::test]
+    #[ignore = "requires Candle model file on disk"]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_different_texts_differ() {
         let a = generate_embedding("async rust tokio runtime").await.unwrap();
         let b = generate_embedding("SELECT * FROM users WHERE id = 1").await.unwrap();
-        // Embeddings for very different texts should not be identical
         let dot: f32 = a.iter().zip(&b).map(|(x, y)| x * y).sum();
         assert!(dot < 0.99, "embeddings too similar: dot={dot}");
     }
 
-    #[tokio::test]
+    #[ignore = "requires Candle model file on disk"]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_empty_text_errors() {
         let result = generate_embedding("").await;
         assert!(result.is_err());

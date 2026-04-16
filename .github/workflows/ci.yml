@@ -55,23 +55,20 @@ jobs:
       - name: Build
         run: cargo build -p uneven-core
 
-      - name: Clippy
+      - name: Clippy (deny warnings)
         run: cargo clippy -p uneven-core -- -D warnings
+
+      - name: Unit tests (pure — no model files required)
+        run: cargo test -p uneven-core --lib
 
   test:
     name: Tests
     runs-on: [self-hosted, Linux, X64]
     needs: [lint-and-typecheck, build-rust]
-    timeout-minutes: 15
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -82,10 +79,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Build (TypeScript + Rust)
-        run: npm run build
-
-      - name: Run tests
+      - name: Run Jest unit tests
+        # Tests use ts-jest and mock the native bridge — no Rust binary needed.
+        # Full compilation is handled by the lint-and-typecheck and build-rust jobs.
         run: npm test
 
   uneven-ci:

@@ -581,3 +581,104 @@ fn cosine_sim(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() { return 0.0; }
     a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── cosine_sim ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn cosine_identical_unit_vectors_is_one() {
+        let v = vec![1.0_f32, 0.0, 0.0];
+        let s = cosine_sim(&v, &v);
+        assert!((s - 1.0).abs() < 1e-6, "expected 1.0, got {s}");
+    }
+
+    #[test]
+    fn cosine_orthogonal_vectors_is_zero() {
+        let a = vec![1.0_f32, 0.0, 0.0];
+        let b = vec![0.0_f32, 1.0, 0.0];
+        let s = cosine_sim(&a, &b);
+        assert!(s.abs() < 1e-6, "expected 0.0, got {s}");
+    }
+
+    #[test]
+    fn cosine_opposite_vectors_is_negative_one() {
+        let a = vec![1.0_f32, 0.0];
+        let b = vec![-1.0_f32, 0.0];
+        let s = cosine_sim(&a, &b);
+        assert!((s + 1.0).abs() < 1e-6, "expected -1.0, got {s}");
+    }
+
+    #[test]
+    fn cosine_mismatched_lengths_is_zero() {
+        let a = vec![1.0_f32, 0.0, 0.0];
+        let b = vec![1.0_f32, 0.0];
+        assert_eq!(cosine_sim(&a, &b), 0.0);
+    }
+
+    #[test]
+    fn cosine_empty_vectors_is_zero() {
+        assert_eq!(cosine_sim(&[], &[]), 0.0);
+    }
+
+    #[test]
+    fn cosine_partial_overlap() {
+        // 45° angle → cos = 0.707
+        let a = vec![1.0_f32, 0.0];
+        let b = vec![0.5_f32.sqrt(), 0.5_f32.sqrt()];
+        let s = cosine_sim(&a, &b);
+        assert!((s - 0.5_f32.sqrt()).abs() < 1e-5, "expected ~0.707, got {s}");
+    }
+
+    // ── assemble_context ───────────────────────────────────────────────────
+
+    #[test]
+    fn assemble_empty_results() {
+        let r = RetrievalResult { documents: vec![], scores: vec![] };
+        let ctx = assemble_context(&r);
+        assert!(ctx.contains("No relevant documents found"));
+    }
+
+    #[test]
+    fn assemble_single_document_contains_score_and_content() {
+        let r = RetrievalResult {
+            documents: vec!["fn main() {}".to_string()],
+            scores:    vec![0.85],
+        };
+        let ctx = assemble_context(&r);
+        assert!(ctx.contains("85.00%"),      "score not found: {ctx}");
+        assert!(ctx.contains("fn main() {}"), "content not found: {ctx}");
+        assert!(ctx.contains("---"),          "separator not found: {ctx}");
+    }
+
+    #[test]
+    fn assemble_score_one_formats_as_100() {
+        let r = RetrievalResult {
+            documents: vec!["doc".to_string()],
+            scores:    vec![1.0],
+        };
+        let ctx = assemble_context(&r);
+        assert!(ctx.contains("100.00%"), "{ctx}");
+    }
+
+    #[test]
+    fn assemble_multiple_documents_all_present() {
+        let r = RetrievalResult {
+            documents: vec!["alpha".to_string(), "beta".to_string()],
+            scores:    vec![0.9, 0.5],
+        };
+        let ctx = assemble_context(&r);
+        assert!(ctx.contains("alpha"));
+        assert!(ctx.contains("beta"));
+        assert!(ctx.contains("90.00%"));
+        assert!(ctx.contains("50.00%"));
+    }
+
+    #[test]
+    fn assemble_starts_with_header() {
+        let r = RetrievalResult { documents: vec![], scores: vec![] };
+        assert!(assemble_context(&r).starts_with("## RELEVANT CONTEXT"));
+    }
+}
