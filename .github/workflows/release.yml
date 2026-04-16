@@ -2,8 +2,9 @@ name: Release
 
 # Triggered by tag push from local-release.sh.
 # Builds darwin-arm64 (Apple Silicon) and win32-x64 — the two targets that
-# require remote hardware. Linux builds are handled locally by local-release.sh.
-# Intel Mac (darwin-x64) dropped — all current Apple hardware is arm64 (M1+).
+# require remote hardware. Linux builds are handled locally by local-release.sh,
+# which also creates the GitHub Release and uploads the Linux binaries before
+# pushing the tag. Intel Mac (darwin-x64) dropped — all Apple hardware is M1+.
 #
 # Secrets required (repository Settings → Secrets → Actions):
 #   NPM_TOKEN  — npm automation token with publish access
@@ -44,24 +45,8 @@ jobs:
         with:
           workspaces: . -> target
 
-      - name: Install aarch64 cross-compiler (linux-arm64 only)
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-
       - name: Build uneven-core (release)
         run: cargo build --release -p uneven-core --target ${{ matrix.target }}
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
-
-      - name: Stage binary (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libuneven_core.so \
-             prebuilds/${{ matrix.prebuild }}/uneven_core.node
 
       - name: Stage binary (macOS)
         if: runner.os == 'macOS'
@@ -85,9 +70,103 @@ jobs:
           path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
-  # ── No upload job needed ─────────────────────────────────────────────────────
-  # local-release.sh creates the GitHub Release with the Linux binaries, waits
-  # for the build job above to finish, then downloads the artifacts via
-  # `gh run download` and uploads them to the release itself. No Actions step
-  # needed here — adding one caused "release not found" errors when the release
-  # had not yet been created by local-release.sh at the time the job ran.
+  # ── Publish to npm + complete GitHub Release ──────────────────────────────────
+  # local-release.sh pushes the tag, creates the GitHub Release with Linux
+  # binaries (linux-x64.node + linux-arm64.node), then exits. This job:
+  #   1. Downloads darwin-arm64 + win32-x64 from the build artifacts above
+  #   2. Downloads linux-x64 + linux-arm64 from the GitHub Release
+  #   3. Uploads darwin + win32 to the GitHub Release (completes it)
+  #   4. Publishes to npm with all 4 platform prebuilds included
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Compile TypeScript
+        run: npx tsc
+
+      - name: Download darwin-arm64 + win32-x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifact-downloads
+          merge-multiple: false
+
+      - name: Download linux prebuilds from GitHub Release
+        # local-release.sh uploads linux-x64.node and linux-arm64.node to the
+        # GitHub Release right after pushing the tag (~30 s before this job
+        # starts). Retry up to 10 min in case of a brief delay.
+        run: |
+          for i in $(seq 1 20); do
+            if gh release download "${GITHUB_REF_NAME}" \
+                 --repo "${{ github.repository }}" \
+                 --pattern "linux-*.node" \
+                 --dir release-linux 2>/dev/null; then
+              echo "Downloaded linux prebuilds."
+              break
+            fi
+            echo "Waiting for GitHub Release... ($i/20)"
+            sleep 30
+          done
+          ls release-linux/
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Arrange prebuilds
+        run: |
+          for platform in darwin-arm64 win32-x64; do
+            mkdir -p prebuilds/$platform
+            mv artifact-downloads/prebuild-$platform/uneven_core.node \
+               prebuilds/$platform/uneven_core.node
+          done
+          mkdir -p prebuilds/linux-x64 prebuilds/linux-arm64
+          mv release-linux/linux-x64.node   prebuilds/linux-x64/uneven_core.node
+          mv release-linux/linux-arm64.node  prebuilds/linux-arm64/uneven_core.node
+
+      - name: Verify all 4 prebuilds are present
+        run: |
+          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+            test -f prebuilds/$platform/uneven_core.node \
+              || (echo "Missing: $platform" && exit 1)
+          done
+          find prebuilds -name "*.node" | sort
+
+      - name: Upload darwin + win32 to GitHub Release
+        run: |
+          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
+          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
+          gh release upload "${GITHUB_REF_NAME}" \
+            darwin-arm64.node \
+            win32-x64.node \
+            --repo "${{ github.repository }}" \
+            --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Publish to npm
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Deprecate older versions
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          npm deprecate "uneven-ai@<$VERSION" \
+            "Upgrade to uneven-ai@$VERSION — latest stable release." || true
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

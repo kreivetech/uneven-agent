@@ -1217,6 +1217,43 @@ artifacts (via `actions/upload-artifact`), and leave the release to the script.
 
 ---
 
+## Session — 2026-04-16 · CI: Actions now handles npm publish
+
+### Context
+`local-release.sh` was requiring `NPM_TOKEN` locally and waiting ~20 min
+for the Actions build to collect and re-upload darwin/win32 artifacts before
+publishing to npm. The NPM_TOKEN is already set as a GitHub secret — Actions
+should publish, not the local script.
+
+### New flow
+
+| Step | Where |
+|---|---|
+| Pre-flight + linux builds | `local-release.sh` (local) |
+| Create GitHub Release + upload linux-x64/arm64 | `local-release.sh` (local) |
+| Build darwin-arm64 + win32-x64 | Actions `build` job |
+| Upload darwin/win32 to GitHub Release + npm publish | Actions `publish` job |
+
+### How the publish job gets all 4 binaries
+
+- **darwin-arm64 + win32-x64**: `actions/download-artifact` from the `build` job
+- **linux-x64 + linux-arm64**: `gh release download --pattern "linux-*.node"` from the GitHub Release (uploaded by `local-release.sh` ~30 s before the build even starts — safe by the time the publish job runs after ~20 min of build time)
+
+### Changes
+
+| File | Change |
+|---|---|
+| `.github/workflows/release.yml` | Added `publish` job (needs `build`): downloads all 4 prebuilds, uploads darwin/win32 to GitHub Release, publishes to npm, deprecates older versions |
+| `scripts/local-release.sh` | Removed `wait_actions`, `collect_remote_builds`, `publish_npm` — Actions handles all of this now; `NPM_TOKEN` no longer required locally; `--skip-wait` flag removed |
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| (this) | `fix(ci)` | Add publish job to release.yml — Actions now handles npm publish |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:

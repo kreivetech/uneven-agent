@@ -7,25 +7,21 @@
 #    - Native builds: linux-x64 (native) + linux-arm64 (cross-compile)
 #    - TypeScript compile
 #    - Create git tag + GitHub Release with Linux binaries
-#    - Wait for GitHub Actions darwin-arm64 + win32-x64 builds (~15-20 min)
-#    - Download those artifacts, upload to the release
-#    - npm publish with all 4 platform prebuilds
 #
-#  What stays in GitHub Actions (release.yml):
-#    - darwin-arm64 (Apple Silicon — requires macOS hardware)
-#    - win32-x64    (requires MSVC/Windows)
-#    Intel Mac (darwin-x64) dropped — all current Apple hardware is M1+ (arm64).
+#  What GitHub Actions handles automatically (release.yml):
+#    - darwin-arm64 build (Apple Silicon — requires macOS hardware)
+#    - win32-x64 build    (requires MSVC/Windows)
+#    - npm publish        (uses NPM_TOKEN secret set in repo settings)
+#    Intel Mac (darwin-x64) dropped — all Apple hardware is M1+ since 2021.
 #
 #  Prerequisites (script will verify all):
 #    - gh CLI            https://cli.github.com
-#    - NPM_TOKEN         export NPM_TOKEN=<your-token>
 #    - cargo + rustup
 #    - gcc-aarch64-linux-gnu     → sudo apt-get install gcc-aarch64-linux-gnu
 #
 #  Usage:
-#    NPM_TOKEN=<token> ./scripts/local-release.sh
-#    NPM_TOKEN=<token> ./scripts/local-release.sh --skip-tests   (skip preflight)
-#    NPM_TOKEN=<token> ./scripts/local-release.sh --skip-wait    (don't wait for darwin/win, publish immediately with only Linux prebuilds)
+#    ./scripts/local-release.sh
+#    ./scripts/local-release.sh --skip-tests   (skip preflight)
 # ──────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -35,11 +31,9 @@ cd "$ROOT"
 
 # ── Flags ─────────────────────────────────────────────────────────────────────
 SKIP_TESTS=false
-SKIP_WAIT=false
 for arg in "$@"; do
   case "$arg" in
     --skip-tests) SKIP_TESTS=true ;;
-    --skip-wait)  SKIP_WAIT=true  ;;
   esac
 done
 
@@ -72,8 +66,6 @@ check_prereqs() {
   command -v node  &>/dev/null || missing+=("node ≥ 18")
   command -v aarch64-linux-gnu-gcc &>/dev/null \
     || missing+=("gcc-aarch64-linux-gnu  →  sudo apt-get install gcc-aarch64-linux-gnu")
-  [[ -n "${NPM_TOKEN:-}" ]] \
-    || missing+=("NPM_TOKEN env var  →  export NPM_TOKEN=<your-npm-token>")
 
   if (( ${#missing[@]} > 0 )); then
     echo ""
@@ -309,16 +301,14 @@ preflight
 build_linux
 build_ts
 create_release
-wait_actions
-collect_remote_builds
-publish_npm
 
-echo ""
-echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo -e "${GREEN}${BOLD}  Release $TAG complete!${RESET}"
-echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo ""
-echo "  npm:    https://www.npmjs.com/package/uneven-ai/v/$VERSION"
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "kreivesler/uneven")
-echo "  GitHub: https://github.com/$REPO/releases/tag/$TAG"
+echo ""
+echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${GREEN}${BOLD}  Linux prebuilds uploaded — Actions is building darwin + win32${RESET}"
+echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo ""
+echo "  Actions will publish to npm automatically once the build completes."
+echo "  Monitor: https://github.com/$REPO/actions"
+echo "  Release: https://github.com/$REPO/releases/tag/$TAG"
 echo ""
