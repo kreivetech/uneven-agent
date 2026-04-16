@@ -158,14 +158,19 @@ jobs:
 
       - name: Create GitHub Release
         run: |
+          cp prebuilds/linux-x64/uneven_core.node   linux-x64.node
+          cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
+          cp prebuilds/darwin-x64/uneven_core.node   darwin-x64.node
+          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
+          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
           gh release create "v${{ steps.version.outputs.version }}" \
             --title "Uneven AI v${{ steps.version.outputs.version }}" \
             --generate-notes \
-            prebuilds/linux-x64/uneven_core.node#linux-x64.node \
-            prebuilds/linux-arm64/uneven_core.node#linux-arm64.node \
-            prebuilds/darwin-x64/uneven_core.node#darwin-x64.node \
-            prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node \
-            prebuilds/win32-x64/uneven_core.node#win32-x64.node
+            linux-x64.node \
+            linux-arm64.node \
+            darwin-x64.node \
+            darwin-arm64.node \
+            win32-x64.node
         env:
           GH_TOKEN: ${{ github.token }}
 
