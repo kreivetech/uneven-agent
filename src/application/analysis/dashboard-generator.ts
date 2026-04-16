@@ -278,8 +278,8 @@ function buildChartSection(result: QueryResult, chartType: ChartType): string {
       tooltip: { mode: 'index' },
     },
     scales: chartType === 'doughnut' ? undefined : {
-      x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
-      y: { ticks: { color: '#64748b' }, grid: { color: '#334155' } },
+      x: { ticks: { color: '#64748b' }, grid: { color: '#e2e8f0' } },
+      y: { ticks: { color: '#64748b' }, grid: { color: '#e2e8f0' } },
     },
   }))
 
