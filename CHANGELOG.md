@@ -5,6 +5,26 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.6] - 2026-04-16
+
+### Fixed
+
+- **askf**: parser no longer creates spurious `output.*` files from unlabelled code blocks in LLM explanation sections (Pattern 3)
+- **askf**: `parseFilesWithId` now tolerates optional whitespace/blank line between filename and opening code fence — silent parse failures eliminated
+- **license**: `parseKey` no longer rejects all `UNVN-PRO-*` / `UNVN-TEAM-*` keys as malformed (wrong prefix `TMR` → `UNVN`)
+- **license**: gate message now shows correct command `uneven-ai license activate` (was missing `-ai`)
+- **analyze**: `--package-exe` flag now works in batch mode — packager was instantiated but never called
+- **packager**: replaced `execFile` + `stdio: inherit` (unsupported) with `spawn` for real-time pkg output streaming
+- **dashboard**: chart gridline colors corrected for light theme (`#1e293b` → `#e2e8f0`)
+- **engine**: `readExcelFile` row cap guard moved before `rows.push` (was accumulating rows past the 500-row limit)
+- **engine**: formula cells now resolved via `v.result` instead of rendering as `[object Object]`
+- **engine**: `.xls` (legacy BIFF format) now detected early with a clear warning instead of silently returning empty string
+
+### Added
+
+- **test**: unit tests for `isValidTarget` — IPv4, CIDR, hostname, wildcard, localhost, edge cases (12 tests)
+- **test**: unit tests for `parseFiles` and `parseFilesWithId` — all patterns including spurious-file regression (11 tests)
+
 ## [1.0.5] - 2026-04-16
 
 ### Fixed
