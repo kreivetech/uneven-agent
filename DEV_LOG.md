@@ -1132,6 +1132,91 @@ CI build failure on GitHub Actions after bump to v1.0.5.
 
 ---
 
+## Session — 2026-04-16 · CI fix: gh release upload missing --repo flag
+
+### Context
+`gh release upload` in the `upload` job of `release.yml` was failing with
+`fatal: not a git repository (or any of the parent directories): .git`.
+The job downloads artifacts but never runs `actions/checkout@v4`, so there is no `.git`
+directory for `gh` to infer the repository from.
+
+### Fix
+
+| File | Change |
+|---|---|
+| `.github/workflows/release.yml` | Added `--repo "${{ github.repository }}"` to `gh release upload` call in the `upload` job |
+
+### Verification
+- linux-x64 native build: `Finished release profile [optimized] in ~51s` ✅
+- linux-arm64 cross-compile: `Finished release profile [optimized] in ~10m` ✅
+- self-hosted runner: restarted and confirmed `active (running)` ✅
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| `98cb236` | `fix(ci)` | Pass --repo to gh release upload to fix missing .git error |
+
+---
+
+## Session — 2026-04-16 · CI fix: remove redundant upload job from release.yml
+
+### Context
+`gh release upload` in the `upload` job of `release.yml` was failing with
+`release not found`. The job ran after the `build` job (~15-30 min) but the
+GitHub Release had not yet been created by `local-release.sh` at that point —
+or had failed to be created if the script was interrupted or the tag was pushed
+manually.
+
+### Root cause
+
+The `upload` job was **always redundant**. `collect_remote_builds()` in
+`local-release.sh` already:
+1. waits for the `build` job to complete (`gh run watch`)
+2. downloads the darwin-arm64 and win32-x64 artifacts (`gh run download`)
+3. uploads them to the GitHub Release (`gh release upload`)
+
+The `upload` job in `release.yml` was trying to do the same thing but ran
+before `local-release.sh` had created the release. It was never actually needed.
+
+### History of this job
+
+- Before `4f71f7a`: release.yml was fully self-contained — one `publish` job
+  created the release and published to npm (worked correctly for v1.0.2, v1.0.4).
+- `4f71f7a`: changed to hybrid model (linux local, Actions for darwin+win32 only)
+  to save free-tier minutes. An `upload` job was added here — mistake.
+- `98cb236`: fixed `fatal: not a git repository` in the upload job by adding
+  `--repo`. This unmasked the underlying `release not found` error.
+- **This session**: removed the upload job entirely.
+
+### Fix
+
+| File | Change |
+|---|---|
+| `.github/workflows/release.yml` | Removed `upload` job — replaced with a comment explaining why it must not be re-added |
+
+### Rule — do not add an upload job back to release.yml
+
+`local-release.sh` is the single owner of the release lifecycle:
+- creates the GitHub Release (with linux binaries)
+- waits for the Actions `build` job
+- downloads darwin/win32 artifacts and uploads them to the release
+- publishes to npm
+
+If an upload job is added back to release.yml, it will always fail with
+`release not found` unless local-release.sh creates the release before pushing
+the tag — which is not currently the case (tag is pushed first, then release is
+created). The fix is to keep Actions responsible only for building and uploading
+artifacts (via `actions/upload-artifact`), and leave the release to the script.
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| (this) | `fix(ci)` | Remove redundant upload job from release.yml |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
