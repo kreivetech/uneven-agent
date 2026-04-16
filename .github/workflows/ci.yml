@@ -1,15 +1,6 @@
 name: CI
 
 # Runs on every push to main and on pull requests.
-# All jobs use a self-hosted Linux runner — zero Actions minutes consumed.
-#
-# Self-hosted runner setup (one-time):
-#   1. Go to: https://github.com/kreivesler/uneven/settings/actions/runners/new
-#   2. Select: Linux / x64
-#   3. Follow the install + configure steps on your machine
-#   4. Start the runner:  ./run.sh   (or install as a service: sudo ./svc.sh install && sudo ./svc.sh start)
-#
-# The runner is registered with the default labels: self-hosted, Linux, X64
 
 on:
   push:
@@ -20,7 +11,7 @@ on:
 jobs:
   lint-and-typecheck:
     name: TypeScript type check
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -40,7 +31,7 @@ jobs:
 
   build-rust:
     name: Rust build + clippy
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
@@ -63,7 +54,7 @@ jobs:
 
   test:
     name: Tests
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     needs: [lint-and-typecheck, build-rust]
     timeout-minutes: 10
 
@@ -86,7 +77,7 @@ jobs:
 
   uneven-ci:
     name: Uneven AI CI pipeline
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     needs: [lint-and-typecheck, build-rust, test]
     if: github.event_name == 'pull_request'
     timeout-minutes: 20
