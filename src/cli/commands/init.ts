@@ -54,9 +54,9 @@ function defaultModelFor(provider: string): string {
     ollama: 'llama3.2',
     claude: 'claude-sonnet-4-6',
     openai: 'gpt-4o-mini',
-    gemini: 'gemini-2.0-flash',
+    gemini: 'gemini-2.5-flash',
   }
-  return MAP[provider] ?? 'gemini-2.0-flash'
+  return MAP[provider] ?? 'gemini-2.5-flash'
 }
 
 function makeConfig(provider: string, threads: number, gpuLayers: number): string {

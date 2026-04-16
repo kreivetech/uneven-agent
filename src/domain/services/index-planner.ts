@@ -38,6 +38,7 @@ const COST_TABLE: Array<{ provider: string; modelPrefix: string; usdPer1k: numbe
 
   // Gemini (Google)
   { provider: 'gemini', modelPrefix: 'text-embedding-004',      usdPer1k: 0.000025 },
+  { provider: 'gemini', modelPrefix: 'gemini-2.5-flash',        usdPer1k: 0.000075 },
   { provider: 'gemini', modelPrefix: 'gemini-2.0-flash',        usdPer1k: 0.000075 },
   { provider: 'gemini', modelPrefix: 'gemini-1.5-flash',        usdPer1k: 0.000075 },
   { provider: 'gemini', modelPrefix: 'gemini-1.5-pro',          usdPer1k: 0.00125  },
