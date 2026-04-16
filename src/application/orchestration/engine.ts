@@ -712,7 +712,12 @@ export class Uneven extends EventEmitter {
       return md
     }
 
-    // .xlsx / .xls — use exceljs
+    // .xlsx only — ExcelJS does not support legacy .xls (BIFF binary format)
+    if (ext === 'xls') {
+      this.logger.warning(`Excel: .xls (legacy binary format) is not supported — skipping ${filePath}`)
+      return ''
+    }
+
     try {
       // @ts-ignore
       const ExcelJS: any = await import('exceljs').then(m => m.default ?? m).catch(() => null)
@@ -722,7 +727,6 @@ export class Uneven extends EventEmitter {
       }
 
       const workbook = new ExcelJS.Workbook()
-      // Use in-memory load when buffer is available, otherwise fall back to file path
       if (rawBuffer) {
         await workbook.xlsx.load(rawBuffer)
       } else {
@@ -730,20 +734,26 @@ export class Uneven extends EventEmitter {
       }
 
       const sections: string[] = []
+      const ROW_LIMIT = 500
 
       workbook.eachSheet((sheet: any) => {
         const rows: string[][] = []
         let header: string[] = []
 
         sheet.eachRow((row: any, rowNum: number) => {
-          const cells: string[] = row.values.slice(1).map((v: any) =>
-            v === null || v === undefined ? '' : String(v)
-          )
+          if (rows.length >= ROW_LIMIT) return
+
+          // Resolve formula cells to their cached result value
+          const cells: string[] = row.values.slice(1).map((v: any) => {
+            if (v === null || v === undefined) return ''
+            if (typeof v === 'object' && 'result' in v) return String(v.result ?? '')
+            return String(v)
+          })
+
           if (rowNum === 1) {
             header = cells
           } else {
             rows.push(cells)
-            if (rows.length >= 500) return false // limit rows per sheet
           }
         })
 
