@@ -454,20 +454,6 @@ New to Uneven AI? Follow the step-by-step guide to verify each feature works cor
 
 **[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 10 scenarios: info/hardware detection, indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
 
----
-
-## Contributing
-
-```bash
-git clone https://github.com/kreivesler/uneven
-cd uneven
-npm install
-npm run build
-npm test
-```
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide.
-
 ## Support & Issues
 
 - 🐛 [Report issues](https://github.com/kreivesler/uneven/issues)
