@@ -24,7 +24,7 @@ export type ParseResult =
 export function parseKey(key: string): ParseResult {
   // Format: TMR-{TIER}-{payload_b64url}-{hmac}
   const parts = key.split('-')
-  if (parts.length < 4 || parts[0] !== 'TMR') {
+  if (parts.length < 4 || parts[0] !== 'UNVN') {
     return { valid: false, reason: 'malformed' }
   }
 

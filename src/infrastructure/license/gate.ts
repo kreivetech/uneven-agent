@@ -14,7 +14,7 @@ export async function requirePro(): Promise<void> {
     console.log(chalk.yellow('  This feature requires Uneven Pro.'))
     console.log()
     console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://uneven.dev/pricing'))
-    console.log(chalk.dim('  Activate:    ') + chalk.cyan('uneven license activate <your-key>'))
+    console.log(chalk.dim('  Activate:    ') + chalk.cyan('uneven-ai license activate <your-key>'))
     console.log()
     process.exit(0)
   }
