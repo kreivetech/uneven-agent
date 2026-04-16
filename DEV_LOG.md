@@ -24,6 +24,51 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-16 · Excel/CSV indexing bugs
+
+### Contexto
+
+Auditoria do fluxo de leitura de arquivos Excel e CSV para indexação (`engine.ts:readExcelFile`)
+e do fluxo de geração de planilhas (`ExcelExporter`). Três bugs encontrados e corrigidos na
+leitura; geração sem problemas.
+
+### Problema 1 — Limite de 500 linhas por sheet não funcionava
+
+`sheet.eachRow` do ExcelJS ignora o valor de retorno do callback — `return false` não interrompe
+a iteração. Além disso, a guarda `if (rows.length >= 500) return false` ficava APÓS o `rows.push()`,
+então a linha 501 em diante também era acumulada. Resultado: planilhas com milhares de linhas
+consumiam memória ilimitada e geravam markdown gigante. Corrigido movendo a guarda para ANTES do
+`push` e usando `return` simples.
+
+### Problema 2 — Células com fórmula viravam `[object Object]`
+
+ExcelJS retorna células de fórmula como `{ formula: 'SUM(A1:A10)', result: 42 }`.
+`String(v)` produzia `"[object Object]"` — o valor calculado era descartado e o chunk
+indexado ficava inútil para qualquer planilha com fórmulas. Corrigido: `v.result` é
+resolvido antes de `String()`.
+
+### Problema 3 — `.xls` (formato BIFF) falhava silenciosamente
+
+`workbook.xlsx.load()` e `workbook.xlsx.readFile()` do ExcelJS só suportam OOXML (`.xlsx`).
+Arquivos `.xls` (formato binário legado) lançavam exceção no `catch` e retornavam `''` sem
+nenhum aviso útil. O formato `.xls` consta em `SUPPORTED_EXTENSIONS` e `isSpreadsheet`,
+então o engine tentava ler e descartava o conteúdo silenciosamente. Corrigido com detecção
+explícita de `.xls` antes do ExcelJS, emitindo warning claro.
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `src/application/orchestration/engine.ts` | `readExcelFile`: guarda de 500 linhas corrigida, fórmulas resolvidas via `v.result`, `.xls` detectado antecipadamente |
+
+### Commits
+
+| Hash | Escopo | Descrição |
+|---|---|---|
+| `3561d77` | `fix(engine)` | fix three bugs in readExcelFile for xlsx/csv indexing |
+
+---
+
 ## Sessão — 2026-04-16 · v1.0.6 (analyze + license)
 
 ### Contexto
