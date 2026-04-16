@@ -23,8 +23,13 @@ export const llmInferStream = jest.fn(async (
   for (const token of content.split(' ')) onToken(token + ' ')
   return { content, tokens_used: 50, model: 'llama3.2-mock' }
 })
+export const llmBatchEmbed = jest.fn(async (_texts: string[]) =>
+  _texts.map(() => new Array(1024).fill(0.1))
+)
+export const unloadLocalModel = jest.fn(async () => {})
 export const retrievalSearch = jest.fn(async () => ({ documents: [], scores: [] }))
 export const storeDocument = jest.fn(async () => {})
+export const storeDocumentsBatch = jest.fn(async () => {})
 export const flushVectorStore = jest.fn(async () => {})
 export const externalInfer = jest.fn(async () => ({
   content: 'mock response',

@@ -12,12 +12,13 @@ module.exports = {
     }],
   },
   moduleNameMapper: {
-    // Strip .js extensions so ts-jest resolves .ts sources
-    '^(\\.{1,2}/.*)\\.js$': '$1',
-    // Stub the native binding for tests
+    // Stub the native binding for tests — must come BEFORE the .js stripper
+    // so these patterns match `bridge.js` before it gets its extension stripped.
     '^.*core/bridge\\.js$': '<rootDir>/__tests__/__mocks__/bridge.ts',
     '^.*core/bridge$': '<rootDir>/__tests__/__mocks__/bridge.ts',
+    // Strip .js extensions so ts-jest resolves .ts sources
+    '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  collectCoverageFrom: ['src/core/**/*.ts', '!src/core/engine.ts'],
+  collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts'],
   coverageReporters: ['text', 'lcov'],
 }
