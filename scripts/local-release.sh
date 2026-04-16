@@ -144,8 +144,8 @@ build_ts() {
 
 # ── Create tag + GitHub Release ───────────────────────────────────────────────
 create_release() {
-  # Abort if there are uncommitted changes
-  if ! git diff --quiet HEAD; then
+  # Abort if there are uncommitted changes (prebuilds/ excluded — built by this script)
+  if ! git diff --quiet HEAD -- . ':(exclude)prebuilds/'; then
     die "Uncommitted changes detected. Commit or stash before releasing."
   fi
 
