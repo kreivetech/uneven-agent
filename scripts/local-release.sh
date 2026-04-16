@@ -163,12 +163,13 @@ create_release() {
   git push origin "$TAG"
 
   info "Creating GitHub Release $TAG..."
-  local assets=(
-    "prebuilds/linux-x64/uneven_core.node#linux-x64.node"
-    "prebuilds/linux-arm64/uneven_core.node#linux-arm64.node"
-  )
+  cp prebuilds/linux-x64/uneven_core.node   linux-x64.node
+  cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
+
+  local assets=(linux-x64.node linux-arm64.node)
   if [[ "${WIN32_LOCAL:-false}" == "true" ]]; then
-    assets+=("prebuilds/win32-x64/uneven_core.node#win32-x64.node")
+    cp prebuilds/win32-x64/uneven_core.node win32-x64.node
+    assets+=(win32-x64.node)
   fi
 
   gh release create "$TAG" \
@@ -176,13 +177,10 @@ create_release() {
     --generate-notes \
     "${assets[@]}"
 
-  if [[ "${WIN32_LOCAL:-false}" == "true" ]]; then
-    success "GitHub Release $TAG created — Linux + Windows binaries uploaded"
-    info "Darwin builds are running on GitHub Actions now..."
-  else
-    success "GitHub Release $TAG created — Linux binaries uploaded"
-    info "Darwin + win32 builds are running on GitHub Actions now..."
-  fi
+  rm -f linux-x64.node linux-arm64.node win32-x64.node
+
+  success "GitHub Release $TAG created — Linux binaries uploaded"
+  info "Actions is building darwin-arm64 + win32-x64 and will publish to npm..."
 }
 
 # ── Wait for GitHub Actions (darwin + win32) ──────────────────────────────────
