@@ -1032,11 +1032,25 @@ Audit of routes and default models in `src/infrastructure/adapters/external-prov
 ### Gemini model confirmed via API
 `gemini-2.5-flash` is the most modern stable model available. Gemini 3.x variants are still in preview.
 
+### Version bump — 1.0.3 → 1.0.4
+
+| File | Change |
+|---|---|
+| `package.json` | 1.0.3 → 1.0.4 |
+| `package-lock.json` | regenerated (was stale at 0.12.6) |
+| `Cargo.toml` (workspace) | 1.0.3 → 1.0.4 |
+| `crates/uneven-core/src/api/napi_api.rs` | 1.0.3 → 1.0.4 |
+| `src/domain/entities/session.ts` | 1.0.3 → 1.0.4 |
+| `src/application/analysis/sbom-generator.ts` | 1.0.3 → 1.0.4 |
+| `README.md` | Architecture section reference updated from `v0.12.6` to `v1.0.0` |
+| `CHANGELOG.md` | New entry `[1.0.4] - 2026-04-16` |
+
 ### Commits
 
 | Hash | Scope | Description |
 |---|---|---|
-| (this) | `fix(providers)` | Correct Gemini endpoint to v1beta and Ollama model name to llama4 |
+| `5cce3c1` | `fix(providers)` | Correct Gemini endpoint to v1beta and Ollama model name to llama4 |
+| (this) | `chore(release)` | Bump version to 1.0.4 and update CHANGELOG |
 
 ---
 

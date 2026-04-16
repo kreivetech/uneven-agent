@@ -5,6 +5,18 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-04-16
+
+### Fixed
+
+- **providers**: Gemini API endpoint corrected from `/v1/` to `/v1beta/` for full model compatibility
+- **providers**: Ollama default model corrected from `llama-4` (non-existent) to `llama4`
+
+### Changed
+
+- **README**: update architecture section reference from `v0.12.6` to `v1.0.0`
+- **package-lock.json**: regenerated to reflect current version (was stale at `0.12.6`)
+
 ## [1.0.3] - 2026-04-15
 
 ### Changed
