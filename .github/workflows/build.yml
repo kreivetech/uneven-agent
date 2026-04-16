@@ -1,7 +1,8 @@
 name: Build native binaries (manual)
 
-# Manual trigger only — smoke-test that all platforms compile without triggering a release.
-# The full automated release (all 5 platforms + npm publish) lives in release.yml.
+# Manual trigger only — smoke-test that remote platforms compile without triggering a release.
+# Linux builds are handled locally by local-release.sh.
+# Intel Mac (darwin-x64) dropped — all current Apple hardware is arm64 (M1+).
 on:
   workflow_dispatch:
 
@@ -12,10 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            prebuild: darwin-x64
-
           - os: macos-latest
             target: aarch64-apple-darwin
             prebuild: darwin-arm64

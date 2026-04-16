@@ -7,15 +7,14 @@
 #    - Native builds: linux-x64 (native) + linux-arm64 (cross-compile)
 #    - TypeScript compile
 #    - Create git tag + GitHub Release with Linux binaries
-#    - Wait for GitHub Actions darwin + win32 builds (~15-20 min)
+#    - Wait for GitHub Actions darwin-arm64 + win32-x64 builds (~15-20 min)
 #    - Download those artifacts, upload to the release
-#    - npm publish with all 5 platform prebuilds
+#    - npm publish with all 4 platform prebuilds
 #
 #  What stays in GitHub Actions (release.yml):
-#    - darwin-x64  (requires macOS hardware)
-#    - darwin-arm64 (requires macOS hardware)
-#    - win32-x64   (requires MSVC/Windows)
-#    These 3 jobs upload their .node files directly to the release created here.
+#    - darwin-arm64 (Apple Silicon — requires macOS hardware)
+#    - win32-x64    (requires MSVC/Windows)
+#    Intel Mac (darwin-x64) dropped — all current Apple hardware is M1+ (arm64).
 #
 #  Prerequisites (script will verify all):
 #    - gh CLI            https://cli.github.com
@@ -202,8 +201,8 @@ wait_actions() {
     return
   fi
 
-  local what="darwin + win32"
-  [[ "${WIN32_LOCAL:-false}" == "true" ]] && what="darwin"
+  local what="darwin-arm64 + win32"
+  [[ "${WIN32_LOCAL:-false}" == "true" ]] && what="darwin-arm64"
   info "Waiting for GitHub Actions run ($what builds, triggered by tag push) — ~15-20 min..."
   echo ""
 
@@ -239,7 +238,7 @@ wait_actions() {
   gh run watch "$ACTIONS_RUN_ID" --exit-status \
     || die "Actions build failed. Check: gh run view $ACTIONS_RUN_ID"
 
-  success "darwin + win32 builds completed"
+  success "darwin-arm64 + win32 builds completed"
 }
 
 # ── Collect remote prebuilds + upload to release ──────────────────────────────
@@ -248,7 +247,7 @@ collect_remote_builds() {
     return
   fi
 
-  local remote_targets=(prebuild-darwin-x64 prebuild-darwin-arm64)
+  local remote_targets=(prebuild-darwin-arm64)
   [[ "${WIN32_LOCAL:-false}" != "true" ]] && remote_targets+=(prebuild-win32-x64)
 
   info "Downloading ${remote_targets[*]} artifacts from Actions..."
@@ -267,7 +266,6 @@ collect_remote_builds() {
 
   info "Uploading remote-built binaries to GitHub Release $TAG..."
   local upload_assets=(
-    "prebuilds/darwin-x64/uneven_core.node#darwin-x64.node"
     "prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node"
   )
   [[ "${WIN32_LOCAL:-false}" != "true" ]] && \
@@ -275,7 +273,7 @@ collect_remote_builds() {
 
   gh release upload "$TAG" "${upload_assets[@]}"
 
-  success "All 5 platform binaries uploaded to release"
+  success "All 4 platform binaries uploaded to release"
   echo ""
   echo "  Prebuilds:"
   find prebuilds -name "*.node" | sort | while IFS= read -r f; do

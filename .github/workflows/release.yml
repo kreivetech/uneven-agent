@@ -1,8 +1,9 @@
 name: Release
 
-# Triggered automatically when a version tag is pushed.
-# Builds all 5 native targets in parallel, then publishes to npm and
-# creates the GitHub Release with all binaries attached.
+# Triggered by tag push from local-release.sh.
+# Builds darwin-arm64 (Apple Silicon) and win32-x64 — the two targets that
+# require remote hardware. Linux builds are handled locally by local-release.sh.
+# Intel Mac (darwin-x64) dropped — all current Apple hardware is arm64 (M1+).
 #
 # Secrets required (repository Settings → Secrets → Actions):
 #   NPM_TOKEN  — npm automation token with publish access
@@ -13,7 +14,7 @@ on:
       - 'v*'
 
 jobs:
-  # ── Build native binaries (all 5 platforms) ───────────────────────────────────
+  # ── Build remote targets (darwin-arm64 + win32-x64) ──────────────────────────
   build:
     name: Build ${{ matrix.prebuild }}
     runs-on: ${{ matrix.os }}
@@ -22,18 +23,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            prebuild: linux-x64
-
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            prebuild: linux-arm64
-
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            prebuild: darwin-x64
-
           - os: macos-latest
             target: aarch64-apple-darwin
             prebuild: darwin-arm64
@@ -96,93 +85,34 @@ jobs:
           path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
-  # ── Publish to npm + create GitHub Release ────────────────────────────────────
-  publish:
-    name: Publish to npm
+  # ── Upload artifacts to GitHub Release ───────────────────────────────────────
+  # local-release.sh creates the release, waits for these artifacts, downloads
+  # them, uploads to the release and publishes to npm. No publish step here.
+  upload:
+    name: Upload ${{ matrix.prebuild }} to release
     runs-on: ubuntu-latest
     needs: build
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prebuild: darwin-arm64
+          - prebuild: win32-x64
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Compile TypeScript
-        run: npx tsc
-
-      - name: Download all prebuild artifacts
+      - name: Download artifact
         uses: actions/download-artifact@v4
         with:
-          path: prebuilds
-          merge-multiple: false
+          name: prebuild-${{ matrix.prebuild }}
+          path: prebuild-out
 
-      - name: Arrange prebuilds into expected directory structure
+      - name: Upload to GitHub Release
         run: |
-          for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-            mkdir -p prebuilds/$platform
-            mv prebuilds/prebuild-$platform/uneven_core.node \
-               prebuilds/$platform/uneven_core.node
-          done
-
-      - name: Verify all 5 prebuilds are present
-        run: |
-          find prebuilds -name "*.node" | sort
-          for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-            test -f prebuilds/$platform/uneven_core.node \
-              || (echo "Missing: prebuilds/$platform/uneven_core.node" && exit 1)
-          done
-
-      - name: Extract version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-
-      - name: Validate version matches tag
-        run: |
-          PKG_VERSION="${{ steps.version.outputs.version }}"
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "ERROR: package.json version ($PKG_VERSION) does not match tag ($TAG_VERSION)"
-            exit 1
-          fi
-
-      - name: Create GitHub Release
-        run: |
-          cp prebuilds/linux-x64/uneven_core.node   linux-x64.node
-          cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
-          cp prebuilds/darwin-x64/uneven_core.node   darwin-x64.node
-          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
-          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
-          gh release create "v${{ steps.version.outputs.version }}" \
-            --title "Uneven AI v${{ steps.version.outputs.version }}" \
-            --generate-notes \
-            linux-x64.node \
-            linux-arm64.node \
-            darwin-x64.node \
-            darwin-arm64.node \
-            win32-x64.node
+          gh release upload "${GITHUB_REF_NAME}" \
+            "prebuild-out/uneven_core.node#${{ matrix.prebuild }}.node" \
+            --clobber
         env:
           GH_TOKEN: ${{ github.token }}
-
-      - name: Publish to npm
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Deprecate older versions
-        run: |
-          npm deprecate "uneven-ai@<${{ steps.version.outputs.version }}" \
-            "Upgrade to uneven-ai@${{ steps.version.outputs.version }} — latest stable release." \
-          || true
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

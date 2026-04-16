@@ -27,7 +27,7 @@ const prebuildPath = path.join(root, `prebuilds/${platformKey}/uneven_core.node`
 const binaryExists = fs.existsSync(prebuildPath)
 
 if (!binaryExists) {
-  const supported = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'win32-x64']
+  const supported = ['linux-x64', 'linux-arm64', 'darwin-arm64', 'win32-x64']
 
   if (!supported.includes(platformKey)) {
     console.warn(`\n[uneven-ai] ⚠ Platform '${platformKey}' is not officially supported.`)
