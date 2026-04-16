@@ -175,7 +175,7 @@ mod hashmap_backend {
         }
 
         let mut top: Vec<Entry> = heap.into_iter().map(|r| r.0).collect();
-        top.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        top.sort_unstable_by_key(|b| std::cmp::Reverse(b.0));
 
         let mut documents = Vec::with_capacity(top.len());
         let mut scores    = Vec::with_capacity(top.len());

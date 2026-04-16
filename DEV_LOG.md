@@ -1112,6 +1112,26 @@ the runtime default — only `init` and the cost table were stale.
 
 ---
 
+## Session — 2026-04-16 · Clippy compliance hotfix
+
+### Context
+CI build failure on GitHub Actions after bump to v1.0.5.
+`-D warnings` flag caused `clippy::unnecessary_sort_by` to be treated as an error.
+
+### Fix
+
+| File | Change |
+|---|---|
+| `crates/uneven-core/src/infrastructure/retrieval/mod.rs:178` | `sort_unstable_by(\|a, b\| b.0.cmp(&a.0))` → `sort_unstable_by_key(\|b\| std::cmp::Reverse(b.0))` |
+
+### Commits
+
+| Hash | Scope | Description |
+|---|---|---|
+| (pending) | `fix(core)` | Use sort_unstable_by_key with Reverse for clippy compliance |
+
+---
+
 ## Próxima sessão
 
 Ao iniciar uma nova sessão de análise/correção:
