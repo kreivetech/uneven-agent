@@ -37,7 +37,7 @@ interface ParsedFile {
  *
  * Also handles bare markdown code blocks with a filename comment on the first line.
  */
-function parseFiles(response: string): ParsedFile[] {
+export function parseFiles(response: string): ParsedFile[] {
   const files: ParsedFile[] = []
 
   // Pattern 1: explicit FILE: / END_FILE markers
@@ -57,27 +57,15 @@ function parseFiles(response: string): ParsedFile[] {
 
   if (files.length > 0) return files
 
-  // Pattern 3: markdown code block with filename on first line as comment or path
-  // e.g.  ```html\n<!-- index.html -->\n...
-  //  or   ```typescript\n// server.ts\n...
-  const codeBlockPattern = /```(\w+)?\n(?:(?:\/\/|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)?([\s\S]*?)```/g
+  // Pattern 3: markdown code block with filename comment on the first line only.
+  // Blocks without a filename comment are skipped — treating unlabelled code blocks
+  // in the LLM's explanation as files would create spurious output files.
+  const codeBlockPattern = /```(\w+)?\n(?:(?:\/\/|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```/g
   while ((match = codeBlockPattern.exec(response)) !== null) {
-    const lang = match[1] ?? 'txt'
     const filenameHint = match[2]
     const content = match[3]
-
     if (filenameHint) {
       files.push({ filename: filenameHint, content })
-    } else {
-      // Guess extension from language
-      const extMap: Record<string, string> = {
-        html: 'html', typescript: 'ts', ts: 'ts', javascript: 'js', js: 'js',
-        python: 'py', py: 'py', rust: 'rs', go: 'go', css: 'css',
-        json: 'json', yaml: 'yml', yml: 'yml', sh: 'sh', bash: 'sh',
-        markdown: 'md', md: 'md', sql: 'sql', txt: 'txt',
-      }
-      const ext = extMap[lang] ?? lang
-      files.push({ filename: `output.${ext}`, content })
     }
   }
 
@@ -111,10 +99,11 @@ User request: ${userRequest}`
 /**
  * Parse LLM response for FILE_ID / END_FILE_ID blocks.
  */
-function parseFilesWithId(response: string, sessionId: string): ParsedFile[] {
+export function parseFilesWithId(response: string, sessionId: string): ParsedFile[] {
   const files: ParsedFile[] = []
-  const pattern = new RegExp(`FILE_${sessionId}:\\s*(\\S+)\\n\`\`\`[\\w]*\\n([\\s\\S]*?)\`\`\`\\s*END_FILE_${sessionId}`, 'g')
-  
+  // Allow optional whitespace/blank line between the filename and opening code fence
+  const pattern = new RegExp(`FILE_${sessionId}:\\s*(\\S+)\\s*\\n\\s*\`\`\`[\\w]*\\n([\\s\\S]*?)\`\`\`\\s*END_FILE_${sessionId}`, 'g')
+
   let match: RegExpExecArray | null
   while ((match = pattern.exec(response)) !== null) {
     files.push({ filename: match[1].trim(), content: match[2] })
