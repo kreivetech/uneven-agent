@@ -24,6 +24,104 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-16 · v1.0.6 (analyze + license)
+
+### Contexto
+
+Análise completa do comando `analyze` (fluxo interativo + batch + geração de exe) e do
+fluxo de ativação de licença. Quatro bugs funcionais encontrados e corrigidos.
+
+### Problema 1 — `execFile` + `stdio: 'inherit'` swallowava output do pkg
+
+`src/application/analysis/report-packager.ts` usava `execFile` com `{ stdio: 'inherit' } as any`.
+`execFile` não suporta a opção `stdio` — o cast `as any` silenciava o erro de tipo. Consequência:
+nenhum output do `pkg` chegava ao terminal durante o build (~1 min), e quando o build falhava o
+usuário via apenas um erro genérico sem causa. Corrigido substituindo `execFile` por `spawn` (que
+herda stdio nativamente) dentro de um wrapper `Promise`. O `execSync` síncrono usado para checar
+se `pkg` está instalado também foi substituído por `execFile` assíncrono com timeout de 5 s para
+não bloquear o event loop.
+
+### Problema 2 — Batch mode (`--package-exe`) ignorado silenciosamente
+
+Em `runBatchDashboard` (`src/cli/commands/analyze.ts`), a flag `--package-exe` era ignorada.
+Um `ReportPackager` era instanciado mas nunca chamado; o código apenas imprimia uma dica sobre
+`uneven package` — comando inexistente no CLI. Corrigido: o packager agora é invocado para cada
+tabela analisada no batch, com spinner individual por tabela, idêntico ao modo interativo.
+
+### Problema 3 — Gridlines pretas sobre fundo branco no dashboard
+
+`src/application/analysis/dashboard-generator.ts` definia as cores das gridlines do Chart.js
+como `#1e293b` e `#334155` (paleta dark), enquanto o background do dashboard é branco (`#f8fafc`).
+As linhas do grid ficavam quase pretas sobre o fundo claro. Corrigido para `#e2e8f0`, consistente
+com as bordas de tabela e cards já usadas no CSS do template.
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `src/application/analysis/report-packager.ts` | `execSync` → `execFile` async; `execFile` → `spawn` com stdio herdado |
+| `src/cli/commands/analyze.ts` | batch mode agora respeita `--package-exe` por tabela |
+| `src/application/analysis/dashboard-generator.ts` | gridlines `#1e293b`/`#334155` → `#e2e8f0` |
+
+### Problema 4 — Comando errado exibido ao usuário free
+
+`src/infrastructure/license/gate.ts` exibia `uneven license activate <your-key>` na mensagem
+de gate de feature Pro. O binário instalado é `uneven-ai`. Corrigido para `uneven-ai license activate <your-key>`.
+
+### Problema 5 — `parseKey` rejeitava toda chave UNVN como `malformed`
+
+`src/infrastructure/license/verifier.ts` validava o prefixo da chave contra a string `'TMR'`
+(placeholder de desenvolvimento), mas o formato real das chaves é `UNVN-PRO-…` e `UNVN-TEAM-…`.
+A checagem `parts[0] !== 'TMR'` fazia a ativação falhar imediatamente com `Invalid key: malformed`
+antes de qualquer chamada ao servidor. Corrigido para `'UNVN'`.
+
+| Arquivo | Linha | Mudança |
+|---|---|---|
+| `src/infrastructure/license/gate.ts` | 18 | `uneven license` → `uneven-ai license` |
+| `src/infrastructure/license/verifier.ts` | 27 | prefixo `'TMR'` → `'UNVN'` |
+
+### Commits
+
+- `(pendente)` fix(packager): replace execFile with spawn for pkg stdio streaming
+- `(pendente)` fix(analyze): --package-exe now works in batch mode
+- `(pendente)` fix(dashboard): correct chart gridline colors for light theme
+- `(pendente)` fix(license): correct UNVN key prefix in parseKey and command hint in gate
+
+---
+
+## Sessão — 2026-04-16 · v1.0.5 (hotfix licença)
+
+### Contexto
+
+Dois bugs no fluxo de ativação de licença reportados por usuário PRO: o comando exibido
+na mensagem de gate era errado e a validação local rejeitava toda chave antes de chegar ao servidor.
+
+### Problema 1 — Comando errado exibido ao usuário free
+
+`src/infrastructure/license/gate.ts` exibia `uneven license activate <your-key>` na mensagem
+de gate de feature Pro. O binário instalado é `uneven-ai`, então o comando estava inoperável
+para o usuário que copiasse direto do terminal. Corrigido para `uneven-ai license activate <your-key>`.
+
+### Problema 2 — `parseKey` rejeitava toda chave UNVN como `malformed`
+
+`src/infrastructure/license/verifier.ts` validava o prefixo da chave contra a string `'TMR'`
+(provavelmente um placeholder de desenvolvimento), mas o formato real das chaves é `UNVN-PRO-…`
+e `UNVN-TEAM-…`. A checagem `parts[0] !== 'TMR'` fazia a ativação falhar imediatamente com
+`Invalid key: malformed` antes de qualquer chamada ao servidor. Corrigido para `'UNVN'`.
+
+### Arquivos alterados
+
+| Arquivo | Linha | Mudança |
+|---|---|---|
+| `src/infrastructure/license/gate.ts` | 18 | `uneven license` → `uneven-ai license` |
+| `src/infrastructure/license/verifier.ts` | 27 | prefixo `'TMR'` → `'UNVN'` |
+
+### Commits
+
+- `(pendente)` fix(license): corrigir prefixo UNVN no parseKey e comando no gate
+
+---
+
 ## Sessão — 2026-04-15 · v0.16.0 → v1.0.0
 
 ### Contexto
