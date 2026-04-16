@@ -106,8 +106,12 @@ describe('ErrorParser', () => {
 
   describe('Python errors', () => {
     it('parses file/line/error format', () => {
+      // Real Python traceback: File frame → executing code line → exception.
+      // The parser reads lines[i+2] (skipping the code line at i+1) for the
+      // exception class, so all three lines are required.
       const out = [
         `  File "script.py", line 10, in <module>`,
+        `    x = undefined_var`,
         `NameError: name 'x' is not defined`,
       ].join('\n')
       const errors = ErrorParser.parse(out)
