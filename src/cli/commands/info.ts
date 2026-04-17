@@ -1,4 +1,3 @@
-import { Uneven } from '../../application/index.js'
 import { getNativeVersion } from '../../infrastructure/index.js'
 import chalk from 'chalk'
 import { HardwareDetector } from '../../domain/index.js'
