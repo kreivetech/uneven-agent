@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
-const UNEVEN_VERSION: &str = "1.0.6";
+const UNEVEN_VERSION: &str = "1.0.7";
 
 /// NAPI-exposed retrieval result — returned directly as a JS object,
 /// eliminating the JSON string serialization + parse round-trip.

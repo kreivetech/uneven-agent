@@ -5,6 +5,13 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.7] - 2026-04-17
+
+### Fixed
+
+- **license**: `parseKey` now correctly validates `UNVN-PRO-*` / `UNVN-TEAM-*` keys — 1.0.6 was published with a stale build that still rejected these keys as malformed (`TMR` prefix check)
+- **license**: gate message now shows correct command `uneven-ai license activate` — 1.0.6 stale build showed `uneven license activate`
+
 ## [1.0.6] - 2026-04-16
 
 ### Fixed
