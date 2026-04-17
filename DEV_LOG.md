@@ -5,7 +5,7 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
-## Sessão — 2026-04-17 · 1.0.7 preparado, publish pendente
+## Sessão — 2026-04-17 · v1.0.7 tag criada, npm publish pendente
 
 ### Contexto
 
@@ -26,32 +26,31 @@ o build stale no `dist/` que foi ao ar.
 
 ### O que foi feito nesta sessão
 
-Bump de versão para 1.0.7 em todos os arquivos de versão e CHANGELOG atualizado.
-**Nada foi commitado** — Actions está no limite (3.000/3.000 min, reset em ~14 dias).
+- Bump de versão para 1.0.7 em todos os arquivos de versão e CHANGELOG
+- Correção de indentação no `try` block de `pentest.ts` (cosmético)
+- Remoção de import não usado em `info.ts`
+- `azure-pipelines.yml` criado como plano B de CI/CD (ver seção Infraestrutura CI/CD)
+- `local-release.sh` executado com sucesso: binários Linux buildados, tag `v1.0.7` criada,
+  GitHub Release criado com `linux-x64.node` e `linux-arm64.node`
 
-### Arquivos alterados (não commitados)
+### Estado atual — aguardando CI remoto
 
-| Arquivo | Mudança |
+| Check | Resultado |
 |---|---|
-| `package.json` | `1.0.6` → `1.0.7` |
-| `Cargo.toml` | `1.0.6` → `1.0.7` |
-| `crates/uneven-core/src/api/napi_api.rs` | `1.0.6` → `1.0.7` |
-| `src/domain/entities/session.ts` | `1.0.6` → `1.0.7` |
-| `src/application/analysis/sbom-generator.ts` | `1.0.6` → `1.0.7` |
-| `CHANGELOG.md` | entrada `[1.0.7]` adicionada |
+| Arquivos de versão bumped | ✅ |
+| CHANGELOG atualizado | ✅ |
+| Commits na main | ✅ |
+| Tag `v1.0.7` no GitHub | ✅ |
+| GitHub Release criado | ✅ linux-x64 + linux-arm64 uploaded |
+| darwin-arm64 + win32-x64 | ⏳ aguardando CI |
+| npm publish | ⏳ aguardando CI |
 
-### Quando os minutos do Actions resetarem
+O npm publish será feito automaticamente pelo primeiro CI que conseguir rodar:
+- **GitHub Actions** (`release.yml`) — minutos resetam ≈ 2026-05-01
+- **Azure DevOps** (`azure-pipelines.yml`) — grant de paralelismo solicitado em 2026-04-17,
+  aprovação esperada em 2-3 dias úteis
 
-```bash
-git add package.json Cargo.toml crates/uneven-core/src/api/napi_api.rs \
-    src/domain/entities/session.ts src/application/analysis/sbom-generator.ts \
-    CHANGELOG.md
-git commit -m "chore(release): bump version to 1.0.7"
-./scripts/local-release.sh
-```
-
-O script compila o TypeScript (`npx tsc`) antes de criar a tag — desta vez o `dist/` vai
-ao ar correto. Actions faz o build macOS/Windows e publica no npm.
+Ambos são idempotentes: se os dois rodarem, o segundo detecta a versão já publicada e pula.
 
 ### Regra de release — nunca rodar `npm publish` direto
 
@@ -67,21 +66,10 @@ você → ./scripts/local-release.sh
          ├── git tag vX.Y.Z + push tag
          └── cria GitHub Release com binários Linux
 
-GitHub recebe a tag → dispara Actions (release.yml) automaticamente
+GitHub recebe a tag → dispara CI (Actions ou Azure DevOps)
          ├── build macOS (darwin-arm64) + Windows (win32-x64)
          └── npm publish
 ```
-
-O `local-release.sh` é sempre chamado **manualmente** pelo dev. O Actions nunca chama o
-script — ele tem seu próprio workflow (`release.yml`) que assume após a tag ser recebida.
-
-### Estado final
-
-| Check | Resultado |
-|---|---|
-| Arquivos de versão bumped | ✅ |
-| CHANGELOG atualizado | ✅ |
-| Commitado | ❌ aguardando reset do Actions (≈ 2026-05-01) |
 
 ---
 
