@@ -5,6 +5,166 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-17 · 1.0.7 preparado, publish pendente
+
+### Contexto
+
+O publish da v1.0.6 foi feito manualmente com `npm publish` sem rebuildar o `dist/` antes.
+O `local-release.sh` não foi executado — apenas o bump de versão foi commitado e o publish
+foi disparado direto. Resultado: os fixes de license compilados no `dist/` ainda tinham o
+código antigo (`TMR` em vez de `UNVN`), quebrando a ativação de chaves Pro em produção.
+
+### Bugs presentes na 1.0.6 publicada no npm
+
+| Arquivo dist | Bug |
+|---|---|
+| `dist/infrastructure/license/verifier.js` | `parts[0] !== 'TMR'` — rejeita todas as chaves `UNVN-*` como malformed |
+| `dist/infrastructure/license/gate.js` | Mostra `uneven license activate` sem o `-ai` |
+
+Os fontes em `src/` já estavam corretos desde o commit `a7f7ba5`. O problema foi exclusivamente
+o build stale no `dist/` que foi ao ar.
+
+### O que foi feito nesta sessão
+
+Bump de versão para 1.0.7 em todos os arquivos de versão e CHANGELOG atualizado.
+**Nada foi commitado** — Actions está no limite (3.000/3.000 min, reset em ~14 dias).
+
+### Arquivos alterados (não commitados)
+
+| Arquivo | Mudança |
+|---|---|
+| `package.json` | `1.0.6` → `1.0.7` |
+| `Cargo.toml` | `1.0.6` → `1.0.7` |
+| `crates/uneven-core/src/api/napi_api.rs` | `1.0.6` → `1.0.7` |
+| `src/domain/entities/session.ts` | `1.0.6` → `1.0.7` |
+| `src/application/analysis/sbom-generator.ts` | `1.0.6` → `1.0.7` |
+| `CHANGELOG.md` | entrada `[1.0.7]` adicionada |
+
+### Quando os minutos do Actions resetarem
+
+```bash
+git add package.json Cargo.toml crates/uneven-core/src/api/napi_api.rs \
+    src/domain/entities/session.ts src/application/analysis/sbom-generator.ts \
+    CHANGELOG.md
+git commit -m "chore(release): bump version to 1.0.7"
+./scripts/local-release.sh
+```
+
+O script compila o TypeScript (`npx tsc`) antes de criar a tag — desta vez o `dist/` vai
+ao ar correto. Actions faz o build macOS/Windows e publica no npm.
+
+### Regra de release — nunca rodar `npm publish` direto
+
+Sempre usar `./scripts/local-release.sh` para releases. O script garante que o `dist/`
+é compilado via `npx tsc` antes de criar a tag. Rodar `npm publish` direto bypassa essa
+etapa e pode publicar um build stale — foi exatamente o que quebrou a 1.0.6.
+
+O fluxo correto é:
+
+```
+você → ./scripts/local-release.sh
+         ├── build Linux + npx tsc
+         ├── git tag vX.Y.Z + push tag
+         └── cria GitHub Release com binários Linux
+
+GitHub recebe a tag → dispara Actions (release.yml) automaticamente
+         ├── build macOS (darwin-arm64) + Windows (win32-x64)
+         └── npm publish
+```
+
+O `local-release.sh` é sempre chamado **manualmente** pelo dev. O Actions nunca chama o
+script — ele tem seu próprio workflow (`release.yml`) que assume após a tag ser recebida.
+
+### Estado final
+
+| Check | Resultado |
+|---|---|
+| Arquivos de versão bumped | ✅ |
+| CHANGELOG atualizado | ✅ |
+| Commitado | ❌ aguardando reset do Actions (≈ 2026-05-01) |
+
+---
+
+## Infraestrutura CI/CD
+
+### Arquitetura do pipeline de release
+
+O release usa dois sistemas complementares — o build Linux é sempre local, os builds
+remotos (macOS + Windows) são feitos em CI:
+
+```
+./scripts/local-release.sh   ← SEMPRE rodar antes de qualquer tag
+      ├── tsc --noEmit + clippy + npm test  (pre-flight)
+      ├── build linux-x64 (nativo)
+      ├── build linux-arm64 (cross-compile)
+      ├── npx tsc  →  dist/
+      ├── git tag vX.Y.Z + push tag
+      └── cria GitHub Release + upload linux-*.node
+
+Tag recebida → CI remoto (GitHub Actions OU Azure DevOps — ver abaixo)
+      ├── build darwin-arm64 (macOS Apple Silicon)
+      ├── build win32-x64 (Windows MSVC)
+      ├── download linux prebuilds do GitHub Release
+      └── npm publish
+```
+
+> **ALERTA — nunca subir tag sem rodar o script local primeiro.**
+> O `local-release.sh` compila o TypeScript (`npx tsc`) e gera os binários Linux
+> antes de criar a tag. Se a tag for criada manualmente e o CI disparar sem esse
+> passo, o `dist/` publicado no npm estará desatualizado — foi exatamente o bug
+> que quebrou a v1.0.6 (ver sessão 2026-04-17).
+
+---
+
+### Plano A — GitHub Actions (padrão)
+
+Arquivo: `.github/workflows/release.yml`
+Trigger: push de tag `v*` gerado pelo `local-release.sh`
+Status atual: **pausado** (3.000/3.000 min esgotados, reset ≈ 2026-05-01)
+
+Quando os minutos resetarem → o GitHub Actions volta a disparar automaticamente.
+Nenhuma configuração é necessária — o arquivo `release.yml` nunca foi alterado.
+
+---
+
+### Plano B — Azure DevOps (substituto temporário)
+
+Arquivo: `azure-pipelines.yml` (raiz do repositório)
+Trigger: push de tag `v*` — mesmo gatilho do GitHub Actions
+
+**Como ativar o Azure DevOps (quando Actions estiver sem minutos):**
+
+1. No Azure DevOps, abrir o pipeline e garantir que está **enabled**
+2. Rodar `./scripts/local-release.sh` normalmente — a tag disparará o Azure
+
+**Como configurar os secrets no Azure DevOps (primeira vez):**
+
+```
+Azure DevOps → Project Settings → Pipelines → Library → Variable Groups
+  → Criar grupo: uneven-ai-secrets
+  → Adicionar variáveis (marcar como secret/cadeado):
+      NPM_TOKEN  → token de automação do npm (publish access)
+      GH_TOKEN   → Personal Access Token do GitHub
+                    (Settings → Developer settings → Personal access tokens → Fine-grained)
+                    Permissão mínima: Contents: Read (para baixar o GitHub Release)
+```
+
+Depois de criar o grupo, linkar ao pipeline:
+```
+Azure DevOps → Pipelines → [pipeline] → Edit → Variables → Variable Groups
+  → Link variable group → selecionar uneven-ai-secrets
+```
+
+**Como voltar ao GitHub Actions (quando minutos resetarem):**
+
+1. Não é necessário alterar nada no código
+2. Ambos os sistemas são idempotentes — se os dois dispararem ao mesmo tempo,
+   o segundo `npm publish` detecta que a versão já existe e pula
+3. Opcional (para evitar builds desnecessários no Azure): desativar o pipeline
+   no Azure DevOps → Pipelines → [pipeline] → kebab menu → Disable pipeline
+
+---
+
 ## Fluxo de trabalho
 
 1. Análise (Rust → TypeScript, dois passes por camada)
@@ -1630,8 +1790,12 @@ Ao iniciar uma nova sessão de análise/correção:
 
 ## Regras inegociáveis de colaboração
 
+- Aalise o codigo como um Engenheiro de Software Sênior e QA Sênior
 - Toda a conversa deve ser em **português do Brasil**
 - Documentação, código e commits em **inglês**
 - Tudo que for alterado deve ser **registrado no DEV_LOG**
 - Nunca se mencionar no projeto ou em commits como co-author, parceiro ou similar
 - Antes de executar qualquer `git commit`, a mensagem deve ser **apresentada e aprovada**
+- Antes de alterar codigo peça autorização.
+- Deve se usar somente bibliotecas atualizadas latest no projeto
+- Não deixe vazar para o readme informações que comprometam o projeto que é um produto de codigo privado

@@ -1,0 +1,183 @@
+# azure-pipelines.yml — Plano B de CI/CD
+#
+# Usado quando os minutos do GitHub Actions estão esgotados.
+# Replica exatamente o workflow .github/workflows/release.yml:
+#   - Build darwin-arm64 (macOS Apple Silicon)
+#   - Build win32-x64 (Windows MSVC)
+#   - Download linux prebuilds do GitHub Release (gerados pelo local-release.sh)
+#   - npm publish
+#
+# O arquivo .github/workflows/ NÃO é alterado — quando os minutos do Actions
+# resetarem, basta desativar este pipeline no Azure DevOps (ver DEV_LOG.md).
+#
+# Secrets necessários — configurar em:
+#   Azure DevOps → Project Settings → Pipelines → Library → Variable Groups
+#   Criar grupo "uneven-ai-secrets" com as variáveis abaixo (marcar como secret):
+#     NPM_TOKEN  — token de automação do npm (publish access)
+#     GH_TOKEN   — Personal Access Token do GitHub com scope "repo" (Contents: read)
+
+trigger:
+  branches:
+    exclude:
+      - '*'
+  tags:
+    include:
+      - 'v*'
+
+pr: none
+
+variables:
+  - group: uneven-ai-secrets
+  - name: GITHUB_REPO
+    value: 'kreivesler/uneven'
+
+jobs:
+  # ── Build darwin-arm64 (Apple Silicon) ─────────────────────────────────────
+  - job: build_darwin
+    displayName: 'Build darwin-arm64'
+    pool:
+      vmImage: 'macos-14'
+    timeoutInMinutes: 30
+    steps:
+      - checkout: self
+
+      - script: rustup target add aarch64-apple-darwin
+        displayName: 'Add Rust target aarch64-apple-darwin'
+
+      - script: cargo build --release -p uneven-core --target aarch64-apple-darwin
+        displayName: 'Build uneven-core (darwin-arm64)'
+
+      - script: |
+          mkdir -p prebuilds/darwin-arm64
+          cp target/aarch64-apple-darwin/release/libuneven_core.dylib \
+             prebuilds/darwin-arm64/uneven_core.node
+        displayName: 'Stage binary'
+
+      - publish: prebuilds/darwin-arm64/uneven_core.node
+        artifact: prebuild-darwin-arm64
+        displayName: 'Upload darwin-arm64 artifact'
+
+  # ── Build win32-x64 ────────────────────────────────────────────────────────
+  - job: build_windows
+    displayName: 'Build win32-x64'
+    pool:
+      vmImage: 'windows-latest'
+    timeoutInMinutes: 30
+    steps:
+      - checkout: self
+
+      - script: rustup target add x86_64-pc-windows-msvc
+        displayName: 'Add Rust target x86_64-pc-windows-msvc'
+
+      - script: cargo build --release -p uneven-core --target x86_64-pc-windows-msvc
+        displayName: 'Build uneven-core (win32-x64)'
+
+      - powershell: |
+          New-Item -ItemType Directory -Force -Path prebuilds\win32-x64
+          Copy-Item target\x86_64-pc-windows-msvc\release\uneven_core.dll `
+                    prebuilds\win32-x64\uneven_core.node
+        displayName: 'Stage binary'
+
+      - publish: prebuilds/win32-x64/uneven_core.node
+        artifact: prebuild-win32-x64
+        displayName: 'Upload win32-x64 artifact'
+
+  # ── Publish to npm + complete GitHub Release ───────────────────────────────
+  - job: publish
+    displayName: 'Publish to npm'
+    dependsOn:
+      - build_darwin
+      - build_windows
+    pool:
+      vmImage: 'ubuntu-latest'
+    timeoutInMinutes: 15
+    steps:
+      - checkout: self
+
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Setup Node.js 20'
+
+      - script: npm ci --ignore-scripts
+        displayName: 'Install dependencies'
+
+      - script: npx tsc
+        displayName: 'Compile TypeScript'
+
+      - download: current
+        artifact: prebuild-darwin-arm64
+        displayName: 'Download darwin-arm64 artifact'
+
+      - download: current
+        artifact: prebuild-win32-x64
+        displayName: 'Download win32-x64 artifact'
+
+      - script: |
+          mkdir -p prebuilds/darwin-arm64 prebuilds/win32-x64
+          cp "$(Pipeline.Workspace)/prebuild-darwin-arm64/uneven_core.node" \
+             prebuilds/darwin-arm64/uneven_core.node
+          cp "$(Pipeline.Workspace)/prebuild-win32-x64/uneven_core.node" \
+             prebuilds/win32-x64/uneven_core.node
+        displayName: 'Arrange darwin + win32 prebuilds'
+
+      - script: |
+          TAG="${BUILD_SOURCEBRANCH#refs/tags/}"
+          mkdir -p release-linux
+          for i in $(seq 1 20); do
+            if gh release download "$TAG" \
+                 --repo "$(GITHUB_REPO)" \
+                 --pattern "linux-*.node" \
+                 --dir release-linux 2>/dev/null; then
+              echo "Linux prebuilds downloaded."
+              break
+            fi
+            echo "Waiting for GitHub Release... ($i/20)"
+            sleep 30
+          done
+          mkdir -p prebuilds/linux-x64 prebuilds/linux-arm64
+          mv release-linux/linux-x64.node   prebuilds/linux-x64/uneven_core.node
+          mv release-linux/linux-arm64.node  prebuilds/linux-arm64/uneven_core.node
+        displayName: 'Download linux prebuilds from GitHub Release'
+        env:
+          GH_TOKEN: $(GH_TOKEN)
+
+      - script: |
+          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+            test -f "prebuilds/$platform/uneven_core.node" \
+              || (echo "Missing: $platform" && exit 1)
+          done
+          find prebuilds -name "*.node" | sort
+        displayName: 'Verify all 4 prebuilds'
+
+      - script: |
+          TAG="${BUILD_SOURCEBRANCH#refs/tags/}"
+          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
+          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
+          gh release upload "$TAG" \
+            darwin-arm64.node \
+            win32-x64.node \
+            --repo "$(GITHUB_REPO)" \
+            --clobber
+        displayName: 'Upload darwin + win32 to GitHub Release'
+        env:
+          GH_TOKEN: $(GH_TOKEN)
+
+      - script: |
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "uneven-ai@$VERSION" version 2>/dev/null | grep -qF "$VERSION"; then
+            echo "uneven-ai@$VERSION is already published — skipping."
+          else
+            npm publish --access public
+          fi
+        displayName: 'Publish to npm'
+        env:
+          NODE_AUTH_TOKEN: $(NPM_TOKEN)
+
+      - script: |
+          VERSION=$(node -p "require('./package.json').version")
+          npm deprecate "uneven-ai@<$VERSION" \
+            "Upgrade to uneven-ai@$VERSION — latest stable release." || true
+        displayName: 'Deprecate older versions'
+        env:
+          NODE_AUTH_TOKEN: $(NPM_TOKEN)
