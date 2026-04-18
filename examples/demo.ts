@@ -10,7 +10,7 @@
  *   npx ts-node examples/demo.ts
  *
  * Or with a compiled build:
- *   node -e "require('./dist/index').Uneven" && node examples/demo-compiled.js
+ *   node dist/examples/demo.js
  */
 
 import { Uneven } from '../src'
@@ -90,62 +90,67 @@ async function runDemo(): Promise<void> {
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
 
-  const choice = await ask(
-    rl,
-    'Run (1) automated demo questions or (2) interactive mode? [1/2]: '
-  )
+  // Wrap all rl usage in try-finally so rl.close() is always called even if
+  // an exception escapes mid-demo — an unclosed Interface keeps stdin in raw
+  // mode and the event loop alive, causing the process to hang instead of exit.
+  try {
+    const choice = await ask(
+      rl,
+      'Run (1) automated demo questions or (2) interactive mode? [1/2]: '
+    )
 
-  print('')
-
-  if (choice.trim() === '2') {
-    // Interactive mode
-    print('Interactive mode — type your question or "exit" to quit.')
     print('')
 
-    while (true) {
-      const question = await ask(rl, '❓ Your question: ')
+    if (choice.trim() === '2') {
+      // Interactive mode
+      print('Interactive mode — type your question or "exit" to quit.')
+      print('')
 
-      if (question.toLowerCase() === 'exit' || question.toLowerCase() === 'quit') {
-        break
+      while (true) {
+        const question = await ask(rl, '❓ Your question: ')
+
+        if (question.toLowerCase() === 'exit' || question.toLowerCase() === 'quit') {
+          break
+        }
+
+        if (!question.trim()) continue
+
+        try {
+          print('')
+          const answer = await uneven.ask(question)
+          print(separator('-'))
+          print(`💡 Answer:\n\n${answer}`)
+          print(separator('-'))
+          print('')
+        } catch (err) {
+          print(`✗ Error: ${err instanceof Error ? err.message : String(err)}`)
+          print('')
+        }
       }
-
-      if (!question.trim()) continue
-
-      try {
-        print('')
-        const answer = await uneven.ask(question)
+    } else {
+      // Automated demo
+      for (const question of DEMO_QUESTIONS) {
+        print(`❓ ${question}`)
         print(separator('-'))
-        print(`💡 Answer:\n\n${answer}`)
-        print(separator('-'))
+
+        try {
+          const answer = await uneven.ask(question)
+          print(`💡 ${answer}`)
+        } catch (err) {
+          print(`✗ ${err instanceof Error ? err.message : String(err)}`)
+        }
+
         print('')
-      } catch (err) {
-        print(`✗ Error: ${err instanceof Error ? err.message : String(err)}`)
+        print('')
+
+        // Pause between questions to let user read
+        await ask(rl, 'Press ENTER for next question...')
         print('')
       }
     }
-  } else {
-    // Automated demo
-    for (const question of DEMO_QUESTIONS) {
-      print(`❓ ${question}`)
-      print(separator('-'))
-
-      try {
-        const answer = await uneven.ask(question)
-        print(`💡 ${answer}`)
-      } catch (err) {
-        print(`✗ ${err instanceof Error ? err.message : String(err)}`)
-      }
-
-      print('')
-      print('')
-
-      // Pause between questions to let user read
-      await ask(rl, 'Press ENTER for next question...')
-      print('')
-    }
+  } finally {
+    rl.close()
   }
-
-  rl.close()
 
   // Step 4: Summary
   print(separator('═'))
@@ -161,6 +166,6 @@ async function runDemo(): Promise<void> {
 }
 
 runDemo().catch(err => {
-  console.error('Demo failed:', err.message)
+  console.error('Demo failed:', err instanceof Error ? err.message : String(err))
   process.exit(1)
 })

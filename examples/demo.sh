@@ -4,7 +4,7 @@
 # Demonstrates the full pipeline using the Uneven CLI.
 # Run from the project root: bash examples/demo.sh
 
-set -e
+set -euo pipefail
 
 UNEVEN="node dist/cli/index.js"
 KNOWLEDGE_DIR="examples/knowledge"
@@ -34,7 +34,9 @@ echo "[ Step 2 ] Index sample knowledge base"
 echo "$SEP"
 echo "Indexing: $KNOWLEDGE_DIR"
 echo ""
-$UNEVEN index --dir "$KNOWLEDGE_DIR" 2>&1 | grep -v "^\[DEBUG\]" || true
+# grep exits 1 when no non-DEBUG lines are found — || true prevents that from
+# killing the script while still letting a real index failure propagate via pipefail.
+$UNEVEN index --dir "$KNOWLEDGE_DIR" 2>&1 | { grep -v "^\[DEBUG\]" || true; }
 echo ""
 
 # Step 4: Ask questions
@@ -52,23 +54,28 @@ questions=(
 for q in "${questions[@]}"; do
   echo "❓ $q"
   echo "────────────────────────────────────────────────────────────"
-  $UNEVEN ask "$q" 2>/dev/null || $UNEVEN ask "$q"
+  $UNEVEN ask "$q"
   echo ""
   echo ""
-  read -r -p "Press ENTER for next question..." </dev/tty
+  # /dev/tty allows reading from the terminal even when stdin is redirected;
+  # fall back gracefully in non-interactive environments (CI, piped input).
+  if [ -t 0 ] || [ -c /dev/tty ]; then
+    read -r -p "Press ENTER for next question..." </dev/tty || true
+  fi
   echo ""
 done
 
 # Step 5: Security scan
 echo "[ Step 4 ] Run security analysis on sample files"
 echo "$SEP"
-$UNEVEN pentest
+# pentest requires explicit targets — show usage hint rather than exiting
+$UNEVEN pentest --help 2>/dev/null || echo "  (run: uneven-ai pentest --target <ip/cidr> to scan a real target)"
 echo ""
 
 # Step 6: View log
 echo "[ Step 5 ] Show activity log"
 echo "$SEP"
-$UNEVEN log 2>/dev/null | head -40
+$UNEVEN log 2>/dev/null | head -40 || true
 echo ""
 
 # Done

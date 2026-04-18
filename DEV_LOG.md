@@ -5,6 +5,44 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em examples/
+
+### Contexto
+
+Análise criteriosa dos 5 arquivos em `examples/` — separando bugs nos arquivos executáveis
+(`demo.ts`, `demo.sh`) de lacunas na base de conhecimento (`auth-service.ts`, `bugs.md`).
+`timeout.ts` estava limpo. `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `demo.sh` | High | `set -e` sem `pipefail` — falha de `$UNEVEN index` mascarada pelo pipeline `\| grep \|\| true`; script prosseguia o demo com base de conhecimento vazia sem nenhuma indicação de erro. Corrigido com `set -euo pipefail` e grep isolado em subshell `{ grep ... \|\| true; }` para preservar falhas reais do index |
+| 2 | `demo.sh` | Medium | `$UNEVEN ask "$q" 2>/dev/null \|\| $UNEVEN ask "$q"` executava o comando duas vezes (stderr suprimido na 1ª; resposta duplicada em ambas se a 2ª também falhasse); `2>/dev/null` escondia logs de progresso legítimos. Simplificado para `$UNEVEN ask "$q"` |
+| 3 | `demo.sh` | Medium | `$UNEVEN pentest` sem argumentos saía com erro, encerrando o demo via `set -e` antes do Step 5. Substituído por `$UNEVEN pentest --help \|\| echo "(hint)"` — compatível com set -e |
+| 4 | `demo.sh` | Low | `read -r -p "..." </dev/tty` falhava em CI e ambientes sem TTY alocado, encerrando o script. Adicionada detecção de TTY com `[ -t 0 ] \|\| [ -c /dev/tty ]` e `\|\| true` como fallback |
+| 5 | `demo.sh` | Low | `$UNEVEN log ... \| head -40` sem `\|\| true` — com `pipefail` ativo, SIGPIPE de `head` após 40 linhas causaria exit não-zero. Adicionado `\|\| true` |
+| 6 | `demo.ts` | Medium | `readline.Interface` não fechada se exceção lançada entre criação (linha 91) e `rl.close()` (linha 148) — stdin permanecia em modo raw e o event loop bloqueava o processo. Todo o bloco de interação com rl envolvido em `try/finally { rl.close() }` |
+| 7 | `demo.ts` | Low | Outer `catch` usava `err.message` sem `instanceof Error` — retornava `undefined` se a rejeição não fosse uma instância de Error. Corrigido para `err instanceof Error ? err.message : String(err)` |
+| 8 | `demo.ts` | Low | Comentário referenciava `examples/demo-compiled.js` inexistente no repositório. Corrigido para `dist/examples/demo.js` |
+| 9 | `bugs.md` | High | `auth-service.ts` usa `process.env.JWT_SECRET!` sem guarda — se env var ausente, `jsonwebtoken` lança erro opaco sem indicar a causa. Bug não documentado em `bugs.md`. Adicionado como BUG-005 com fix explícito |
+| 10 | `bugs.md` | Medium | `register()` aceita senha vazia — `bcrypt.hash("", 12)` e `bcrypt.compare("", hash)` ambos bem-sucedidos. Não documentado. Adicionado como BUG-006 |
+| 11 | `bugs.md` | Medium | Side-channel de timing em `login()`: email inexistente retorna ~0ms; email existente aguarda bcrypt ~300ms. Diferença permite enumerar emails válidos. Não documentado. Adicionado como BUG-007 com fix de constant-time usando dummy hash |
+
+### Arquivos modificados
+
+```
+examples/demo.sh
+examples/demo.ts
+examples/knowledge/bugs.md
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/utils
 
 ### Contexto
