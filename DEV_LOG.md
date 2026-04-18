@@ -5,6 +5,35 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/adapters
+
+### Contexto
+
+Análise criteriosa dos 2 arquivos em `src/infrastructure/adapters` identificou 4 bugs reais.
+Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `external-providers.ts` | High | Gemini não-streaming: `c.content.parts` lançava TypeError quando a resposta era bloqueada por safety filters (`content` ausente). Corrigido para `c.content?.parts ?? []` e `p.text ?? ''` |
+| 2 | `bridge.ts` | Medium | `externalInfer` não tinha inner try-catch no `JSON.parse(raw)` — ao contrário de `llmInfer` e `llmInferStream`. O outer catch capturava mas produzia mensagem sem o raw truncado, dificultando debug. Adicionado inner try-catch idêntico aos outros |
+| 3 | `external-providers.ts` | Medium | Os 4 providers (OpenAI, Claude, Gemini, Ollama) não tinham `try/finally { reader.cancel() }` em torno do loop de streaming — se `onToken` lançasse ou o fetch fosse abortado por outro caminho, o `ReadableStreamDefaultReader` ficava aberto. Adicionado `finally { reader.cancel() }` em todos |
+| 4 | `external-providers.ts` | Medium | Parser Gemini stream usava string literal `"text": "` como marcador — se o LLM gerasse texto contendo essa substring (ex: explicando JSON), extraía token errado silenciosamente. Substituído por `JSON.parse()` linha a linha sobre o NDJSON real do `streamGenerateContent`, com tratamento de prefixos `[` e `,` da array envelope |
+
+### Arquivos modificados
+
+```
+src/infrastructure/adapters/bridge.ts
+src/infrastructure/adapters/external-providers.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/domain
 
 ### Contexto

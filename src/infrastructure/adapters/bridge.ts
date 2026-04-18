@@ -311,7 +311,11 @@ export async function externalInfer(
       LLM_EXTERNAL_TIMEOUT_MS,
       `externalInfer(${provider})`,
     )
-    return JSON.parse(raw)
+    try {
+      return JSON.parse(raw)
+    } catch (parseError) {
+      throw new Error(`externalInfer returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
+    }
   } catch (error) {
     throw new Error(`Failed to call external provider: ${error}`)
   }

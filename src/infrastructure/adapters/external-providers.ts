@@ -179,15 +179,18 @@ export class ExternalProviders {
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let fullContent = ''
-      let streamDone = false
-      while (!streamDone) {
-        const { done, value } = await reader.read()
-        if (done) break
-        const chunk = decoder.decode(value)
-        for (const line of chunk.split('\n')) {
-          if (line.startsWith('data: ')) {
+      let buffer = ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() ?? ''
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue
             const dataStr = line.slice(6).trim()
-            if (dataStr === '[DONE]') { streamDone = true; break }
+            if (dataStr === '[DONE]') break
             try {
               const data = JSON.parse(dataStr)
               const token = data.choices[0]?.delta?.content ?? ''
@@ -198,6 +201,8 @@ export class ExternalProviders {
             } catch { /* ignore partial JSON */ }
           }
         }
+      } finally {
+        reader.cancel()
       }
       return { content: fullContent, tokensUsed: 0, model, provider: 'openai' }
     }
@@ -253,26 +258,31 @@ export class ExternalProviders {
       let fullContent = ''
       let buffer = ''
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() ?? ''
 
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue
             const dataStr = line.slice(6).trim()
             try {
               const data = JSON.parse(dataStr)
               if (data.type === 'content_block_delta') {
                 const token = data.delta?.text ?? ''
-                fullContent += token
-                onToken(token)
+                if (token) {
+                  fullContent += token
+                  onToken(token)
+                }
               }
             } catch { /* ignore partial/meta events */ }
           }
         }
+      } finally {
+        reader.cancel()
       }
       return { content: fullContent, tokensUsed: 0, model, provider: 'claude' }
     }
@@ -326,58 +336,43 @@ export class ExternalProviders {
       const decoder = new TextDecoder()
       let fullContent = ''
       let buffer = ''
-      const marker = '"text": "'
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
+      // Gemini streamGenerateContent returns a JSON array where each element
+      // is sent as a separate line prefixed with '[' or ','. Parse each line
+      // as proper JSON instead of using a string-marker heuristic — the marker
+      // approach breaks when the LLM output itself contains the literal "text": "
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() ?? ''
 
-        let markerIdx = buffer.indexOf(marker)
-        while (markerIdx !== -1) {
-          const startIdx = markerIdx + marker.length
-          let endIdx = -1
-
-          // Search for closing quote, respecting escaped quotes \".
-          // Count consecutive backslashes before the quote — if odd, the quote
-          // is escaped; if even (including zero), the quote closes the string.
-          for (let i = startIdx; i < buffer.length; i++) {
-            if (buffer[i] === '"') {
-              let backslashes = 0
-              for (let j = i - 1; j >= startIdx && buffer[j] === '\\'; j--) backslashes++
-              if (backslashes % 2 === 0) { endIdx = i; break }
-            }
-          }
-
-          if (endIdx !== -1) {
-            const token = buffer.substring(startIdx, endIdx)
-            // Unescape common JSON characters
-            const cleanToken = token
-              .replace(/\\n/g, '\n')
-              .replace(/\\"/g, '"')
-              .replace(/\\t/g, '\t')
-
-            if (cleanToken) {
-              fullContent += cleanToken
-              onToken(cleanToken)
-            }
-
-            // Consume buffer up to this point to avoid re-processing
-            buffer = buffer.substring(endIdx + 1)
-            markerIdx = buffer.indexOf(marker)
-          } else {
-            // Found start of text but not the end yet — wait for next chunk
-            break
+          for (const line of lines) {
+            const trimmed = line.trim()
+            if (!trimmed || trimmed === '[' || trimmed === ']') continue
+            const jsonStr = trimmed.startsWith(',') ? trimmed.slice(1).trim() : trimmed
+            try {
+              const data = JSON.parse(jsonStr)
+              const token = data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
+              if (token) {
+                fullContent += token
+                onToken(token)
+              }
+            } catch { /* incomplete line — wait for next chunk */ }
           }
         }
+      } finally {
+        reader.cancel()
       }
       return { content: fullContent, tokensUsed: 0, model, provider: 'gemini' }
     }
 
     const data = await res.json() as GeminiResponse
     const content = data.candidates
-      .flatMap(c => c.content.parts)
-      .map(p => p.text)
+      .flatMap(c => c.content?.parts ?? [])
+      .map(p => p.text ?? '')
       .join('')
 
     const tokensUsed = data.usageMetadata?.totalTokenCount ?? 0
@@ -423,24 +418,28 @@ export class ExternalProviders {
       let fullContent = ''
       let buffer = ''
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() ?? ''
 
-        for (const line of lines) {
-          if (!line.trim()) continue
-          try {
-            const data = JSON.parse(line)
-            const token = data.response ?? ''
-            if (token) {
-              fullContent += token
-              onToken(token)
-            }
-          } catch { /* ignore partial JSON */ }
+          for (const line of lines) {
+            if (!line.trim()) continue
+            try {
+              const data = JSON.parse(line)
+              const token = data.response ?? ''
+              if (token) {
+                fullContent += token
+                onToken(token)
+              }
+            } catch { /* ignore partial JSON */ }
+          }
         }
+      } finally {
+        reader.cancel()
       }
       return { content: fullContent, tokensUsed: 0, model, provider: 'ollama' }
     }
