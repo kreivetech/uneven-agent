@@ -620,23 +620,32 @@ export async function readCodeBlockFromFile(
 }
 
 /**
- * Extract stack trace from error output
+ * Extract stack trace from error output.
+ * Includes the exception message line that precedes the first frame so callers
+ * receive a complete, readable trace rather than just the raw frame list.
  */
 export function extractStackTrace(output: string): string[] {
   const lines = output.split('\n')
   const stackLines: string[] = []
   let inStack = false
 
-  for (const line of lines) {
-    if (line.match(/^\s*at\s+/) || line.match(/^\s*File\s+"/)) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    if (!inStack && (line.match(/^\s*at\s+/) || line.match(/^\s*File\s+"/))) {
       inStack = true
+      // Capture the exception header that precedes the first frame
+      // (e.g. "Error: Cannot read properties of undefined" or "Traceback …").
+      if (i > 0 && lines[i - 1].trim() !== '') {
+        stackLines.push(lines[i - 1])
+      }
     }
 
     if (inStack) {
       stackLines.push(line)
 
-      // End of stack trace
-      if (line.trim() === '' && stackLines.length > 0) {
+      // End of stack trace — blank line after at least one frame
+      if (line.trim() === '' && stackLines.length > 1) {
         break
       }
     }

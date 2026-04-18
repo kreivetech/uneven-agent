@@ -53,7 +53,15 @@ function extractSection(src: string, key: string): string | null {
   for (let i = m.index + m[0].length - 1; i < src.length; i++) {
     const ch = src[i]
     if (inStr) {
-      if (ch === strChar && src[i - 1] !== '\\') inStr = false
+      if (ch === strChar) {
+        // Count consecutive backslashes before this position.
+        // An even count means none actually escape this quote (e.g. `"\\"`);
+        // an odd count means the quote IS escaped (e.g. `"\"`).
+        let backslashes = 0
+        let k = i - 1
+        while (k >= 0 && src[k] === '\\') { backslashes++; k-- }
+        if (backslashes % 2 === 0) inStr = false
+      }
       continue
     }
     if (ch === '"' || ch === "'" || ch === '`') { inStr = true; strChar = ch; continue }
@@ -109,9 +117,15 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
     const temp     = numVal(brainSrc, 'temperature')
     const maxTok   = numVal(brainSrc, 'maxTokens')
     if (provider ?? model ?? temp ?? maxTok) {
-      result.brain = { provider: provider!, model: model! }
-      if (temp  !== undefined) result.brain.temperature = temp
-      if (maxTok !== undefined) result.brain.maxTokens   = maxTok
+      // Build the overlay with only the fields that are explicitly present.
+      // Using { provider: provider!, model: model! } would write `undefined`
+      // for absent fields, which spreads over and erases DEFAULTS values.
+      const brainOverlay: Partial<UnevenConfig['brain']> = {}
+      if (provider !== undefined) brainOverlay.provider    = provider as UnevenConfig['brain']['provider']
+      if (model    !== undefined) brainOverlay.model       = model
+      if (temp     !== undefined) brainOverlay.temperature = temp
+      if (maxTok   !== undefined) brainOverlay.maxTokens   = maxTok
+      result.brain = brainOverlay as UnevenConfig['brain']
 
       const localSrc = extractSection(brainSrc, 'local')
       if (localSrc) {
@@ -231,7 +245,11 @@ async function syncConfigFromTs(): Promise<void> {
   const mergedJson = JSON.stringify(merged, null, 2)
   if (mergedJson !== currentJson) {
     await fs.mkdir('.uneven', { recursive: true })
-    await fs.writeFile(CONFIG_FILE, mergedJson)
+    // Atomic write: write to tmp then rename so a SIGKILL mid-write never
+    // produces a partially-written config.json that wipes the user's settings.
+    const tmp = CONFIG_FILE + '.tmp'
+    await fs.writeFile(tmp, mergedJson)
+    await fs.rename(tmp, CONFIG_FILE)
   }
 }
 

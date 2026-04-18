@@ -121,6 +121,13 @@ export class ProcessLock {
     if (!this.held) return
     this.held = false
     this.removeLock()
+
+    // Remove signal handlers so they don't accumulate on the process emitter
+    // across multiple lock/release cycles (e.g. in tests), which would trigger
+    // Node.js's MaxListenersExceededWarning past 10 concurrent instances.
+    if (this.exitHandler)    { process.removeListener('exit',    this.exitHandler);    this.exitHandler    = null }
+    if (this.sigintHandler)  { process.removeListener('SIGINT',  this.sigintHandler);  this.sigintHandler  = null }
+    if (this.sigtermHandler) { process.removeListener('SIGTERM', this.sigtermHandler); this.sigtermHandler = null }
   }
 
   /**

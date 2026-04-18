@@ -20,14 +20,17 @@ export async function migrateLegacyStructure() {
   try {
     const stat = await fs.stat(oldModels)
     if (stat.isDirectory()) {
-      // Ensure destination parent exists
-      await fs.mkdir(path.dirname(newModels), { recursive: true })
-      await fs.rename(oldModels, newModels)
-      // Note: We don't use Logger here yet because it might not be initialized
-      console.log('\x1b[36m%s\x1b[0m', '  ◈ Migrated: models/ moved to .uneven/models/')
+      // Skip if destination already exists — rename() on Linux fails with
+      // ENOTEMPTY for non-empty dirs, causing a silent retry every startup.
+      const destExists = await fs.stat(newModels).then(() => true).catch(() => false)
+      if (!destExists) {
+        await fs.mkdir(path.dirname(newModels), { recursive: true })
+        await fs.rename(oldModels, newModels)
+        console.log('\x1b[36m%s\x1b[0m', '  ◈ Migrated: models/ moved to .uneven/models/')
+      }
     }
   } catch {
-    // models/ not found, that's fine
+    // oldModels not found — nothing to migrate
   }
 
   // 2. Remove .timoro/
@@ -51,15 +54,23 @@ export async function migrateLegacyStructure() {
       if (files.length === 0) {
         await fs.rmdir(dirPath)
       } else {
-        // If they have content (old logs), move to .uneven/logs/
+        // Move each file individually; track failures so we never claim success
+        // on a partial migration that leaves files split between two dirs.
         const targetLogDir = path.join(root, '.uneven', 'logs', dir)
         await fs.mkdir(targetLogDir, { recursive: true })
+        let allMoved = true
         for (const f of files) {
-          await fs.rename(path.join(dirPath, f), path.join(targetLogDir, f))
+          try {
+            await fs.rename(path.join(dirPath, f), path.join(targetLogDir, f))
+          } catch {
+            allMoved = false
+          }
         }
-        await fs.rmdir(dirPath)
-        console.log('\x1b[36m%s\x1b[0m', `  ◈ Cleaned up: ${dir}/ moved to .uneven/logs/`)
+        if (allMoved) {
+          try { await fs.rmdir(dirPath) } catch { /* non-empty after partial move */ }
+          console.log('\x1b[36m%s\x1b[0m', `  ◈ Cleaned up: ${dir}/ moved to .uneven/logs/`)
+        }
       }
-    } catch {}
+    } catch { /* dir not found — nothing to clean up */ }
   }
 }

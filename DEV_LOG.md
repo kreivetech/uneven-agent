@@ -5,6 +5,40 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/utils
+
+### Contexto
+
+Análise criteriosa dos 5 arquivos em `src/infrastructure/utils` identificou 7 bugs reais em 4 arquivos.
+`timeout.ts` estava limpo. Todos os bugs foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `config-loader.ts` | High | `result.brain` era atribuído como `{ provider: provider!, model: model! }` mesmo quando apenas `temperature` ou `maxTokens` era definido no `uneven.config.ts` — `!` não tem efeito em runtime. O spread `...overlay.brain` então propagava `provider: undefined` e `model: undefined`, sobrescrevendo os DEFAULTS. Corrigido construindo `brainOverlay` com apenas os campos explicitamente presentes |
+| 2 | `config-loader.ts` | Low | `syncConfigFromTs` usava `fs.writeFile` direto para `config.json` — SIGKILL durante a escrita corrompia o arquivo e apagava toda a config do usuário. Substituído por write-then-rename atômico via arquivo `.tmp` |
+| 3 | `config-loader.ts` | Low | `extractSection` detectava quote escapada com `src[i-1] !== '\\'`, que falha para `"valor\\"` (backslash escapado antes do fechamento). O parser ficava com `inStr = true` após a quote real e consumia código seguinte como parte do valor. Corrigido contando backslashes consecutivos antes da quote — par = quote real, ímpar = escapada |
+| 4 | `migration.ts` | Medium | `fs.rename(oldModels, newModels)` falhava com `ENOTEMPTY` no Linux quando `.uneven/models/` já existia (migração anterior bem-sucedida). O `catch {}` engolia o erro, `models/` permanecia na raiz, e a tentativa se repetia a cada startup. Adicionada verificação prévia de existência do destino para pular se já migrado |
+| 5 | `migration.ts` | Medium | Loop de rename de arquivos de poluição (`debug/`, `warn/`) envolto em `catch {}` único — qualquer falha individual de rename deixava arquivos divididos entre origem e destino sem log ou indicação do estado parcial. Adicionado rastreamento `allMoved` com try-catch por arquivo: só loga sucesso e remove o diretório quando todos os arquivos foram movidos |
+| 6 | `process-lock.ts` | Low | `release()` removia o arquivo de lock mas não deregistrava os handlers SIGINT/SIGTERM/exit do process emitter. Em ciclos múltiplos de lock/release (suítes de teste), os listeners acumulavam e disparavam `MaxListenersExceededWarning` do Node.js. `release()` agora remove os três handlers e nulifica as referências |
+| 7 | `error-parser.ts` | Medium | `extractStackTrace` capturava apenas os frames `at ...` / `File "..."`, nunca a linha de exceção anterior (ex: `Error: Cannot read properties of undefined`). Callers recebiam trace sem a mensagem de erro, tornando o output inútil para diagnóstico. Corrigido capturando `lines[i-1]` não-vazia quando o primeiro frame é detectado |
+
+### Arquivos modificados
+
+```
+src/infrastructure/utils/config-loader.ts
+src/infrastructure/utils/migration.ts
+src/infrastructure/utils/process-lock.ts
+src/infrastructure/utils/error-parser.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/license
 
 ### Contexto
