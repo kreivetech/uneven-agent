@@ -1,32 +1,54 @@
 use crate::domain::{UnevenConfig, UnevenError};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
 /// Main Uneven engine service (Application Layer)
 pub struct UnevenEngine {
-    config: Arc<RwLock<UnevenConfig>>,
-    initialized: Arc<RwLock<bool>>,
+    config: RwLock<UnevenConfig>,
+    initialized: AtomicBool,
 }
 
 impl UnevenEngine {
     pub fn new(config: UnevenConfig) -> Self {
         UnevenEngine {
-            config: Arc::new(RwLock::new(config)),
-            initialized: Arc::new(RwLock::new(false)),
+            config: RwLock::new(config),
+            initialized: AtomicBool::new(false),
         }
     }
 
+    /// Validates config and marks engine as ready. Idempotent — safe to call multiple times.
     pub async fn initialize(&self) -> Result<(), UnevenError> {
-        let mut initialized = self.initialized.write().await;
-        *initialized = true;
+        if self.initialized.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let config = self.config.read().await;
+        if config.brain.provider.is_empty() {
+            return Err(UnevenError::InitFailed("brain.provider is empty".to_string()));
+        }
+        if config.brain.model.is_empty() {
+            return Err(UnevenError::InitFailed("brain.model is empty".to_string()));
+        }
+        drop(config);
+        self.initialized.store(true, Ordering::Release);
         Ok(())
     }
 
-    pub async fn is_initialized(&self) -> Result<bool, UnevenError> {
-        Ok(*self.initialized.read().await)
+    pub fn is_initialized(&self) -> bool {
+        self.initialized.load(Ordering::Acquire)
     }
 
-    pub async fn get_config(&self) -> Result<UnevenConfig, UnevenError> {
-        Ok(self.config.read().await.clone())
+    pub async fn get_config(&self) -> UnevenConfig {
+        self.config.read().await.clone()
+    }
+
+    pub async fn update_config(&self, config: UnevenConfig) -> Result<(), UnevenError> {
+        if config.brain.provider.is_empty() {
+            return Err(UnevenError::ConfigError("brain.provider is empty".to_string()));
+        }
+        if config.brain.model.is_empty() {
+            return Err(UnevenError::ConfigError("brain.model is empty".to_string()));
+        }
+        *self.config.write().await = config;
+        Ok(())
     }
 }

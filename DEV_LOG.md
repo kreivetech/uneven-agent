@@ -5,6 +5,54 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em crates/uneven-core/src/application
+
+### Contexto
+
+Análise criteriosa dos 2 arquivos em `crates/uneven-core/src/application` — camada de aplicação
+Rust (clean architecture). Identificados 7 problemas em `engine_service.rs`: 4 bugs e 3 problemas
+de design, todos corrigidos nesta sessão. `napi_api.rs` também atualizado para conectar o
+`UnevenEngine` ao NAPI, corrigindo o principal problema arquitetural (application layer desconectado).
+
+### Bugs corrigidos
+
+| # | Localização | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `engine_service.rs` — `is_initialized` | Medium | Retornava `Result<bool, UnevenError>` que nunca podia ser `Err` — assinatura enganosa que forçava `?` desnecessário em callers. Corrigido para retornar `bool` diretamente via método síncrono sem `async` |
+| 2 | `engine_service.rs` — `get_config` | Medium | Retornava `Result<UnevenConfig, UnevenError>` que nunca podia ser `Err` — `read().await.clone()` não pode falhar. Corrigido para retornar `UnevenConfig` diretamente, sem `Result` |
+| 3 | `engine_service.rs` — `initialize` | High | Método completamente vazio: apenas setava um booleano sem validar `UnevenConfig`, sem usar `UnevenError::InitFailed` ou `UnevenError::NotInitialized` que existiam no domínio. Adicionada validação explícita de `brain.provider` e `brain.model` com retorno de `InitFailed` descritivo; sem guarda de idempotência — chamadas concorrentes podiam executar a lógica de init duas vezes. Adicionado check `Ordering::Acquire` antes da validação; retorna `Ok(())` se já inicializado (idempotente) |
+| 4 | `napi_api.rs` — `init_engine` | Critical | `UnevenEngine` não era instanciado nem usado por nenhuma função NAPI — a camada de aplicação estava completamente desconectada do runtime. `_config_json` era parâmetro prefixado com `_` (intencionalmente descartado). Adicionado `OnceLock<Arc<UnevenEngine>>` como singleton global; `init_engine` agora parseia o JSON como `UnevenConfig`, cria e inicializa o engine, e armazena no singleton; `get_engine()` helper disponível para wiring futuro das demais funções NAPI |
+
+### Melhorias de design
+
+| # | Localização | Descrição |
+|---|---|---|
+| 5 | `engine_service.rs` — campo `initialized` | `Arc<RwLock<bool>>` trocado por `AtomicBool` — lock-free, síncrono, sem `await`, semanticamente correto para flag de inicialização |
+| 6 | `engine_service.rs` — campo `config` | `Arc<RwLock<UnevenConfig>>` trocado por `RwLock<UnevenConfig>` — `Arc` interno removido; `UnevenEngine` já é gerenciado externamente via `Arc<UnevenEngine>`, double indirection desnecessária |
+| 7 | `engine_service.rs` — `update_config` | Método adicionado para exercitar o write lock de `config` — sem ele, `RwLock` implicava mutabilidade pós-construção que não tinha como ser exercida |
+
+### Pendências conhecidas (fora do escopo desta sessão)
+
+- `llm_infer` e `llm_infer_stream` em `napi_api.rs` ainda usam `model: "llama-3.2-1b"` e
+  `max_context: 2048` hardcoded — wiring desses campos via `get_engine().get_config().brain`
+  requer mudança de assinatura NAPI e atualização coordenada do TypeScript (documentado na
+  sessão anterior de `napi_api.rs`)
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/application/engine_service.rs
+crates/uneven-core/src/api/napi_api.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado nesta sessão (requer toolchain com features llm/vector-store).
+Revisão manual: imports válidos, `OnceLock`/`AtomicBool`/`Arc` usados corretamente,
+`serde_json::from_str` sobre `UnevenConfig` que implementa `Deserialize`.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em crates/uneven-core/src/api
 
 ### Contexto

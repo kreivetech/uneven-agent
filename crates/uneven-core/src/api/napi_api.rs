@@ -1,8 +1,22 @@
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
+use std::sync::{Arc, OnceLock};
+use crate::application::UnevenEngine;
+use crate::domain::UnevenConfig;
 use crate::infrastructure::{llm, retrieval, knowledge};
+
 const UNEVEN_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static ENGINE: OnceLock<Arc<UnevenEngine>> = OnceLock::new();
+
+#[allow(dead_code)]
+fn get_engine() -> Result<Arc<UnevenEngine>> {
+    ENGINE
+        .get()
+        .cloned()
+        .ok_or_else(|| Error::new(Status::GenericFailure, "engine not initialized; call init_engine first"))
+}
 
 /// NAPI-exposed retrieval result — returned directly as a JS object,
 /// eliminating the JSON string serialization + parse round-trip.
@@ -14,9 +28,9 @@ pub struct NapiRetrievalResult {
 
 /// Native binding: Initialize Uneven engine
 #[napi]
-pub async fn init_engine(_config_json: String, threads: u32) -> Result<String> {
+pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
     tracing::info!("napi: initializing Uneven engine (threads={})", threads);
-    
+
     // Initialize global Rayon pool once. This affects all parallel iterators (Candle on CPU).
     if let Err(e) = rayon::ThreadPoolBuilder::new()
         .num_threads(threads as usize)
@@ -24,6 +38,23 @@ pub async fn init_engine(_config_json: String, threads: u32) -> Result<String> {
     {
         tracing::warn!("napi: rayon thread pool init failed ({}); using rayon defaults", e);
     }
+
+    if ENGINE.get().is_some() {
+        return Err(Error::new(Status::GenericFailure, "engine already initialized"));
+    }
+
+    let config: UnevenConfig = serde_json::from_str(&config_json)
+        .map_err(|e| Error::new(Status::InvalidArg, format!("init_engine: invalid config JSON: {}", e)))?;
+
+    let engine = Arc::new(UnevenEngine::new(config));
+    engine
+        .initialize()
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("engine init failed: {}", e)))?;
+
+    ENGINE
+        .set(engine)
+        .map_err(|_| Error::new(Status::GenericFailure, "engine already initialized (concurrent call)"))?;
 
     Ok("Engine initialized successfully".to_string())
 }
