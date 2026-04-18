@@ -53,10 +53,12 @@ function detectChartType(result: QueryResult): ChartType {
   const { columns, rows } = result
   if (rows.length === 0 || columns.length === 0) return 'table'
 
-  const sample = rows[0]
-  const numericCols = columns.filter(c => isNumeric(sample[c]))
-  const dateCols    = columns.filter(c => isDateLike(c, sample[c]))
-  const textCols    = columns.filter(c => !isNumeric(sample[c]) && !dateCols.includes(c))
+  // Sample up to 5 rows so that a null in rows[0] doesn't misclassify a numeric column
+  const sample = rows.slice(0, 5)
+  const firstNonNull = (col: string) => sample.find(r => r[col] !== null && r[col] !== undefined)?.[col]
+  const numericCols = columns.filter(c => isNumeric(firstNonNull(c)))
+  const dateCols    = columns.filter(c => isDateLike(c, firstNonNull(c)))
+  const textCols    = columns.filter(c => !numericCols.includes(c) && !dateCols.includes(c))
 
   // Time series: date + at least one numeric
   if (dateCols.length >= 1 && numericCols.length >= 1) return 'line'

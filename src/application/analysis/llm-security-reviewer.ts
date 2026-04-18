@@ -140,6 +140,10 @@ export class LLMSecurityReviewer {
     finding: SecurityFinding,
     codeContext: string
   ): Promise<{ verdict: ReviewedFinding['llmVerdict']; note: string }> {
+    // Escape triple backticks so they can't break the Markdown fence and leak
+    // code content as instructions to the model (prompt injection via snippet)
+    const safeContext = this.sanitizeContext(codeContext).replace(/```/g, '`` `')
+
     const prompt = `You are a security code reviewer. Analyze the following security finding and determine if it is a real vulnerability or a false positive.
 
 FINDING:
@@ -150,7 +154,7 @@ Match: ${finding.match ?? 'N/A'}
 
 CODE CONTEXT (surrounding lines):
 \`\`\`
-${this.sanitizeContext(codeContext)}
+${safeContext}
 \`\`\`
 
 Respond with EXACTLY this format (no other text):

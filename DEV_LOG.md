@@ -5,6 +5,130 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/application/orchestration
+
+### Contexto
+
+Análise criteriosa de todos os arquivos em `src/application/orchestration` identificou 12 bugs
+reais em 3 arquivos. Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `engine.ts` | Critical | `unloadTimer` com callback `async` sem limpeza da referência — `clearTimeout()` em handle expirado se `resetUnloadTimer()` fosse chamado durante o `await unloadLocalModel()`. Adicionado `finally { this.unloadTimer = null }` dentro do callback |
+| 2 | `engine.ts` | Critical | `saveProgress()` chamado concorrentemente por workers — segundo worker entrava no `if (counter >= 50)` enquanto o primeiro estava `await flushVectorStore()`. Corrigido resetando `filesProcessedSinceLastSave = 0` **antes** do primeiro `await` |
+| 3 | `engine.ts` | High | `fileFixQueue` cleanup usava `.then()` solto sem `.catch()` — unhandled rejection silencioso se o cleanup lançasse. Substituído por `.finally()` (semanticamente correto: roda em sucesso e erro) |
+| 4 | `engine.ts` | High | `activeFixes.delete(fixKey)` não era chamado quando `_runFixForError` retornava prematuramente pelo segundo guard `!this.running` — fixKey ficava "travado" permanentemente após `stop()`. Adicionado `this.activeFixes.delete(fixKey)` antes do `return` |
+| 5 | `engine.ts` | High | `promptUserConfirmFix` sem timeout — `rl.question()` podia nunca resolver se stdin fosse desconectado (pipe fechado, container encerrado). Adicionado `Promise.race` com timeout de 30s, default `'S'` (skip) |
+| 6 | `engine.ts` | High | Sem timeout em `llmInfer` / `llmInferStream` / `extProviders.infer` — modelo travado congelava `ask()` indefinidamente. Adicionado `withInferTimeout()` com `Promise.race` e deadline configurável (default 60s) |
+| 7 | `engine.ts` | Medium | `sessionFixAttempts` nunca era limpo entre sessões — após 5 tentativas, o fixKey ficava suspenso mesmo após `stop()` + `watch()` reiniciado. Adicionado `this.sessionFixAttempts.clear()` em `stop()` |
+| 8 | `engine.ts` | Medium | Fase 2B (arquivos específicos) sempre gravava `docType = 'file'` para Word e PDF, enquanto fase 2A gravava `'document'`. Metadados inconsistentes quebravam filtros. Corrigido: `isWord \|\| isPdf ? 'document' : 'file'` |
+| 9 | `engine.ts` | Low | `${error}` em log de arquivo imprimia `[object Object]` para erros não-Error. Corrigido para `error instanceof Error ? error.message : String(error)` |
+| 10 | `incremental-index.ts` | High | `markIndexedWithHash()` aceitava `hash` vazio, `size` negativo ou `chunkIds` não-array sem nenhuma validação — causava `status()` retornando `'modified'` infinitamente (hash vazio nunca bate). Adicionado guard com `throw` descritivo |
+| 11 | `knowledge-retriever.ts` | Medium | `extractSource()` usava `\S+` (greedy ilimitado) — input com 10k chars non-whitespace causava backtracking quadrático (ReDoS). Corrigido para `\S{1,500}` |
+| 12 | `knowledge-retriever.ts` | Medium | Sem detecção de mismatch entre `documents` e `scores` retornados pelo Rust — chunks com score ausente recebiam `0` silenciosamente e eram descartados abaixo do threshold. Adicionado `logger.warning` quando arrays têm tamanhos diferentes |
+
+### Arquivos modificados
+
+```
+src/application/orchestration/engine.ts
+src/application/orchestration/incremental-index.ts
+src/application/orchestration/knowledge-retriever.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
+## Sessão — 2026-04-18 · Bugfixes em src/application/development
+
+### Contexto
+
+Análise criteriosa de todos os arquivos em `src/application/development` identificou 15 bugs
+reais em 3 arquivos. Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `fix-engine.ts` | Critical | Race condition: snapshot era tirado **antes** do lock — se outro agente modificasse o arquivo entre o snapshot e a escrita, o snapshot ficava stale. Snapshot movido para **dentro** do bloco de lock |
+| 2 | `fix-engine.ts` | Critical | Prompt injection: `error.message` inserido direto no prompt do LLM sem sanitização. Adicionado strip de control chars e newlines antes de injetar |
+| 3 | `fix-engine.ts` | High | `fixAttempts` Map nunca era limpo — memory leak contínuo. Adicionado `delete` após aplicação bem-sucedida |
+| 4 | `fix-engine.ts` | High | `extractField()` usava lookahead `[A-Z_]+:` genérico que cortava multilinhas contendo comentários como `// IMPORTANT_NOTE:`. Trocado para lookahead restrito aos campos conhecidos (`EXPLANATION\|FIX\|AFTER_CODE`) |
+| 5 | `fix-engine.ts` | Medium | `isRealCode` heurística só detectava `//` — falhava em `/* */`, `*`, `"""`, `'''`. Expandida para cobrir todos os padrões de comentário relevantes |
+| 6 | `fix-engine.ts` | Medium | `rollbackBranch()` engolia exceções silenciosamente — branch ficava orphaned sem log. Adicionado `logger.warning` com mensagem descritiva |
+| 7 | `fix-engine.ts` | Medium | Sem validação de `filePath` — path traversal possível. Adicionado guard que rejeita caminhos fora do `process.cwd()` |
+| 8 | `fix-engine.ts` | Medium | `suggestRAFFix` retornava `null` sem log quando LLM não retornava campos obrigatórios. Adicionado `logger.debug` |
+| 9 | `test-runner.ts` | High | SIGKILL podia atingir PID reciclado: `child.killed` é `true` imediatamente após `kill('SIGTERM')`, então `!child.killed` nunca disparava o SIGKILL. Substituído por flag `processExited` que é setada no evento `close` |
+| 10 | `test-runner.ts` | High | Output buffer sem limite — OOM possível em testes com loop infinito de print. Adicionado hard cap de 2 MB |
+| 11 | `test-runner.ts` | High | `parseOutput()` engolia falhas de parse silenciosamente, podendo mascarar testes com falha. Adicionado `logger.warning` com detalhe do erro |
+| 12 | `analyst-job-manager.ts` | Critical | Race condition em `saveJobState()` — múltiplos tasks concorrentes sobrescreviam estado uns dos outros (read-modify-write sem lock). Implementado serialização por job-id via chain de Promises (`_writeLocks`) |
+| 13 | `analyst-job-manager.ts` | High | Task IDs podiam colidir se dois tasks fossem criados no mesmo millisecond. Adicionado sufixo aleatório (`Math.random().toString(36)`) ao ID |
+| 14 | `analyst-job-manager.ts` | Medium | `clearCache()` incrementava contador mesmo quando `fs.unlink()` falhava — reportava sucesso parcial como total. Movido `count++` para dentro do try de cada unlink |
+| 15 | `analyst-job-manager.ts` | Medium | `saveTaskResult()` fazia `JSON.stringify(result)` direto sem try-catch — se `result` contivesse `Function` ou `Symbol`, gerava JSON malformado silenciosamente. Adicionado try-catch com erro descritivo |
+
+### Arquivos modificados
+
+```
+src/application/development/fix-engine.ts
+src/application/development/test-runner.ts
+src/application/development/analyst-job-manager.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
+## Sessão — 2026-04-18 · Bugfixes em src/application/analysis
+
+### Contexto
+
+Análise criteriosa de todos os arquivos em `src/application/analysis` identificou 11 bugs
+reais — alguns críticos, outros de lógica ou error handling. Todos foram corrigidos e o
+TypeScript compila sem erros (`npx tsc --noEmit` limpo).
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `data-analyst.ts` | Critical | SQLite `nullable` sempre `false` — `row[nullableKey]` retorna `1`/`0` (int), não `'YES'`/`true`. Adicionado `=== 1` na comparação |
+| 2 | `data-analyst.ts` | High | Race condition em `connect()` — chamadas paralelas sobrescreviam `this.connection` sem fechar a primeira. Adicionado mutex com `_connectingPromise` |
+| 3 | `data-analyst.ts` | Medium | `disconnect()` engolia erros silenciosamente com `catch { /* ignore */ }`. Adicionado log de warning |
+| 4 | `security-analyzer.ts` | High | `semverLte()` falhava com versões pre-release (`1.0.0-rc.1` → `NaN` no parse). Adicionado strip de sufixo antes de comparar |
+| 5 | `security-analyzer.ts` | Medium | Findings CVE não tinham `match: depName` — SBOM não conseguia linkar vulnerabilidades a componentes via `componentRefs`. Campo adicionado |
+| 6 | `pentest-security-context.ts` | High | CIDR aligned prefix (`/8`, `/16`, `/24`) comparava octetos como strings — `"01" !== "1"` causaria falso negativo. Trocado para `parseInt()` |
+| 7 | `active-scanner.ts` | Medium | Regex `/[\d.]+/` para detectar version disclosure era genérica demais — qualquer string com dígitos disparava finding. Corrigido para `/\/\d+\.\d+/` (padrão `Product/X.Y`) |
+| 8 | `security-reporter.ts` | Medium | `f.line` inserido no HTML sem `esc()` — possível XSS se manipulado. Corrigido para `this.esc(String(f.line))` |
+| 9 | `report-packager.ts` | Low | `fs.rm(tmpDir)` sem try-catch — falha de limpeza derrubava toda a função após o resultado já ter sido gerado. Envolvido em try-catch best-effort |
+| 10 | `excel-exporter.ts` | Low | Mensagem "exceljs not installed" mascarava erros reais (arquivo corrompido, path inválido). Adicionado check de `err.code === 'MODULE_NOT_FOUND'` antes de lançar mensagem genérica |
+| 11 | `llm-security-reviewer.ts` | High | Prompt injection via backticks — se o snippet continha ` ``` `, fechava o bloco Markdown prematuramente. Adicionado `.replace(/```/g, '`` \`')` no contexto antes de injetar no prompt |
+| 12 | `dashboard-generator.ts` | Medium | `detectChartType()` usava só `rows[0]` — se a primeira linha tinha `null` em uma coluna numérica, a coluna era classificada como texto. Trocado para `rows.slice(0, 5)` com `firstNonNull()` |
+
+### Arquivos modificados
+
+```
+src/application/analysis/data-analyst.ts
+src/application/analysis/security-analyzer.ts
+src/application/analysis/pentest-security-context.ts
+src/application/analysis/active-scanner.ts
+src/application/analysis/security-reporter.ts
+src/application/analysis/report-packager.ts
+src/application/analysis/excel-exporter.ts
+src/application/analysis/llm-security-reviewer.ts
+src/application/analysis/dashboard-generator.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-17 · v1.0.7 tag criada, npm publish pendente
 
 ### Contexto

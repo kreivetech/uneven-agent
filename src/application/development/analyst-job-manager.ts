@@ -22,6 +22,8 @@ export interface AnalystJob {
 export class AnalystJobManager {
   private cacheDir: string;
   private logger: Logger;
+  // Per-job write locks — serializes concurrent saveJobState() calls for the same job
+  private _writeLocks = new Map<string, Promise<void>>();
 
   constructor(logger: Logger, baseDir: string = process.cwd()) {
     this.logger = logger;
@@ -40,7 +42,7 @@ export class AnalystJobManager {
       goal,
       dbUrl,
       tasks: tables.map(table => ({
-        id: `task_${table}_${Date.now()}`,
+        id: `task_${table}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         tableName: table,
         status: 'pending',
         attempts: 0
@@ -58,8 +60,17 @@ export class AnalystJobManager {
   async saveTaskResult(jobId: string, tableName: string, result: any): Promise<string> {
     const fileName = `result_${jobId}_${tableName}.json`;
     const filePath = path.join(this.cacheDir, fileName);
-    
-    await fs.writeFile(filePath, JSON.stringify(result, null, 2), 'utf-8');
+
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(result, null, 2);
+    } catch (err) {
+      throw new Error(
+        `saveTaskResult: result for '${tableName}' is not JSON-serializable: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+
+    await fs.writeFile(filePath, serialized, 'utf-8');
     return filePath;
   }
 
@@ -77,11 +88,18 @@ export class AnalystJobManager {
   }
 
   /**
-   * Update job state on disk
+   * Update job state on disk.
+   * Writes are serialized per job-id to prevent concurrent read-modify-write races.
    */
   async saveJobState(job: AnalystJob): Promise<void> {
     const filePath = path.join(this.cacheDir, `job_${job.id}.json`);
-    await fs.writeFile(filePath, JSON.stringify(job, null, 2), 'utf-8');
+    const previous = this._writeLocks.get(job.id) ?? Promise.resolve();
+    const next = previous.then(() =>
+      fs.writeFile(filePath, JSON.stringify(job, null, 2), 'utf-8')
+    );
+    // Store without the rejection so the chain doesn't break on next call
+    this._writeLocks.set(job.id, next.catch(() => {}));
+    return next;
   }
 
   /**
@@ -107,8 +125,10 @@ export class AnalystJobManager {
       const files = await fs.readdir(this.cacheDir);
       let count = 0;
       for (const file of files) {
-        await fs.unlink(path.join(this.cacheDir, file));
-        count++;
+        try {
+          await fs.unlink(path.join(this.cacheDir, file));
+          count++;
+        } catch { /* skip files that cannot be deleted (permissions, locks) */ }
       }
       this.logger.info(`AnalystJobManager: Cleared ${count} cache files`);
       return count;

@@ -157,6 +157,10 @@ export class IncrementalIndex {
    * The hash must be a SHA-256 hex digest of the raw file bytes.
    */
   markIndexedWithHash(filePath: string, hash: string, size: number, chunkIds: string[]): void {
+    if (!hash) throw new Error(`markIndexedWithHash: hash must not be empty (${filePath})`)
+    if (size < 0) throw new Error(`markIndexedWithHash: size must be >= 0 (${filePath})`)
+    if (!Array.isArray(chunkIds)) throw new Error(`markIndexedWithHash: chunkIds must be an array (${filePath})`)
+
     const abs = path.resolve(filePath)
 
     this.state.files[abs] = {

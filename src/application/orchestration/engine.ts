@@ -208,6 +208,10 @@ export class Uneven extends EventEmitter {
           await unloadLocalModel()
         } catch (err) {
           this.logger.debug(`Auto-Unload: failed to release model: ${err}`)
+        } finally {
+          // Clear reference after the async callback completes so that a concurrent
+          // resetUnloadTimer() call doesn't clearTimeout() a stale/expired handle
+          this.unloadTimer = null
         }
       }
     }, timeoutMin * 60 * 1000)
@@ -274,10 +278,13 @@ export class Uneven extends EventEmitter {
       // overwhelming slower machines. Minimum of 4 for any modern hardware.
       const INDEX_CONCURRENCY = Math.max(4, Math.min(os.cpus().length, 16))
 
+      // saveProgress is called from multiple concurrent workers. Reset the counter
+      // synchronously before the first await so that a second worker racing into
+      // the if-branch sees counter=0 and does not trigger a redundant save.
       const saveProgress = async () => {
+        filesProcessedSinceLastSave = 0
         await flushVectorStore()
         this.incrementalIndex.save()
-        filesProcessedSinceLastSave = 0
         this.logger.debug('Indexing: progress saved to disk')
       }
       if (dirs.length > 0) {
@@ -383,7 +390,7 @@ export class Uneven extends EventEmitter {
                   await saveProgress()
                 }
               } catch (error) {
-                this.logger.warning(`Files: Error processing ${filePath}: ${error}`)
+                this.logger.warning(`Files: Error processing ${filePath}: ${error instanceof Error ? error.message : String(error)}`)
               }
             }
 
@@ -467,11 +474,12 @@ export class Uneven extends EventEmitter {
 
               const contents2b = chunks.map(c => c.content)
               const embeddings2b = await llmBatchEmbed(contents2b)
+              const docType2b = isSpreadsheet ? 'spreadsheet' : isWord || isPdf ? 'document' : 'file'
               await storeDocumentsBatch(
                 chunks.map(c => c.id),
                 chunks.map(() => filePath),
                 contents2b,
-                chunks.map(() => 'file'),
+                chunks.map(() => docType2b),
                 embeddings2b,
               )
 
@@ -893,20 +901,34 @@ export class Uneven extends EventEmitter {
       const maxTokens = this.config.brain?.maxTokens || 512
       let response: string
 
+      // Wrap every inference call with a deadline so a hung model doesn't
+      // freeze the ask() caller indefinitely
+      const inferTimeoutMs = (this.config.brain?.local as any)?.inferTimeoutMs ?? 60_000
+      const withInferTimeout = <T>(p: Promise<T>): Promise<T> =>
+        Promise.race([
+          p,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error(`LLM inference timed out after ${inferTimeoutMs}ms`)),
+              inferTimeoutMs
+            )
+          ),
+        ])
+
       if (provider === 'local') {
         const threads     = this.config.brain?.local?.threads ?? 4
         const temperature = this.config.brain?.temperature    ?? 0.0
         if (onToken) {
-          const result = await llmInferStream(fullPrompt, onToken, maxTokens, threads, temperature)
+          const result = await withInferTimeout(llmInferStream(fullPrompt, onToken, maxTokens, threads, temperature))
           response = result.content
         } else {
-          const result = await llmInfer(fullPrompt, maxTokens, threads, temperature)
+          const result = await withInferTimeout(llmInfer(fullPrompt, maxTokens, threads, temperature))
           response = result.content
         }
       } else {
         const extProviders = new ExternalProviders(this.logger)
         const apiKey = this.config.brain?.apiKey
-        const result = await extProviders.infer(fullPrompt, provider as any, model, maxTokens, onToken, apiKey)
+        const result = await withInferTimeout(extProviders.infer(fullPrompt, provider as any, model, maxTokens, onToken, apiKey))
         response = result.content
       }
 
@@ -1116,8 +1138,9 @@ export class Uneven extends EventEmitter {
         .finally(() => this.activeFixes.delete(fixKey))
     )
     this.fileFixQueue.set(fileKey, next)
-    // Clean up the queue entry once the chain resolves so it doesn't grow forever
-    next.then(() => {
+    // Use .finally() so cleanup runs even if next rejects; the equality check
+    // ensures we only remove our own entry and not a newer one chained after us
+    next.finally(() => {
       if (this.fileFixQueue.get(fileKey) === next) this.fileFixQueue.delete(fileKey)
     })
   }
@@ -1160,6 +1183,7 @@ export class Uneven extends EventEmitter {
     // after it resolves so we do not apply a fix to a stopped session.
     if (!this.running) {
       this.logger.debug(`Fix: engine stopped during inference — discarding suggestion for ${fixKey}`)
+      this.activeFixes.delete(fixKey)  // prevent the key from staying locked after stop()
       return
     }
 
@@ -1334,11 +1358,18 @@ export class Uneven extends EventEmitter {
 
       process.stdout.write('\n')
 
-      const answer = (await rl.question(
-        chalk.cyan('  [A]pply fix / [S]kip > ')
-      )).trim().toUpperCase()
+      // 30-second timeout: if stdin is disconnected mid-session (e.g. pipe closed),
+      // rl.question() may never resolve — default to skip to avoid hanging forever
+      const PROMPT_TIMEOUT_MS = 30_000
+      const answer = await Promise.race([
+        rl.question(chalk.cyan('  [A]pply fix / [S]kip > ')),
+        new Promise<string>(resolve => setTimeout(() => resolve('S'), PROMPT_TIMEOUT_MS)),
+      ])
 
-      return answer === 'A' || answer === 'APPLY' || answer === 'Y' || answer === 'YES'
+      return answer.trim().toUpperCase() === 'A'
+        || answer.trim().toUpperCase() === 'APPLY'
+        || answer.trim().toUpperCase() === 'Y'
+        || answer.trim().toUpperCase() === 'YES'
     } finally {
       rl.close()
     }
@@ -1357,6 +1388,11 @@ export class Uneven extends EventEmitter {
       clearTimeout(timer)
     }
     this.debounceTimers.clear()
+
+    // Clear per-session attempt counters so a fresh watch() session starts
+    // clean — prevents a previously suspended fixKey from blocking future fixes
+    // after the user restarts the watcher
+    this.sessionFixAttempts.clear()
 
     this.stopSignal?.()
     this.stopSignal = null

@@ -203,7 +203,7 @@ export class SecurityReporter {
         <td>${SEVERITY_BADGE_HTML[f.severity]}</td>
         <td>${this.esc(f.type)}</td>
         <td>${this.esc(f.message)}</td>
-        <td>${f.file ? `<code>${this.esc(f.file)}${f.line ? `:${f.line}` : ''}</code>` : '—'}</td>
+        <td>${f.file ? `<code>${this.esc(f.file)}${f.line ? `:${this.esc(String(f.line))}` : ''}</code>` : '—'}</td>
         <td>${f.cvss != null ? f.cvss.toFixed(1) : '—'}</td>
         <td>${this.esc(f.recommendation)}</td>
       </tr>`).join('\n')

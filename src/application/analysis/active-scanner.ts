@@ -299,9 +299,9 @@ export class ActiveScanner {
       }
     }
 
-    // Server version disclosure
+    // Server version disclosure — only flag if header contains a version-like "product/X.Y" token
     const server = h['server'] as string | undefined
-    if (server && /[\d.]+/.test(server)) {
+    if (server && /\/\d+\.\d+/.test(server)) {
       findings.push({
         severity: 'low', cvss: 3.7,
         type: 'ActiveScan: Server Version Disclosure',

@@ -554,6 +554,7 @@ export class SecurityAnalyzer {
           message: entry.message,
           recommendation: entry.fix,
           cvss: entry.cvss,
+          match: depName,
         })
       }
     }
@@ -1199,8 +1200,11 @@ export class SecurityAnalyzer {
 // ─── Simple semver ≤ comparison ───────────────────────────────────────────────
 
 function semverLte(a: string, b: string): boolean {
-  const pa = a.split('.').map(Number)
-  const pb = b.split('.').map(Number)
+  // Strip pre-release / build-metadata suffixes before comparing
+  // e.g. "1.0.0-rc.1" → "1.0.0", "4.17.20-beta" → "4.17.20"
+  const clean = (v: string) => v.replace(/[-+].*$/, '')
+  const pa = clean(a).split('.').map(Number)
+  const pb = clean(b).split('.').map(Number)
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const na = pa[i] ?? 0
     const nb = pb[i] ?? 0

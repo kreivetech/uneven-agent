@@ -88,9 +88,17 @@ export class KnowledgeRetriever {
         return empty
       }
 
+      // Warn when the Rust side returns a mismatched documents/scores array
+      // (defensive: missing scores default to 0 and would drop below threshold)
+      if (raw.scores?.length !== raw.documents.length) {
+        this.logger.warning(
+          `RAF: documents/scores length mismatch (${raw.documents.length} docs, ${raw.scores?.length ?? 0} scores) — missing scores default to 0`
+        )
+      }
+
       // Pair documents with scores, filter and sort
       const pairs = raw.documents
-        .map((doc, i) => ({ content: doc, score: raw.scores[i] ?? 0 }))
+        .map((doc, i) => ({ content: doc, score: raw.scores?.[i] ?? 0 }))
         .filter(p => p.score >= MIN_SIMILARITY_THRESHOLD)
         .sort((a, b) => b.score - a.score)
 
@@ -195,6 +203,7 @@ export class KnowledgeRetriever {
  *   # source: app/models/user.rb
  */
 function extractSource(content: string): string {
-  const match = content.match(/^(?:\/\/|#)\s*source:\s*(\S+)/m)
+  // Length-capped \S{1,500} prevents ReDoS via pathologically long non-whitespace input
+  const match = content.match(/^(?:\/\/|#)\s*source:\s*(\S{1,500})/m)
   return match?.[1] ?? 'unknown'
 }

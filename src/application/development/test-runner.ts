@@ -187,25 +187,36 @@ export class TestRunner {
     return new Promise(resolve => {
       let output = ''
       let timedOut = false
+      let processExited = false
+      // Hard cap on buffered output to prevent OOM on tests that generate huge stdout
+      const MAX_OUTPUT_BYTES = 2 * 1024 * 1024 // 2 MB
 
       const child = spawn('sh', ['-c', fullCommand], {
         cwd: this.projectRoot,
         env: { ...process.env, ...(config.env ?? {}), CI: 'true', FORCE_COLOR: '0' },
       })
 
-      child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString() })
-      child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString() })
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (output.length < MAX_OUTPUT_BYTES) output += chunk.toString()
+      })
+      child.stderr.on('data', (chunk: Buffer) => {
+        if (output.length < MAX_OUTPUT_BYTES) output += chunk.toString()
+      })
 
       const timer = setTimeout(() => {
         timedOut = true
         child.kill('SIGTERM')
-        // Give the process 5 s to exit gracefully after SIGTERM, then force-kill
-        setTimeout(() => {
-          if (!child.killed) child.kill('SIGKILL')
+        // Give the process 5 s to exit gracefully, then SIGKILL.
+        // Track actual process exit (not child.killed which is set immediately on kill())
+        // to avoid sending SIGKILL to a recycled PID after the process already exited.
+        const killTimer = setTimeout(() => {
+          if (!processExited) child.kill('SIGKILL')
         }, 5_000)
+        child.once('close', () => clearTimeout(killTimer))
       }, timeoutMs)
 
       child.on('close', exitCode => {
+        processExited = true
         clearTimeout(timer)
         const duration = Date.now() - start
         const passed = !timedOut && exitCode === 0
@@ -299,7 +310,10 @@ export class TestRunner {
         default:
           return this.parseGenericOutput(output)
       }
-    } catch {
+    } catch (err) {
+      this.logger.warning(
+        `TestRunner: Failed to parse ${framework} output: ${err instanceof Error ? err.message : String(err)}`
+      )
       return defaults
     }
   }

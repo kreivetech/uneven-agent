@@ -83,8 +83,10 @@ export class ReportPackager {
 
     await this.runPkg(viewerPath, exePath, target)
 
-    // Cleanup temp
-    await fs.rm(tmpDir, { recursive: true, force: true })
+    // Cleanup temp — best-effort, failure must not abort the packaged result
+    try {
+      await fs.rm(tmpDir, { recursive: true, force: true })
+    } catch { /* temp dir will be cleaned by OS eventually */ }
 
     const stat = await fs.stat(exePath)
     const sizeMb = parseFloat((stat.size / 1024 / 1024).toFixed(1))

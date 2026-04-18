@@ -161,11 +161,15 @@ export class FixEngine {
       }
     }
 
+    // Strip control characters and newlines from the error message before injecting
+    // into the LLM prompt — prevents prompt injection via crafted error output
+    const safeMessage = error.message.slice(0, 500).replace(/\r?\n/g, ' ').replace(/[\x00-\x1F\x7F]/g, '')
+
     const errorBlock = [
       `Error code   : ${error.code}`,
       `Error type   : ${error.type}`,
       `File         : ${error.file}:${error.line}`,
-      `Message      : ${error.message}`,
+      `Message      : ${safeMessage}`,
       codeContextLines.length > 0
         ? `Code context :\n${codeContextLines.map((l, i) => `  ${contextStartLine + i} | ${l}`).join('\n')}`
         : '',
@@ -204,6 +208,7 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
       const afterCode = extractField(text, 'AFTER_CODE') ?? ''
 
       if (!explanation && !suggestedFix) {
+        this.logger.debug('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
         return null
       }
 
@@ -754,30 +759,40 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
 
     try {
       const fs = await import('fs/promises')
+      const { resolve: resolvePath, sep } = await import('path')
       this.logger.info(`Fix: Applying fix to ${filePath}`)
 
-      // 1. Snapshot
-      const snapshot = await this.snapshots.take(
-        filePath,
-        `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`
-      )
-      result.snapshotId = snapshot.id
-      this.logger.debug(`Fix: Snapshot created (id=${snapshot.id})`)
+      // 0. Path traversal guard — refuse to write outside the working directory
+      const resolvedTarget = resolvePath(filePath)
+      const cwd = resolvePath(process.cwd())
+      if (!resolvedTarget.startsWith(cwd + sep) && resolvedTarget !== cwd) {
+        this.logger.warning(`Fix: Refusing to modify file outside working directory: ${filePath}`)
+        return result
+      }
 
-      // 2. Git branch
+      // 1. Git branch (before lock — doesn't touch file content)
       if (createBranch) {
         result.branch = await this.git.createFixBranch(fix.error.code || 'unknown')
         this.logger.info(`Fix: Working on branch ${result.branch}`)
       }
 
-      // 3. Acquire write lock → read → checksum verify → write → release lock
-      //    Lock is held only for the read+write window (< 100ms) so external
-      //    agents are blocked for the minimum possible time.
+      // 2. Acquire write lock → snapshot → read → checksum verify → write → release
+      //    Snapshot is taken INSIDE the lock so it always reflects the exact state
+      //    we are about to overwrite — prevents stale snapshot if another agent
+      //    modifies the file between detection and the write window.
       let lockId: string | null = null
       try {
         if (this.lock) {
           lockId = await this.lock.acquire('uneven-autofix')
         }
+
+        // Snapshot taken here, under the lock
+        const snapshot = await this.snapshots.take(
+          filePath,
+          `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`
+        )
+        result.snapshotId = snapshot.id
+        this.logger.debug(`Fix: Snapshot created (id=${snapshot.id})`)
 
         const content = await fs.readFile(filePath, 'utf-8')
         const errorLine = fix.error.line - 1
@@ -806,9 +821,13 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
         // 4. Write fix
         //    - RAF + LLM fix with real afterCode → replace the error line
         //    - Heuristic fix with comment-only afterCode → skip file write
-        const isRealCode = fix.afterCode
-          && !fix.afterCode.trimStart().startsWith('//')
-          && fix.afterCode.trim() !== ''
+        const trimmedAfter = fix.afterCode?.trim() ?? ''
+        const isRealCode = trimmedAfter !== ''
+          && !trimmedAfter.startsWith('//')  // JS/TS line comment
+          && !trimmedAfter.startsWith('/*')  // JS/TS block comment
+          && !trimmedAfter.startsWith('*')   // continuation of block comment
+          && !trimmedAfter.startsWith('"""') // Python docstring
+          && !trimmedAfter.startsWith("'''") // Python docstring (single-quote)
 
         if (!isRealCode) {
           this.logger.info(
@@ -879,6 +898,9 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
         this.logger.info(`Git: Run 'uneven undo' to revert`)
       }
 
+      // Fix applied (and tests passed if enabled) — clear attempt counter so a
+      // future regression on the same line can be retried from scratch
+      this.fixAttempts.delete(problemKey)
       return result
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -897,8 +919,10 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
         await this.git.checkout(originalBranch)
         await this.git.deleteBranch(fixBranch, true)
         this.logger.debug(`Git: Rolled back branch ${fixBranch}`)
-      } catch {
-        // best effort
+      } catch (err) {
+        this.logger.warning(
+          `Git: Branch rollback failed (${fixBranch} → ${originalBranch}): ${err instanceof Error ? err.message : String(err)}`
+        )
       }
     }
   }
@@ -929,7 +953,13 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
  *   AFTER_CODE: const result: number = Number(count)
  */
 function extractField(text: string, field: string): string | null {
-  const regex = new RegExp(`^${field}:\\s*(.+?)(?=\\n[A-Z_]+:|$)`, 'ms')
+  // Stop only at the next KNOWN field name, not at any all-caps word followed by colon.
+  // The previous `[A-Z_]+:` lookahead would incorrectly truncate multiline values that
+  // contained comment lines like "// IMPORTANT_NOTE: ..." or Python type annotations.
+  const regex = new RegExp(
+    `^${field}:\\s*(.+?)(?=\\n(?:EXPLANATION|FIX|AFTER_CODE):|$)`,
+    'ms'
+  )
   const match = text.match(regex)
   return match ? match[1].trim() : null
 }

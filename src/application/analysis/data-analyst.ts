@@ -60,6 +60,7 @@ export class DataAnalyst {
   private connection: any = null
   private dbType: DbType | null = null
   private schema: TableSchema[] = []
+  private _connectingPromise: Promise<DbType> | null = null
   readonly security: DataSecurityContext
 
   constructor(logger: Logger, securityPolicy?: Partial<SecurityPolicy>) {
@@ -70,6 +71,15 @@ export class DataAnalyst {
   // ── Connection ──────────────────────────────────────────────────────────────
 
   async connect(url: string): Promise<DbType> {
+    // Dedup concurrent connect() calls — prevents double connection and pool leaks
+    if (this._connectingPromise) return this._connectingPromise
+    this._connectingPromise = this._doConnect(url).finally(() => {
+      this._connectingPromise = null
+    })
+    return this._connectingPromise
+  }
+
+  private async _doConnect(url: string): Promise<DbType> {
     this.logger.info(`DataAnalyst: Connecting to ${sanitizeUrl(url)}`)
 
     try {
@@ -123,7 +133,9 @@ export class DataAnalyst {
       } else {
         await this.connection?.destroy()
       }
-    } catch { /* ignore */ }
+    } catch (err) {
+      this.logger.warning(`DataAnalyst: disconnect failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   // ── Schema introspection ────────────────────────────────────────────────────
@@ -624,7 +636,7 @@ function buildTableSchema(
     map.get(table)!.columns.push({
       name: row[colKey],
       type: row[typeKey],
-      nullable: row[nullableKey] === 'YES' || row[nullableKey] === true,
+      nullable: row[nullableKey] === 'YES' || row[nullableKey] === 1 || row[nullableKey] === true,
     })
   }
 
