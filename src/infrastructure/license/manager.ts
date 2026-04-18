@@ -44,7 +44,12 @@ function verifyWithServer(key: string, cached: LicenseCache): void {
     body: JSON.stringify({ key, machineId, machineLabel: getMachineLabel() }),
     signal: AbortSignal.timeout(8000),
   })
-    .then(r => r.json())
+    .then(r => {
+      // Treat server errors (5xx, 4xx) as network unavailability — they
+      // should extend grace rather than silently parsing an HTML error body.
+      if (!r.ok) throw new Error(`server ${r.status}`)
+      return r.json()
+    })
     .then((data: any) => {
       if (data.valid === false && data.reason === 'revoked') {
         clearLicense()
@@ -52,20 +57,24 @@ function verifyWithServer(key: string, cached: LicenseCache): void {
       }
       if (data.valid) {
         const now = Math.floor(Date.now() / 1000)
-        writeLicense({
-          ...cached,
-          verifiedAt: now,
-          graceUntil: now + GRACE_EXTENSION_DAYS * 86400,
-          expiresAt:  data.expiresAt ?? 0,
-        })
+        try {
+          writeLicense({
+            ...cached,
+            verifiedAt: now,
+            graceUntil: now + GRACE_EXTENSION_DAYS * 86400,
+            expiresAt:  data.expiresAt ?? 0,
+          })
+        } catch { /* disk write failure — non-fatal, will retry on next check */ }
       }
     })
     .catch(() => {
-      // Network unavailable — extend grace period
+      // Network unavailable or server error — extend grace period.
+      // writeLicense() is wrapped in try-catch so a disk failure here does
+      // not produce an UnhandledPromiseRejection that would crash the process.
       const now = Math.floor(Date.now() / 1000)
       const maxGrace = cached.verifiedAt + GRACE_MAX_DAYS * 86400
       const extended = Math.min(now + GRACE_EXTENSION_DAYS * 86400, maxGrace)
-      writeLicense({ ...cached, graceUntil: extended })
+      try { writeLicense({ ...cached, graceUntil: extended }) } catch { /* non-fatal */ }
     })
 }
 
@@ -123,6 +132,15 @@ export async function activate(key: string): Promise<ActivationResult> {
     return { success: false, message: messages[data.reason] ?? `Activation failed: ${data.reason}` }
   }
 
+  // Validate server-supplied fields before persisting — a schema change or
+  // unexpected response must not store invalid data that breaks future reads.
+  if (data.tier !== 'pro' && data.tier !== 'team') {
+    return { success: false, message: `Activation failed: unexpected tier '${data.tier}' from server.` }
+  }
+  if (typeof data.seats !== 'number' || data.seats < 1) {
+    return { success: false, message: 'Activation failed: invalid seat count from server.' }
+  }
+
   const now = Math.floor(Date.now() / 1000)
   writeLicense({
     key,
@@ -168,8 +186,11 @@ export async function status(): Promise<{
 } | null> {
   const cached = readLicense()
   if (!cached) return null
+  const now = Math.floor(Date.now() / 1000)
   return {
-    active:     true,
+    // Mirror the same logic as check() — hardcoding true here caused status
+    // to report active even for expired licenses past their grace period.
+    active:     cached.expiresAt === 0 || now < cached.expiresAt || now < cached.graceUntil,
     tier:       cached.tier,
     seats:      cached.seats,
     expiresAt:  cached.expiresAt,

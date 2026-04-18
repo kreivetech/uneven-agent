@@ -5,6 +5,46 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/license
+
+### Contexto
+
+Análise criteriosa de todos os 6 arquivos em `src/infrastructure/license` identificou 13 bugs reais
+distribuídos em 5 arquivos. Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `gate.ts` | Critical | `process.exit(0)` em feature pro-gated bloqueada — scripts/CI interpretavam licença negada como sucesso. Corrigido para `process.exit(1)` |
+| 2 | `gate.ts` | High | `requirePro()` verificava apenas `tier === 'free'`, ignorando `active`. Uma licença pro expirada e fora do grace period (`tier: 'pro', active: false`) concedia acesso. Adicionado `|| !license.active` à guarda |
+| 3 | `manager.ts` | High | `status()` retornava `active: true` hardcoded, independente de expiração. O comando `license status` sempre mostrava licença ativa mesmo morta. Corrigido para replicar a mesma lógica de `check()` |
+| 4 | `manager.ts` | High | `writeLicense()` chamado dentro do `.catch()` de `verifyWithServer` sem proteção — se a escrita falhasse (disco cheio, permissões), gerava `UnhandledPromiseRejection` que derrubar o processo em Node 18+. Ambos os `writeLicense()` na chain (`.then` e `.catch`) agora têm try-catch interno |
+| 5 | `manager.ts` | Medium | `verifyWithServer` chamava `r.json()` sem verificar `r.ok` — erros HTTP (502, 500 com HTML) caíam no `.catch()` e estendiam grace period como se fossem falhas de rede, mascarando problemas do servidor. Adicionado `if (!r.ok) throw` antes de `r.json()` |
+| 6 | `manager.ts` | Medium | `activate()` persistia `data.tier` e `data.seats` sem validação — uma mudança de schema no servidor poderia armazenar tier inválido ou seats negativo no cache local. Adicionadas validações explícitas com retorno de erro descritivo |
+| 7 | `storage.ts` | High | `readLicense()` usava `JSON.parse(raw) as LicenseCache` sem validação de runtime — arquivo corrompido ou com campos faltando retornava objeto parcial aceito pelos guards `if (!cached)`, causando `undefined` propagado para `verifyWithServer` e fetch |. Adicionada `isValidCache()` com verificação de tipos e presença de todos os campos obrigatórios |
+| 8 | `storage.ts` | Medium | `writeLicense()` usava `writeFileSync` diretamente — SIGKILL durante a escrita deixava o arquivo parcialmente corrompido e a licença perdida. Substituído por write-then-rename atômico (tmp file + `renameSync`) |
+| 9 | `storage.ts` | Medium | `getLicensePath()` chamava `fs.mkdirSync()` em toda invocação — `readLicense()` pagava uma syscall de mkdir em cada `check()`. `mkdirSync` movido para dentro de `writeLicense()` apenas |
+| 10 | `verifier.ts` | Medium | Validação do payload usava checagem de truthiness (`!payload.seats`): não detectava `seats: -5` (negativo passa), nem `expires: undefined` (undefined silenciosamente tratado como não-expirante). Substituído por checagens de tipo explícitas com `typeof` para `id`, `tier`, `seats`, `expires` e `issued` |
+| 11 | `verifier.ts` | Low | Comentário na linha 25 ainda dizia `TMR-{TIER}-...` (prefixo da v1.0.6 com bug). Corrigido para `UNVN-{TIER}-...` |
+| 12 | `index.ts` | Low | `deactivate` ausente dos exports nomeados do barrel — `import { deactivate } from '.../license/index.js'` falharia em runtime. Adicionado ao export |
+
+### Arquivos modificados
+
+```
+src/infrastructure/license/gate.ts
+src/infrastructure/license/manager.ts
+src/infrastructure/license/storage.ts
+src/infrastructure/license/verifier.ts
+src/infrastructure/license/index.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/io
 
 ### Contexto

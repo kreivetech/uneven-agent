@@ -1,4 +1,4 @@
-export { check, activate, status } from './manager.js'
+export { check, activate, deactivate, status } from './manager.js'
 export * as LicenseManager from './manager.js'
 export { parseKey } from './verifier.js'
 export { readLicense, clearLicense } from './storage.js'

@@ -22,7 +22,7 @@ export type ParseResult =
   | { valid: false; reason: 'malformed' | 'expired' | 'unknown_tier' }
 
 export function parseKey(key: string): ParseResult {
-  // Format: TMR-{TIER}-{payload_b64url}-{hmac}
+  // Format: UNVN-{TIER}-{payload_b64url}-{hmac}
   const parts = key.split('-')
   if (parts.length < 4 || parts[0] !== 'UNVN') {
     return { valid: false, reason: 'malformed' }
@@ -38,7 +38,15 @@ export function parseKey(key: string): ParseResult {
     return { valid: false, reason: 'malformed' }
   }
 
-  if (!payload.id || !payload.tier || !payload.seats) {
+  // Validate types explicitly — truthy checks alone miss negative seats,
+  // non-number expires (undefined skips the expiry check below), etc.
+  if (
+    typeof payload.id !== 'string'      || payload.id.length === 0 ||
+    typeof payload.tier !== 'string'    ||
+    typeof payload.seats !== 'number'   || payload.seats < 1 ||
+    typeof payload.expires !== 'number' ||
+    typeof payload.issued !== 'number'
+  ) {
     return { valid: false, reason: 'malformed' }
   }
 
