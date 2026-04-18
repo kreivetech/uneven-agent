@@ -40,14 +40,21 @@ export class DatabaseLoader {
 
     this.logger.info(`Database: Connecting to ${this.sanitizeUrl(url)}`)
 
+    // Detect DB type from the URL scheme instead of substring-matching the
+    // entire URL string — prevents false matches from hostnames or passwords
+    // that happen to contain "postgres", "mysql", etc.
+    const protocol = (() => {
+      try { return new URL(url).protocol.replace(/:$/, '') } catch { return '' }
+    })()
+
     try {
-      if (url.includes('mongodb')) {
+      if (protocol === 'mongodb' || protocol === 'mongodb+srv') {
         this.dbType = 'mongodb'
         const { MongoClient } = await import('mongodb')
         this.connection = new MongoClient(url)
         await this.connection.connect()
         this.logger.debug('MongoDB connected')
-      } else if (url.includes('postgres')) {
+      } else if (protocol === 'postgresql' || protocol === 'postgres') {
         this.dbType = 'postgresql'
         const knex = await import('knex')
         this.connection = knex.default({
@@ -56,7 +63,7 @@ export class DatabaseLoader {
         })
         await this.connection.raw('SELECT 1')
         this.logger.debug('PostgreSQL connected')
-      } else if (url.includes('mysql')) {
+      } else if (protocol === 'mysql' || protocol === 'mysql2') {
         this.dbType = 'mysql'
         const knex = await import('knex')
         this.connection = knex.default({
@@ -87,7 +94,7 @@ export class DatabaseLoader {
     const documents: DatabaseDocument[] = []
 
     try {
-      if (this.dbType === 'mongodb' && tables) {
+      if (this.dbType === 'mongodb' && tables && tables.length > 0) {
         const db = this.connection.db()
 
         for (const collection of tables) {
@@ -118,7 +125,7 @@ export class DatabaseLoader {
             this.logger.warning(`MongoDB: Failed to load ${collection}: ${error}`)
           }
         }
-      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql') && tables) {
+      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql') && tables && tables.length > 0) {
         for (const table of tables) {
           this.logger.debug(`Querying ${this.dbType} table: ${table}`)
 
@@ -205,12 +212,17 @@ export class DatabaseLoader {
       }
     } catch (error) {
       this.logger.warning(`Database: Error closing connection: ${error}`)
+    } finally {
+      // Null the reference so subsequent loadDocuments() calls fail fast with
+      // "Database not initialized" instead of operating on a dead connection.
+      this.connection = null
     }
   }
 
   private sanitizeUrl(url: string): string {
     try {
       const urlObj = new URL(url)
+      if (urlObj.username) urlObj.username = '***'
       urlObj.password = '***'
       return urlObj.toString()
     } catch {

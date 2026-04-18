@@ -8,13 +8,14 @@
  * - Detects if project is a Git repository
  */
 
-import { execSync, exec } from 'child_process'
+import { execFileSync, execFile } from 'child_process'
 import * as path from 'path'
 import * as crypto from 'crypto'
 import { promisify } from 'util'
 import { Logger } from './logger/index.js'
 
-const execAsync = promisify(exec)
+// execFile passes args as an OS-level array — no shell involved, no injection surface.
+const execFileAsync = promisify(execFile)
 
 export interface GitCommitResult {
   branch: string
@@ -45,7 +46,7 @@ export class GitManager {
    */
   isGitRepo(): boolean {
     try {
-      execSync('git rev-parse --is-inside-work-tree', {
+      execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
         cwd: this.projectRoot,
         stdio: 'pipe',
       })
@@ -60,7 +61,7 @@ export class GitManager {
    */
   currentBranch(): string {
     try {
-      return execSync('git rev-parse --abbrev-ref HEAD', {
+      return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
         cwd: this.projectRoot,
         stdio: 'pipe',
       }).toString().trim()
@@ -74,7 +75,7 @@ export class GitManager {
    */
   isClean(): boolean {
     try {
-      const output = execSync('git status --porcelain', {
+      const output = execFileSync('git', ['status', '--porcelain'], {
         cwd: this.projectRoot,
         stdio: 'pipe',
       }).toString().trim()
@@ -99,7 +100,7 @@ export class GitManager {
       .slice(0, 30)
     const branchName = `uneven-fix-${safeName}-${shortHash}`
 
-    await this.git(`checkout -b ${branchName}`)
+    await this.git('checkout', '-b', branchName)
     this.logger.debug(`Git: Created branch ${branchName}`)
 
     return branchName
@@ -109,7 +110,7 @@ export class GitManager {
    * Switch back to a branch.
    */
   async checkout(branch: string): Promise<void> {
-    await this.git(`checkout ${branch}`)
+    await this.git('checkout', branch)
     this.logger.debug(`Git: Switched to ${branch}`)
   }
 
@@ -118,7 +119,7 @@ export class GitManager {
    */
   async deleteBranch(branch: string, force = false): Promise<void> {
     const flag = force ? '-D' : '-d'
-    await this.git(`branch ${flag} ${branch}`)
+    await this.git('branch', flag, branch)
     this.logger.debug(`Git: Deleted branch ${branch}`)
   }
 
@@ -137,9 +138,9 @@ export class GitManager {
   }): Promise<GitCommitResult> {
     const { files, errorCode, errorMessage, filePath, line, confidence } = opts
 
-    // Stage files
+    // Stage files — paths passed as array elements, never interpolated into a shell string
     for (const file of files) {
-      await this.git(`add ${JSON.stringify(file)}`)
+      await this.git('add', file)
     }
 
     // Build commit message
@@ -159,21 +160,20 @@ export class GitManager {
       'Revert with: uneven undo',
     ].join('\n')
 
-    // Commit
-    const { stdout } = await this.git(
-      `commit -m ${JSON.stringify(message)}`
-    )
+    const { stdout: commitOut } = await this.git('commit', '-m', message)
 
-    const commitHash = await this.getLastCommitHash()
+    // Parse abbreviated hash from "git commit" output: "[branch abcdef1] subject".
+    // Resolving it via rev-parse avoids a separate HEAD read that could race
+    // with another concurrent git operation in the same worktree.
+    const abbrevMatch = commitOut.match(/\[(?:[^\]]+)\s+([0-9a-f]+)\]/)
+    const commitHash = abbrevMatch
+      ? (await this.git('rev-parse', abbrevMatch[1])).stdout.trim()
+      : await this.getLastCommitHash()
 
-    this.logger.info(`Git: Committed fix ${commitHash.slice(0, 8)} on branch ${this.currentBranch()}`)
+    const branch = this.currentBranch()
+    this.logger.info(`Git: Committed fix ${commitHash.slice(0, 8)} on branch ${branch}`)
 
-    return {
-      branch: this.currentBranch(),
-      commitHash,
-      message,
-      filesChanged: files,
-    }
+    return { branch, commitHash, message, filesChanged: files }
   }
 
   // ── Undo / Revert ───────────────────────────────────────────────────────────
@@ -194,19 +194,12 @@ export class GitManager {
     }
 
     const branch = this.currentBranch()
-    const { stdout } = await this.git(
-      `revert --no-edit ${lastHash}`
-    )
-
+    await this.git('revert', '--no-edit', lastHash)
     const revertHash = await this.getLastCommitHash()
 
     this.logger.info(`Git: Reverted ${lastHash.slice(0, 8)} → ${revertHash.slice(0, 8)}`)
 
-    return {
-      revertedCommit: lastHash,
-      revertCommit: revertHash,
-      branch,
-    }
+    return { revertedCommit: lastHash, revertCommit: revertHash, branch }
   }
 
   /**
@@ -214,16 +207,12 @@ export class GitManager {
    */
   async revertCommit(commitHash: string): Promise<GitUndoResult> {
     const branch = this.currentBranch()
-    await this.git(`revert --no-edit ${commitHash}`)
+    await this.git('revert', '--no-edit', commitHash)
     const revertHash = await this.getLastCommitHash()
 
     this.logger.info(`Git: Reverted ${commitHash.slice(0, 8)} → ${revertHash.slice(0, 8)}`)
 
-    return {
-      revertedCommit: commitHash,
-      revertCommit: revertHash,
-      branch,
-    }
+    return { revertedCommit: commitHash, revertCommit: revertHash, branch }
   }
 
   // ── Log ─────────────────────────────────────────────────────────────────────
@@ -234,7 +223,7 @@ export class GitManager {
   async listFixCommits(limit = 10): Promise<Array<{ hash: string; date: string; message: string }>> {
     try {
       const { stdout } = await this.git(
-        `log --oneline --format="%H|%ai|%s" -${limit} --grep="fix(uneven):"`
+        'log', '--oneline', `--format=%H|%ai|%s`, `-${limit}`, '--grep=fix(uneven):'
       )
       return stdout
         .trim()
@@ -251,11 +240,11 @@ export class GitManager {
 
   // ── Internal ─────────────────────────────────────────────────────────────────
 
-  private async git(args: string): Promise<{ stdout: string; stderr: string }> {
+  // Arguments are passed as an OS-level array via execFile — no shell expansion,
+  // no injection risk from caller-supplied branch names or commit hashes.
+  private async git(...args: string[]): Promise<{ stdout: string; stderr: string }> {
     try {
-      // 30 s is enough for any local git operation; network-touching commands
-      // (push, pull, fetch) are not used by the auto-fix workflow.
-      return await execAsync(`git ${args}`, { cwd: this.projectRoot, timeout: 30_000 })
+      return await execFileAsync('git', args, { cwd: this.projectRoot, timeout: 30_000 })
     } catch (err: any) {
       const msg = err.stderr || err.message || String(err)
       throw new Error(`Git error: ${msg.trim()}`)
@@ -263,12 +252,12 @@ export class GitManager {
   }
 
   private async getLastCommitHash(): Promise<string> {
-    const { stdout } = await this.git('rev-parse HEAD')
+    const { stdout } = await this.git('rev-parse', 'HEAD')
     return stdout.trim()
   }
 
   private async getCommitMessage(hash: string): Promise<string> {
-    const { stdout } = await this.git(`log -1 --format=%B ${hash}`)
+    const { stdout } = await this.git('log', '-1', '--format=%B', hash)
     return stdout.trim()
   }
 }

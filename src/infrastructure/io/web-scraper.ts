@@ -14,9 +14,14 @@ export interface WebDocument {
   metadata: Record<string, string>
 }
 
+/** Max parallel fetch requests to avoid hitting OS fd limits and server rate limits. */
+const FETCH_CONCURRENCY = 10
+
 export class WebScraper {
   private logger: Logger
   private userAgent = 'Uneven Bot 1.0 (+https://github.com/uneven-agent/uneven-llm)'
+  /** Lazily-initialized undici fetch + Agent singleton — reuses the connection pool. */
+  private _undiciCache: { fetchFn: any; agent: any } | null = null
 
   constructor(logger: Logger) {
     this.logger = logger
@@ -75,23 +80,28 @@ export class WebScraper {
   }
 
   /**
-   * Fetch multiple URLs concurrently.
+   * Fetch multiple URLs with bounded concurrency.
    *
-   * All requests are fired in parallel; individual failures are logged and
-   * skipped so a single bad URL does not abort the rest.
+   * Requests are processed in chunks of FETCH_CONCURRENCY to prevent hitting
+   * OS file-descriptor limits and triggering server-side rate limiting.
+   * Individual failures are logged and skipped so a single bad URL does not
+   * abort the rest.
    */
   async fetchMultiple(urls: string[]): Promise<WebDocument[]> {
     this.logger.info(`Web: Fetching ${urls.length} URLs`)
 
-    const results = await Promise.allSettled(urls.map(url => this.fetchUrl(url)))
-
     const docs: WebDocument[] = []
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i]
-      if (result.status === 'fulfilled') {
-        docs.push(result.value)
-      } else {
-        this.logger.warning(`Web: Error fetching ${urls[i]}: ${result.reason}`)
+
+    for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
+      const chunk = urls.slice(i, i + FETCH_CONCURRENCY)
+      const results = await Promise.allSettled(chunk.map(url => this.fetchUrl(url)))
+      for (let j = 0; j < results.length; j++) {
+        const result = results[j]
+        if (result.status === 'fulfilled') {
+          docs.push(result.value)
+        } else {
+          this.logger.warning(`Web: Error fetching ${chunk[j]}: ${result.reason}`)
+        }
       }
     }
 
@@ -109,17 +119,11 @@ export class WebScraper {
    */
   private async fetch(url: string, retries = 2): Promise<any> {
     try {
-      const { fetch, Agent } = await import('undici')
+      const { fetchFn, agent } = await this.getUndici()
 
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': this.userAgent,
-        },
-        dispatcher: new Agent({
-          connectTimeout:  10_000,
-          headersTimeout:  15_000,
-          bodyTimeout:     30_000,
-        }),
+      const response = await fetchFn(url, {
+        headers: { 'User-Agent': this.userAgent },
+        dispatcher: agent,
       } as any)
 
       return response
@@ -131,6 +135,26 @@ export class WebScraper {
       }
       throw error
     }
+  }
+
+  /**
+   * Lazily imports undici and creates a shared Agent with connection pooling.
+   * Subsequent calls reuse the same instance — one pool for the lifetime of
+   * this WebScraper, eliminating per-request TCP setup overhead.
+   */
+  private async getUndici(): Promise<{ fetchFn: any; agent: any }> {
+    if (!this._undiciCache) {
+      const { fetch: fetchFn, Agent } = await import('undici')
+      this._undiciCache = {
+        fetchFn,
+        agent: new Agent({
+          connectTimeout:  10_000,
+          headersTimeout:  15_000,
+          bodyTimeout:     30_000,
+        }),
+      }
+    }
+    return this._undiciCache
   }
 }
 

@@ -57,12 +57,15 @@ export class Logger {
   }
 
   /**
-   * Log debug message — only printed when UNEVEN_DEBUG=1
+   * Log debug message — always written to log file; also printed to stdout when UNEVEN_DEBUG=1.
    */
   async debug(message: string): Promise<void> {
     if (process.env.UNEVEN_DEBUG === '1') {
       console.debug(`[DEBUG] ${message}`)
     }
+    const timestamp = this.getTimestamp()
+    const entry = `## [${timestamp}] 🔎 Debug\n\n${message}\n\n---\n\n`
+    await this.write(entry)
   }
 
   /**
@@ -138,17 +141,18 @@ export class Logger {
   }
 
   /**
-   * Get formatted timestamp
+   * Get formatted timestamp in UTC.
+   * All components use UTC methods so the date and time always refer to the
+   * same instant — mixing toISOString() (UTC date) with getHours() (local)
+   * would produce a nonsensical timestamp near midnight in non-UTC timezones.
    */
   private getTimestamp(): string {
     const now = new Date()
-    const date  = now.toISOString().split('T')[0]           // YYYY-MM-DD
-    const hours   = String(now.getHours()).padStart(2, '0')
-    const minutes = String(now.getMinutes()).padStart(2, '0')
-    const seconds = String(now.getSeconds()).padStart(2, '0')
-    // Include date so log entries remain unambiguous across midnight and are
-    // directly correlatable with git history, CI timestamps, and system logs.
-    return `${date} ${hours}:${minutes}:${seconds}`
+    const date    = now.toISOString().split('T')[0]
+    const hours   = String(now.getUTCHours()).padStart(2, '0')
+    const minutes = String(now.getUTCMinutes()).padStart(2, '0')
+    const seconds = String(now.getUTCSeconds()).padStart(2, '0')
+    return `${date} ${hours}:${minutes}:${seconds} UTC`
   }
 
   /**

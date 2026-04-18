@@ -5,6 +5,51 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/io
+
+### Contexto
+
+Análise criteriosa de todos os 6 arquivos em `src/infrastructure/io` identificou 15 bugs reais
+distribuídos em 6 arquivos. Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `git-manager.ts` | Critical | Shell injection: `checkout`, `deleteBranch`, `revertCommit` e `commitFix` interpolavam `branch`/`commitHash`/`file` diretamente na string de `exec()` (que usa `/bin/sh -c`). Migrado de `execSync`/`exec` para `execFileSync`/`execFile` com args como array — nenhum shell envolvido |
+| 2 | `git-manager.ts` | High | Race condition: hash do commit era lido via `rev-parse HEAD` em operação separada após `git commit` — outro commit concorrente poderia roubar o hash. Corrigido parseando o hash abreviado diretamente do stdout do `git commit` (`[branch abc1234] ...`) e resolvendo via `rev-parse <abbrev>` |
+| 3 | `git-manager.ts` | Low | `const { stdout } = ...` destrutucado mas nunca usado em `commitFix` (linha original 163) e `undoLastFix` (linha original 197). Variáveis mortas removidas |
+| 4 | `web-scraper.ts` | High | `fetchMultiple` disparava todas as URLs simultaneamente sem limite — com centenas de URLs poderia esgotar file descriptors do OS ou disparar rate limiting. Adicionado processamento em chunks de 10 (`FETCH_CONCURRENCY`) |
+| 5 | `web-scraper.ts` | High | `new Agent()` da undici criado em cada chamada de `fetch()` — sem reuso de pool de conexões TCP. Adicionado singleton lazy `_undiciCache` com `getUndici()` — um Agent para toda a vida do WebScraper |
+| 6 | `web-scraper.ts` | Medium | `await import('undici')` executado dentro do loop de retry em cada chamada — overhead desnecessário a cada request e retry. Resolvido pelo mesmo singleton `_undiciCache` |
+| 7 | `process-watcher.ts` | High | `process.kill()` enviava apenas SIGTERM — processos que ignoram SIGTERM (webpack, nest watch) ficavam órfãos. Adicionado fallback para SIGKILL após 5s com `setTimeout` cancelado no evento `exit` |
+| 8 | `process-watcher.ts` | Medium | Sem método `off()` — listeners acumulavam no Set sem possibilidade de remoção, causando memory leak em ciclos de restart. Método `off()` adicionado |
+| 9 | `process-watcher.ts` | Low | `this.logger.warning(...)` fire-and-forget dentro do catch de listener em `emitEvent` — possível perda de entrada de log em shutdown abrupto. Adicionado `.catch(() => {})` para suprimir unhandled rejection sem silenciar o log |
+| 10 | `file-watcher.ts` | High | `start()` bloqueava para sempre se chokidar nunca emitisse `'ready'` (path inexistente, permissão negada, NFS lento) — a Promise só resolvia, nunca rejeitava. Adicionado handler de `'error'` que rejeita a Promise de startup e timeout de 30s |
+| 11 | `logger/index.ts` | Medium | `getTimestamp()` misturava data UTC (`toISOString()`) com hora local (`getHours()`) — em fuso UTC-3, às 23h local a data mostrada seria do dia seguinte. Corrigido para `getUTCHours()`/`getUTCMinutes()`/`getUTCSeconds()` com sufixo ` UTC` |
+| 12 | `logger/index.ts` | Medium | `debug()` não escrevia no arquivo de log — eventos de debug eram invisíveis em `.uneven/log.md`, perdendo informação de post-mortem. Corrigido para sempre escrever no arquivo (console só quando `UNEVEN_DEBUG=1`) |
+| 13 | `db-loader.ts` | High | `tables = []` (array vazio) carregava 0 documentos sem nenhum warning — array vazio é truthy em JS, entrava no branch do MongoDB/Postgres mas o loop não executava; o branch de warning `else if (!tables \|\| tables.length === 0)` nunca era alcançado. Corrigido para `tables && tables.length > 0` |
+| 14 | `db-loader.ts` | Medium | `close()` não nulificava `this.connection` — chamada subsequente a `loadDocuments()` passava no guard `if (!this.connection)` e operava sobre conexão destruída. Adicionado `this.connection = null` no `finally` de `close()` |
+| 15 | `db-loader.ts` | Medium | `sanitizeUrl()` redactava só o password, expondo username nos logs (ex: `postgres://admin:***@host/db`). Adicionado `urlObj.username = '***'` quando presente |
+| 16 | `db-loader.ts` | Medium | Detecção de tipo de DB por substring (`url.includes('mongodb')`) — falsos positivos possíveis com hostnames ou senhas contendo o nome do DB. Migrado para `new URL(url).protocol` com suporte explícito a `mongodb`, `mongodb+srv`, `postgresql`, `postgres`, `mysql`, `mysql2` |
+
+### Arquivos modificados
+
+```
+src/infrastructure/io/git-manager.ts
+src/infrastructure/io/web-scraper.ts
+src/infrastructure/io/process-watcher.ts
+src/infrastructure/io/file-watcher.ts
+src/infrastructure/io/logger/index.ts
+src/infrastructure/io/db-loader.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/infrastructure/adapters
 
 ### Contexto

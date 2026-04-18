@@ -84,8 +84,15 @@ export class ProcessWatcher {
     }
 
     if (this.process) {
-      this.process.kill()
+      const proc = this.process
       this.process = null
+      proc.kill('SIGTERM')
+      // Escalate to SIGKILL after 5 s for processes that ignore SIGTERM
+      // (e.g. webpack --watch, nest start --watch).
+      const killTimer = setTimeout(() => {
+        if (!proc.killed) proc.kill('SIGKILL')
+      }, 5_000)
+      proc.once('exit', () => clearTimeout(killTimer))
     }
   }
 
@@ -98,6 +105,13 @@ export class ProcessWatcher {
     }
 
     this.listeners.get(eventType)!.add(listener)
+  }
+
+  /**
+   * Remove a previously registered listener.
+   */
+  off(eventType: string, listener: (event: WatcherEvent) => void): void {
+    this.listeners.get(eventType)?.delete(listener)
   }
 
   /**
@@ -117,7 +131,9 @@ export class ProcessWatcher {
         try {
           listener(event)
         } catch (error) {
-          this.logger.warning(`Process: Error in event listener: ${error}`)
+          // .catch() suppresses the unhandled-rejection warning — logger failure
+          // must never surface as an uncaught exception inside an event handler.
+          this.logger.warning(`Process: Error in event listener: ${error}`).catch(() => {})
         }
       })
     }

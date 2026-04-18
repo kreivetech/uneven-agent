@@ -83,20 +83,42 @@ export class FileWatcher {
     this.watcher.on('unlink', (path) => this.handleEvent('unlink', path))
     this.watcher.on('addDir', (path) => this.handleEvent('addDir', path))
     this.watcher.on('unlinkDir', (path) => this.handleEvent('unlinkDir', path))
+
+    // Wait for the initial scan to complete. Rejects on the first error so
+    // that start() throws instead of hanging forever when a path is missing
+    // or unreadable. A 30 s timeout guards against chokidar never emitting
+    // 'ready' in degenerate situations (e.g. very large trees on slow NFS).
+    let startupDone = false
+    let resolveReady!: () => void
+    let rejectReady!: (err: Error) => void
+    const readyPromise = new Promise<void>((res, rej) => {
+      resolveReady = res
+      rejectReady  = rej
+    })
+
+    const startupTimeout = setTimeout(() => {
+      if (!startupDone) {
+        rejectReady(new Error('FileWatcher: timed out waiting for initial scan (30s)'))
+      }
+    }, 30_000)
+
     this.watcher.on('error', (err: unknown) => {
       const error = err instanceof Error ? err : new Error(String(err))
       this.logger.error(`FileWatcher error: ${error.message}`)
       this.handleEvent('error', '', error)
+      // Reject the startup promise if the error arrives before 'ready'.
+      if (!startupDone) rejectReady(error)
     })
 
-    // Wait for the initial scan to complete
-    await new Promise<void>((resolve) => {
-      this.watcher!.on('ready', () => {
-        this.logger.debug(`FileWatcher: ready — watching ${this.options.paths.join(', ')}`)
-        this.handleEvent('ready', '')
-        resolve()
-      })
+    this.watcher.on('ready', () => {
+      startupDone = true
+      clearTimeout(startupTimeout)
+      this.logger.debug(`FileWatcher: ready — watching ${this.options.paths.join(', ')}`)
+      this.handleEvent('ready', '')
+      resolveReady()
     })
+
+    await readyPromise
 
     this.logger.info(`FileWatcher: started (${this.options.paths.length} path(s))`)
   }
