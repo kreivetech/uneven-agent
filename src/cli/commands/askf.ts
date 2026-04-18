@@ -18,6 +18,23 @@ import { Uneven } from '../../index.js'
 import { loadConfig } from '../../infrastructure/index.js'
 import { t, blank, info } from '../theme.js'
 
+// ─── Security helpers ─────────────────────────────────────────────────────────
+
+/**
+ * Reject filenames that could escape the working directory.
+ * The write loop has a second check, but filtering early prevents
+ * polluted ParsedFile objects from reaching any caller that skips the guard.
+ */
+function isSafeFilename(name: string): boolean {
+  if (path.isAbsolute(name)) return false
+  const normalized = path.normalize(name)
+  // Reject any path that starts with ../ or contains a traversal segment
+  if (normalized.startsWith('..')) return false
+  // Reject names with null bytes or control characters
+  if (/[\x00-\x1F\x7F]/.test(name)) return false
+  return true
+}
+
 // ─── File block parser ────────────────────────────────────────────────────────
 
 interface ParsedFile {
@@ -44,7 +61,8 @@ export function parseFiles(response: string): ParsedFile[] {
   const markerPattern = /FILE:\s*(\S+)\n```[\w]*\n([\s\S]*?)```\s*END_FILE/g
   let match: RegExpExecArray | null
   while ((match = markerPattern.exec(response)) !== null) {
-    files.push({ filename: match[1].trim(), content: match[2] })
+    const name = match[1].trim()
+    if (isSafeFilename(name)) files.push({ filename: name, content: match[2] })
   }
 
   if (files.length > 0) return files
@@ -52,7 +70,8 @@ export function parseFiles(response: string): ParsedFile[] {
   // Pattern 2: FILE: / END_FILE without code fences
   const plainMarker = /FILE:\s*(\S+)\n([\s\S]*?)END_FILE/g
   while ((match = plainMarker.exec(response)) !== null) {
-    files.push({ filename: match[1].trim(), content: match[2] })
+    const name = match[1].trim()
+    if (isSafeFilename(name)) files.push({ filename: name, content: match[2] })
   }
 
   if (files.length > 0) return files
@@ -64,7 +83,7 @@ export function parseFiles(response: string): ParsedFile[] {
   while ((match = codeBlockPattern.exec(response)) !== null) {
     const filenameHint = match[2]
     const content = match[3]
-    if (filenameHint) {
+    if (filenameHint && isSafeFilename(filenameHint)) {
       files.push({ filename: filenameHint, content })
     }
   }

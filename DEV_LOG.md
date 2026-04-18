@@ -5,6 +5,44 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/cli/commands
+
+### Contexto
+
+Análise criteriosa de todos os 18 arquivos em `src/cli/commands` identificou bugs em 7 arquivos.
+Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `analyze.ts` | Critical | Race condition: `runBatchDashboard` já chama `analyst.disconnect()` em seu próprio `finally`; o `finally` externo do `analyzeCommand` chamava `disconnect()` novamente causando double-disconnect. Adicionado flag `analystDisconnected` para evitar a segunda chamada |
+| 2 | `analyze.ts` | High | `setInterval` criado para spinner do SQL não era garantidamente limpo se `analyst.generateSQL()` lançasse — interval vazava, imprimindo pontos para sempre. Envolvido em `try/finally` com `clearInterval` |
+| 3 | `analyze.ts` | High | `ora` era re-importado dinamicamente dentro de `runBatchDashboard` com `const ora = (await import('ora')).default`, shadowando o import estático do módulo. Importação dinâmica removida — usa a variável de módulo |
+| 4 | `askf.ts` | Critical | `parseFiles()` aceitava qualquer string como filename do LLM, incluindo `../../../etc/passwd` ou caminhos absolutos. Adicionado `isSafeFilename()` aplicado em todos os 3 patterns — rejeita caminhos absolutos, traversal `..` e bytes de controle |
+| 5 | `ask.ts` | High | `ResourceGuardian.stop()` não estava num bloco `finally` — se uma exceção ocorresse no caminho de sucesso (ex: no print da resposta), o guardian ficava rodando sem parar após `process.exit(1)`. Movido para bloco `finally` |
+| 6 | `ci.ts` | High | `emitGitHubSummaryLine` usava `process.env.__UNEVEN_GH_LINES` como storage mutável de string — frágil, pode conflitar com variáveis do ambiente externo e não faz cleanup. Substituído por array de módulo `_ghSummaryLines[]` |
+| 7 | `ci.ts` | Critical | `runner.run()` tem timeout interno, mas nenhuma garantia externa de que a Promise resolve — se o processo filho morresse de forma estranha sem acionar os handlers, o CI travaria. Adicionado `Promise.race` com deadline de `180s + 10s grace` |
+| 8 | `log.ts` | High | `fs.readFileSync(logPath, 'utf-8')` carregava o arquivo inteiro em memória — logs grandes causariam OOM ou travamento do processo. Convertido para stream via `fs.createReadStream().pipe(process.stdout)` |
+| 9 | `pentest.ts` | Critical | Validação CIDR aceitava prefixo `/0` (`0.0.0.0/0` = internet inteira), tornando qualquer IP um alvo autorizado. Adicionado `pfx >= 1` ao guard de validação |
+
+### Arquivos modificados
+
+```
+src/cli/commands/analyze.ts
+src/cli/commands/askf.ts
+src/cli/commands/ask.ts
+src/cli/commands/ci.ts
+src/cli/commands/log.ts
+src/cli/commands/pentest.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/application/orchestration
 
 ### Contexto

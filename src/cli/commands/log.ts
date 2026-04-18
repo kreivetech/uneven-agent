@@ -15,9 +15,14 @@ export async function logCommand(): Promise<void> {
       return
     }
 
-    const content = fs.readFileSync(logPath, 'utf-8')
     console.log(chalk.blue('Uneven Log:\n'))
-    console.log(content)
+    await new Promise<void>((resolve, reject) => {
+      const stream = fs.createReadStream(logPath, { encoding: 'utf-8' })
+      stream.pipe(process.stdout, { end: false })
+      stream.on('end', resolve)
+      stream.on('error', reject)
+    })
+    process.stdout.write('\n')
   } catch (error) {
     console.error(chalk.red(`  Failed to read log: ${error instanceof Error ? error.message : String(error)}`))
     process.exit(1)

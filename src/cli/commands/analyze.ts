@@ -73,6 +73,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const sessionResults: Array<{ result: any; label: string }> = []
 
   const releaseLock = await acquireLock('analyze')
+  let analystDisconnected = false
 
   try {
     // ── Network Security Warning ─────────────────────────────────────────────
@@ -108,6 +109,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
       const runAuto = (await rl.question(chalk.hex('#a8c8ff')('\n  Generate Auto-Dashboard for selected tables? [y/N] > '))).trim().toLowerCase()
       if (runAuto === 'y') {
         await runBatchDashboard(rl, analyst, jobManager, selectedTables, reportDir, options, dbUrl)
+        analystDisconnected = true
         return // End session after batch
       }
     }
@@ -173,8 +175,12 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
       }
       const spinner = setInterval(() => process.stdout.write('.'), 500)
       process.stdout.write(chalk.dim('  Generating SQL'))
-      const generated = await analyst.generateSQL(effectiveRequest)
-      clearInterval(spinner)
+      let generated: Awaited<ReturnType<typeof analyst.generateSQL>>
+      try {
+        generated = await analyst.generateSQL(effectiveRequest)
+      } finally {
+        clearInterval(spinner)
+      }
       process.stdout.write('\n\n')
 
       if (generated.cannotGenerate) {
@@ -330,7 +336,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
 
   } finally {
     rl.close()
-    await analyst.disconnect()
+    if (!analystDisconnected) await analyst.disconnect()
     releaseLock()
     console.log(chalk.dim('\n  Session ended.\n'))
   }
@@ -349,7 +355,6 @@ async function runBatchDashboard(
   options: AnalyzeOptions,
   dbUrl: string
 ): Promise<void> {
-  const ora = (await import('ora')).default
   const spinner = ora(chalk.cyan('Initializing Batch Job…')).start()
   
   const jobId = `job_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`

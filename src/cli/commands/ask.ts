@@ -25,7 +25,7 @@ export async function askCommand(
     await uneven.init()
 
     guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
-    
+
     // Start guardian with a callback to handle safety interrupts
     guardian.start((reason) => {
       if (spinner.isSpinning) {
@@ -75,12 +75,12 @@ export async function askCommand(
       }
     }
 
-    guardian.stop()
     blank()
   } catch (error) {
     if (spinner.isSpinning) spinner.fail(t.rust('Ask failed'))
     console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    guardian?.stop()
     process.exit(1)
+  } finally {
+    guardian?.stop()
   }
 }

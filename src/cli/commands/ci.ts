@@ -245,7 +245,16 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
         log(`\n  Framework : ${detected.framework}`)
         log(`  Command   : ${detected.command}\n`)
 
-        const result = await runner.run({ timeoutMs: 180_000, env: { CI: 'true' } })
+        const INNER_TIMEOUT_MS = 180_000
+        const result = await Promise.race([
+          runner.run({ timeoutMs: INNER_TIMEOUT_MS, env: { CI: 'true' } }),
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error('Test runner did not complete within 190s')),
+              INNER_TIMEOUT_MS + 10_000
+            )
+          ),
+        ])
         const duration = Date.now() - t0
 
         const detail = result.framework === 'unknown'
@@ -337,10 +346,10 @@ async function finishCi(
 
 // ─── GitHub Actions helpers ───────────────────────────────────────────────────
 
+const _ghSummaryLines: string[] = []
+
 function emitGitHubSummaryLine(icon: string, name: string, detail: string) {
-  // Append to step summary via env var (will be written at end)
-  process.env.__UNEVEN_GH_LINES =
-    (process.env.__UNEVEN_GH_LINES ?? '') + `| ${icon} | ${name} | ${detail} |\n`
+  _ghSummaryLines.push(`| ${icon} | ${name} | ${detail} |`)
 }
 
 async function writeGitHubStepSummary(
@@ -357,6 +366,8 @@ async function writeGitHubStepSummary(
     return `| ${icon} | ${s.name} | ${s.detail} | ${ms(s.duration)} |`
   }).join('\n')
 
+  const extraLines = _ghSummaryLines.join('\n')
+
   const content = `## ${statusIcon} Uneven CI — ${projectName}
 
 **Result:** ${summary.passed ? 'PASSED' : 'FAILED'}
@@ -366,6 +377,7 @@ async function writeGitHubStepSummary(
 | Status | Step | Detail | Duration |
 |--------|------|--------|----------|
 ${rows}
+${extraLines ? '\n' + extraLines : ''}
 `
 
   await fs.appendFile(summaryPath, content, 'utf-8')
