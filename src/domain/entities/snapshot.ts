@@ -102,6 +102,13 @@ export class SnapshotManager {
       throw new Error(`Snapshot not found: ${snapshotId}`)
     }
 
+    // Guard against tampered manifest paths escaping the project root
+    const projectRoot = path.dirname(path.dirname(this.manifestPath)) // .uneven/snapshots/manifest.json → project
+    const resolvedTarget = path.resolve(snapshot.originalPath)
+    if (!resolvedTarget.startsWith(projectRoot + path.sep) && resolvedTarget !== projectRoot) {
+      throw new Error(`Snapshot ${snapshotId} target path is outside project root — refusing restore`)
+    }
+
     const backup = await fs.readFile(snapshot.backupPath)
       .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
@@ -111,8 +118,8 @@ export class SnapshotManager {
       throw new Error(`Snapshot ${snapshotId} checksum mismatch — backup may be corrupted`)
     }
 
-    await fs.mkdir(path.dirname(snapshot.originalPath), { recursive: true })
-    await fs.writeFile(snapshot.originalPath, backup)
+    await fs.mkdir(path.dirname(resolvedTarget), { recursive: true })
+    await fs.writeFile(resolvedTarget, backup)
 
     return snapshot
   }

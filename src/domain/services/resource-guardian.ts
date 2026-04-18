@@ -103,6 +103,8 @@ export class ResourceGuardian {
   }
 
   private calculateCpuUsage(start: os.CpuInfo[], end: os.CpuInfo[]): number {
+    if (start.length === 0 || start.length !== end.length) return 0
+
     let totalIdle = 0
     let totalTick = 0
 
@@ -125,6 +127,12 @@ export class ResourceGuardian {
     this.logger.warning(`Resource Guardian: Triggering safety interrupt: ${reason}`)
     interruptLocalInference()
     this.stop()
-    if (callback) callback(reason)
+    if (callback) {
+      try {
+        callback(reason)
+      } catch (err) {
+        this.logger.warning(`Resource Guardian: interrupt callback threw — ${err}`)
+      }
+    }
   }
 }

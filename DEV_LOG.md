@@ -5,6 +5,36 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em src/domain
+
+### Contexto
+
+Análise criteriosa de todos os arquivos em `src/domain` identificou 4 bugs reais em 3 arquivos.
+Todos foram corrigidos e `npx tsc --noEmit` permanece limpo.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `resource-guardian.ts` | High | `callback(reason)` chamado dentro de `setInterval` sem try/catch — se o callback lançasse, virava `uncaughtException` no timer → crash do processo. O `stop()` já havia sido chamado mas o crash ocorria antes de qualquer limpeza. Envolvido em try/catch com `logger.warning` |
+| 2 | `resource-guardian.ts` | High | `calculateCpuUsage` iterava `start.length` e acessava `end[i].times` sem verificar que `end` tem o mesmo tamanho — em sistemas com hot-plug de CPU, `end[i]` seria `undefined` → TypeError no `setInterval` → `uncaughtException` → crash. Adicionado guard `start.length !== end.length → return 0` |
+| 3 | `snapshot.ts` | Medium | `restore()` escrevia em `snapshot.originalPath` lido do `manifest.json` sem validar que o path está dentro do project root — um manifest corrompido ou manipulado permitia sobrescrever arquivos arbitrários do sistema. Adicionado guard `resolvedTarget.startsWith(projectRoot + sep)` |
+| 4 | `session.ts` | Medium | O callback do `setTimeout` do lock não nulificava `this.lockTimeoutHandle` antes de chamar `forceReleaseLock` — se `acquireLock` fosse chamado novamente logo após o timeout expirar (novo handle), `emergencyReleaseLock` cancelaria o handle do **novo** lock em vez do expirado. Adicionado `this.lockTimeoutHandle = null` antes de `forceReleaseLock` dentro do callback |
+
+### Arquivos modificados
+
+```
+src/domain/entities/session.ts
+src/domain/entities/snapshot.ts
+src/domain/services/resource-guardian.ts
+```
+
+### Verificação
+
+`npx tsc --noEmit` — zero erros após todas as correções.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em src/cli/commands
 
 ### Contexto

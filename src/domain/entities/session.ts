@@ -369,8 +369,10 @@ export class SessionManager {
       },
     })
 
-    // Set auto-release timeout
+    // Set auto-release timeout. Nullify handle before calling forceReleaseLock so
+    // that a concurrent acquireLock's emergencyReleaseLock cannot cancel the new handle.
     this.lockTimeoutHandle = setTimeout(() => {
+      this.lockTimeoutHandle = null
       this.forceReleaseLock(agentName, lockId)
     }, LOCK_TIMEOUT_MS)
 
