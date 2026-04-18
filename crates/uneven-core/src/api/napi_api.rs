@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::{llm, retrieval, knowledge};
-const UNEVEN_VERSION: &str = "1.0.7";
+const UNEVEN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// NAPI-exposed retrieval result — returned directly as a JS object,
 /// eliminating the JSON string serialization + parse round-trip.
@@ -18,9 +18,12 @@ pub async fn init_engine(_config_json: String, threads: u32) -> Result<String> {
     tracing::info!("napi: initializing Uneven engine (threads={})", threads);
     
     // Initialize global Rayon pool once. This affects all parallel iterators (Candle on CPU).
-    let _ = rayon::ThreadPoolBuilder::new()
+    if let Err(e) = rayon::ThreadPoolBuilder::new()
         .num_threads(threads as usize)
-        .build_global();
+        .build_global()
+    {
+        tracing::warn!("napi: rayon thread pool init failed ({}); using rayon defaults", e);
+    }
 
     Ok("Engine initialized successfully".to_string())
 }
@@ -195,6 +198,17 @@ pub async fn store_documents_batch(
     let n = doc_ids.len();
     if n == 0 { return Ok(()); }
 
+    if doc_paths.len() != n || doc_contents.len() != n || doc_types.len() != n || embeddings.len() != n {
+        return Err(Error::new(
+            Status::InvalidArg,
+            format!(
+                "store_documents_batch: all slices must have equal length \
+                 (ids={}, paths={}, contents={}, types={}, embeddings={})",
+                n, doc_paths.len(), doc_contents.len(), doc_types.len(), embeddings.len(),
+            ),
+        ));
+    }
+
     tracing::debug!("napi: batch storing {} documents", n);
 
     let docs: Vec<(retrieval::StoredDocument, Vec<f32>)> = doc_ids
@@ -226,6 +240,13 @@ pub async fn flush_vector_store() -> Result<()> {
 /// Native binding: Load file content from disk
 #[napi]
 pub async fn load_file_content(path: String) -> Result<String> {
+    if std::path::Path::new(&path)
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(Error::new(Status::InvalidArg, "load_file_content: path traversal not allowed"));
+    }
+
     tracing::info!("napi: loading file content from: {}", path);
 
     knowledge::file_loader::load_file_content(&path)

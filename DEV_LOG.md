@@ -5,6 +5,37 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-18 · Bugfixes em crates/uneven-core/src/api
+
+### Contexto
+
+Análise criteriosa de `crates/uneven-core/src/api/napi_api.rs` — camada de bindings NAPI-RS que
+expõe o engine Rust ao Node.js. Identificados 4 bugs corrigidos nesta sessão; 2 pontos de melhoria
+futura (hardcoded `model`/`max_context` em `InferParams`) deixados como pendência pois requerem
+mudança de assinatura NAPI e atualização coordenada do lado TypeScript.
+
+### Bugs corrigidos
+
+| # | Localização | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `UNEVEN_VERSION` (L5) | Medium | Versão hardcoded `"1.0.7"` divergia do `Cargo.toml` a cada release. Substituído por `env!("CARGO_PKG_VERSION")` — versão propagada pelo compilador em build time, sempre sincronizada |
+| 2 | `init_engine` (L21) | Medium | `let _ = rayon::ThreadPoolBuilder::new().build_global()` descartava silenciosamente todos os erros — incluindo `num_threads=0` e pool já inicializado por outra crate. Substituído por `if let Err(e)` com `tracing::warn!` para tornar a falha visível nos logs |
+| 3 | `store_documents_batch` (L195) | High | Cinco slices de entrada (`doc_ids`, `doc_paths`, `doc_contents`, `doc_types`, `embeddings`) eram consumidas via `zip()` sem validação de comprimento — `zip` trunca silenciosamente ao menor slice, resultando em perda de dados sem erro. Adicionada validação explícita que retorna `Status::InvalidArg` com comprimentos detalhados se os slices divergem |
+| 4 | `load_file_content` (L228) | Medium | Path recebido do JS era repassado diretamente ao filesystem sem sanitização — qualquer caller podia ler arquivos arbitrários via traversal `../`. Adicionada verificação via `Path::components().any(ParentDir)` que rejeita com `Status::InvalidArg` antes de tocar o disco |
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/api/napi_api.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado nesta sessão (requer toolchain com features llm/vector-store).
+TypeScript: `npx tsc --noEmit` — zero erros (nenhum arquivo `.ts` modificado).
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em examples/
 
 ### Contexto
