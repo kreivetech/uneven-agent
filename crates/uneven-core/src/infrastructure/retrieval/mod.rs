@@ -47,7 +47,9 @@ const STORE_DIR:  &str = "./.uneven";
 const STORE_BIN:  &str = "./.uneven/vectors.bin";
 const STORE_JSON: &str = "./.uneven/vectors.json";  // legacy — migration only
 #[cfg(feature = "vector-store")]
-const STORE_USEARCH:  &str = "./.uneven/vectors.usearch";
+const STORE_USEARCH:     &str = "./.uneven/vectors.usearch";
+#[cfg(feature = "vector-store")]
+const STORE_USEARCH_TMP: &str = "./.uneven/vectors.usearch.tmp";
 #[cfg(feature = "vector-store")]
 const STORE_META_BIN: &str = "./.uneven/vectors.meta.bin";
 
@@ -162,7 +164,7 @@ mod hashmap_backend {
             BinaryHeap::with_capacity(top_k + 1);
 
         for (id, emb) in &store.embeddings {
-            let score = cosine_sim(&query, emb);
+            let score = cosine_sim(&query, emb).max(0.0);
             let entry = std::cmp::Reverse(Entry(score.to_bits(), id.clone()));
             if heap.len() < top_k {
                 heap.push(entry);
@@ -193,16 +195,14 @@ mod hashmap_backend {
         store.embeddings.clear();
         store.documents.clear();
         for p in [STORE_BIN, STORE_JSON] {
-            if std::path::Path::new(p).exists() {
-                let _ = std::fs::remove_file(p);
-            }
+            let _ = tokio::fs::remove_file(p).await;
         }
         Ok(())
     }
 
     pub async fn stats() -> (usize, usize) {
         let s = STORE.read().await;
-        (s.documents.len(), s.documents.len())
+        (s.documents.len(), s.embeddings.len())
     }
 
     async fn write_binary(store: &VectorStoreState) -> Result<(), UnevenError> {
@@ -307,8 +307,8 @@ mod hnsw_backend {
                     let n = legacy.documents.len();
                     // Rebuild index from the legacy embeddings
                     {
-                        let mut idx = store.index.lock().unwrap();
-                        let _ = *idx = make_index()?;
+                        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                        *idx = make_index()?;
                         idx.reserve(n.max(1024))
                             .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
                         for (id, emb) in &legacy.embeddings {
@@ -344,8 +344,8 @@ mod hnsw_backend {
                 if let Ok(old) = bincode::deserialize::<BincodeStore>(&bytes) {
                     let n = old.embeddings.len();
                     {
-                        let mut idx = store.index.lock().unwrap();
-                        let _ = *idx = make_index()?;
+                        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                        *idx = make_index()?;
                         idx.reserve(n.max(1024))
                             .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
                         for (id, emb) in &old.embeddings {
@@ -379,7 +379,7 @@ mod hnsw_backend {
 
         let mut store = STORE.write().await;
         {
-            let mut idx = store.index.lock().unwrap();
+            let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
             // Reserve capacity in one shot
             let needed = store.meta.next_key as usize + docs.len();
             idx.reserve(needed)
@@ -426,7 +426,7 @@ mod hnsw_backend {
         }
 
         let results = {
-            let idx = store.index.lock().unwrap();
+            let idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
             idx.search(&query, top_k)
                 .map_err(|e| UnevenError::RetrievalError(format!("HNSW search: {e}")))?
         };
@@ -453,20 +453,20 @@ mod hnsw_backend {
         let mut store = STORE.write().await;
         store.meta = StoreMeta::default();
         {
-            let mut idx = store.index.lock().unwrap();
+            let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
             *idx = make_index()?;
         }
-        for p in [STORE_USEARCH, STORE_META_BIN, STORE_JSON, STORE_BIN] {
-            if std::path::Path::new(p).exists() {
-                let _ = std::fs::remove_file(p);
-            }
+        for p in [STORE_USEARCH, STORE_USEARCH_TMP, STORE_META_BIN, STORE_JSON, STORE_BIN] {
+            let _ = tokio::fs::remove_file(p).await;
         }
         Ok(())
     }
 
     pub async fn stats() -> (usize, usize) {
         let s = STORE.read().await;
-        (s.meta.documents.len(), s.meta.documents.len())
+        let n = s.meta.documents.len();
+        let indexed = s.index.lock().unwrap_or_else(|e| e.into_inner()).size();
+        (n, indexed)
     }
 
     async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
@@ -482,15 +482,17 @@ mod hnsw_backend {
             .map_err(|e| UnevenError::RetrievalError(format!("usearch load: {e}")))?;
 
         store.meta = meta;
-        *store.index.lock().unwrap() = new_index;
+        *store.index.lock().unwrap_or_else(|e| e.into_inner()) = new_index;
         Ok(n)
     }
 
     async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
-        // Save HNSW graph
-        store.index.lock().unwrap()
-            .save(STORE_USEARCH)
-            .map_err(|e| UnevenError::RetrievalError(format!("usearch save: {e}")))?;
+        // Save HNSW graph atomically (tmp + rename)
+        store.index.lock().unwrap_or_else(|e| e.into_inner())
+            .save(STORE_USEARCH_TMP)
+            .map_err(|e| UnevenError::RetrievalError(format!("usearch save tmp: {e}")))?;
+        tokio::fs::rename(STORE_USEARCH_TMP, STORE_USEARCH).await
+            .map_err(|e| UnevenError::RetrievalError(format!("rename usearch: {e}")))?;
 
         // Save metadata
         let meta_bytes = bincode::serialize(&store.meta)

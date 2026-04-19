@@ -5,6 +5,54 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/retrieval
+
+### Contexto
+
+Análise criteriosa de `crates/uneven-core/src/infrastructure/retrieval/mod.rs` — único arquivo
+do módulo, com dois backends condicionais: `hashmap_backend` (default) e `hnsw_backend`
+(`--features vector-store`). Identificados 6 bugs em 5 categorias, todos corrigidos.
+
+### Bugs corrigidos
+
+| # | Backend | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `hashmap_backend::search` L167 | Critical | `cosine_sim` pode retornar valores negativos. `f32::to_bits()` em negativo gera u32 > 2^31 (ex: `-0.5.to_bits()` ≈ 3.2B > `0.9.to_bits()` ≈ 1.06B), fazendo o heap ranquear documentos semanticamente opostos acima de documentos similares. Corrigido com `.max(0.0)` antes de `to_bits()` — negativo = irrelevante para busca semântica |
+| 2 | `hnsw_backend::write_hnsw` L491 | High | `idx.save(STORE_USEARCH)` escrevia diretamente sem tmp+rename — SIGKILL durante save corromperia o arquivo permanentemente. O metadata já usava tmp+rename corretamente; o índice não. Adicionado `STORE_USEARCH_TMP` e padrão save-tmp-then-rename |
+| 3 | `hashmap_backend::stats` L205 | Medium | Retornava `(documents.len(), documents.len())` — ambos idênticos, sem valor diagnóstico. Corrigido para `(documents.len(), embeddings.len())` para detectar inconsistências entre os dois mapas |
+| 4 | `hnsw_backend::stats` L469 | Medium | Mesmo problema: `(documents.len(), documents.len())`. Corrigido para `(documents.len(), index.size())` — compara documentos registrados vs vetores efetivamente indexados no HNSW |
+| 5 | ambos `clear()` L197, L459 | Medium | `std::fs::remove_file` síncrono dentro de funções `async` — bloqueia o executor Tokio. Substituído por `tokio::fs::remove_file(p).await`; `exists()` check redundante removido (erros de "não existe" são descartados via `let _ =`) |
+| 6 | `hnsw_backend` 6× | Medium | `StdMutex::lock().unwrap()` em 6 locais sem recuperação de poisoning — se qualquer thread panickasse segurando o lock, todos os subsequentes panickavam também. Substituído por `unwrap_or_else(\|e\| e.into_inner())` (mesmo padrão corrigido em `embeddings.rs`) |
+| 7 | `hnsw_backend::init` L311, L348 | Low | `let _ = *idx = make_index()?;` — `let _ =` silenciava desnecessariamente o retorno `()` de uma atribuição, tornando a linha ambígua. Simplificado para `*idx = make_index()?;` |
+
+### Observações técnicas
+
+- Bug 1 (Critical): a invariante `to_bits() preserva ordem de floats` vale apenas para valores
+  não-negativos. Para negativos, bit 31 é setado e o u32 inverte a ordem real dos floats. O clamp
+  `.max(0.0)` é a correção mínima e semanticamente correta: similaridade negativa = vetor oposto,
+  irrelevante para recuperação de contexto.
+- Bug 2 (High): `clear()` do hnsw_backend agora também remove `STORE_USEARCH_TMP` para evitar
+  arquivos temporários órfãos de saves interrompidos.
+- Bugs 3/4 (stats): a segunda posição da tupla agora carrega informação real e diferente —
+  permite ao caller detectar documentos sem embedding (hashmap) ou falhas silenciosas de `add`
+  no HNSW que não propagam erro mas não indexam o vetor.
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/retrieval/mod.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado. Revisão manual: `.max(0.0)` não afeta scores positivos;
+`unwrap_or_else(|e| e.into_inner())` válido para `std::sync::Mutex`; `STORE_USEARCH_TMP`
+constante gated em `#[cfg(feature = "vector-store")]` igual às demais constantes do backend;
+`tokio::fs::remove_file` retorna `Err` para arquivo inexistente, descartado por `let _ =` —
+sem regressão de comportamento.
+
+---
+
 ## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/pentester
 
 ### Contexto
