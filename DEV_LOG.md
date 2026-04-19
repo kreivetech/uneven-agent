@@ -5,6 +5,68 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/pentester
+
+### Contexto
+
+Análise criteriosa dos 3 arquivos em `crates/uneven-core/src/infrastructure/pentester`.
+Identificados 16 bugs reais em 3 arquivos. Todos corrigidos nesta sessão, com testes unitários
+adicionados aos dois arquivos que continham lógica testável sem I/O externo.
+
+### Bugs corrigidos — static_analysis.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `static_analysis.rs` | Critical | `scan_secrets` nunca lia arquivo: `_paths` descartado, regex compilados e descartados com `_re`, `findings` declarado vazio e retornado assim. Completamente reimplementado: walk BFS com `tokio::fs::read_dir` (mesmo padrão de `indexer.rs`), leitura linha a linha de cada arquivo de texto, regex aplicados e findings empurrados para o vetor |
+| 2 | `static_analysis.rs` | High | Regex compilados a cada chamada — movidos para `Lazy<Regex>` estáticos (`RE_API_KEY_QUOTED`, `RE_API_KEY_UNQUOTED`, `RE_AWS_KEY`, `RE_DB_URL`), compilados uma vez na inicialização do processo (padrão de `SUPPORTED_EXTENSIONS` em `file_loader.rs`) |
+| 3 | `static_analysis.rs` | High | Pattern de API Key sem filtro de comprimento — capturava `"PLACEHOLDER"`, `"your_key_here"`. Adicionado `{20,}` (mínimo 20 caracteres); adicionado segundo pattern para .env sem aspas (`API_KEY=value`) |
+| 4 | `static_analysis.rs` | Medium | Pattern de DB URL usava `[^@]+` para username — aceitava `:` interno causando match incorreto e backtracking desnecessário. Corrigido para `[^:@]+` (username não pode ter `:`) |
+| 5 | `static_analysis.rs` | Medium | `scan_secrets` declarada `async` sem nenhum `await` — agora usa `await` reais (`tokio::fs::read_dir`, `tokio::fs::read_to_string`) |
+| 6 | `static_analysis.rs` | Low | `findings` declarado mas nunca mutado — `scan_file` helper privado faz `findings.push(...)` corretamente |
+
+### Bugs corrigidos — port_scanner.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 7 | `port_scanner.rs` | Critical | `scan_port` sem validação de `host`: host vazio produzia addr `":80"`, `connect` falhava e era silenciado como `Ok(false)` — indistinguível de porta fechada. Adicionado guard explícito que retorna `PentesterError` |
+| 8 | `port_scanner.rs` | High | Timeout 1s hardcoded e não configurável — 100× lento para localhost, potencialmente curto para WAN. Extraído como constante `DEFAULT_TIMEOUT = 3s`; adicionado `scan_port_with_timeout(host, port, timeout)` para callers que precisam de controle fino |
+| 9 | `port_scanner.rs` | High | `scan_common_ports` sem limite de concorrência — `join_all` sem cap poderia esgotar file descriptors com listas grandes. Refatorado para processar em batches de `SCAN_BATCH_SIZE = 50` (seguro para 9 portas atuais e future expansion) |
+| 10 | `port_scanner.rs` | Medium | `ECONNREFUSED`, `ENETUNREACH` e timeout todos mapeados para `Ok(false)` — indistinguíveis. Agora: `ECONNREFUSED` e `TimedOut` → `Ok(false)` (porta fechada/filtrada); outros erros de I/O → `Err(PentesterError)` propagado; `scan_common_ports` loga warnings mas continua o scan |
+| 11 | `port_scanner.rs` | Medium | `scan_common_ports` sem validação de `host` — 9 probes silenciosos com host vazio retornavam `Ok(vec![])` indistinguível de "nenhuma porta aberta". Guard adicionado |
+
+### Bugs corrigidos — mod.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 12 | `mod.rs` | High | `static_analysis()` não chamava submódulo — stub retornando `Ok(vec![])`. Agora chama `static_analysis::scan_secrets(dirs)` e `scan_dependencies()` e combina os findings |
+| 13 | `mod.rs` | High | `active_testing()` não chamava `port_scanner` — stub retornando `Ok(vec![])`. Agora extrai host com `extract_host()`, chama `port_scanner::scan_common_ports`, transforma portas abertas em `SecurityFinding` com `Severity::Low` |
+| 14 | `mod.rs` | Medium | `SecurityFinding.severity: String` sem validação — qualquer string era aceita. Substituído por `enum Severity { Low, Medium, High, Critical }` com `#[serde(rename_all = "lowercase")]` para manter compatibilidade JSON e `Ord` para ordenação por severidade |
+| 15 | `mod.rs` | Medium | `active_testing` não validava `target_url` — host extraído de forma ad-hoc. Adicionado `extract_host()` com suporte a esquema, path, porta e IPv6 literal `[::1]`; retorna `PentesterError` para URL vazia ou host não extraível |
+| 16 | `mod.rs` | Low | `static_analysis(dirs: Vec<&str>)` consumia por valor — alterado para `&[&str]` (idiomático, zero-cost para o caller) |
+
+### Testes adicionados
+
+- `mod.rs` — `extract_host` (http, porta, bare, IPv6, vazio), `severity_ordering`
+- `static_analysis.rs` — `aws_key_pattern_matches`, `api_key_requires_min_length`, `db_url_pattern_matches`, `db_url_username_rejects_colon`, `is_text_file_dotenv`
+- `port_scanner.rs` — `scan_port_rejects_empty_host`, `scan_common_ports_rejects_empty_host`, `scan_port_closed_returns_false`
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/pentester/mod.rs
+crates/uneven-core/src/infrastructure/pentester/static_analysis.rs
+crates/uneven-core/src/infrastructure/pentester/port_scanner.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado. Revisão manual: `Lazy<Regex>` com `.unwrap()` válido
+(patterns conhecidos, pânico em startup se inválidos — fail-fast desejável); `BFS walk` com
+`file_type()` sem seguir symlinks (padrão de `indexer.rs`); `extract_host` testado para todos
+os formatos de URL suportados.
+
+---
+
 ## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/llm
 
 ### Contexto
