@@ -24,7 +24,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | # | Proposta | Esforço | Status |
 |---|---|---|---|
 | P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | ✅ implementado em 2026-04-19 |
-| P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | Pendente |
+| P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | ✅ implementado em 2026-04-19 |
 | P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | Pendente |
 
 ### Maior esforço / próximo ciclo
@@ -33,6 +33,69 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
 | L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · P2: DepAuditor — CVE check básico de dependências no scan (free)
+
+### Contexto
+
+Proposta P2 do backlog: adicionar verificação básica de CVEs de dependências npm ao comando
+`scan` (free). O `pentest` já tem análise de segurança profunda com relatório CVSS; o `scan`
+ganha agora uma camada de auditoria de pacotes via `npm audit --json` rodando em paralelo
+com o `MalwareScanner`.
+
+### Interface
+
+Nenhum flag novo — a auditoria roda automaticamente junto com o scan:
+
+```bash
+uneven-ai scan          # malware + CVE em paralelo
+uneven-ai scan -d ./lib # mesmo, mas escaneando outro diretório
+```
+
+Output adicionado ao final do scan, antes do relatório:
+
+```
+  ── Dependency Vulnerabilities ──────────────────────────────────
+  1 critical · 1 high · 1 moderate
+
+    [HIGH] lodash <4.17.21
+           Prototype Pollution
+           fix: npm install lodash@4.17.21
+
+    [MODERATE] semver-bad <7.5.2
+               Vulnerability in semver-bad
+               fix: npm audit fix
+
+  + 1 indirect vulnerability — run npm audit for full list
+
+  Run npm audit fix to apply automatic patches.
+```
+
+### Arquivos criados/modificados
+
+- `src/application/analysis/dep-auditor.ts` — `DepAuditor` class + pure functions:
+  - `parseNpmAudit(json)` — parseia JSON do `npm audit --json` (v2 format)
+  - `countVulnsBySeverity(vulns)` — contagem por nível de severidade
+  - `getVulnTitle(vuln)` — extrai título legível do campo `via`
+- `src/application/index.ts` — exporta `DepAuditor` e helpers
+- `src/cli/commands/scan.ts` — instancia `DepAuditor`, roda em `Promise.all` com `MalwareScanner`, exibe seção de CVEs
+- `__tests__/dep-auditor.test.ts` — 17 testes unitários
+
+### Comportamento
+
+- Skip silencioso quando `package.json` não existe ou `npm` não está disponível
+- Mostra vulnerabilidades diretas (`isDirect: true`) com detalhe — são as acionáveis
+- Mostra contagem de indiretas como resumo, com hint para `npm audit`
+- Não altera exit code (CVEs são informativos no tier free; falha de CI pertence ao `pentest`)
+- Código de saída permanece baseado apenas nos achados do `MalwareScanner`
+
+### Commits
+
+- `f0380bb` feat(scan): basic CVE dependency check via npm audit (free tier)
+
+### Testes: 234/234 passando
 
 ---
 
