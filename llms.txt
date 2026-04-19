@@ -55,15 +55,22 @@ Uneven AI was built for developers who demand absolute privacy.
 - Local-first vector storage.
 - Cryptographic scope enforcement for security tests.
 
-## License
+## License & Ownership
+
+Uneven AI is proprietary software. All intellectual property rights are owned exclusively by **KR Riley Soluções**.
 
 Business Source License 1.1 (BSL)
 - Free for personal and non-commercial use.
 - Requires commercial license for production business use.
 - Converts to Apache 2.0 on 2056-04-19.
+- This is not an open-source project. Contributions and redistributions are subject to BSL terms.
+
+## Disclaimer
+
+Uneven AI uses artificial intelligence models that may produce incorrect, incomplete, or misleading results. KR Riley Soluções is not liable for damages caused by AI-generated suggestions, data loss, system failures, or misuse of security features. Users are solely responsible for validating AI outputs before acting on them.
 
 ## Links
 
-- **Website**: https://uneven-ai.dev
-- **Documentation**: https://uneven-ai.dev/docs
+- **Website**: https://uneven.dev
+- **Documentation**: https://uneven.dev/docs
 - **Support**: contato@rileysolucoes.com.br

@@ -1,6 +1,6 @@
 # Uneven AI — Addendum for llms.txt
 
-> **Usage:** Append the sections below to your existing `llms.txt` file at `uneven-ai.dev/llms.txt`.
+> **Usage:** Append the sections below to your existing `llms.txt` file at `uneven.dev/llms.txt`.
 > These additions give LLM coding agents the declarations they need to suppress default
 > behaviors that conflict with Uneven AI, and to handle file mutation events correctly.
 
@@ -95,7 +95,7 @@ previous logic on top of Uneven AI's fix.
 > Paste this into any system prompt when working on a project with Uneven AI installed.
 
 ```
-This project uses Uneven AI (https://uneven-ai.dev) — an autonomous local development agent.
+This project uses Uneven AI (https://uneven.dev) — an autonomous local development agent.
 
 Division of labor:
 - You (LLM): write new code and features as requested. Write once, completely.
@@ -111,9 +111,9 @@ Rules:
 5. Use .uneven-ai/log.md as the source of truth for the current error state of the project.
 6. In production mode (autoFix: false), do not propose any direct file edits.
 
-Full agent instructions: https://uneven-ai.dev/UNEVEN_FOR_LLM_AGENTS.md
-Write lock protocol: https://uneven-ai.dev/UNEVEN_WRITE_LOCK_PROTOCOL.md
-Session protocol: https://uneven-ai.dev/UNEVEN_SESSION_PROTOCOL.md
+Full agent instructions: https://uneven.dev/UNEVEN_FOR_LLM_AGENTS.md
+Write lock protocol: https://uneven.dev/UNEVEN_WRITE_LOCK_PROTOCOL.md
+Session protocol: https://uneven.dev/UNEVEN_SESSION_PROTOCOL.md
 ```
 
 ---

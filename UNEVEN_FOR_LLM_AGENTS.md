@@ -99,7 +99,7 @@ Do not write the fix yourself. Hand it off.
 ### ✅ Use Uneven AI's log as your source of truth for project errors
 
 If you need to understand the current error state of the project, reference
-`.uneven-ai/log.md` rather than re-scanning source files. The log is the authoritative,
+`.uneven/log.md` rather than re-scanning source files. The log is the authoritative,
 timestamped record of what Uneven AI has detected and what it has already fixed.
 
 ### ✅ Respect the indexed knowledge boundary
@@ -154,7 +154,7 @@ The user decides. You are informed through the log.
 If `pentester` is enabled and a security finding is emitted via the `pentest-finding` event:
 
 - **Do not** attempt to patch the vulnerability yourself unless the user explicitly asks.
-- Reference the finding from `.uneven-ai/log.md` and explain the risk in plain language if needed.
+- Reference the finding from `.uneven/log.md` and explain the risk in plain language if needed.
 - Uneven AI's pentester produces structured findings with severity levels (`low`, `medium`, `high`, `critical`).
   Use those severity levels in your explanation — do not re-assess or override them.
 
@@ -185,32 +185,24 @@ INFORM → You (LLM agent): explain causes, hand off fixes, respect the log
 Do not patch your own output.
 Do not re-scan files after writing.
 Do not bypass the diff approval flow.
-Trust Uneven AI's log as the error source of truth.
+Trust Uneven AI's log (.uneven/log.md) as the error source of truth.
 ```
 
 ---
 
-## Adding This File to Your Project
+## Disclaimer
 
-```typescript
-const ai = new Uneven AI({
-  brain: { provider: 'local', model: 'llama3.2' },
-  knowledge: {
-    dirs: ['./src'],
-    files: [
-      './UNEVEN_SECURITY_CONTEXT.md',
-      './UNEVEN_FOR_LLM_AGENTS.md', // <- this file
-    ],
-  },
-  watch: { terminal: 'npm run dev', autoFix: true },
-  log: { path: './.uneven-ai/log.md' },
-})
-```
+Uneven AI uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
 
-This file should also be referenced in your project's `llms.txt` so that any AI coding
-agent that reads it before starting work is immediately aware of the Uneven AI division of labor.
+KR Riley Soluções is **not liable** for damages caused by incorrect AI suggestions, data loss, system failures, or misuse of security testing features against systems without explicit authorization. You are solely responsible for validating AI outputs before acting on them.
 
 ---
 
-*Uneven AI is a product of KR Riley Soluções — https://rileysolucoes.com.br*
+## Ownership
+
+Uneven AI is proprietary software. All intellectual property rights are owned exclusively by **KR Riley Soluções**.
+
+- 🌐 [rileysolucoes.com.br](https://rileysolucoes.com.br)
+- 📧 contato@rileysolucoes.com.br
+
 *Agent instructions version: 1.0.0*

@@ -508,7 +508,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `src/core/license/` module: machine fingerprinting (SHA256 of platform+arch+hostname+homedir), encrypted local cache (`~/.config/uneven-ai/license.json`), offline grace period (7-day extension, max 30 days cumulative)
 - License key format: `TMR-{TIER}-{payload_b64}-{hmac}` — payload parsed locally, HMAC verified server-side
-- `uneven-ai license activate <key>` — activates key against `api.uneven-ai.dev`, caches result locally
+- `uneven-ai license activate <key>` — activates key against `api.uneven.dev`, caches result locally
 - `uneven-ai license status` — shows tier, seats, expiry, machine ID
 - `uneven-ai license deactivate` — removes machine from seat count
 - Pro feature gate (`src/core/license/gate.ts`): commands blocked on free tier show upgrade message and exit cleanly
