@@ -24,20 +24,23 @@ pub struct FixSuggestion {
 /// Diagnose an error
 pub async fn diagnose(error_message: &str) -> Result<String, UnevenError> {
     tracing::info!("Diagnosing error: {}", error_message);
-    Ok("Diagnosis: ".to_string() + error_message)
+    diagnose::diagnose_error(error_message).await
 }
 
 /// Generate fix suggestions
 pub async fn suggest_fixes(
     file_path: &str,
-    _error_message: &str,
+    error_message: &str,
 ) -> Result<Vec<FixSuggestion>, UnevenError> {
     tracing::info!("Generating fixes for: {}", file_path);
+    let _ = diagnose::diagnose_error(error_message).await?;
     Ok(vec![])
 }
 
 /// Apply a fix to a file
-pub async fn apply_fix(suggestion: FixSuggestion) -> Result<bool, UnevenError> {
+pub async fn apply_fix(suggestion: &FixSuggestion) -> Result<bool, UnevenError> {
     tracing::info!("Applying fix to: {}", suggestion.file);
-    Ok(true)
+    fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after)
+        .await
+        .map(|_| true)
 }

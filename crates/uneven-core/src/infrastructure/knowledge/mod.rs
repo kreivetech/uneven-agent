@@ -42,9 +42,9 @@ pub async fn init() -> Result<(), UnevenError> {
 pub async fn index_all(dirs: Vec<&str>) -> Result<IndexStats, UnevenError> {
     tracing::info!("Starting knowledge base indexing for {} directories", dirs.len());
 
-    Ok(IndexStats {
-        total_documents: 0,
-        total_chunks: 0,
-        disk_size: 0,
-    })
+    let mut ki = indexer::KnowledgeIndexer::new();
+    for dir in dirs {
+        ki.index_directory(dir).await?;
+    }
+    Ok(ki.get_stats())
 }

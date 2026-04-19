@@ -5,6 +5,62 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/agent e knowledge
+
+### Contexto
+
+Análise criteriosa de todos os arquivos em `crates/uneven-core/src/infrastructure/agent` (3 arquivos)
+e `crates/uneven-core/src/infrastructure/knowledge` (4 arquivos). Identificados 13 bugs reais em 5
+arquivos, todos corrigidos nesta sessão. `cargo check` não executado (requer toolchain com features
+llm/vector-store); revisão manual: imports válidos, lifetimes corretos, paths de módulo verificados.
+
+### Bugs corrigidos — agent
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `fix.rs:19-22` | High | `generate_patch` gerava diff sem headers unified (`--- a/`, `+++ b/`, `@@ @@`) — patch inutilizável por qualquer ferramenta (`git apply`, `patch`). Substituído por `diff.unified_diff().header(old, new)` do `similar` v3, que produz unified diff completo e válido |
+| 2 | `fix.rs:29` | High | `apply_patch` usava `tokio::fs::write` direto — SIGKILL durante escrita corrompia o arquivo. Substituído por write-then-rename atômico via arquivo `.tmp` com cleanup em caso de falha no rename (mesmo padrão de `config-loader.ts` e `storage.ts`) |
+| 3 | `fix.rs:26` | High | `apply_patch` recebia `file_path` sem sanitização — path traversal `../../../etc/passwd` possível. Adicionada guarda `Path::components().any(Component::ParentDir)` com retorno de `AgentError` antes de qualquer I/O (mesmo padrão de `napi_api.rs`) |
+| 4 | `fix.rs:26` | Medium | Parâmetro `_original` descartado intencionalmente — sobrescrita cega sem verificar se o arquivo atual ainda bate com o snapshot. Agora lê o arquivo antes de escrever e rejeita com `AgentError` se o conteúdo divergiu: guarda essencial para agente autônomo |
+| 5 | `fix.rs:8` | Medium | `generate_patch` declarado `async` sem nenhum `.await` interno — `similar::TextDiff::from_lines` é puramente síncrono. Removido `async` desnecessário |
+| 6 | `fix.rs:31` | Low | `apply_patch` escrevia no disco mesmo quando `original == fixed`. Adicionado early-return antes de qualquer I/O |
+| 7 | `mod.rs:39-43` | High | `apply_fix` sempre retornava `Ok(true)` sem tocar em arquivo algum — nunca delegava para `fix::apply_patch`. Agora chama `fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after)` |
+| 8 | `mod.rs:25-28` | High | `diagnose` concatenava strings sem chamar `diagnose.rs` — os dois módulos existiam desconectados. Agora delega para `diagnose::diagnose_error(error_message)` |
+| 9 | `mod.rs:30-36` | Medium | `suggest_fixes` ignorava `error_message` (prefixo `_`) e não executava diagnóstico. Removido prefixo; chama `diagnose::diagnose_error` como primeiro passo do pipeline |
+| 10 | `mod.rs:40` | Low | `apply_fix` consumia `FixSuggestion` por valor — impossível aplicar múltiplas sugestões sem `.clone()`. Assinatura corrigida para `&FixSuggestion` (sem callers externos — verificado via grep) |
+
+### Bugs corrigidos — knowledge
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 11 | `file_loader.rs:60` | High | `load_file_content` recebia `path` sem sanitização — path traversal possível. Adicionada guarda `Path::components().any(Component::ParentDir)` antes de qualquer acesso ao disco (mesmo padrão de `napi_api.rs` e `fix.rs`) |
+| 12 | `indexer.rs:18-31` | High | `index_directory` verificava se o path era diretório mas não percorria o filesystem — retornava `Ok(())` sem indexar arquivo algum. Substituído por BFS com `VecDeque<PathBuf>` e `tokio::fs::read_dir`, chamando `index_file` para cada arquivo suportado |
+| 13 | `mod.rs:42-49` | High | `index_all` não usava `KnowledgeIndexer` — retornava `IndexStats` zerado sem instanciar indexador. Corrigido para instanciar `KnowledgeIndexer` e chamar `index_directory` para cada diretório recebido |
+
+### Pendências conhecidas (fora do escopo desta sessão)
+
+- `diagnose.rs::diagnose_error` e `suggest_fixes` em `mod.rs` ainda são stubs — geração real de diagnóstico e sugestões requer integração com LLM (candle/tokenizers, feature `llm`) e vector store (usearch, feature `vector-store`); decisão arquitetural pendente
+- `indexer.rs::get_stats().total_chunks` e `disk_size` sempre 0 — chunking e cálculo de tamanho em disco dependem da camada de embedding que ainda não está conectada
+- `knowledge/mod.rs::init()` vazio — inicialização do vector store ao startup é decisão de arquitetura pendente
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/agent/fix.rs
+crates/uneven-core/src/infrastructure/agent/mod.rs
+crates/uneven-core/src/infrastructure/knowledge/file_loader.rs
+crates/uneven-core/src/infrastructure/knowledge/indexer.rs
+crates/uneven-core/src/infrastructure/knowledge/mod.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado (requer toolchain com features llm/vector-store).
+Revisão manual: imports válidos (`Component`, `VecDeque`, `PathBuf`, `FileLoader` via `super::`),
+lifetimes corretos em `unified_diff().header()`, BFS com `read_dir` verificado contra API tokio.
+
+---
+
 ## Sessão — 2026-04-18 · Bugfixes em crates/uneven-core/src/application
 
 ### Contexto

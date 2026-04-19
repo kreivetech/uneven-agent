@@ -60,6 +60,16 @@ impl Default for FileLoader {
 pub async fn load_file_content(path: &str) -> Result<String, UnevenError> {
     tracing::debug!("Loading file content from: {}", path);
 
+    if Path::new(path)
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(UnevenError::KnowledgeError(format!(
+            "Refusing to load path with traversal component: {}",
+            path
+        )));
+    }
+
     let file_path = Path::new(path);
 
     if !file_path.exists() {
