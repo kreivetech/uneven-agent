@@ -23,7 +23,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 | # | Proposta | Esforço | Status |
 |---|---|---|---|
-| P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | Pendente |
+| P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | ✅ implementado em 2026-04-19 |
 | P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | Pendente |
 | P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | Pendente |
 
@@ -33,6 +33,72 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
 | L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · P1: Review — code review via LLM sobre git diff (Pro)
+
+### Contexto
+
+Proposta P1 do backlog: comando `uneven-ai review` que lê o git diff (working tree,
+range de commits, commit único ou staged) e produz um code review estruturado via LLM,
+com seções Summary, Findings e Verdict. Gated em Pro via `requirePro()`.
+
+### Interface
+
+```bash
+# Review das mudanças atuais (staged + unstaged vs HEAD)
+uneven-ai review
+
+# Range de commits
+uneven-ai review --from HEAD~3
+uneven-ai review --from main
+
+# Commit específico
+uneven-ai review --commit abc1234
+
+# Apenas staged
+uneven-ai review --staged
+
+# Com contexto extra (descrição do PR, ticket, etc.)
+uneven-ai review --context "Fixes auth bug — see ticket AUTH-42"
+
+# Salvar relatório em uneven-reports/reviews/
+uneven-ai review --report
+```
+
+### Formato de saída (LLM)
+
+```markdown
+## Summary
+[1–3 sentences about what the diff does]
+
+## Findings
+**[SEVERITY] category — path/to/file[:line]**
+What the problem is and why it matters.
+> Suggestion: concrete fix
+
+## Verdict
+APPROVE | REQUEST CHANGES | NEEDS DISCUSSION — rationale
+```
+
+### Mudanças técnicas
+
+- `src/infrastructure/io/git-manager.ts` — `getDiff(options)` e `getCommitInfo(ref)` adicionados
+- `src/cli/commands/review.ts` (novo) — `parseDiffStats`, `buildReviewPrompt`, `reviewCommand`;
+  diff truncado em `MAX_DIFF_CHARS = 12_000`; relatório Markdown opcional
+- `src/cli/index.ts` — comando `review` registrado antes do `pentest`
+
+### Testes
+
+`__tests__/review.test.ts` — 14 testes:
+- `parseDiffStats`: 6 casos (files, added, removed, empty, headers ignorados, dedup)
+- `buildReviewPrompt`: 7 casos (diff incluído, context, sem context, truncation, no-truncation, labels, verdict)
+- `MAX_DIFF_CHARS`: invariante
+
+### Verificação
+
+`npm test` — 217/217 ✅ · `npx tsc --noEmit` — zero erros ✅
 
 ---
 
