@@ -8,6 +8,9 @@
  *
  * Long-running commands (watch) spawn in the foreground with SIGINT intercepted
  * so Ctrl+C returns to the shell instead of killing the whole process.
+ *
+ * The askf command spawns in the background — the shell stays interactive while
+ * the task runs and prints a notification directly to stdout when it finishes.
  */
 
 import { createInterface } from 'readline/promises'
@@ -40,9 +43,9 @@ const HINTS: Partial<Record<ShellAction, string>> = {
   review:  'Review done. Use "watch" to catch live errors or "undo" to revert the last fix.',
   docs:    'Tip: use --out docs/<file>.md via CLI to save output to a file.',
   undo:    'Fix reverted. The code is back to its previous state.',
-  askf:    'Done. Use "undo" to revert if needed.',
   log:     '',
   ask:     '',
+  askf:    '',  // notification is printed async by spawnBackground
 }
 
 // ─── Child-process dispatch ───────────────────────────────────────────────────
@@ -77,6 +80,46 @@ async function spawnWatch(): Promise<void> {
 
     child.on('close', () => { process.off('SIGINT', onSigint); resolve() })
     child.on('error', () => { process.off('SIGINT', onSigint); resolve() })
+  })
+}
+
+/**
+ * Spawns a subcommand in the background and notifies when it finishes.
+ * Returns immediately so the shell stays interactive while the task runs.
+ * Output is buffered and printed in full on completion.
+ */
+function spawnBackground(args: string[], label: string): void {
+  const chunks: Buffer[] = []
+
+  const child = spawn(process.execPath, [process.argv[1], ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env:   process.env,
+  })
+
+  child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
+  child.stderr?.on('data', (chunk: Buffer) => chunks.push(chunk))
+
+  child.on('close', (code) => {
+    const output = Buffer.concat(chunks).toString('utf-8').trim()
+    const ok     = code === 0
+
+    process.stdout.write('\n')
+    process.stdout.write(
+      (ok ? G('  ◈ ') : Y('  ⚠ ')) +
+      A(`"${label}"`) +
+      D(ok ? ' — done. Use "undo" to revert if needed.\n' : ' — finished with errors.\n')
+    )
+    if (output) {
+      process.stdout.write('\n')
+      for (const line of output.split('\n')) {
+        process.stdout.write(D('    ') + line + '\n')
+      }
+    }
+    process.stdout.write('\n' + PROMPT)
+  })
+
+  child.on('error', () => {
+    process.stdout.write('\n' + Y('  ⚠ ') + D(`Failed to start task "${label}".\n\n`) + PROMPT)
   })
 }
 
@@ -133,8 +176,8 @@ async function execute(intent: ClassifiedIntent): Promise<void> {
 
     case 'askf': {
       const task = intent.args.task as string
-      console.log(D('\n  ↳ Working on it…\n'))
-      await spawnSubcommand(['askf', task])
+      console.log(D('\n  ↳ Task started in background — keep using the shell.\n'))
+      spawnBackground(['askf', task], task)
       break
     }
 
