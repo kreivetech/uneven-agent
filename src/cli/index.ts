@@ -122,6 +122,17 @@ program
     })
   })
 
+// ─── Chat ─────────────────────────────────────────────────────────────────────
+program
+  .command('chat')
+  .description('Start an interactive multi-turn conversation with Uneven (history kept in session)')
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (options) => {
+    const { chatCommand } = await import('./commands/chat.js')
+    await chatCommand({ provider: options.provider, model: options.model })
+  })
+
 // ─── Ask ──────────────────────────────────────────────────────────────────────
 program
   .command('ask <question>')

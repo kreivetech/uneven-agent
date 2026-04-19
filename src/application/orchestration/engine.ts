@@ -848,7 +848,11 @@ export class Uneven extends EventEmitter {
   /**
    * Ask a question to the knowledge base
    */
-  async ask(question: string, onToken?: (token: string) => void): Promise<string> {
+  async ask(
+    question: string,
+    onToken?: (token: string) => void,
+    history: Array<{ role: 'user' | 'assistant'; content: string }> = []
+  ): Promise<string> {
     if (!this.initialized) {
       throw new Error('Uneven not initialized')
     }
@@ -890,9 +894,14 @@ export class Uneven extends EventEmitter {
         return `⚠️ [POLÍTICA DE SEGURANÇA]: ${safetyCheck.reason}`
       }
 
-      // Step 4: Format prompt with context and question
+      // Step 4: Format prompt with context, optional conversation history, and question
       // 🛡️ Safety Guard Phase 2: Inject Global Security Constitution
-      const fullPrompt = `${SafetyGuard.SYSTEM_INSTRUCTIONS}\n\n${context}\n\nQuestion: ${question}\n\nAnswer:`
+      const historySection = history.length > 0
+        ? '\n## CONVERSATION HISTORY\n\n' +
+          history.map(t => t.role === 'user' ? `User: ${t.content}` : `Assistant: ${t.content}`).join('\n') +
+          '\n'
+        : ''
+      const fullPrompt = `${SafetyGuard.SYSTEM_INSTRUCTIONS}\n\n${context}${historySection}\nQuestion: ${question}\n\nAnswer:`
 
       // Step 5: Run LLM inference (local or external provider)
       this.logger.debug('Running LLM inference...')
