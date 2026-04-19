@@ -6,6 +6,12 @@
 import chalk from 'chalk'
 import { check } from './manager.js'
 
+/** Returns true if the current machine has an active Pro (or Team) license. Never throws. */
+export async function checkPro(): Promise<boolean> {
+  const license = await check()
+  return license.active && license.tier !== 'free'
+}
+
 export async function requirePro(): Promise<void> {
   const license = await check()
 

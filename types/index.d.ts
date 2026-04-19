@@ -104,12 +104,20 @@ export interface LogConfig {
   includeDiff?: boolean
 }
 
+export interface NotificationsConfig {
+  /** Slack or Discord incoming webhook URL */
+  webhookUrl?: string
+  /** Minimum severity to notify (default: 'error') */
+  minSeverity?: 'error' | 'warning'
+}
+
 export interface UnevenConfig {
   brain: BrainConfig
   knowledge?: KnowledgeConfig
   watch?: WatchConfig
   pentester?: PentesterConfig
   log?: LogConfig
+  notifications?: NotificationsConfig
 }
 
 export interface ErrorEvent {

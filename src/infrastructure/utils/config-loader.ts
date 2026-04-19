@@ -192,6 +192,18 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
     }
   }
 
+  // notifications
+  const notificationsSrc = extractSection(src, 'notifications')
+  if (notificationsSrc) {
+    const webhookUrl  = strVal(notificationsSrc, 'webhookUrl')
+    const minSeverity = strVal(notificationsSrc, 'minSeverity') as 'error' | 'warning' | undefined
+    if (webhookUrl ?? minSeverity) {
+      result.notifications = {}
+      if (webhookUrl)  result.notifications.webhookUrl  = webhookUrl
+      if (minSeverity) result.notifications.minSeverity = minSeverity
+    }
+  }
+
   // pentester (top-level scalar fields only; nested objects are rare to change)
   const pentesterSrc = extractSection(src, 'pentester')
   if (pentesterSrc) {
@@ -244,6 +256,9 @@ async function syncConfigFromTs(): Promise<void> {
     ...((overlay.pentester ?? current.pentester)
       ? { pentester: { ...current.pentester, ...overlay.pentester } }
       : {}),
+    ...((overlay.notifications ?? current.notifications)
+      ? { notifications: { ...current.notifications, ...overlay.notifications } }
+      : {}),
   }
 
   const mergedJson = JSON.stringify(merged, null, 2)
@@ -278,7 +293,8 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<Une
       knowledge: { ...DEFAULTS.knowledge, ...parsed.knowledge },
       watch:     { ...DEFAULTS.watch,     ...parsed.watch },
       log:       { ...DEFAULTS.log,       ...parsed.log },
-      ...(parsed.pentester ? { pentester: parsed.pentester } : {}),
+      ...(parsed.pentester     ? { pentester:     parsed.pentester }     : {}),
+      ...(parsed.notifications ? { notifications: parsed.notifications } : {}),
     }
   } catch {
     config = DEFAULTS

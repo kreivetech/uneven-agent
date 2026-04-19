@@ -12,6 +12,7 @@ import { Uneven, UnevenEvent } from '../../index.js'
 import { loadConfig, brainLabel } from '../../infrastructure/index.js'
 import { acquireLock } from '../../infrastructure/index.js'
 import type { WatchConfig } from '../../index.js'
+import { WebhookNotifier } from '../../application/index.js'
 
 /**
  * Derives a short human-readable label from a shell command string.
@@ -87,6 +88,20 @@ export async function watchCommand(
     ? resolved.map(labelFromCommand).join(', ')
     : resolved[0]
 
+  // ── Webhook notifications (Pro) ──────────────────────────────────────────────
+  let notifier: WebhookNotifier | null = null
+  const webhookUrl = config.notifications?.webhookUrl
+  if (webhookUrl) {
+    const { license } = await import('../../infrastructure/index.js')
+    const isPro = await license.checkPro()
+    if (isPro) {
+      notifier = new WebhookNotifier(webhookUrl)
+      console.log(chalk.dim(`  ◈ Webhook notifications → ${webhookUrl.slice(0, 60)}`))
+    } else {
+      console.log(chalk.yellow('  ⚠ webhookUrl is configured but requires Uneven Pro — notifications disabled'))
+    }
+  }
+
   const spinner = ora(`Starting terminal watcher for: ${displayLabel}`).start()
 
   const uneven = new Uneven(config)
@@ -130,6 +145,34 @@ export async function watchCommand(
   uneven.on('fix-reverted', (event: UnevenEvent) => {
     console.log(chalk.yellow(`  ↩ Fix reverted — tests failed, file restored`))
   })
+
+  // ── Webhook listeners ───────────────────────────────────────────────────────
+  if (notifier) {
+    uneven.on('error-detected', (event: UnevenEvent) => {
+      const e = event.data as any
+      notifier!.notify({
+        type: 'error',
+        errorMessage: e.message ?? String(e),
+        file: e.file,
+        line: e.line,
+        processLabel: e.process,
+      }).catch(() => { /* silent — never crash the watch session */ })
+    })
+
+    uneven.on('fix-applied', (event: UnevenEvent) => {
+      const { suggestion } = (event.data as any) ?? {}
+      if (suggestion) {
+        notifier!.notify({
+          type: 'fix',
+          errorMessage: suggestion.message ?? suggestion.explanation ?? '',
+          file: suggestion.file,
+          line: suggestion.line,
+          processLabel: suggestion.process,
+          fixApplied: suggestion.explanation,
+        }).catch(() => { /* silent */ })
+      }
+    })
+  }
 
   uneven.on('file-changed', (event: UnevenEvent) => {
     const d = event.data as any
