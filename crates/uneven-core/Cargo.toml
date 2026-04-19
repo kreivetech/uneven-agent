@@ -42,9 +42,13 @@ napi-build = "2"
 
 [features]
 default = ["llm"]
-llm = ["candle-core", "candle-nn", "candle-transformers", "tokenizers"]
+llm        = ["candle-core", "candle-nn", "candle-transformers", "tokenizers"]
+cuda       = ["llm", "candle-core/cuda",       "candle-nn/cuda",       "candle-transformers/cuda"]
+metal      = ["llm", "candle-core/metal",      "candle-nn/metal",      "candle-transformers/metal"]
+mkl        = ["llm", "candle-core/mkl",        "candle-nn/mkl",        "candle-transformers/mkl"]
+accelerate = ["llm", "candle-core/accelerate", "candle-nn/accelerate", "candle-transformers/accelerate"]
 vector-store = ["usearch"]
-pentester = ["reqwest"]
+pentester    = ["reqwest"]
 
 [[example]]
 name = "simple"

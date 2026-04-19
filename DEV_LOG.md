@@ -38,11 +38,74 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 ## Backlog v1.1 — 2026-04-19
 
-### Interface conversacional — próximo ciclo principal
+### Interface conversacional e inferência local — ciclo atual
 
 | # | Proposta | Esforço | Status |
 |---|---|---|---|
-| I1 | `uneven-ai` sem argumentos abre interface conversacional em linguagem natural — substitui a tela de help atual por um agente que interpreta intenções, executa os comandos internos correspondentes e responde em diálogo amigável | Muito Alto | Pendente |
+| I1 | `uneven-ai` sem argumentos abre interface conversacional em linguagem natural — substitui a tela de help atual por um agente que interpreta intenções, executa os comandos internos correspondentes e responde em diálogo amigável | Muito Alto | **Concluído** |
+| I2 | Inferência local híbrida CPU+GPU com fallback automático — seleciona CUDA → Metal → CPU na carga do modelo; detecta OOM durante geração e recarrega no CPU transparentemente; Cargo features opcionais para CUDA, Metal, MKL e Accelerate | Alto | **Concluído** |
+
+---
+
+## Sessão — 2026-04-19 · I1: Interface conversacional + I2: Inferência híbrida CPU/GPU
+
+### I1 — Shell conversacional (`uneven-ai` sem argumentos)
+
+**Arquitetura implementada:**
+- `src/cli/shell/brain-classifier.ts` — envia input do usuário para a brain configurada (OpenAI, Claude, Gemini, Ollama) com system prompt descrevendo os comandos Uneven como tools; a brain responde com JSON `{ command, args, message }`; fallback para keyword classifier quando brain local ou indisponível
+- `src/cli/shell/intent-classifier.ts` — simplificado para fallback mínimo (nomes exatos de comando); linguagem natural é responsabilidade da brain
+- `src/cli/commands/shell.ts` — REPL com histórico de 3 turnos para contexto da brain; `spawnSubcommand()` para comandos foreground; `spawnBackground()` para `askf` (bufferiza stdout/stderr, notifica com output completo quando termina); `spawnWatch()` com interceptação de SIGINT
+- `src/cli/index.ts` — `shellCommand()` chamado quando sem argumentos
+
+**Fluxo:** usuário digita → brain classifica + responde em diálogo → shell executa comando correto → notificação de conclusão
+
+### I2 — Inferência local híbrida CPU/GPU
+
+**Problema:** inferência local usava `Device::Cpu` hardcoded sem SIMD acelerado.
+
+**Implementado em `crates/uneven-core`:**
+
+| Arquivo | Mudança |
+|---|---|
+| `Cargo.toml` | Features opcionais: `cuda`, `metal`, `mkl`, `accelerate` — ativadas em build time |
+| `inference.rs` | `select_device()` — prioridade CUDA → Metal → CPU com fallback em qualquer erro de hardware |
+| `inference.rs` | `try_load_on_device(name, device)` — carregamento em device explícito |
+| `inference.rs` | `try_load(name)` — auto-seleciona device, recarrega no CPU se GPU falhar |
+| `inference.rs` | `is_oom(err)` — detecta OOM por string matching no erro |
+| `inference.rs` | `run_inference` / `run_inference_streaming` — OOM mid-inference aciona reload no CPU e retry transparente |
+| `inference.rs` | `active_device_name()` — retorna `"CPU"`, `"CUDA:0"`, `"Metal:0"` ou `"none"` |
+| `inference.rs` | Repeat penalty window: 64 → 32 tokens |
+| `napi_api.rs` | `get_device_info()` exposto via NAPI |
+| `bridge.ts` | `getDeviceInfo(): string` binding TypeScript |
+
+**Como compilar com aceleração:**
+```bash
+# NVIDIA GPU (Linux/Windows)
+cargo build --release --features cuda
+
+# Apple Silicon / AMD GPU (macOS)
+cargo build --release --features metal
+
+# Intel MKL (Linux/Windows x64) — CPU mais rápido sem GPU
+cargo build --release --features mkl
+
+# Apple Accelerate (macOS) — CPU mais rápido sem GPU
+cargo build --release --features accelerate
+```
+
+**Comportamento em runtime (sem recompile):** seleciona CPU automaticamente. Com feature compilada, tenta GPU → fallback CPU se OOM ou hardware indisponível.
+
+### Commits
+
+| Hash | Scope | Descrição |
+|---|---|---|
+| `9e8350f` | `feat(shell)` | Add interactive conversational shell (I1) |
+| `b6fe014` | `feat(shell)` | Add askf action to interactive shell |
+| `c194e53` | `feat(shell)` | Run askf in background, notify on completion |
+| `955f2bf` | `fix(shell)` | Resolve askf/index/docs keyword collisions |
+| `a16653d` | `feat(shell)` | Replace keyword classifier with brain-based dispatch |
+| `28f99b6` | `refactor(shell)` | Simplify intent classifier to minimal fallback |
+| *(pendente)* | `feat(inference)` | Hybrid CPU/GPU inference with automatic OOM fallback |
 
 ---
 

@@ -42,18 +42,67 @@ mod candle_infer {
     use super::INTERRUPT;
 
     pub struct LlamaState {
-        pub model:     ModelWeights,
-        pub tokenizer: Tokenizer,
-        pub device:    Device,
-        pub eos_token: u32,
+        pub model:       ModelWeights,
+        pub tokenizer:   Tokenizer,
+        pub device:      Device,
+        pub device_name: String,
+        pub eos_token:   u32,
     }
 
-    pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState> {
-        let device = Device::Cpu;
+    /// Priority: CUDA → Metal → CPU.
+    /// Tries each backend at runtime; the first that initialises wins.
+    /// Falls back to CPU on any hardware or driver error.
+    pub fn select_device() -> Device {
+        #[cfg(feature = "cuda")]
+        {
+            match Device::new_cuda(0) {
+                Ok(d) => {
+                    tracing::info!("Inference: selected CUDA device 0");
+                    return d;
+                }
+                Err(e) => tracing::warn!("Inference: CUDA init failed ({e}), trying next"),
+            }
+        }
+
+        #[cfg(feature = "metal")]
+        {
+            match Device::new_metal(0) {
+                Ok(d) => {
+                    tracing::info!("Inference: selected Metal device 0");
+                    return d;
+                }
+                Err(e) => tracing::warn!("Inference: Metal init failed ({e}), trying next"),
+            }
+        }
+
+        tracing::info!("Inference: selected CPU");
+        Device::Cpu
+    }
+
+    pub fn device_label(d: &Device) -> String {
+        match d {
+            Device::Cpu          => "CPU".to_string(),
+            Device::Cuda(inner)  => format!("CUDA:{}", inner.ordinal()),
+            Device::Metal(inner) => format!("Metal:{}", inner.registry_id()),
+        }
+    }
+
+    /// Returns true for errors that indicate the device ran out of memory.
+    pub fn is_oom(e: &anyhow::Error) -> bool {
+        let s = e.to_string().to_lowercase();
+        s.contains("out of memory")
+            || s.contains("insufficient memory")
+            || s.contains("cuda error")
+            || s.contains("metal error")
+            || s.contains("oom")
+    }
+
+    pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<LlamaState> {
+        let device_name = device_label(&device);
 
         // Model file
         let model_path = format!("./models/{model_name}.gguf");
-        tracing::info!("Inference: loading GGUF from {model_path}");
+        tracing::info!("Inference: loading GGUF from {model_path} on {device_name}");
 
         let mut file = std::fs::File::open(&model_path)
             .map_err(|e| anyhow::anyhow!("Cannot open {model_path}: {e}"))?;
@@ -87,7 +136,25 @@ mod candle_infer {
             .or_else(|| tokenizer.token_to_id("</s>"))
             .unwrap_or(128009); // LLaMA 3 default eot_id
 
-        Ok(LlamaState { model, tokenizer, device, eos_token })
+        Ok(LlamaState { model, tokenizer, device, device_name, eos_token })
+    }
+
+    /// Load model with automatic device selection (CUDA → Metal → CPU).
+    /// If the preferred device fails (e.g. OOM), falls back to CPU automatically.
+    pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState> {
+        let device = select_device();
+        let is_cpu = matches!(device, Device::Cpu);
+
+        match try_load_on_device(model_name, device) {
+            Ok(state) => Ok(state),
+            Err(e) if !is_cpu => {
+                tracing::warn!(
+                    "Inference: failed to load on GPU ({e}), falling back to CPU"
+                );
+                try_load_on_device(model_name, Device::Cpu)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Generate text from `prompt`. Returns `(full_text, tokens_generated)`.
@@ -159,7 +226,7 @@ mod candle_infer {
             };
 
             let last_logits = if p.repeat_penalty != 1.0 && !generated.is_empty() {
-                let start = generated.len().saturating_sub(64);
+                let start = generated.len().saturating_sub(32);
                 apply_repeat_penalty(&last_logits, p.repeat_penalty, &generated[start..])?
             } else {
                 last_logits
@@ -186,7 +253,7 @@ mod candle_infer {
         state: &mut LlamaState,
         prompt: &str,
         p: &super::GenerateParams,
-        on_token: impl Fn(String),
+        on_token: &impl Fn(String),
     ) -> anyhow::Result<(String, usize)> {
         let encoding = state.tokenizer
             .encode(prompt, true)
@@ -235,7 +302,7 @@ mod candle_infer {
             };
 
             let last_logits = if p.repeat_penalty != 1.0 && !generated.is_empty() {
-                let start = generated.len().saturating_sub(64);
+                let start = generated.len().saturating_sub(32);
                 apply_repeat_penalty(&last_logits, p.repeat_penalty, &generated[start..])?
             } else {
                 last_logits
@@ -316,6 +383,7 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
     {
         match candle_infer::try_load(model_name) {
             Ok(state) => {
+                let device_name = state.device_name.clone();
                 // Update LLAMA, LOADED_MODEL, and MODEL_LOADED atomically inside
                 // the LLAMA lock to prevent inconsistency with concurrent unload_model.
                 let mut guard = LLAMA.lock().await;
@@ -323,7 +391,7 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
                 let mut current = LOADED_MODEL.write().await;
                 *current = Some(model_name.to_string());
                 MODEL_LOADED.store(true, Ordering::Release);
-                tracing::info!("Inference: model '{model_name}' ready");
+                tracing::info!("Inference: model '{model_name}' ready on {device_name}");
             }
             Err(e) => {
                 return Err(UnevenError::LlmError(format!(
@@ -347,6 +415,8 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
 ///
 /// The interrupt flag is reset at the start of each call so a previous
 /// `interrupt()` does not silently break the next generation.
+/// If the GPU runs out of memory mid-inference, the model is automatically
+/// reloaded on CPU and the generation is retried.
 pub async fn run_inference(
     prompt: &str,
     max_tokens: usize,
@@ -355,7 +425,6 @@ pub async fn run_inference(
     repeat_penalty: f32,
     max_context: usize,
 ) -> Result<(String, usize), UnevenError> {
-    // Auto-reset: a leftover interrupt from a prior call must not kill this one.
     INTERRUPT.store(false, Ordering::SeqCst);
 
     tracing::info!(
@@ -363,17 +432,44 @@ pub async fn run_inference(
         prompt.len(), max_tokens, temperature, repeat_penalty
     );
 
+    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context };
+
     #[cfg(feature = "llm")]
     {
-        let mut guard = LLAMA.lock().await;
-        if let Some(state) = guard.as_mut() {
-            return tokio::task::block_in_place(|| {
-                candle_infer::generate(
-                    state, prompt,
-                    &GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context },
-                )
+        // First attempt — on the currently loaded device (GPU or CPU).
+        let first_result = {
+            let mut guard = LLAMA.lock().await;
+            guard.as_mut().map(|state| {
+                tokio::task::block_in_place(|| candle_infer::generate(state, prompt, &params))
             })
-            .map_err(|e| UnevenError::LlmError(format!("Generation failed: {e}")));
+        };
+
+        match first_result {
+            Some(Ok(r))  => return Ok(r),
+            Some(Err(e)) if candle_infer::is_oom(&e) => {
+                // GPU OOM — reload on CPU and retry once.
+                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+                tracing::warn!("Inference: OOM, reloading '{model_name}' on CPU for retry");
+                match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
+                    Ok(cpu_state) => {
+                        let mut guard = LLAMA.lock().await;
+                        *guard = Some(cpu_state);
+                        let retry = guard.as_mut().map(|state| {
+                            tokio::task::block_in_place(|| candle_infer::generate(state, prompt, &params))
+                        });
+                        if let Some(r) = retry {
+                            return r.map_err(|e| UnevenError::LlmError(
+                                format!("CPU fallback generation failed: {e}")
+                            ));
+                        }
+                    }
+                    Err(e) => return Err(UnevenError::LlmError(
+                        format!("CPU fallback load failed: {e}")
+                    )),
+                }
+            }
+            Some(Err(e)) => return Err(UnevenError::LlmError(format!("Generation failed: {e}"))),
+            None => {}
         }
     }
 
@@ -386,15 +482,14 @@ pub async fn run_inference(
         ));
     }
 
-    Err(UnevenError::LlmError(
-        "LLM feature not enabled in this build.".to_string()
-    ))
+    Err(UnevenError::LlmError("LLM feature not enabled in this build.".to_string()))
 }
 
 /// Run streaming text generation on the currently-loaded model.
 ///
 /// The interrupt flag is reset at the start of each call — same guarantee
-/// as `run_inference`.
+/// as `run_inference`. On GPU OOM, the model is reloaded on CPU and the
+/// full generation restarts from the beginning on that device.
 pub async fn run_inference_streaming(
     prompt: &str,
     max_tokens: usize,
@@ -404,7 +499,6 @@ pub async fn run_inference_streaming(
     max_context: usize,
     on_token: impl Fn(String) + Send + 'static,
 ) -> Result<(String, usize), UnevenError> {
-    // Auto-reset: leftover interrupt must not kill the next streaming call.
     INTERRUPT.store(false, Ordering::SeqCst);
 
     tracing::info!(
@@ -412,18 +506,48 @@ pub async fn run_inference_streaming(
         prompt.len(), max_tokens, temperature, repeat_penalty
     );
 
+    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context };
+
     #[cfg(feature = "llm")]
     {
-        let mut guard = LLAMA.lock().await;
-        if let Some(state) = guard.as_mut() {
-            return tokio::task::block_in_place(|| {
-                candle_infer::generate_streaming(
-                    state, prompt,
-                    &GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context },
-                    on_token,
-                )
+        let first_result = {
+            let mut guard = LLAMA.lock().await;
+            guard.as_mut().map(|state| {
+                tokio::task::block_in_place(|| {
+                    candle_infer::generate_streaming(state, prompt, &params, &on_token)
+                })
             })
-            .map_err(|e| UnevenError::LlmError(format!("Streaming generation failed: {e}")));
+        };
+
+        match first_result {
+            Some(Ok(r))  => return Ok(r),
+            Some(Err(e)) if candle_infer::is_oom(&e) => {
+                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+                tracing::warn!("Inference(stream): OOM, reloading '{model_name}' on CPU for retry");
+                match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
+                    Ok(cpu_state) => {
+                        let mut guard = LLAMA.lock().await;
+                        *guard = Some(cpu_state);
+                        let retry = guard.as_mut().map(|state| {
+                            tokio::task::block_in_place(|| {
+                                candle_infer::generate_streaming(state, prompt, &params, &on_token)
+                            })
+                        });
+                        if let Some(r) = retry {
+                            return r.map_err(|e| UnevenError::LlmError(
+                                format!("CPU fallback streaming failed: {e}")
+                            ));
+                        }
+                    }
+                    Err(e) => return Err(UnevenError::LlmError(
+                        format!("CPU fallback load failed: {e}")
+                    )),
+                }
+            }
+            Some(Err(e)) => return Err(UnevenError::LlmError(
+                format!("Streaming generation failed: {e}")
+            )),
+            None => {}
         }
     }
 
@@ -436,9 +560,7 @@ pub async fn run_inference_streaming(
         ));
     }
 
-    Err(UnevenError::LlmError(
-        "LLM feature not enabled in this build.".to_string()
-    ))
+    Err(UnevenError::LlmError("LLM feature not enabled in this build.".to_string()))
 }
 
 /// Returns true when a local model is loaded and ready for inference.
@@ -494,4 +616,19 @@ pub fn interrupt() {
 /// Reset the interrupt flag to allow new inference.
 pub fn reset_interrupt() {
     INTERRUPT.store(false, Ordering::SeqCst);
+}
+
+/// Returns the name of the device the currently-loaded model is running on.
+/// Returns "none" when no model is loaded.
+pub fn active_device_name() -> String {
+    #[cfg(feature = "llm")]
+    if let Ok(guard) = LLAMA.try_lock() {
+        if let Some(state) = guard.as_ref() {
+            return state.device_name.clone();
+        }
+    }
+    if LOADED_MODEL.try_read().ok().and_then(|g| g.clone()).is_some() {
+        return "CPU".to_string(); // loaded but llm feature not compiled
+    }
+    "none".to_string()
 }

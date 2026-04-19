@@ -88,6 +88,7 @@ export interface NativeEngine {
   initEngine(config: object, threads: number): Promise<string>
   getVersion(): string
   getEngineInfo(): object
+  getDeviceInfo(): string
   initLlmEngine(provider: string, threads: number): Promise<string>
   unloadLocalModel(): Promise<void>
   llmEmbed(text: string): Promise<string>
@@ -127,6 +128,12 @@ export function getNativeVersion(): string {
 export function getNativeEngineInfo(): object {
   if (!nativeBinding) return { version: '0.1.0', available: false }
   return nativeBinding.getEngineInfo()
+}
+
+/** Returns the active inference device: "CPU", "CUDA:0", "Metal:0", or "none". */
+export function getDeviceInfo(): string {
+  if (!nativeBinding) return 'none'
+  return nativeBinding.getDeviceInfo()
 }
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {

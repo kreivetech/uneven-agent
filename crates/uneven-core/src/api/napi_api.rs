@@ -382,3 +382,10 @@ pub fn get_engine_info() -> EngineInfo {
         platform: std::env::consts::OS.to_string(),
     }
 }
+
+/// Native binding: Return the active inference device name.
+/// Returns "CPU", "CUDA:0", "Metal:0", or "none" when no model is loaded.
+#[napi]
+pub fn get_device_info() -> String {
+    crate::infrastructure::llm::inference::active_device_name()
+}
