@@ -6,7 +6,11 @@ import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
 import * as fs from 'fs/promises'
-import { MalwareScanner, MaliciousFinding, ScanResult } from '../../application/index.js'
+import {
+  MalwareScanner, MaliciousFinding, ScanResult,
+  DepAuditor, DepVulnerability, DepAuditResult,
+  countVulnsBySeverity, getVulnTitle,
+} from '../../application/index.js'
 import { Logger } from '../../infrastructure/index.js'
 
 type ChalkFn = (s: string) => string
@@ -55,8 +59,13 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
   const logger = new Logger(path.join(uneven_dir, 'logs', 'scan.log.md'))
 
   try {
-    const scanner = new MalwareScanner(logger)
-    const result = await scanner.scan([scanDir], projectRoot)
+    const scanner   = new MalwareScanner(logger)
+    const depAuditor = new DepAuditor(projectRoot)
+
+    const [result, auditResult] = await Promise.all([
+      scanner.scan([scanDir], projectRoot),
+      depAuditor.audit(),
+    ])
 
     spinner.succeed('Scan complete')
 
@@ -115,6 +124,9 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
       }
     }
 
+    // ── Dependency CVE check ─────────────────────────────────────────────────
+    printDepAudit(auditResult)
+
     // ── Report ───────────────────────────────────────────────────────────────
     if (options.report !== undefined && options.report !== false) {
       const reportDir = path.join(projectRoot, 'uneven-reports', 'malware-scans')
@@ -134,6 +146,73 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     await logger.flush()
     process.exit(1)
   }
+}
+
+// ─── Dep audit display ────────────────────────────────────────────────────────
+
+const VULN_SEV_COLOR: Record<string, ChalkFn> = {
+  critical: (s: string) => chalk.bgRed.white.bold(s),
+  high:     (s: string) => chalk.red.bold(s),
+  moderate: (s: string) => chalk.yellow.bold(s),
+  low:      (s: string) => chalk.blue(s),
+  info:     (s: string) => chalk.dim(s),
+}
+
+function printDepAudit(result: DepAuditResult): void {
+  console.log(chalk.dim(`  ${'─'.repeat(54)}`))
+  console.log(chalk.bold('  Dependency Vulnerabilities'))
+  console.log('')
+
+  if (result.skipped) {
+    const reason = result.error
+      ? chalk.dim(`  ⊘ Dependency audit skipped (${result.error.slice(0, 60)})`)
+      : chalk.dim('  ⊘ Dependency audit skipped (no package.json found)')
+    console.log(reason)
+    console.log('')
+    return
+  }
+
+  const { vulnerabilities: vulns } = result
+  if (vulns.length === 0) {
+    console.log(chalk.green('  ✓ No known vulnerabilities found'))
+    console.log(chalk.dim('  Run npm audit anytime to re-check.\n'))
+    return
+  }
+
+  const counts = countVulnsBySeverity(vulns)
+  const severities: Array<keyof typeof counts> = ['critical', 'high', 'moderate', 'low', 'info']
+  const summaryParts = severities
+    .filter(s => counts[s] > 0)
+    .map(s => (VULN_SEV_COLOR[s] ?? chalk.white)(`${counts[s]} ${s}`))
+  console.log('  ' + summaryParts.join(chalk.dim(' · ')))
+  console.log('')
+
+  // Show direct vulnerabilities in detail — those are the actionable ones
+  const direct = vulns.filter(v => v.isDirect)
+  if (direct.length > 0) {
+    for (const vuln of direct) {
+      const sev = (VULN_SEV_COLOR[vuln.severity] ?? chalk.white)(`[${vuln.severity.toUpperCase()}]`)
+      const title = getVulnTitle(vuln)
+      const fix = vuln.fixAvailable === false
+        ? chalk.dim('no fix available')
+        : typeof vuln.fixAvailable === 'object'
+          ? chalk.green(`fix: npm install ${vuln.fixAvailable.name}@${vuln.fixAvailable.version}`)
+          : chalk.green('fix: npm audit fix')
+      console.log(`    ${sev} ${chalk.underline(vuln.name)} ${chalk.dim(vuln.range)}`)
+      console.log(`       ${chalk.white(title)}`)
+      console.log(`       ${fix}`)
+      console.log('')
+    }
+  }
+
+  const transitive = vulns.length - direct.length
+  if (transitive > 0) {
+    console.log(chalk.dim(`  + ${transitive} indirect vulnerabilit${transitive !== 1 ? 'ies' : 'y'} — run npm audit for full list`))
+    console.log('')
+  }
+
+  console.log(chalk.dim('  Run') + ' ' + chalk.cyan('npm audit fix') + chalk.dim(' to apply automatic patches.'))
+  console.log('')
 }
 
 // ─── Report generator ─────────────────────────────────────────────────────────
