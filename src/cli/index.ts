@@ -144,6 +144,24 @@ program
     await askCommand(question, { provider: options.provider, model: options.model })
   })
 
+// ─── Docs ─────────────────────────────────────────────────────────────────────
+program
+  .command('docs <file> [symbol]')
+  .description('Generate API documentation for a file or specific symbol via LLM')
+  .option('--format <fmt>', 'Output format: md (default) or jsdoc', 'md')
+  .option('--out <path>', 'Save output to this file instead of printing to stdout')
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (file: string, symbol: string | undefined, options) => {
+    const { docsCommand } = await import('./commands/docs.js')
+    await docsCommand(file, symbol ?? '', {
+      format:   options.format,
+      out:      options.out,
+      provider: options.provider,
+      model:    options.model,
+    })
+  })
+
 // ─── Explain ──────────────────────────────────────────────────────────────────
 program
   .command('explain <file> [focus]')
@@ -427,6 +445,7 @@ function printHelp(): void {
   console.log(w('chat', 'Interactive multi-turn conversation with Uneven'))
   console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
   console.log(w('explain <file> [focus]', 'Explain a source file (optional specific topic)'))
+  console.log(w('docs <file> [symbol]', 'Generate API docs — Markdown or JSDoc (--format md|jsdoc)'))
   console.log(w('askf "<task>"', 'Ask Uneven to create or edit files for a given task'))
 
   section('Data analysis  ' + O('◈ Pro'))
