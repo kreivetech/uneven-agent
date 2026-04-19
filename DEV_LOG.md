@@ -5,6 +5,228 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Backlog de propostas — 2026-04-19
+
+Propostas levantadas após análise completa das funcionalidades, tier free/pro e estado real
+dos módulos implementados. Ordenadas por impacto e esforço estimado.
+
+### Free — quick wins
+
+| # | Proposta | Esforço | Status |
+|---|---|---|---|
+| F1 | `watch` multi-processo: `uneven-ai watch "npm run dev" "npm run worker"` — args variádicos, um `ProcessWatcher` por comando, eventos rotulados por processo | Médio | ✅ implementado em 2026-04-19 |
+| F2 | Expandir portas do scan gratuito: adicionar 27017 (MongoDB), 5672 (RabbitMQ), 9200 (Elasticsearch) ao `COMMON_PORTS` do `port_scanner.rs` | Baixo | ✅ implementado em 2026-04-19 |
+| F3 | `watch` suprimir padrões: flag `--ignore "pattern"` para marcar erros como conhecidos e o watcher parar de sinalizá-los | Médio | ✅ implementado em 2026-04-19 |
+| F4 | `ask` com histórico de sessão: perguntas encadeadas sem repetir contexto | Médio | Pendente |
+
+### Pro — valor alto
+
+| # | Proposta | Esforço | Status |
+|---|---|---|---|
+| P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | Pendente |
+| P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | Pendente |
+| P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | Pendente |
+
+### Maior esforço / próximo ciclo
+
+| # | Proposta | Esforço | Status |
+|---|---|---|---|
+| L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
+| L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · F3: Watch — supressão de padrões de erro
+
+### Contexto
+
+Proposta F3 do backlog: flag `--ignore <pattern>` (repetível) para suprimir erros cujo
+`message` ou `file` contenha o padrão informado. Útil para silenciar warnings conhecidos,
+mensagens de dependências externas ou erros transitórios que o usuário já sabe ignorar.
+
+### Interface
+
+```bash
+# via CLI — repetível
+uneven-ai watch "npm run dev" --ignore "DeprecationWarning" --ignore "node_modules"
+
+# via config (uneven.config.ts)
+watch: {
+  terminal: 'npm run dev',
+  ignorePatterns: ['DeprecationWarning', 'Cannot find module'],
+}
+
+# CLI patterns são mesclados com os do config (union, sem duplicatas)
+```
+
+### Comportamento
+
+- Match case-insensitive por substring em `error.message` e `error.file`
+- Erro suprimido é logado em `debug` (`Suppressed (matches ignore pattern): ...`) e não
+  emite `error-detected` nem enfileira fix
+- Padrões do CLI e do config são unidos via `Set` (sem duplicatas)
+
+### Mudanças técnicas
+
+- `types/index.d.ts` — `ignorePatterns?: string[]` adicionado ao `WatchConfig`
+- `src/infrastructure/utils/config-loader.ts` — parser do campo `ignorePatterns`
+- `src/cli/index.ts` — `--ignore <pattern>` com coletor repetível
+- `src/cli/commands/watch.ts` — `shouldIgnoreError` exportada; merge CLI + config patterns;
+  passagem via `config.watch.ignorePatterns`
+- `src/application/orchestration/engine.ts` — `isIgnored()` local; checagem antes de
+  `errorCount++` e `emitEvent('error-detected', ...)`
+
+### Testes
+
+`__tests__/watch-ignore.test.ts` — 10 testes cobrindo:
+- lista vazia, match em message, match em file, case-insensitive bidirecional,
+  sem match, match em qualquer padrão da lista, ausência de message/file, substring parcial
+
+### Verificação
+
+`npm test` — 196/196 ✅ · `npx tsc --noEmit` — zero erros ✅
+
+---
+
+## Sessão — 2026-04-19 · F2: Expansão de portas do scan gratuito
+
+### Contexto
+
+Proposta F2 do backlog: adicionar 27017 (MongoDB), 5672 (RabbitMQ) e 9200 (Elasticsearch)
+ao `COMMON_PORTS` de `port_scanner.rs`. Sem testes novos necessários — os existentes
+(`scan_port_rejects_empty_host`, `scan_common_ports_rejects_empty_host`,
+`scan_port_closed_returns_false`) cobrem toda a lógica de scan; a lista de portas é
+um dado, não lógica testável unitariamente.
+
+### Mudança
+
+`COMMON_PORTS` passou de 9 para 12 entradas:
+
+| Porta | Serviço | Status |
+|---|---|---|
+| 22 | SSH | existia |
+| 80 | HTTP | existia |
+| 443 | HTTPS | existia |
+| 3000 | Node.js default | existia |
+| 3306 | MySQL | existia |
+| 5432 | PostgreSQL | existia |
+| 5672 | RabbitMQ / AMQP | **novo** |
+| 6379 | Redis | existia |
+| 8000 | Common dev port | existia |
+| 8080 | Alt HTTP | existia |
+| 9200 | Elasticsearch / OpenSearch | **novo** |
+| 27017 | MongoDB | **novo** |
+
+Lista mantida em ordem crescente de porta.
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/pentester/port_scanner.rs
+```
+
+---
+
+## Sessão — 2026-04-19 · F1: Watch multi-processo
+
+### Contexto
+
+Proposta F1 do backlog: permitir que o usuário passe múltiplos comandos ao `watch`,
+cada um monitorado por um `ProcessWatcher` independente, todos compartilhando o mesmo
+`FixEngine`. Eventos de erro são rotulados com o nome do processo de origem.
+
+### Interface
+
+```bash
+# antes — único processo
+uneven-ai watch "npm run dev"
+
+# agora — múltiplos processos
+uneven-ai watch "npm run dev" "npm run worker" "npm run queue"
+
+# via config (uneven.config.ts)
+watch: {
+  terminals: ['npm run dev', 'npm run worker'],
+  autoFix: true,
+}
+```
+
+### Mudanças técnicas
+
+- `types/index.d.ts` — `terminals?: string[]` adicionado ao `WatchConfig`
+- `src/infrastructure/utils/config-loader.ts` — parser do campo `terminals` no bloco `watch`
+- `src/cli/index.ts` — `watch [commands...]` (args variádicos); flag `-c` removida
+- `src/cli/commands/watch.ts` — `watchCommand(commands: string[])`, funções `labelFromCommand`
+  e `resolveWatchCommands` exportadas; output prefixado com `[label]` por processo
+- `src/application/orchestration/engine.ts` — multi-watcher: um `ProcessWatcher` por
+  comando, eventos rotulados com `process: label`, session só encerra quando todos
+  os processos atingirem max restarts
+
+### Label derivation (`labelFromCommand`)
+
+| Comando | Label |
+|---|---|
+| `npm run dev` | `dev` |
+| `pnpm run worker:queue` | `worker:queue` |
+| `yarn start` | `start` |
+| `python server.py` | `server.py` |
+| `./scripts/start.sh` | `start.sh` |
+
+### Testes
+
+`__tests__/watch-multi.test.ts` — 15 testes:
+- `labelFromCommand`: npm/pnpm/yarn/executáveis/single-word/whitespace (7 casos)
+- `resolveWatchCommands`: prioridade cli > terminals > terminal > default (8 casos)
+
+### Verificação
+
+`npm test` — 186/186 ✅ · `npx tsc --noEmit` — zero erros ✅
+
+---
+
+## Sessão — 2026-04-19 · Preparação da v1.0.8
+
+### Contexto
+
+Decisão de não publicar a v1.0.7 no npm — o pipeline Azure DevOps está em falha desde a
+tentativa de publish e só dispararia via re-run manual. Aproveitou-se para incluir todos os
+bugfixes das sessões de 2026-04-18 e 2026-04-19 no mesmo release, publicando diretamente
+a v1.0.8 com o código já corrigido.
+
+### O que foi feito
+
+- Bump de versão `1.0.7` → `1.0.8` em todos os arquivos de versão
+- Entrada `## [1.0.8] - 2026-04-19` adicionada ao `CHANGELOG.md` com todos os fixes das
+  sessões pós-v1.0.7 documentados por área
+- Suite de testes rodada: **170/170** — 1 falha identificada e corrigida em
+  `__tests__/pentest-isvalidtarget.test.ts`: o teste esperava `0.0.0.0/0` como válido,
+  mas o bugfix de `pentest.ts` (sessão 2026-04-18) rejeitou `/0` intencionalmente
+  (internet inteira = alvo inválido). Caso movido para o grupo de rejeições com descrição
+  explícita `rejects prefix /0 (entire internet)`
+
+### Arquivos modificados
+
+```
+package.json
+Cargo.toml
+src/domain/entities/session.ts
+src/application/analysis/sbom-generator.ts
+CHANGELOG.md
+__tests__/pentest-isvalidtarget.test.ts
+```
+
+### Próximo passo — executar em 2026-04-20
+
+Aguardar Azure DevOps estar livre, então:
+
+1. Commit de release (bump de versão + CHANGELOG)
+2. `./scripts/local-release.sh` — compila TypeScript + binários Linux, cria tag `v1.0.8`, GitHub Release
+3. CI (Azure DevOps) faz o resto: darwin-arm64, win32-x64, npm publish
+
+> Não rodar `npm publish` diretamente — sempre via `local-release.sh`.
+
+---
+
 ## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/watcher
 
 ### Contexto
