@@ -32,7 +32,67 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | # | Proposta | Esforço | Status |
 |---|---|---|---|
 | L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | ✅ implementado em 2026-04-19 |
-| L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+| L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | ✅ implementado em 2026-04-19 |
+
+---
+
+## Sessão — 2026-04-19 · L2: Docs — geração de documentação via LLM
+
+### Contexto
+
+Proposta L2 do backlog: `uneven-ai docs <arquivo>` gera documentação da API de um arquivo de
+código via LLM. Suporta dois formatos de saída (`--format md|jsdoc`) e aceita um símbolo
+posicional opcional (`[symbol]`) para direcionar a documentação a uma função/classe específica.
+
+### Interface
+
+```bash
+# Markdown (padrão) — todos os exports
+uneven-ai docs src/utils/parser.ts
+
+# Documento um símbolo específico
+uneven-ai docs src/utils/parser.ts parse
+
+# JSDoc/TSDoc comments
+uneven-ai docs src/utils/parser.ts --format jsdoc
+
+# Salvar em arquivo
+uneven-ai docs src/utils/parser.ts --out docs/parser.md
+
+# Combinado: símbolo + JSDoc
+uneven-ai docs src/app.ts App --format jsdoc --out docs/app-class.ts
+```
+
+### Formatos gerados
+
+**`--format md` (padrão):** Documentação Markdown com:
+- `##` heading por symbol
+- Tabela de parâmetros (Name | Type | Required | Description)
+- Return type e descrição
+- Bloco de exemplo em `typescript`
+- Exceptions documentadas
+
+**`--format jsdoc`:** Blocos TSDoc com:
+- `/** ... */` block comment style
+- `@param` com nome, tipo e descrição
+- `@returns` com tipo e descrição
+- `@throws` quando aplicável
+- `@example` com snippet realista
+
+### Arquivos criados/modificados
+
+- `src/cli/commands/docs.ts` — comando completo com funções puras exportadas:
+  - `truncateDocsContent(content, maxChars?)` — trunca com marcador se > 15 000 chars
+  - `buildDocsPrompt(filePath, content, symbol, format)` — prompt diferenciado por formato e símbolo-alvo
+  - `docsCommand(file, symbol, options)` — lê arquivo, streaming LLM, `--out` salva em arquivo
+- `src/cli/index.ts` — registra `docs <file> [symbol]`; adiciona ao bloco de help
+- `__tests__/docs.test.ts` — 25 testes unitários
+
+### Commits
+
+- `3c6967c` feat(docs): generate API documentation via LLM (Markdown or JSDoc)
+
+### Testes: 307/307 passando
 
 ---
 
