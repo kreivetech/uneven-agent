@@ -25,7 +25,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | ✅ implementado em 2026-04-19 |
 | P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | ✅ implementado em 2026-04-19 |
-| P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | Pendente |
+| P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | ✅ implementado em 2026-04-19 |
 
 ### Maior esforço / próximo ciclo
 
@@ -33,6 +33,55 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
 | L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · P3: Explain — explicação de arquivo via LLM
+
+### Contexto
+
+Proposta P3 do backlog: `uneven-ai explain <arquivo>` lê um arquivo de código automaticamente
+e pede ao LLM uma explicação clara e orientada ao código. Aceita um argumento posicional
+opcional `[focus]` para fazer uma pergunta específica sobre o arquivo.
+
+### Interface
+
+```bash
+# Explicação geral do arquivo
+uneven-ai explain src/app.ts
+
+# Pergunta específica
+uneven-ai explain src/app.ts "what does the auth middleware do?"
+
+# Outro provider
+uneven-ai explain src/utils/parser.ts --provider claude
+```
+
+Output:
+
+```
+✓ src/app.ts  (142 lines, 3.2 KB)
+
+  ┌─ Explanation
+  │
+  │  This file is the main Express entry point...
+  └─ Done
+```
+
+### Arquivos criados/modificados
+
+- `src/cli/commands/explain.ts` — comando completo com funções puras exportadas:
+  - `truncateFileContent(content, maxChars?)` — trunca com marcador se > MAX_FILE_CHARS (15 000)
+  - `buildExplainPrompt(filePath, content, focus)` — constrói prompt; sem focus → seção `## Task` (overview geral); com focus → seção `## Question` (pergunta específica)
+  - `explainCommand(file, focus, options)` — lê arquivo, chama LLM, faz streaming com mesmo padrão visual do `ask`
+- `src/cli/index.ts` — registra `explain <file> [focus]`; adiciona `chat` e `explain` ao bloco de help
+- `__tests__/explain.test.ts` — 15 testes unitários
+
+### Commits
+
+- `d2a0a2b` feat(explain): explain <file> command with optional focus topic
+
+### Testes: 249/249 passando
 
 ---
 
