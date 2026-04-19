@@ -965,22 +965,49 @@ export class Uneven extends EventEmitter {
 
     try {
       this.running = true
-      const command = this.config.watch?.terminal || 'npm run dev'
       const autoFix = this.config.watch?.autoFix ?? true
       const confirmBeforeFix = this.config.watch?.confirmBeforeFix ?? false
 
+      // Resolve commands — support single terminal or multi-process terminals array
+      const rawTerminals = this.config.watch?.terminals
+      const rawTerminal  = this.config.watch?.terminal || 'npm run dev'
+      const commands: string[] = rawTerminals?.length ? rawTerminals : [rawTerminal]
+
+      // Derive a short label from a command string for log prefixing
+      const labelOf = (cmd: string): string => {
+        const parts = cmd.trim().split(/\s+/)
+        if (parts.length >= 3 && parts[0] === 'npm'  && parts[1] === 'run') return parts[2]
+        if (parts.length >= 3 && parts[0] === 'pnpm' && parts[1] === 'run') return parts[2]
+        if (parts.length >= 2 && parts[0] === 'yarn' &&
+            !['add', 'install', 'remove', 'upgrade', 'dlx'].includes(parts[1])) return parts[1]
+        return path.basename(parts[parts.length - 1])
+      }
+
+      // Ignore patterns — case-insensitive substring match against message and file
+      const rawIgnore = this.config.watch?.ignorePatterns ?? []
+      const ignorePatterns = rawIgnore.map(p => p.toLowerCase())
+      const isIgnored = (error: any): boolean => {
+        if (ignorePatterns.length === 0) return false
+        const msg  = (error.message ?? '').toLowerCase()
+        const file = (error.file ?? '').toLowerCase()
+        return ignorePatterns.some(p => msg.includes(p) || file.includes(p))
+      }
+
       this.logger.info(`=== TERMINAL WATCHER STARTED ===`)
-      this.logger.info(`Command: ${command}`)
+      this.logger.info(`Commands: ${commands.join(' | ')}`)
       this.logger.info(`Auto-fix: ${autoFix}`)
       this.logger.info(`Confirm before fix: ${confirmBeforeFix}`)
+      if (ignorePatterns.length > 0) {
+        this.logger.info(`Ignore patterns: ${ignorePatterns.join(', ')}`)
+      }
 
-      // Update session
-      this.session.watcherStarted(command, process.pid)
+      this.session.watcherStarted(commands.join(' | '), process.pid)
 
-      const watcher = new ProcessWatcher(
-        { command, autoRestart: true, maxRestarts: 3 },
-        this.logger
-      )
+      // One ProcessWatcher per command, each with its own label
+      const watchers = commands.map(cmd => ({
+        label: labelOf(cmd),
+        watcher: new ProcessWatcher({ command: cmd, autoRestart: true, maxRestarts: 3 }, this.logger),
+      }))
 
       // File watcher: re-index source files as they change
       const watchDirs = this.config.knowledge?.dirs?.length
@@ -1018,73 +1045,77 @@ export class Uneven extends EventEmitter {
         release: (lockId) => this.session.releaseLock(lockId),
       })
       let errorCount = 0
+      let stoppedCount = 0
 
-      // Handle process errors
-      watcher.on('error', (event: any) => {
-        if (event.data.errors && Array.isArray(event.data.errors)) {
-          const errors = event.data.errors
+      for (const { label, watcher } of watchers) {
+        // Handle process errors — tag each error event with the source process label
+        watcher.on('error', (event: any) => {
+          if (event.data.errors && Array.isArray(event.data.errors)) {
+            for (const error of event.data.errors) {
+              if (isIgnored(error)) {
+                this.logger.debug(`[${label}] Suppressed (matches ignore pattern): ${error.message}`)
+                continue
+              }
+              errorCount++
+              this.logger.warning(
+                `[${label}] Error #${errorCount}: ${error.file}:${error.line} - ${error.message}`
+              )
+              this.emitEvent('error-detected', { ...error, process: label })
 
-          for (const error of errors) {
-            errorCount++
-            this.logger.warning(
-              `Error #${errorCount}: ${error.file}:${error.line} - ${error.message}`
-            )
-            this.emitEvent('error-detected', error)
+              if (error.file && error.line) {
+                const fixKey = `${error.file}:${error.line}`
 
-            if (error.file && error.line) {
-              const fixKey = `${error.file}:${error.line}`
+                // Both paths use the same 500 ms debounce. Without debounce on
+                // the autoFix=false path, a compiler burst (e.g. 15 TS errors
+                // from one save) would call handleErrorFix 15 times immediately,
+                // queuing 15 sequential LLM calls and prompting the user 15 times
+                // for the same file. The debounce coalesces them per fixKey.
+                const existingTimer = this.debounceTimers.get(fixKey)
+                if (existingTimer) clearTimeout(existingTimer)
 
-              // Both paths use the same 500 ms debounce. Without debounce on
-              // the autoFix=false path, a compiler burst (e.g. 15 TS errors
-              // from one save) would call handleErrorFix 15 times immediately,
-              // queuing 15 sequential LLM calls and prompting the user 15 times
-              // for the same file. The debounce coalesces them per fixKey.
-              const existingTimer = this.debounceTimers.get(fixKey)
-              if (existingTimer) clearTimeout(existingTimer)
-
-              const timer = setTimeout(() => {
-                this.debounceTimers.delete(fixKey)
-                this.handleErrorFix(error, fixEngine, confirmBeforeFix)
-              }, 500)
-              this.debounceTimers.set(fixKey, timer)
+                const timer = setTimeout(() => {
+                  this.debounceTimers.delete(fixKey)
+                  this.handleErrorFix(error, fixEngine, confirmBeforeFix)
+                }, 500)
+                this.debounceTimers.set(fixKey, timer)
+              }
             }
+          } else if (event.data.message) {
+            // Process-level spawn error (e.g. ENOENT — command not found).
+            this.logger.error(`[${label}] Watch process error: ${event.data.message}`)
+            this.emitEvent('warning', { message: `[${label}] Watch process error: ${event.data.message}` })
           }
-        } else if (event.data.message) {
-          // Process-level spawn error (e.g. ENOENT — command not found).
-          // Previously this branch was silently dropped because the handler
-          // only checked for event.data.errors[]. Surface it as a warning.
-          this.logger.error(`Watch process error: ${event.data.message}`)
-          this.emitEvent('warning', { message: `Watch process error: ${event.data.message}` })
-        }
-      })
+        })
 
-      // Handle watcher stopped (e.g. max restarts exceeded).
-      // Without this handler stopSignal is never resolved and watch() blocks
-      // forever after the child process gives up restarting.
-      watcher.on('stopped', (_event: any) => {
-        this.logger.warning('Watch: process stopped after max restarts — ending watch session')
-        this.emitEvent('warning', { message: 'Watch process stopped after max restarts' })
-        this.stopSignal?.()
-        this.stopSignal = null
-        this.running = false
-      })
+        // Only end the watch session once ALL processes have stopped —
+        // a single process hitting max restarts should not kill the others.
+        watcher.on('stopped', (_event: any) => {
+          stoppedCount++
+          this.logger.warning(`[${label}] Watch: process stopped after max restarts`)
+          this.emitEvent('warning', { message: `[${label}] Watch process stopped after max restarts` })
+          if (stoppedCount >= watchers.length) {
+            this.logger.warning('All watch processes stopped — ending watch session')
+            this.stopSignal?.()
+            this.stopSignal = null
+            this.running = false
+          }
+        })
 
-      // Handle process exit
-      watcher.on('exit', (event: any) => {
-        this.logger.info(`Process exited with code: ${event.data.code}`)
+        watcher.on('exit', (event: any) => {
+          this.logger.info(`[${label}] Process exited with code: ${event.data.code}`)
+          if (event.data.code !== 0 && autoFix) {
+            this.logger.warning(`[${label}] Process failed. Error count: ${errorCount}`)
+          }
+        })
+      }
 
-        if (event.data.code !== 0 && autoFix) {
-          this.logger.warning(`Process failed. Error count: ${errorCount}`)
-        }
-      })
-
-      // Start watching
-      await watcher.start()
+      // Start all watchers concurrently
+      await Promise.all(watchers.map(({ watcher }) => watcher.start()))
 
       // Keep running until stop() is called — event-driven, no busy-wait
       await new Promise<void>(resolve => { this.stopSignal = resolve })
 
-      await watcher.stop()
+      await Promise.all(watchers.map(({ watcher }) => watcher.stop()))
       await fileWatcher.stop()
       this.logger.info(`=== TERMINAL WATCHER STOPPED ===`)
     } catch (error) {

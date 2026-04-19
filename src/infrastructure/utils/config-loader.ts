@@ -158,13 +158,17 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
   const watchSrc = extractSection(src, 'watch')
   if (watchSrc) {
     const terminal         = strVal(watchSrc, 'terminal')
+    const terminals        = arrVal(watchSrc, 'terminals')
+    const ignorePatterns   = arrVal(watchSrc, 'ignorePatterns')
     const autoFix          = boolVal(watchSrc, 'autoFix')
     const confirmBeforeFix = boolVal(watchSrc, 'confirmBeforeFix')
     const alertOnly        = boolVal(watchSrc, 'alertOnly')
     const dirs             = arrVal(watchSrc, 'dirs')
-    if (terminal ?? autoFix ?? confirmBeforeFix ?? alertOnly ?? dirs) {
+    if (terminal ?? terminals ?? ignorePatterns ?? autoFix ?? confirmBeforeFix ?? alertOnly ?? dirs) {
       result.watch = {}
       if (terminal                  !== undefined) result.watch.terminal         = terminal
+      if (terminals)                               result.watch.terminals        = terminals
+      if (ignorePatterns)                          result.watch.ignorePatterns   = ignorePatterns
       if (autoFix                   !== undefined) result.watch.autoFix          = autoFix
       if (confirmBeforeFix          !== undefined) result.watch.confirmBeforeFix = confirmBeforeFix
       if (alertOnly                 !== undefined) result.watch.alertOnly        = alertOnly

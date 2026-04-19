@@ -81,14 +81,19 @@ program
 
 // ─── Watch ────────────────────────────────────────────────────────────────────
 program
-  .command('watch')
-  .description('Watch your terminal for errors and fix them automatically')
-  .option('-c, --command <cmd>', 'Command to run and watch', 'npm run dev')
+  .command('watch [commands...]')
+  .description('Watch one or more terminal processes for errors and fix them automatically')
+  .option('--ignore <pattern>', 'Suppress errors matching this pattern (repeatable, case-insensitive)',
+    (val: string, prev: string[]) => [...prev, val], [] as string[])
   .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
   .option('--model <name>', 'AI model name')
-  .action(async (options) => {
+  .action(async (commands: string[], options) => {
     const { watchCommand } = await import('./commands/watch.js')
-    await watchCommand(options.command, { provider: options.provider, model: options.model })
+    await watchCommand(commands, {
+      provider: options.provider,
+      model: options.model,
+      ignorePatterns: options.ignore,
+    })
   })
 
 // ─── Index ────────────────────────────────────────────────────────────────────

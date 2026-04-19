@@ -1,55 +1,129 @@
 /**
  * Watch command
  *
- * Spawns the user's dev command and monitors stdout/stderr for errors in
+ * Spawns one or more dev commands and monitors stdout/stderr for errors in
  * real-time. Applies autonomous fixes when autoFix is enabled.
  */
 
+import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
 import { loadConfig, brainLabel } from '../../infrastructure/index.js'
 import { acquireLock } from '../../infrastructure/index.js'
+import type { WatchConfig } from '../../index.js'
+
+/**
+ * Derives a short human-readable label from a shell command string.
+ * Used to prefix log output when watching multiple processes simultaneously.
+ *
+ * Examples:
+ *   "npm run dev"        → "dev"
+ *   "pnpm run worker"    → "worker"
+ *   "yarn start"         → "start"
+ *   "python server.py"   → "server.py"
+ *   "./scripts/start.sh" → "start.sh"
+ */
+export function labelFromCommand(cmd: string): string {
+  const parts = cmd.trim().split(/\s+/)
+  if (parts.length >= 3 && parts[0] === 'npm' && parts[1] === 'run') return parts[2]
+  if (parts.length >= 3 && parts[0] === 'pnpm' && parts[1] === 'run') return parts[2]
+  if (parts.length >= 2 && parts[0] === 'yarn' &&
+      !['add', 'install', 'remove', 'upgrade', 'dlx'].includes(parts[1])) return parts[1]
+  return path.basename(parts[parts.length - 1])
+}
+
+/**
+ * Resolves the final list of commands to watch, applying the following
+ * priority: CLI args > config.terminals > config.terminal > default.
+ */
+export function resolveWatchCommands(cliArgs: string[], config?: WatchConfig): string[] {
+  if (cliArgs.length > 0) return cliArgs
+  if (config?.terminals && config.terminals.length > 0) return config.terminals
+  if (typeof config?.terminal === 'string' && config.terminal) return [config.terminal]
+  return ['npm run dev']
+}
+
+/**
+ * Returns true if the error should be suppressed based on the ignore patterns.
+ * Matching is case-insensitive substring against error.message and error.file.
+ */
+export function shouldIgnoreError(
+  error: { message?: string; file?: string },
+  patterns: string[]
+): boolean {
+  if (patterns.length === 0) return false
+  const msg  = (error.message ?? '').toLowerCase()
+  const file = (error.file ?? '').toLowerCase()
+  return patterns.some(p => {
+    const lower = p.toLowerCase()
+    return msg.includes(lower) || file.includes(lower)
+  })
+}
 
 export async function watchCommand(
-  command: string,
-  options: { provider?: string; model?: string } = {}
+  commands: string[],
+  options: { provider?: string; model?: string; ignorePatterns?: string[] } = {}
 ): Promise<void> {
-  const spinner = ora(`Starting terminal watcher for: ${command}`).start()
-
   const config = await loadConfig()
   if (options.provider) config.brain.provider = options.provider as any
   if (options.model) config.brain.model = options.model
-  // Override the watch terminal command with the one passed on CLI
-  config.watch = { ...config.watch, terminal: command }
+
+  const resolved = resolveWatchCommands(commands, config.watch)
+  const isMulti = resolved.length > 1
+
+  // Merge CLI --ignore patterns with any patterns already in config
+  const cliPatterns = options.ignorePatterns ?? []
+  const configPatterns = config.watch?.ignorePatterns ?? []
+  const allIgnorePatterns = [...new Set([...configPatterns, ...cliPatterns])]
+
+  if (isMulti) {
+    config.watch = { ...config.watch, terminals: resolved, ignorePatterns: allIgnorePatterns }
+  } else {
+    config.watch = { ...config.watch, terminal: resolved[0], ignorePatterns: allIgnorePatterns }
+  }
+
+  const displayLabel = isMulti
+    ? resolved.map(labelFromCommand).join(', ')
+    : resolved[0]
+
+  const spinner = ora(`Starting terminal watcher for: ${displayLabel}`).start()
 
   const uneven = new Uneven(config)
 
   uneven.on('brain-ready', (event: UnevenEvent) => {
     const { provider, model } = event.data as { provider: string; model: string; mode: string }
     spinner.succeed(
-      chalk.green(`✓ Watching: ${command}`) +
+      chalk.green(`✓ Watching ${resolved.length} process${resolved.length > 1 ? 'es' : ''}: ${displayLabel}`) +
       chalk.dim(`  brain: ${brainLabel(provider, model)}`)
     )
+    if (isMulti) {
+      resolved.forEach((cmd, i) => {
+        console.log(chalk.dim(`  [${i + 1}] ${cmd}`))
+      })
+    }
     console.log(chalk.dim('  Press Ctrl+C to stop\n'))
   })
 
   uneven.on('error-detected', (event: UnevenEvent) => {
     const e = event.data as any
-    console.log(chalk.red(`\n  ✗ Error detected: ${e.message ?? e}`))
+    const proc = e.process ? chalk.cyan(`[${e.process}] `) : ''
+    console.log(chalk.red(`\n  ✗ ${proc}Error detected: ${e.message ?? e}`))
     if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
   })
 
   uneven.on('fix-suggested', (event: UnevenEvent) => {
     const s = event.data as any
     const pct = s?.confidence != null ? `${(s.confidence * 100).toFixed(0)}%` : '?%'
-    console.log(chalk.hex('#a8c8ff')(`\n  ⚡ Fix suggested (${pct}): ${s?.explanation ?? ''}`))
+    const proc = s?.process ? chalk.cyan(`[${s.process}] `) : ''
+    console.log(chalk.hex('#a8c8ff')(`\n  ⚡ ${proc}Fix suggested (${pct}): ${s?.explanation ?? ''}`))
   })
 
   uneven.on('fix-applied', (event: UnevenEvent) => {
     const { suggestion } = (event.data as any) ?? {}
     const pct = suggestion?.confidence != null ? `${(suggestion.confidence * 100).toFixed(0)}%` : '?%'
-    console.log(chalk.hex('#00ff8c')(`  ✓ Fix applied (${pct})`))
+    const proc = suggestion?.process ? chalk.cyan(`[${suggestion.process}] `) : ''
+    console.log(chalk.hex('#00ff8c')(`  ✓ ${proc}Fix applied (${pct})`))
     if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
   })
 

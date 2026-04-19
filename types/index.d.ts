@@ -89,6 +89,8 @@ export interface PentesterConfig {
 
 export interface WatchConfig {
   terminal?: string
+  terminals?: string[]
+  ignorePatterns?: string[]
   autoFix?: boolean
   confirmBeforeFix?: boolean
   alertOnly?: boolean
