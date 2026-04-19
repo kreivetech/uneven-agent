@@ -238,6 +238,49 @@ export class GitManager {
     }
   }
 
+  // ── Diff / Review ───────────────────────────────────────────────────────────
+
+  /**
+   * Returns a unified diff suitable for code review.
+   *
+   * Default (no options): staged + unstaged changes vs HEAD (`git diff HEAD`).
+   * `from`: range diff from <ref> to HEAD (`git diff <ref>..HEAD`).
+   * `commit`: single-commit diff (`git show --format='' <hash>`).
+   * `staged`: only staged changes (`git diff --staged`).
+   */
+  async getDiff(options: {
+    from?: string
+    commit?: string
+    staged?: boolean
+  } = {}): Promise<string> {
+    let args: string[]
+    if (options.commit) {
+      args = ['show', '--format=', options.commit]
+    } else if (options.staged) {
+      args = ['diff', '--staged']
+    } else if (options.from) {
+      args = ['diff', `${options.from}..HEAD`]
+    } else {
+      args = ['diff', 'HEAD']
+    }
+    const { stdout } = await this.git(...args)
+    return stdout
+  }
+
+  /**
+   * Returns metadata for a commit (default: HEAD).
+   */
+  async getCommitInfo(ref = 'HEAD'): Promise<{
+    hash: string
+    author: string
+    date: string
+    subject: string
+  }> {
+    const { stdout } = await this.git('log', '-1', '--format=%H|%an|%ai|%s', ref)
+    const [hash, author, date, ...rest] = stdout.trim().split('|')
+    return { hash: hash.trim(), author: author.trim(), date: date.trim(), subject: rest.join('|').trim() }
+  }
+
   // ── Internal ─────────────────────────────────────────────────────────────────
 
   // Arguments are passed as an OS-level array via execFile — no shell expansion,

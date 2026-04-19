@@ -166,6 +166,30 @@ program
     await analyzeCommand({ db: options.db, packageExe: options.packageExe })
   })
 
+// ─── Review ───────────────────────────────────────────────────────────────────
+program
+  .command('review')
+  .description('AI code review over a git diff (Pro)')
+  .option('--from <ref>', 'Review changes from <ref> to HEAD (e.g. HEAD~3, main)')
+  .option('--commit <hash>', 'Review a specific commit')
+  .option('--staged', 'Review only staged changes')
+  .option('-r, --report', 'Save review as Markdown in uneven-reports/reviews/')
+  .option('--context <text>', 'Extra context for the reviewer (PR description, ticket, etc.)')
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (options) => {
+    const { reviewCommand } = await import('./commands/review.js')
+    await reviewCommand({
+      from:     options.from,
+      commit:   options.commit,
+      staged:   options.staged,
+      report:   options.report,
+      context:  options.context,
+      provider: options.provider,
+      model:    options.model,
+    })
+  })
+
 // ─── Pentest ──────────────────────────────────────────────────────────────────
 program
   .command('pentest')
