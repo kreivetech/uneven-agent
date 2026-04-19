@@ -444,7 +444,7 @@ eval(atob('aGVsbG8gd29ybGQ='))
 
 ✅ Free for: personal projects, learning, non-commercial use  
 ❌ Requires license for: commercial production use  
-✅ Converts to Apache 2.0 on 2029-01-01  
+✅ Converts to Apache 2.0 on 2056-04-19  
 
 Read the full [LICENSE](./LICENSE) file.
 

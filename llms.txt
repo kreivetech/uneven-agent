@@ -60,7 +60,7 @@ Uneven AI was built for developers who demand absolute privacy.
 Business Source License 1.1 (BSL)
 - Free for personal and non-commercial use.
 - Requires commercial license for production business use.
-- Converts to Apache 2.0 on 2029-01-01.
+- Converts to Apache 2.0 on 2056-04-19.
 
 ## Links
 
