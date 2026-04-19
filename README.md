@@ -438,6 +438,19 @@ return user?.id ?? null
 eval(atob('aGVsbG8gd29ybGQ='))
 ```
 
+## Disclaimer
+
+Uneven AI uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, SQL queries, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
+
+KR Riley Soluções is **not liable** for:
+
+- Damages caused by incorrect or incomplete AI-generated suggestions
+- Data loss, system failures, or security incidents resulting from automated fixes
+- Misuse of security testing features (pentester, malware scanner) against systems without explicit authorization
+- Any direct, indirect, incidental, or consequential damages arising from the use or inability to use this software
+
+**You are solely responsible** for validating AI outputs and ensuring compliance with applicable laws and regulations before acting on any recommendation produced by Uneven AI.
+
 ## License & Ownership
 
 Uneven AI is proprietary software. All intellectual property rights — including source code, design, architecture, and documentation — are owned exclusively by **KR Riley Soluções**.
