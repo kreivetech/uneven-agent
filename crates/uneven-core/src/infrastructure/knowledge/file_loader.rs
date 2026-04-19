@@ -72,13 +72,6 @@ pub async fn load_file_content(path: &str) -> Result<String, UnevenError> {
 
     let file_path = Path::new(path);
 
-    if !file_path.exists() {
-        return Err(UnevenError::KnowledgeError(format!(
-            "File not found: {}",
-            path
-        )));
-    }
-
     if !FileLoader.is_supported(file_path) {
         return Err(UnevenError::KnowledgeError(format!(
             "File type not supported: {}",

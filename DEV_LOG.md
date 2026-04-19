@@ -5,6 +5,39 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Segunda passagem: knowledge (5 bugs adicionais)
+
+### Contexto
+
+Revisão aprofundada de `crates/uneven-core/src/infrastructure/knowledge` após primeira passagem
+da sessão anterior. Identificados 5 bugs adicionais que escaparam — 1 High, 2 Medium, 2 Low.
+Todos corrigidos nesta sessão.
+
+### Bugs corrigidos
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `indexer.rs:47` | High | `path.is_dir()` chamava `std::fs::metadata()` internamente — segue symlinks. Symlink circular (`a -> ..`) adicionava o mesmo diretório infinitamente à fila BFS. Substituído por `entry.file_type().await?.is_dir()` que lê o tipo do dirent sem dereferênciar o link; symlinks são silenciosamente ignorados |
+| 2 | `indexer.rs:21` | Medium | `index_directory` aceitava `dir_path` com `..` sem validação — qualquer caller podia indexar diretórios fora do escopo esperado. Adicionada guarda `PathBuf::from(dir_path).components().any(Component::ParentDir)` antes de qualquer acesso ao filesystem |
+| 3 | `mod.rs / indexer.rs` | Medium | `IndexedDocument` definido no módulo mas nunca populado — `index_file` descartava o conteúdo lido com `_content` e nenhuma função produzia instâncias reais da struct. `KnowledgeIndexer` refatorado: campo `indexed_count: usize` substituído por `documents: Vec<IndexedDocument>`; `index_file` agora constrói e armazena `IndexedDocument` com `id`, `path`, `content`, `doc_type: "file"` e `metadata` vazio; `get_stats()` computa `total_documents` a partir do vec |
+| 4 | `file_loader.rs:75` | Low | TOCTOU entre `file_path.exists()` e `read_to_string`: arquivo poderia ser deletado na janela entre os dois. Check de `exists()` era redundante — `load_file` já retorna erro descritivo se o arquivo não existe. Removido; ordem agora é: traversal guard → extension check → read |
+| 5 | `file_loader.rs` | Low | Extension check (`is_supported`) ocorria após `exists()`, forçando syscall desnecessária para arquivos com extensão inválida. Com remoção do bug 4, a ordem correta passou a ser traversal guard → extension check → read |
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/knowledge/indexer.rs
+crates/uneven-core/src/infrastructure/knowledge/file_loader.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado. Revisão manual: `use super::IndexedDocument` válido
+(definido em `mod.rs`), `entry.file_type().await` disponível no `DirEntry` do tokio,
+`Component::ParentDir` importado via `std::path::Component`.
+
+---
+
 ## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/agent e knowledge
 
 ### Contexto
