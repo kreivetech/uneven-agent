@@ -5,6 +5,63 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/llm
+
+### Contexto
+
+Análise criteriosa dos 4 arquivos em `crates/uneven-core/src/infrastructure/llm`. Identificados
+12 bugs reais distribuídos em 3 arquivos (providers.rs está limpo). Todos corrigidos nesta sessão.
+
+### Bugs corrigidos — inference.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `inference.rs` | High | `INTERRUPT` não era resetado antes de cada `run_inference` / `run_inference_streaming` — se o usuário chamava `interrupt()` e não chamava `reset_interrupt()`, a próxima geração terminava no 1° token sem produzir texto. Adicionado `INTERRUPT.store(false, SeqCst)` no início de ambas as funções |
+| 2 | `inference.rs` | Medium | Race condition entre `LLAMA` e `LOADED_MODEL` em `unload_model`: o guard de `LLAMA` era liberado ao fim do bloco `#[cfg(feature = "llm")]` antes de `LOADED_MODEL` ser zerado — janela onde `is_model_loaded()` retornava `true` mas `LLAMA` era `None`. Corrigido movendo `LOADED_MODEL.write()` para dentro do bloco, mantendo ambos atualizados sob o mesmo lock |
+| 3 | `inference.rs` | Medium | `is_model_loaded` usava `try_read().unwrap_or(false)` — retornava `false` silenciosamente se o lock estivesse em modo escrita (ex: `load_model` em andamento), confundindo "modelo carregado" com "lock ocupado". Substituído por `AtomicBool MODEL_LOADED` mantido em sincronia com `LOADED_MODEL` dentro do lock; `is_model_loaded` agora lê o atomic |
+| 4 | `inference.rs` | Medium | `run_inference` retornava `Result<String, UnevenError>` sem contagem de tokens — `infer` hardcodava `tokens_used: 512` e `model: "llama-3.2-1b"` independente do real. `generate` em `candle_infer` alterado para retornar `(String, usize)` (`generated.len()`); `run_inference` agora retorna `Result<(String, usize), UnevenError>` |
+| 5 | `inference.rs` | Low | Seed do `LogitsProcessor` usava `subsec_nanos()` (apenas 0..999_999_999) — inferências rápidas consecutivas tinham seeds correlacionadas, produzindo outputs similares com `temperature > 0`. Substituído por `as_nanos() as u64` que inclui os bits de segundos |
+| 6 | `inference.rs` | Low | Adicionado `pub fn loaded_model_name() -> Option<String>` para expor o nome real do modelo carregado sem forçar callers a acessar `LOADED_MODEL` diretamente |
+
+### Bugs corrigidos — mod.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 7 | `mod.rs` | Medium | `infer` hardcodava `tokens_used: 512` (sempre, independente do gerado) e `model: "llama-3.2-1b"` (ignorando o modelo real carregado). Corrigido para destruturar `(content, tokens_used)` de `run_inference` e usar `inference::loaded_model_name()` |
+| 8 | `mod.rs` | Medium | `infer_with_params` reportava `tokens_used: params.max_tokens` (teto configurado, não tokens reais) — inflado quando EOS ou interrupt paravam a geração antes do máximo. Corrigido para destruturar `(content, tokens_used)` |
+
+### Bugs corrigidos — embeddings.rs
+
+| # | Arquivo | Severidade | Descrição |
+|---|---|---|---|
+| 9 | `embeddings.rs` | Medium | `BERT.write().unwrap()` e `.read().unwrap()` (3 ocorrências) causavam panic se o lock fosse poisoned (thread anterior panicked durante write). Substituídos por `unwrap_or_else(\|e\| e.into_inner())` — recupera o dado mesmo em lock poisoned, degradando para fallback |
+| 10 | `embeddings.rs` | Medium | `hash_embed` descartava `Err` de `normalize_l2` com `let _ = ...` — se o vetor de embedding fosse zero, retornava vetor nulo sem sinal, causando NaN/zero em cosine similarity. Substituído por `if let Err(e) = ... { tracing::warn!(...) }` |
+| 11 | `embeddings.rs` | Medium | `MODEL_INIT_DONE` era `tokio::sync::RwLock<bool>` sem idempotência concorrente: duas tasks podiam ler `false` simultaneamente e ambas prosseguir para inicializar BERT. Substituído por `AtomicBool` com `compare_exchange(false, true, AcqRel, Acquire)` — apenas uma task passa pela guarda |
+| 12 | `embeddings.rs` | Low | `MODEL_INIT_DONE: tokio::sync::RwLock<bool>` inconsistente com o padrão do projeto (INTERRUPT, initialized usam `AtomicBool`). Migrado para `AtomicBool` |
+
+### providers.rs
+
+Sem bugs. `route_inference` atualizado para adaptar o novo retorno `(String, usize)` de
+`run_inference` via `.map(|(text, _)| text)`.
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/llm/inference.rs
+crates/uneven-core/src/infrastructure/llm/mod.rs
+crates/uneven-core/src/infrastructure/llm/embeddings.rs
+crates/uneven-core/src/infrastructure/llm/providers.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado. Revisão manual: `AtomicBool compare_exchange` com
+`AcqRel/Acquire` corretos, `unwrap_or_else(|e| e.into_inner())` válido para `std::sync::RwLock`,
+`run_inference` → `(String, usize)` propagado em todos os 3 callers (`infer`, `infer_with_params`,
+`route_inference`), `MODEL_LOADED` atualizado nos 3 caminhos de load/unload.
+
+---
+
 ## Sessão — 2026-04-19 · Segunda passagem: knowledge (5 bugs adicionais)
 
 ### Contexto

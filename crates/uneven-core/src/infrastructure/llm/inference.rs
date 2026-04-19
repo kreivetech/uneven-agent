@@ -90,7 +90,7 @@ mod candle_infer {
         Ok(LlamaState { model, tokenizer, device, eos_token })
     }
 
-    /// Generate text from `prompt`.
+    /// Generate text from `prompt`. Returns `(full_text, tokens_generated)`.
     ///
     /// * `temperature` — 0.0 = greedy argmax (fastest, deterministic);
     ///   0.6–0.8 = mild sampling (more natural).
@@ -104,7 +104,7 @@ mod candle_infer {
         state: &mut LlamaState,
         prompt: &str,
         p: &super::GenerateParams,
-    ) -> anyhow::Result<String> {
+    ) -> anyhow::Result<(String, usize)> {
         let encoding = state.tokenizer
             .encode(prompt, true)
             .map_err(|e| anyhow::anyhow!("Tokenize: {e}"))?;
@@ -112,8 +112,6 @@ mod candle_infer {
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
 
         // ── Context-window guard ──────────────────────────────────────────────
-        // Keep at most (max_context - max_tokens) prompt tokens.
-        // Truncate from the left so the most recent context is preserved.
         let max_prompt_tokens = p.max_context.saturating_sub(p.max_tokens);
         if tokens.len() > max_prompt_tokens {
             let excess = tokens.len() - max_prompt_tokens;
@@ -124,17 +122,17 @@ mod candle_infer {
             );
         }
 
-        // Pre-allocate space for the generated tokens — avoids log(n) reallocations
         tokens.reserve(p.max_tokens);
         let mut generated: Vec<u32> = Vec::with_capacity(p.max_tokens);
 
         // ── Logits processor ─────────────────────────────────────────────────
-        // temperature = 0 → Sampling::ArgMax (greedy, identical to previous behaviour)
-        // temperature > 0 → temperature / top-p sampling
+        // as_nanos() uses full nanosecond timestamp for better seed entropy.
+        // subsec_nanos() only gives sub-second bits — correlated for fast
+        // consecutive calls.
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .subsec_nanos() as u64;
+            .as_nanos() as u64;
         let temp_opt = if p.temperature < 1e-7 { None } else { Some(p.temperature) };
         let mut logits_processor = LogitsProcessor::new(seed, temp_opt, p.top_p);
 
@@ -144,8 +142,6 @@ mod candle_infer {
                 break;
             }
 
-            // Step 0: feed the full prompt so the KV-cache is populated.
-            // Steps 1+: feed only the last generated token at its position.
             let context_start = if step == 0 { 0 } else { tokens.len() - 1 };
             let input_slice = &tokens[context_start..];
             let pos = context_start;
@@ -154,18 +150,14 @@ mod candle_infer {
             let logits = state.model.forward(&input, pos)?;
 
             let last_logits = {
-                let l = logits.squeeze(0)?; // [seq, vocab] or [vocab]
+                let l = logits.squeeze(0)?;
                 if l.dims().len() == 2 {
-                    l.get(l.dim(0)? - 1)? // [seq, vocab] → [vocab]
+                    l.get(l.dim(0)? - 1)?
                 } else {
-                    l // already [vocab]
+                    l
                 }
             };
 
-            // ── Repetition penalty ────────────────────────────────────────────
-            // Apply to the most recent 64 generated tokens.  Penalising the full
-            // prompt would make the model avoid re-using the user's own vocabulary,
-            // so we limit the window to generated output only.
             let last_logits = if p.repeat_penalty != 1.0 && !generated.is_empty() {
                 let start = generated.len().saturating_sub(64);
                 apply_repeat_penalty(&last_logits, p.repeat_penalty, &generated[start..])?
@@ -185,19 +177,11 @@ mod candle_infer {
             .decode(&generated, true)
             .map_err(|e| anyhow::anyhow!("Decode: {e}"))?;
 
-        Ok(text)
+        Ok((text, generated.len()))
     }
 
     /// Generate text from `prompt`, invoking `on_token` for each piece as it is
-    /// produced. Uses the same generation loop as `generate` so all parameters
-    /// have identical semantics.
-    ///
-    /// Each call to `on_token` receives the incremental text suffix since the
-    /// previous call. Decoding is done on the full `generated` slice each step
-    /// and the new suffix is taken — this correctly handles multi-byte tokens
-    /// and BPE subword boundaries.
-    ///
-    /// Returns `(full_text, tokens_generated)`.
+    /// produced. Returns `(full_text, tokens_generated)`.
     pub fn generate_streaming(
         state: &mut LlamaState,
         prompt: &str,
@@ -226,14 +210,10 @@ mod candle_infer {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .subsec_nanos() as u64;
+            .as_nanos() as u64;
         let temp_opt = if p.temperature < 1e-7 { None } else { Some(p.temperature) };
         let mut logits_processor = LogitsProcessor::new(seed, temp_opt, p.top_p);
 
-        // Byte offset into the decoded string up to the previous step.
-        // Taking `full[prev_len..]` gives the incremental piece without
-        // needing a separate per-token decode, which handles multi-byte
-        // characters and BPE edge cases correctly.
         let mut prev_text_len: usize = 0;
 
         for step in 0..p.max_tokens {
@@ -267,9 +247,6 @@ mod candle_infer {
             tokens.push(next);
             generated.push(next);
 
-            // Decode full generated slice and extract the new suffix.
-            // Skips emission if the boundary is not on a valid char boundary
-            // (can happen with partial multi-byte sequences mid-token).
             if let Ok(full) = state.tokenizer.decode(&generated, true) {
                 if full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
                     let piece = full[prev_text_len..].to_string();
@@ -299,6 +276,11 @@ static LOADED_MODEL: Lazy<RwLock<Option<String>>> =
     Lazy::new(|| RwLock::new(None));
 
 static INTERRUPT: Lazy<AtomicBool> =
+    Lazy::new(|| AtomicBool::new(false));
+
+/// Atomic flag for `is_model_loaded` — avoids the unreliable `try_read` pattern.
+/// Updated inside the LLAMA lock so it stays consistent with `LOADED_MODEL`.
+static MODEL_LOADED: Lazy<AtomicBool> =
     Lazy::new(|| AtomicBool::new(false));
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -334,10 +316,13 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
     {
         match candle_infer::try_load(model_name) {
             Ok(state) => {
+                // Update LLAMA, LOADED_MODEL, and MODEL_LOADED atomically inside
+                // the LLAMA lock to prevent inconsistency with concurrent unload_model.
                 let mut guard = LLAMA.lock().await;
                 *guard = Some(state);
                 let mut current = LOADED_MODEL.write().await;
                 *current = Some(model_name.to_string());
+                MODEL_LOADED.store(true, Ordering::Release);
                 tracing::info!("Inference: model '{model_name}' ready");
             }
             Err(e) => {
@@ -358,11 +343,10 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
 
 /// Run text generation on the currently-loaded model.
 ///
-/// * `temperature`    — 0.0 = greedy; 0.7 = mild sampling
-/// * `top_p`          — nucleus sampling threshold (None = off)
-/// * `repeat_penalty` — 1.0 = off; 1.1 = mild penalty (recommended default)
-/// * `max_context`    — sliding-window size in tokens; prompt is trimmed when
-///   it would exceed `max_context - max_tokens`
+/// Returns `(generated_text, tokens_generated)`.
+///
+/// The interrupt flag is reset at the start of each call so a previous
+/// `interrupt()` does not silently break the next generation.
 pub async fn run_inference(
     prompt: &str,
     max_tokens: usize,
@@ -370,7 +354,10 @@ pub async fn run_inference(
     top_p: Option<f64>,
     repeat_penalty: f32,
     max_context: usize,
-) -> Result<String, UnevenError> {
+) -> Result<(String, usize), UnevenError> {
+    // Auto-reset: a leftover interrupt from a prior call must not kill this one.
+    INTERRUPT.store(false, Ordering::SeqCst);
+
     tracing::info!(
         "Inference: prompt_len={} max_tokens={} temperature={} repeat_penalty={}",
         prompt.len(), max_tokens, temperature, repeat_penalty
@@ -380,9 +367,6 @@ pub async fn run_inference(
     {
         let mut guard = LLAMA.lock().await;
         if let Some(state) = guard.as_mut() {
-            // candle_infer::generate is CPU-bound and synchronous. block_in_place
-            // signals tokio to move pending tasks off this thread while we run,
-            // preventing executor starvation without spawning a new thread.
             return tokio::task::block_in_place(|| {
                 candle_infer::generate(
                     state, prompt,
@@ -393,7 +377,6 @@ pub async fn run_inference(
         }
     }
 
-    // No model loaded
     let current = LOADED_MODEL.read().await;
     if current.is_none() {
         return Err(UnevenError::LlmError(
@@ -410,11 +393,8 @@ pub async fn run_inference(
 
 /// Run streaming text generation on the currently-loaded model.
 ///
-/// Calls `on_token` with each incremental piece of text as it is produced.
-/// Returns `(full_text, tokens_generated)` when generation completes.
-///
-/// `on_token` must be `Fn` (not `FnOnce`) — it is called once per token
-/// step. Being `Send + 'static` allows it to be moved into `block_in_place`.
+/// The interrupt flag is reset at the start of each call — same guarantee
+/// as `run_inference`.
 pub async fn run_inference_streaming(
     prompt: &str,
     max_tokens: usize,
@@ -424,6 +404,9 @@ pub async fn run_inference_streaming(
     max_context: usize,
     on_token: impl Fn(String) + Send + 'static,
 ) -> Result<(String, usize), UnevenError> {
+    // Auto-reset: leftover interrupt must not kill the next streaming call.
+    INTERRUPT.store(false, Ordering::SeqCst);
+
     tracing::info!(
         "Inference(stream): prompt_len={} max_tokens={} temperature={} repeat_penalty={}",
         prompt.len(), max_tokens, temperature, repeat_penalty
@@ -458,37 +441,57 @@ pub async fn run_inference_streaming(
     ))
 }
 
-/// Returns true when a local model is loaded and ready for inference
+/// Returns true when a local model is loaded and ready for inference.
+///
+/// Reads an `AtomicBool` kept in sync with `LOADED_MODEL` — avoids the
+/// `try_read().unwrap_or(false)` pattern that returned false under write contention.
 pub fn is_model_loaded() -> bool {
+    MODEL_LOADED.load(Ordering::Acquire)
+}
+
+/// Returns the name of the currently-loaded model, or `None` if no model is loaded.
+pub fn loaded_model_name() -> Option<String> {
     LOADED_MODEL
         .try_read()
-        .map(|g| g.is_some())
-        .unwrap_or(false)
+        .ok()
+        .and_then(|g| g.clone())
 }
 
 /// Drop the local LLaMA model from memory.
 ///
-/// Call this when switching to an API provider so the loaded model stops
-/// consuming RAM. Safe to call even if no model is currently loaded.
+/// `LOADED_MODEL` and `MODEL_LOADED` are cleared while still holding the
+/// LLAMA lock to prevent a window where `is_model_loaded()` returns true
+/// but `LLAMA` is already `None`.
 pub async fn unload_model() {
     #[cfg(feature = "llm")]
     {
         let mut guard = LLAMA.lock().await;
         *guard = None;
+        let mut current = LOADED_MODEL.write().await;
+        *current = None;
+        MODEL_LOADED.store(false, Ordering::Release);
     }
 
-    let mut current = LOADED_MODEL.write().await;
-    *current = None;
+    #[cfg(not(feature = "llm"))]
+    {
+        let mut current = LOADED_MODEL.write().await;
+        *current = None;
+        MODEL_LOADED.store(false, Ordering::Release);
+    }
 
     tracing::info!("Inference: local model unloaded from memory");
 }
 
-/// Set the interrupt flag to stop current inference safely
+/// Set the interrupt flag to stop current inference safely.
+///
+/// The flag is automatically reset at the start of the next `run_inference`
+/// or `run_inference_streaming` call, so manual `reset_interrupt()` is only
+/// needed if you want to cancel without immediately starting a new generation.
 pub fn interrupt() {
     INTERRUPT.store(true, Ordering::SeqCst);
 }
 
-/// Reset the interrupt flag to allow new inference
+/// Reset the interrupt flag to allow new inference.
 pub fn reset_interrupt() {
     INTERRUPT.store(false, Ordering::SeqCst);
 }

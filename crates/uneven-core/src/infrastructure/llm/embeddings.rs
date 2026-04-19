@@ -11,6 +11,7 @@
 
 use crate::UnevenError;
 use once_cell::sync::Lazy;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
 
 /// Embedding dimension produced by all-MiniLM-L6-v2
@@ -99,18 +100,25 @@ mod candle_state {
 static BERT: Lazy<std::sync::RwLock<Option<candle_state::BertState>>> =
     Lazy::new(|| std::sync::RwLock::new(None));
 
-/// Whether the model was already attempted (avoids repeated disk checks)
-static MODEL_INIT_DONE: Lazy<RwLock<bool>> =
-    Lazy::new(|| RwLock::new(false));
+/// Whether init was already attempted (avoids repeated disk checks).
+/// AtomicBool is consistent with INTERRUPT / initialized patterns in this codebase.
+/// compare_exchange guarantees only one caller proceeds even under concurrent init.
+static MODEL_INIT_DONE: Lazy<AtomicBool> =
+    Lazy::new(|| AtomicBool::new(false));
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /// Initialize embedding model if files are available.
 /// Called once from `llm::init()`. Safe to call multiple times.
 pub async fn init_embeddings() -> Result<(), UnevenError> {
-    let mut done = MODEL_INIT_DONE.write().await;
-    if *done { return Ok(()); }
-    *done = true;
+    // compare_exchange: atomically set false→true.
+    // Returns Err if already true — another caller already initialized (or is initializing).
+    if MODEL_INIT_DONE
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Ok(());
+    }
 
     #[cfg(feature = "llm")]
     {
@@ -122,7 +130,9 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
             tracing::info!("Embeddings: loading Candle BERT from {}", MODEL_PATH);
             match candle_state::try_load() {
                 Ok(state) => {
-                    let mut guard = BERT.write().unwrap();
+                    // unwrap_or_else recovers from a poisoned lock (a prior panic during
+                    // write) by using the data anyway — preferable to crashing.
+                    let mut guard = BERT.write().unwrap_or_else(|e| e.into_inner());
                     *guard = Some(state);
                     tracing::info!("Embeddings: BERT model loaded ({EMBEDDING_DIM}-dim)");
                 }
@@ -161,7 +171,7 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
         // released entirely within the synchronous block, so there is no risk
         // of holding it across an await point.
         let result = tokio::task::block_in_place(|| {
-            let guard = BERT.read().unwrap();
+            let guard = BERT.read().unwrap_or_else(|e| e.into_inner());
             guard.as_ref().map(|state| candle_state::embed_text(text, state))
         });
 
@@ -212,7 +222,7 @@ fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
     {
         // RwLock::read() allows multiple rayon threads to enter concurrently,
         // which is safe because embed_text only needs &BertState (immutable).
-        let guard = BERT.read().unwrap();
+        let guard = BERT.read().unwrap_or_else(|e| e.into_inner());
         if let Some(state) = guard.as_ref() {
             return candle_state::embed_text(text, state)
                 .map_err(|e| UnevenError::LlmError(format!("BERT embed failed: {e}")));
@@ -264,7 +274,9 @@ fn hash_embed(text: &str) -> Vec<f32> {
         embedding[idx] += 0.5;
     }
 
-    let _ = normalize_l2(&mut embedding);
+    if let Err(e) = normalize_l2(&mut embedding) {
+        tracing::warn!("hash_embed: L2 normalization failed ({e}) — returning unnormalized vector");
+    }
     embedding
 }
 

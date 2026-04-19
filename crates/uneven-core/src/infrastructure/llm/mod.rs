@@ -97,7 +97,7 @@ pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError>
 pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     tracing::info!("Running LLM inference (prompt len={})", prompt.len());
 
-    let content = inference::run_inference(
+    let (content, tokens_used) = inference::run_inference(
         prompt,
         512,
         0.0,        // greedy — deterministic
@@ -106,11 +106,10 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
         2048,       // 2 k context window
     ).await?;
 
-    Ok(LlmResponse {
-        content,
-        tokens_used: 512,
-        model: "llama-3.2-1b".to_string(),
-    })
+    let model = inference::loaded_model_name()
+        .unwrap_or_else(|| "local".to_string());
+
+    Ok(LlmResponse { content, tokens_used, model })
 }
 
 /// Run inference with custom parameters.
@@ -138,7 +137,7 @@ pub async fn infer_with_params(
         Err(e) => return Err(e),
     }
 
-    let content = inference::run_inference(
+    let (content, tokens_used) = inference::run_inference(
         prompt, params.max_tokens,
         params.temperature, None,
         params.repeat_penalty, params.max_context,
@@ -146,7 +145,7 @@ pub async fn infer_with_params(
 
     Ok(LlmResponse {
         content,
-        tokens_used: params.max_tokens,
+        tokens_used,
         model: params.model.clone(),
     })
 }

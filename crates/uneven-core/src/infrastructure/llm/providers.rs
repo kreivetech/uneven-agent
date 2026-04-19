@@ -76,6 +76,7 @@ pub async fn route_inference(
                 prompt, max_tokens,
                 0.0, None, 1.1, 2048,
             ).await
+            .map(|(text, _)| text)
         }
         Provider::OpenAi => {
             Err(UnevenError::LlmError(
