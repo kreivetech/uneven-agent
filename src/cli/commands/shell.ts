@@ -40,6 +40,7 @@ const HINTS: Partial<Record<ShellAction, string>> = {
   review:  'Review done. Use "watch" to catch live errors or "undo" to revert the last fix.',
   docs:    'Tip: use --out docs/<file>.md via CLI to save output to a file.',
   undo:    'Fix reverted. The code is back to its previous state.',
+  askf:    'Done. Use "undo" to revert if needed.',
   log:     '',
   ask:     '',
 }
@@ -130,6 +131,13 @@ async function execute(intent: ClassifiedIntent): Promise<void> {
       break
     }
 
+    case 'askf': {
+      const task = intent.args.task as string
+      console.log(D('\n  ↳ Working on it…\n'))
+      await spawnSubcommand(['askf', task])
+      break
+    }
+
     case 'ask': {
       const question = intent.args.question as string
       console.log(D('\n  ↳ Looking up context…\n'))
@@ -180,6 +188,7 @@ function printShellHelp(): void {
   console.log(w('"explain src/app.ts"',      'Explain a file in plain English'))
   console.log(w('"review my last commit"',   'AI code review of the latest commit'))
   console.log(w('"docs src/utils.ts"',       'Generate Markdown API documentation'))
+  console.log(w('"create a login endpoint"',  'Create or edit files for a given task'))
   console.log(w('"<any question>"',          'Ask anything about the project'))
   console.log(w('"log"',                     'Show Uneven activity history'))
   console.log(w('"undo"',                    'Revert the last fix that was applied'))

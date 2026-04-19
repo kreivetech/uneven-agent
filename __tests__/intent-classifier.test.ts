@@ -194,6 +194,26 @@ describe('classifyIntent — ask', () => {
   })
 })
 
+// ─── classifyIntent — askf ────────────────────────────────────────────────────
+
+describe('classifyIntent — askf', () => {
+  it('matches "cria um endpoint de login"',      () => expect(classifyIntent('cria um endpoint de login').action).toBe('askf'))
+  it('matches "escreve um componente Button"',   () => expect(classifyIntent('escreve um componente Button').action).toBe('askf'))
+  it('matches "implementa a função de hash"',    () => expect(classifyIntent('implementa a função de hash').action).toBe('askf'))
+  it('matches "create a login route"',           () => expect(classifyIntent('create a login route').action).toBe('askf'))
+  it('matches "write a Button component"',       () => expect(classifyIntent('write a Button component').action).toBe('askf'))
+  it('matches "implement the hash function"',    () => expect(classifyIntent('implement the hash function').action).toBe('askf'))
+  it('matches "generate a JWT middleware"',      () => expect(classifyIntent('generate a JWT middleware').action).toBe('askf'))
+  it('matches "adiciona validação no formulário"', () => expect(classifyIntent('adiciona validação no formulário').action).toBe('askf'))
+
+  it('preserves the full task in args.task', () => {
+    const task = 'create an auth middleware with JWT'
+    const result = classifyIntent(task)
+    expect(result.action).toBe('askf')
+    expect(result.args.task).toBe(task)
+  })
+})
+
 // ─── classifyIntent — unknown ─────────────────────────────────────────────────
 
 describe('classifyIntent — unknown', () => {

@@ -10,7 +10,7 @@
  */
 
 export type ShellAction =
-  | 'index' | 'scan'  | 'watch'   | 'ask'
+  | 'index' | 'scan'  | 'watch'   | 'ask'  | 'askf'
   | 'explain' | 'review' | 'docs'
   | 'log' | 'undo' | 'help' | 'exit' | 'unknown'
 
@@ -84,7 +84,7 @@ export function classifyIntent(raw: string): ClassifiedIntent {
   }
 
   // ── log ────────────────────────────────────────────────────────────────────
-  if (hasAny(low, ['log', 'histórico', 'historico', 'atividade', 'ações', 'acoes']) ||
+  if (/\blog\b/.test(low) || hasAny(low, ['histórico', 'historico', 'atividade', 'ações', 'acoes']) ||
       /o que (você|voce) fez/i.test(low)) {
     return { action: 'log', args: {}, confidence: 'high' }
   }
@@ -143,6 +143,13 @@ export function classifyIntent(raw: string): ClassifiedIntent {
       args: { ...(file ? { file } : {}) },
       confidence: file ? 'high' : 'low',
     }
+  }
+
+  // ── askf — create / edit files ────────────────────────────────────────────
+  if (hasAny(low, ['cria ', 'crie ', 'escreve ', 'escreva ', 'gera o código', 'gera codigo',
+                   'implementa ', 'implemente ', 'adiciona ', 'adicione ',
+                   'create ', 'write ', 'generate ', 'implement ', 'add '])) {
+    return { action: 'askf', args: { task: input }, confidence: 'high' }
   }
 
   // ── ask — generic question ─────────────────────────────────────────────────
