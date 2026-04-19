@@ -17,7 +17,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | F1 | `watch` multi-processo: `uneven-ai watch "npm run dev" "npm run worker"` — args variádicos, um `ProcessWatcher` por comando, eventos rotulados por processo | Médio | ✅ implementado em 2026-04-19 |
 | F2 | Expandir portas do scan gratuito: adicionar 27017 (MongoDB), 5672 (RabbitMQ), 9200 (Elasticsearch) ao `COMMON_PORTS` do `port_scanner.rs` | Baixo | ✅ implementado em 2026-04-19 |
 | F3 | `watch` suprimir padrões: flag `--ignore "pattern"` para marcar erros como conhecidos e o watcher parar de sinalizá-los | Médio | ✅ implementado em 2026-04-19 |
-| F4 | `ask` com histórico de sessão: perguntas encadeadas sem repetir contexto | Médio | Pendente |
+| F4 | `ask` com histórico de sessão: perguntas encadeadas sem repetir contexto | Médio | ✅ implementado em 2026-04-19 |
 
 ### Pro — valor alto
 
@@ -33,6 +33,68 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
 | L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · F4: Chat — conversa multi-turn com histórico
+
+### Contexto
+
+Proposta F4 do backlog: permitir perguntas encadeadas sem repetir contexto. Implementado
+como novo comando `uneven-ai chat` com REPL interativo em vez de modificar o `ask` (que
+mantém sua semântica de one-shot). O histórico fica em memória durante a sessão de chat.
+
+### Interface
+
+```bash
+uneven-ai chat
+uneven-ai chat --provider openai --model gpt-4o
+```
+
+```
+  ┌──────────────────────────────────────────────────────┐
+  │  Uneven AI — Chat Mode                               │
+  │  brain: claude / claude-sonnet-4-6                   │
+  │  Type your question. 'exit' or Ctrl+C to quit.       │
+  └──────────────────────────────────────────────────────┘
+
+  You › What does engine.ts do?
+  ┌─ Response
+  │  ...
+  └─ Done  turn 1 · 8 turns until oldest context drops
+
+  You › How does the watch() method work specifically?
+  ┌─ Response
+  │  Building on what I explained about the engine...
+  └─ Done  turn 2 · 6 turns until oldest context drops
+```
+
+### Comportamento
+
+- Janela deslizante de `MAX_HISTORY_TURNS = 10` turns (5 pares user/assistant)
+- Quando a janela está cheia, os turnos mais antigos são descartados
+- O hint na linha `└─ Done` mostra quantos turnos restam antes do drop
+- `exit` / `quit` / Ctrl+C encerram o chat limpo (guardian + readline fechados)
+- Ctrl+D (EOF) também encerra sem mensagem de erro
+
+### Mudanças técnicas
+
+- `src/cli/commands/chat.ts` (novo) — REPL, `ConversationTurn`, `MAX_HISTORY_TURNS`,
+  `buildConversationContext` (exportada para testes)
+- `src/cli/index.ts` — comando `chat` registrado antes do `ask`
+- `src/application/orchestration/engine.ts` — `ask()` recebe terceiro parâmetro opcional
+  `history: Array<{role, content}>` (default `[]`); histórico injetado no prompt como
+  seção `## CONVERSATION HISTORY` entre o RAG context e a pergunta atual
+
+### Testes
+
+`__tests__/chat-history.test.ts` — 7 testes cobrindo `buildConversationContext`:
+history vazia, turn único, turns alternados, ordem preservada, header único,
+conteúdo com newlines; + 1 teste de invariante do `MAX_HISTORY_TURNS` (even number)
+
+### Verificação
+
+`npm test` — 203/203 ✅ · `npx tsc --noEmit` — zero erros ✅
 
 ---
 
