@@ -19,7 +19,8 @@ import { readFileSync }    from 'fs'
 import { join, dirname }   from 'path'
 import { fileURLToPath }   from 'url'
 import chalk               from 'chalk'
-import { classifyIntent, type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
+import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
+import { classify, type BrainTurn }                from '../shell/brain-classifier.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
@@ -266,6 +267,10 @@ export async function shellCommand(): Promise<void> {
 
   printWelcome()
 
+  // Short rolling history sent to the brain for context (last 3 exchanges = 6 turns).
+  const history: BrainTurn[] = []
+  const MAX_HISTORY = 6
+
   while (true) {
     // Fresh readline each iteration so stdin is free for child processes between prompts.
     const rl = createInterface({ input: process.stdin, output: process.stdout })
@@ -284,11 +289,21 @@ export async function shellCommand(): Promise<void> {
     input = input.trim()
     if (!input) continue
 
-    const intent = classifyIntent(input)
+    const { intent, message } = await classify(input, history)
+
+    // Update history before execution so the brain has context for the next turn.
+    history.push({ role: 'user', content: input })
+    if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
 
     if (intent.action === 'exit') {
       console.log(D('\n  Goodbye!\n'))
       break
+    }
+
+    // Print brain's conversational reply when available; skip if it's just a hint repeat.
+    if (message) {
+      console.log('')
+      console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
     }
 
     await execute(intent)
