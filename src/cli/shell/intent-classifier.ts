@@ -94,6 +94,27 @@ export function classifyIntent(raw: string): ClassifiedIntent {
     return { action: 'undo', args: {}, confidence: 'high' }
   }
 
+  // ── docs — checked before askf so "generate docs" doesn't hit creation verbs
+  if (hasAny(low, ['docs', 'documenta', 'gera doc', 'generate doc', 'documentação', 'documentacao', 'documentar'])) {
+    const file = extractFilePath(input)
+    return {
+      action: 'docs',
+      args: { ...(file ? { file } : {}) },
+      confidence: 'high',
+    }
+  }
+
+  // ── askf — creation verbs checked before index to avoid collision ──────────
+  // e.g. "faça um index.ts que inicie um servidor" must not hit the index branch
+  if (hasAny(low, [
+    'cria ', 'crie ', 'escreve ', 'escreva ', 'gera o código', 'gera codigo',
+    'implementa ', 'implemente ', 'adiciona ', 'adicione ',
+    'faça ', 'faz um', 'faz uma', 'desenvolve ', 'desenvolva ', 'constrói ', 'construa ',
+    'create ', 'write ', 'generate ', 'implement ', 'add ', 'build ', 'make ',
+  ])) {
+    return { action: 'askf', args: { task: input }, confidence: 'high' }
+  }
+
   // ── index ──────────────────────────────────────────────────────────────────
   if (hasAny(low, ['index', 'indexa', 'reindexar', 'aprende', 'ler meu', 'lê meu', 'leia meu', 'indexar'])) {
     return { action: 'index', args: {}, confidence: 'high' }
@@ -125,16 +146,6 @@ export function classifyIntent(raw: string): ClassifiedIntent {
     }
   }
 
-  // ── docs ───────────────────────────────────────────────────────────────────
-  if (hasAny(low, ['docs', 'documenta', 'gera doc', 'generate doc', 'documentação', 'documentacao', 'documentar'])) {
-    const file = extractFilePath(input)
-    return {
-      action: 'docs',
-      args: { ...(file ? { file } : {}) },
-      confidence: 'high',
-    }
-  }
-
   // ── explain — explicit keyword OR file path present ────────────────────────
   const file = extractFilePath(input)
   if (file || hasAny(low, ['explica', 'explain', 'o que faz', 'o que é o arquivo', 'what does', 'me explica'])) {
@@ -143,13 +154,6 @@ export function classifyIntent(raw: string): ClassifiedIntent {
       args: { ...(file ? { file } : {}) },
       confidence: file ? 'high' : 'low',
     }
-  }
-
-  // ── askf — create / edit files ────────────────────────────────────────────
-  if (hasAny(low, ['cria ', 'crie ', 'escreve ', 'escreva ', 'gera o código', 'gera codigo',
-                   'implementa ', 'implemente ', 'adiciona ', 'adicione ',
-                   'create ', 'write ', 'generate ', 'implement ', 'add '])) {
-    return { action: 'askf', args: { task: input }, confidence: 'high' }
   }
 
   // ── ask — generic question ─────────────────────────────────────────────────

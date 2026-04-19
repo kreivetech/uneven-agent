@@ -205,6 +205,10 @@ describe('classifyIntent — askf', () => {
   it('matches "implement the hash function"',    () => expect(classifyIntent('implement the hash function').action).toBe('askf'))
   it('matches "generate a JWT middleware"',      () => expect(classifyIntent('generate a JWT middleware').action).toBe('askf'))
   it('matches "adiciona validação no formulário"', () => expect(classifyIntent('adiciona validação no formulário').action).toBe('askf'))
+  it('matches "faça um index que inicie um servidor node"', () => expect(classifyIntent('faça um index que inicie um servidor node').action).toBe('askf'))
+  it('matches "build a REST API"',               () => expect(classifyIntent('build a REST API').action).toBe('askf'))
+  it('matches "make a config loader"',           () => expect(classifyIntent('make a config loader').action).toBe('askf'))
+  it('does not collide with index command',      () => expect(classifyIntent('index my project').action).toBe('index'))
 
   it('preserves the full task in args.task', () => {
     const task = 'create an auth middleware with JWT'
