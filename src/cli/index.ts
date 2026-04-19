@@ -386,8 +386,12 @@ const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
 // opts.help is either true (flag passed) or undefined (not passed) — never
 // false — so the previous third condition (!hasCommand && opts.help !== false)
 // was always equivalent to !hasCommand, duplicating the second condition.
-if (opts.help || !hasCommand) {
+if (opts.help) {
   printHelp()
+} else if (!hasCommand) {
+  // No subcommand → open interactive shell mode
+  const { shellCommand } = await import('./commands/shell.js')
+  await shellCommand()
 }
 
 // ─── Help ─────────────────────────────────────────────────────────────────────
@@ -471,6 +475,8 @@ function printHelp(): void {
   // Footer hint
   console.log(D('  Run') + ' ' + A('uneven <command> --help') + D(' for full options of any command.'))
   console.log(D('  Docs: ') + A('https://uneven.dev/docs'))
+  console.log('')
+  console.log(D('  ◈  Dica: rode ') + A('uneven-ai') + D(' sem argumentos para o modo interativo em linguagem natural.'))
   console.log('')
 
   process.exit(0)

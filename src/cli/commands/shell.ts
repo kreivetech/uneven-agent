@@ -1,0 +1,251 @@
+/**
+ * Shell command — interactive conversational interface
+ *
+ * Launched when the user runs `uneven-ai` with no arguments.
+ * Accepts free-form natural language (English or Portuguese), classifies the
+ * intent, and dispatches to the underlying CLI subcommands via child_process.
+ * No command logic is duplicated — every action uses the same code path as the CLI.
+ *
+ * Long-running commands (watch) spawn in the foreground with SIGINT intercepted
+ * so Ctrl+C returns to the shell instead of killing the whole process.
+ */
+
+import { createInterface } from 'readline/promises'
+import { spawn }           from 'child_process'
+import { readFileSync }    from 'fs'
+import { join, dirname }   from 'path'
+import { fileURLToPath }   from 'url'
+import chalk               from 'chalk'
+import { classifyIntent, type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+
+// ─── Theme helpers ────────────────────────────────────────────────────────────
+
+const A = (s: string) => chalk.hex('#a8c8ff')(s)   // ice blue  — accent
+const D = (s: string) => chalk.hex('#6b7a96')(s)   // dim grey
+const G = (s: string) => chalk.hex('#00ff8c')(s)   // green
+const Y = (s: string) => chalk.yellow(s)
+
+const PROMPT = A('  › ')
+
+// ─── Post-command follow-up hints ────────────────────────────────────────────
+
+const HINTS: Partial<Record<ShellAction, string>> = {
+  index:   'Project indexed. Try "scan" or ask anything about your code.',
+  scan:    'Scan complete. Use "watch" to monitor errors in real time.',
+  watch:   'Watcher stopped. Back to interactive mode.',
+  explain: 'Want more detail? Ask a question or try "docs <file>".',
+  review:  'Review done. Use "watch" to catch live errors or "undo" to revert the last fix.',
+  docs:    'Tip: use --out docs/<file>.md via CLI to save output to a file.',
+  undo:    'Fix reverted. The code is back to its previous state.',
+  log:     '',
+  ask:     '',
+}
+
+// ─── Child-process dispatch ───────────────────────────────────────────────────
+
+/** Re-invokes the current uneven-ai entry point with the given subcommand args. */
+async function spawnSubcommand(args: string[]): Promise<void> {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [process.argv[1], ...args], {
+      stdio: 'inherit',
+      env:   process.env,
+    })
+    child.on('close', resolve)
+    child.on('error', resolve)
+  })
+}
+
+/**
+ * Spawns `watch` in the foreground.
+ * Intercepts Ctrl+C so it kills the watcher child but returns to the shell.
+ */
+async function spawnWatch(): Promise<void> {
+  console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
+
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [process.argv[1], 'watch'], {
+      stdio: 'inherit',
+      env:   process.env,
+    })
+
+    const onSigint = () => child.kill('SIGTERM')
+    process.on('SIGINT', onSigint)
+
+    child.on('close', () => { process.off('SIGINT', onSigint); resolve() })
+    child.on('error', () => { process.off('SIGINT', onSigint); resolve() })
+  })
+}
+
+// ─── Intent execution ─────────────────────────────────────────────────────────
+
+async function execute(intent: ClassifiedIntent): Promise<void> {
+  switch (intent.action) {
+
+    case 'index':
+      console.log(D('\n  ↳ Indexing your project…\n'))
+      await spawnSubcommand(['index'])
+      break
+
+    case 'scan':
+      console.log(D('\n  ↳ Scanning for vulnerabilities and malicious patterns…\n'))
+      await spawnSubcommand(['scan'])
+      break
+
+    case 'watch':
+      await spawnWatch()
+      break
+
+    case 'explain': {
+      const file = intent.args.file as string | undefined
+      if (!file) {
+        console.log(Y('\n  Which file should I explain? e.g. "explain src/app.ts"\n'))
+        return
+      }
+      console.log(D(`\n  ↳ Explaining ${file}…\n`))
+      await spawnSubcommand(['explain', file])
+      break
+    }
+
+    case 'review': {
+      const args = ['review']
+      if (intent.args.commit) args.push('--commit', intent.args.commit as string)
+      if (intent.args.from)   args.push('--from',   intent.args.from   as string)
+      if (intent.args.staged) args.push('--staged')
+      console.log(D('\n  ↳ Running code review…\n'))
+      await spawnSubcommand(args)
+      break
+    }
+
+    case 'docs': {
+      const file = intent.args.file as string | undefined
+      if (!file) {
+        console.log(Y('\n  Which file should I document? e.g. "docs src/parser.ts"\n'))
+        return
+      }
+      console.log(D(`\n  ↳ Generating documentation for ${file}…\n`))
+      await spawnSubcommand(['docs', file])
+      break
+    }
+
+    case 'ask': {
+      const question = intent.args.question as string
+      console.log(D('\n  ↳ Looking up context…\n'))
+      await spawnSubcommand(['ask', question])
+      break
+    }
+
+    case 'log':
+      console.log(D('\n  ↳ Loading activity log…\n'))
+      await spawnSubcommand(['log'])
+      break
+
+    case 'undo':
+      console.log(D('\n  ↳ Reverting last fix…\n'))
+      await spawnSubcommand(['undo'])
+      break
+
+    case 'help':
+      printShellHelp()
+      break
+
+    case 'exit':
+      break  // handled in the loop
+
+    case 'unknown':
+      console.log(
+        Y('\n  Not sure what you meant. ') +
+        D('I can help with:\n') +
+        D('  index · scan · watch · explain <file> · review · docs <file>\n') +
+        D('  questions about your project · log · undo · help · exit\n')
+      )
+      break
+  }
+}
+
+// ─── Shell help ───────────────────────────────────────────────────────────────
+
+function printShellHelp(): void {
+  const w = (phrase: string, desc: string) =>
+    `  ${A(phrase.padEnd(36))}${D(desc)}`
+
+  console.log('')
+  console.log(D('  What I can do for you:'))
+  console.log('')
+  console.log(w('"index my project"',        'Learn your codebase and docs'))
+  console.log(w('"scan"',                    'Check for vulnerabilities and malware'))
+  console.log(w('"watch"',                   'Monitor terminal errors and fix them automatically'))
+  console.log(w('"explain src/app.ts"',      'Explain a file in plain English'))
+  console.log(w('"review my last commit"',   'AI code review of the latest commit'))
+  console.log(w('"docs src/utils.ts"',       'Generate Markdown API documentation'))
+  console.log(w('"<any question>"',          'Ask anything about the project'))
+  console.log(w('"log"',                     'Show Uneven activity history'))
+  console.log(w('"undo"',                    'Revert the last fix that was applied'))
+  console.log(w('"exit"',                    'Leave the interactive shell'))
+  console.log('')
+  console.log(D('  Tip: all CLI subcommands still work directly (uneven-ai watch, etc.)'))
+  console.log('')
+}
+
+// ─── Welcome banner ───────────────────────────────────────────────────────────
+
+function printWelcome(): void {
+  console.log('')
+  console.log(A('  ┌─────────────────────────────────────────────────┐'))
+  console.log(A('  │') + chalk.hex('#e8edf5')('  ◈  U N E V E N') + D(`  v${pkg.version}`) + ' '.repeat(Math.max(0, 28 - pkg.version.length)) + A('│'))
+  console.log(A('  │') + D('  Interactive mode — just tell me what you need  ') + A('│'))
+  console.log(A('  └─────────────────────────────────────────────────┘'))
+  console.log('')
+  console.log(D('  What can I help you with? (type "help" or "exit")'))
+  console.log('')
+}
+
+// ─── Main shell loop ──────────────────────────────────────────────────────────
+
+export async function shellCommand(): Promise<void> {
+  // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
+  // Individual subcommands manage their own SIGINT while they are running.
+  process.removeAllListeners('SIGINT')
+  process.on('SIGINT', () => {
+    console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n'))
+  })
+
+  printWelcome()
+
+  while (true) {
+    // Fresh readline each iteration so stdin is free for child processes between prompts.
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    let input: string
+
+    try {
+      input = await rl.question(PROMPT)
+    } catch {
+      // EOF (Ctrl+D) — exit cleanly
+      console.log(D('\n  Goodbye!\n'))
+      break
+    } finally {
+      rl.close()
+    }
+
+    input = input.trim()
+    if (!input) continue
+
+    const intent = classifyIntent(input)
+
+    if (intent.action === 'exit') {
+      console.log(D('\n  Goodbye!\n'))
+      break
+    }
+
+    await execute(intent)
+
+    const hint = HINTS[intent.action]
+    if (hint) {
+      console.log('')
+      console.log(G('  ◈ ') + D(hint))
+      console.log('')
+    }
+  }
+}

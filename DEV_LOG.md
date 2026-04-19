@@ -36,6 +36,97 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 ---
 
+## Backlog v1.1 — 2026-04-19
+
+### Interface conversacional — próximo ciclo principal
+
+| # | Proposta | Esforço | Status |
+|---|---|---|---|
+| I1 | `uneven-ai` sem argumentos abre interface conversacional em linguagem natural — substitui a tela de help atual por um agente que interpreta intenções, executa os comandos internos correspondentes e responde em diálogo amigável | Muito Alto | Pendente |
+
+---
+
+## Proposta I1 — Interface Conversacional (`uneven-ai`)
+
+### Motivação
+
+Desenvolvedores que não se sentem confortáveis com CLI têm dificuldade de adotar o Uneven mesmo
+que o produto resolva um problema real para eles. A interface conversacional elimina essa barreira:
+o usuário digita em linguagem natural e o agente sabe o que fazer.
+
+### Comportamento esperado
+
+Rodar `uneven-ai` sem subcomando abre uma interface interativa de mensagens no terminal:
+
+```
+  ◈  Uneven AI  v1.0.8
+  ─────────────────────────────────────────────────────
+  Olá! O que posso fazer por você hoje?
+  (Digite sua mensagem ou "sair" para encerrar)
+
+  Você › indexa meu projeto
+  Uneven › Indexando... encontrei 142 arquivos em src/. Pronto! Agora posso
+           responder perguntas sobre o seu código.
+
+  Você › verifica se tem vulnerabilidades
+  Uneven › Rodando scan... encontrei 1 vulnerabilidade HIGH no lodash (<4.17.21).
+           Recomendo rodar npm audit fix. Quer que eu detalhe?
+
+  Você › revisa meu último commit
+  Uneven › [precisa de licença Pro para isso]
+           Essa funcionalidade requer Uneven Pro. Quer saber como ativar?
+
+  Você › sair
+  Uneven › Até logo!
+```
+
+### Mapeamento de intenções → comandos internos
+
+| Exemplo de frase | Comando executado |
+|---|---|
+| "indexa meu projeto", "lê meu código" | `index` |
+| "watch", "monitora os erros", "começa a observar" | `watch` (background) |
+| "verifica vulnerabilidades", "tem algum problema?" | `scan` |
+| "revisa meu último commit" | `review --commit HEAD` |
+| "explica o arquivo X" | `explain <X>` |
+| "gera docs para X" | `docs <X>` |
+| "o que é X no meu projeto?" | `ask` |
+| "mostra o log" | `log` |
+| "desfaz o último fix" | `undo` |
+
+### Decisões técnicas chave
+
+1. **Intent classifier** — camada leve antes do LLM que tenta mapear frases comuns via regex/keywords (sem latência de inferência). Só cai no LLM se não reconhecer a intenção.
+
+2. **Comandos de longa duração (`watch`, `start`)** — spawnar como processo filho em background, mantendo o input do usuário desbloqueado. Eventos (erros detectados, fixes aplicados) chegam como "mensagens" assíncronas na interface, igual a notificações de chat.
+
+3. **Respostas em diálogo, não CLI raw** — o resultado de cada comando é resumido em linguagem natural pelo LLM. O output técnico bruto continua disponível nos logs `.uneven/`.
+
+4. **Transparência** — cada resposta indica discretamente qual comando foi executado por baixo (`via scan`, `via review`), mantendo o produto auditável.
+
+5. **Pro gate natural** — quando o usuário pede uma feature Pro, o agente explica em linguagem natural e oferece o caminho de ativação, sem process.exit() abrupto.
+
+6. **Sem eliminar o CLI** — a interface conversacional é uma camada adicional. Todos os subcomandos continuam funcionando normalmente. Quem já conhece o CLI não é forçado a mudar.
+
+### Entrada no help atual
+
+O bloco de help atual (`printHelp`) passa a exibir uma linha de destaque no topo:
+
+```
+  ◈  Dica: rode uneven-ai sem argumentos para o modo interativo
+```
+
+### Escopo para v1.1
+
+- Intenções básicas cobertas: `index`, `scan`, `ask`, `explain`, `review`, `docs`, `log`, `undo`
+- `watch` em background com eventos assíncronos
+- Intent classifier com fallback LLM
+- Respostas em pt-BR ou en dependendo da língua do usuário
+- Pro gate conversacional
+- Sem `start`, `analyze` ou `pentest` na v1.1 (complexidade alta, próximo ciclo)
+
+---
+
 ## Sessão — 2026-04-19 · L2: Docs — geração de documentação via LLM
 
 ### Contexto
