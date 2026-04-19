@@ -31,8 +31,66 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 | # | Proposta | Esforço | Status |
 |---|---|---|---|
-| L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | Pendente |
+| L1 | Notificações de erro do `watch` via webhook (Slack/Discord) — pro | Alto | ✅ implementado em 2026-04-19 |
 | L2 | `uneven-ai docs`: gera documentação de função/módulo via LLM | Alto | Pendente |
+
+---
+
+## Sessão — 2026-04-19 · L1: WebhookNotifier — notificações de erro via Slack/Discord (Pro)
+
+### Contexto
+
+Proposta L1 do backlog: notificações de erro do `watch` via webhook (Slack/Discord), gateada em Pro.
+Quando `notifications.webhookUrl` está definida em `uneven.config.ts`, os eventos `error-detected`
+e `fix-applied` são enviados como payload estruturado para Slack (Block Kit), Discord (Embeds) ou
+qualquer webhook genérico (auto-detectado pela URL).
+
+### Configuração
+
+```typescript
+// uneven.config.ts
+export default {
+  // ...
+  notifications: {
+    webhookUrl: 'https://hooks.slack.com/services/T.../B.../...',
+    // ou Discord:
+    // webhookUrl: 'https://discord.com/api/webhooks/...',
+    minSeverity: 'error',  // 'error' | 'warning'
+  },
+}
+```
+
+### Comportamento
+
+- Auto-detecta provider pela URL: `hooks.slack.com` → Slack Block Kit; `discord.com/api/webhooks` → Discord Embeds; qualquer outro → JSON genérico
+- Dois eventos notificados: `error-detected` (erro no terminal) e `fix-applied` (fix aplicado pelo LLM)
+- Usuário free vê um `⚠` amarelo e segue sem notificações — watch session nunca é bloqueada
+- Falhas de rede na notificação são capturadas silenciosamente (`.catch(() => {})`)
+- Payload Discord: título + color (vermelho para erro, verde para fix) + timestamp + footer "Uneven AI"
+- Payload Slack: blocks com header, fields (processo/localização), texto, fix block opcional, divider + context
+
+### Arquivos criados/modificados
+
+- `src/application/notifications/webhook-notifier.ts` — pure functions + class:
+  - `detectProvider(url)` — 'slack' | 'discord' | 'generic'
+  - `buildSlackPayload(payload)` — Slack Block Kit
+  - `buildDiscordPayload(payload)` — Discord Embeds
+  - `buildGenericPayload(payload)` — JSON estruturado
+  - `buildWebhookPayload(url, payload)` — roteador; pure, testável
+  - `WebhookNotifier` — classe com `notify(payload): Promise<void>`
+- `src/infrastructure/license/gate.ts` — `checkPro(): Promise<boolean>` (não-throwing)
+- `src/infrastructure/license/index.ts` — exporta `checkPro`
+- `types/index.d.ts` — `NotificationsConfig` + campo `notifications?` em `UnevenConfig`
+- `src/infrastructure/utils/config-loader.ts` — parsing da seção `notifications`
+- `src/application/index.ts` — exporta `WebhookNotifier`
+- `src/cli/commands/watch.ts` — verifica Pro + instancia `WebhookNotifier` + listeners em `error-detected` e `fix-applied`
+- `__tests__/webhook-notifier.test.ts` — 33 testes unitários
+
+### Commits
+
+- `31965ca` feat(watch): webhook error notifications for Slack/Discord (Pro)
+
+### Testes: 282/282 passando
 
 ---
 
