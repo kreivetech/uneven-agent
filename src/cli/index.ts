@@ -144,6 +144,17 @@ program
     await askCommand(question, { provider: options.provider, model: options.model })
   })
 
+// ─── Explain ──────────────────────────────────────────────────────────────────
+program
+  .command('explain <file> [focus]')
+  .description('Explain a source file — optionally focus on a specific topic or question')
+  .option('--provider <name>', 'AI provider (local, openai, claude, gemini, ollama)')
+  .option('--model <name>', 'AI model name')
+  .action(async (file: string, focus: string | undefined, options) => {
+    const { explainCommand } = await import('./commands/explain.js')
+    await explainCommand(file, focus ?? '', { provider: options.provider, model: options.model })
+  })
+
 // ─── Askf ─────────────────────────────────────────────────────────────────────
 program
   .command('askf <task>')
@@ -413,7 +424,9 @@ function printHelp(): void {
 
   section('Knowledge & questions')
   console.log(w('index [--dry-run]', 'Index your project files, docs and database'))
+  console.log(w('chat', 'Interactive multi-turn conversation with Uneven'))
   console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
+  console.log(w('explain <file> [focus]', 'Explain a source file (optional specific topic)'))
   console.log(w('askf "<task>"', 'Ask Uneven to create or edit files for a given task'))
 
   section('Data analysis  ' + O('◈ Pro'))
