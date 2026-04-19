@@ -28,11 +28,16 @@ impl ErrorParser {
         let line   = caps.get(2).and_then(|m| m.as_str().parse::<usize>().ok())?;
         let column = caps.get(3).and_then(|m| m.as_str().parse::<usize>().ok())?;
 
+        // Use the line that contains the match, not unconditionally the first line.
+        let match_start = caps.get(0).unwrap().start();
+        let line_start  = output[..match_start].rfind('\n').map_or(0, |i| i + 1);
+        let message     = output[line_start..].lines().next().unwrap_or("").to_string();
+
         Some(super::ErrorEvent {
             file,
             line,
             column,
-            message:     output.lines().next().unwrap_or("").to_string(),
+            message,
             stack_trace: output.to_string(),
         })
     }
@@ -82,10 +87,20 @@ mod tests {
     }
 
     #[test]
-    fn message_is_first_line() {
+    fn message_is_line_containing_match() {
         let out = "src/foo.ts:1:1: first line\nsrc/bar.ts:2:2: second line";
         let ev  = ErrorParser::parse_error(out).expect("should parse");
         assert_eq!(ev.message, "src/foo.ts:1:1: first line");
+    }
+
+    #[test]
+    fn message_uses_matching_line_not_first_line() {
+        let out = "thread 'main' panicked at 'index out of bounds'\nsrc/main.rs:42:5: note: ...";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.message, "src/main.rs:42:5: note: ...");
+        assert_eq!(ev.file,    "src/main.rs");
+        assert_eq!(ev.line,    42);
+        assert_eq!(ev.column,  5);
     }
 
     #[test]

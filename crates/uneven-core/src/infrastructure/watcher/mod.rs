@@ -10,6 +10,7 @@ pub mod error_parser;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
+use std::path::{Component, Path};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ErrorEvent {
@@ -27,6 +28,9 @@ pub async fn init() -> Result<(), UnevenError> {
 
 /// Start watching directory for changes
 pub async fn watch_directory(path: &str) -> Result<(), UnevenError> {
+    if Path::new(path).components().any(|c| c == Component::ParentDir) {
+        return Err(UnevenError::WatcherError("path traversal denied".into()));
+    }
     tracing::info!("Watching directory: {}", path);
     Ok(())
 }

@@ -5,6 +5,59 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/watcher
+
+### Contexto
+
+Análise criteriosa dos 3 arquivos em `crates/uneven-core/src/infrastructure/watcher`.
+Identificados 7 bugs distribuídos em 2 arquivos principais. Todos corrigidos nesta sessão,
+com novo teste unitário adicionado para o caso de preamble em `error_parser.rs`.
+
+### Bugs corrigidos — terminal.rs
+
+| # | Localização | Severidade | Descrição |
+|---|---|---|---|
+| 1 | `start()` L29 | High | Retornava `Ok(())` independente do exit code do processo — exit 1, 127, SIGKILL eram silenciosamente tratados como sucesso. Assinatura corrigida para `Result<Option<i32>, UnevenError>` (mesmo padrão de `stream_output`); retorna `Ok(code)` |
+| 2 | `stream_output` L52 | High | `on_line: F` com bound `Send + 'static` desnecessário — callback é chamado exclusivamente na task atual, nunca em tasks spawned. Bound removido; closures capturando `Rc<T>`, `RefCell<T>` ou refs locais agora compilam |
+| 3 | `start` e `stream_output` | Medium | `&mut self` onde `&self` basta — nenhum dos dois métodos muta `self`, apenas lê `self.command`. Corrigido para `&self` |
+| 4 | reader tasks L70, L79 | Medium | `while let Ok(Some(...))` silenciava `Err` de `next_line()` como se fosse EOF normal — erro de I/O encerrava a task sem nenhum sinal. Substituído por `match` explícito: `Ok(Some)` → send, `Ok(None)` → break, `Err(e)` → warn + break |
+| 5 | `shell_command` L118 | Low | Sem documentação do risco de injeção de shell — `command` é passado verbatim ao interpretador. Adicionado comentário SAFETY explicitando que metacaracteres (`;`, `\|`, `$(...)`, backticks) são executados sem escaping |
+
+### Bugs corrigidos — error_parser.rs
+
+| # | Localização | Severidade | Descrição |
+|---|---|---|---|
+| 6 | `parse_error` L35 | Medium | `message` usava `output.lines().next()` — sempre a primeira linha do output, independente de onde o match estava. Em tracebacks com preamble (ex: panic do Rust), `message` capturava texto irrelevante. Corrigido para extrair a linha que contém o match via offset de byte da captura (`caps.get(0).unwrap().start()` + `rfind('\n')`) |
+
+### Bugs corrigidos — mod.rs
+
+| # | Localização | Severidade | Descrição |
+|---|---|---|---|
+| 7 | `watch_directory` L30 | Medium | Sem guarda de path traversal — `path = "../../../etc"` passava sem rejeição. Adicionada verificação `Path::new(path).components().any(Component::ParentDir)` com retorno de `WatcherError` (mesmo padrão de `knowledge/file_loader.rs`, `agent/fix.rs`, `napi_api.rs`) |
+
+### Testes
+
+- `error_parser.rs` — `message_is_line_containing_match` (renomeado de `message_is_first_line`),
+  `message_uses_matching_line_not_first_line` (novo: preamble antes do match)
+
+### Arquivos modificados
+
+```
+crates/uneven-core/src/infrastructure/watcher/terminal.rs
+crates/uneven-core/src/infrastructure/watcher/error_parser.rs
+crates/uneven-core/src/infrastructure/watcher/mod.rs
+```
+
+### Verificação
+
+Rust: sem `cargo check` automatizado. Revisão manual: `caps.get(0).unwrap()` seguro pois
+`caps` só existe se o regex deu match — captura 0 sempre presente; `rfind('\n').map_or(0, |i| i+1)`
+correto para match na primeira linha (sem `\n` antes → `line_start = 0`); `Component::ParentDir`
+importado via `std::path::Component`; `&self` em `start`/`stream_output` válido pois nenhuma
+mutação de campos ocorre.
+
+---
+
 ## Sessão — 2026-04-19 · Bugfixes em crates/uneven-core/src/infrastructure/retrieval
 
 ### Contexto
