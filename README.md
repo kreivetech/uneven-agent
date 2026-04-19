@@ -438,7 +438,9 @@ return user?.id ?? null
 eval(atob('aGVsbG8gd29ybGQ='))
 ```
 
-## License
+## License & Ownership
+
+Uneven AI is proprietary software. All intellectual property rights — including source code, design, architecture, and documentation — are owned exclusively by **KR Riley Soluções**.
 
 **Business Source License 1.1 (BSL)**
 
@@ -447,6 +449,8 @@ eval(atob('aGVsbG8gd29ybGQ='))
 ✅ Converts to Apache 2.0 on 2056-04-19  
 
 Read the full [LICENSE](./LICENSE) file.
+
+> This is not an open-source project. Contributions, forks, and redistributions are subject to the terms of the BSL license above.
 
 ## Testing Guide
 
@@ -462,10 +466,12 @@ New to Uneven AI? Follow the step-by-step guide to verify each feature works cor
 
 ---
 
-Built by **KR Riley Soluções** — a software engineering consultancy in Brazil.
+**© 2024 KR Riley Soluções. All rights reserved.**
+
+Uneven AI is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil. Unauthorized commercial use, redistribution, or modification without a valid license is prohibited.
 
 - 🌐 [uneven.dev](https://uneven.dev)
-- 📧 [contact@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
+- 📧 [contato@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
 - 🐙 [GitHub](https://github.com/kreivesler)
 
 ---
