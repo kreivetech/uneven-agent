@@ -275,7 +275,7 @@ commands/init/
 | RE-9 | external-providers.ts | ✅ 2026-04-20 | `2e74c5d` | 494 ln → 7 arquivos, máx ~80 ln |
 | RE-10 | session.ts | ✅ 2026-04-20 | `624af9a` | 544 ln → 6 arquivos, máx 226 ln |
 | RE-11 | cli/index.ts | ✅ 2026-04-20 | `1c8b239` | 500 ln → 6 arquivos, máx 152 ln |
-| RE-12 | cli/commands/analyze.ts | ⬜ Pendente | — | — |
+| RE-12 | cli/commands/analyze.ts | ✅ 2026-04-20 | `33527e5` | 557 ln → 6 arquivos, máx 187 ln |
 | RE-13 | cli/commands/init.ts | ⬜ Pendente | — | — |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
