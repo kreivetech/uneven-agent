@@ -26,8 +26,11 @@ export async function processFile(
     return null
   }
 
-  const stats = await fs.stat(filePath).catch(() => null)
+  const stats = await fs.lstat(filePath).catch(() => null)
   if (!stats) return null
+
+  // Fast-skip directories or special files if they somehow got here
+  if (!stats.isFile() && !stats.isSymbolicLink()) return null
 
   if (stats.size >= HARD_SKIP_BYTES) {
     await ctx.logger.warning(`Files: skipping ${filePath} — ${formatBytesStr(stats.size)} exceeds hard limit`)
@@ -40,13 +43,29 @@ export async function processFile(
   const isWord = ext === 'docx'
   const isPdf = ext === 'pdf'
 
-  const rawBuffer = await fs.readFile(filePath).catch(() => null)
-  if (!rawBuffer) return null
+  // Optimized binary check: read only the first 4KB to determine the type
+  // This prevents OOM when encountering massive binary files (logs, blobs, etc.)
+  let isBinary = false
+  if (!isSpreadsheet && !isWord && !isPdf) {
+    const fd = await fs.open(filePath, 'r').catch(() => null)
+    if (fd) {
+      try {
+        const { buffer } = await fd.read(Buffer.alloc(4096), 0, 4096, 0)
+        isBinary = bufferIsBinary(buffer)
+      } finally {
+        await fd.close()
+      }
+    }
+  }
 
-  if (!isSpreadsheet && !isWord && !isPdf && bufferIsBinary(rawBuffer)) {
+  if (isBinary) {
     ctx.logger.debug(`Files: ${filePath} is binary, skipping`)
     return null
   }
+
+  // At this point we know the file is safe to read
+  const rawBuffer = await fs.readFile(filePath).catch(() => null)
+  if (!rawBuffer) return null
 
   const content = isSpreadsheet
     ? await readExcelFile(ctx.logger, filePath, rawBuffer)
@@ -85,8 +104,23 @@ export async function processFile(
   return { chunks: chunks.length, embeddings: chunks.length, chunkIds }
 }
 
-export async function getFilesRecursive(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true })
+/**
+ * Recursively scans directories for files.
+ * Implementation uses realpath tracking to prevent infinite loops from circular symlinks.
+ */
+export async function getFilesRecursive(
+  dir: string, 
+  visited: Set<string> = new Set(),
+  depth: number = 0,
+  maxDepth: number = 10 // Safety limit for extreme deep nesting
+): Promise<string[]> {
+  if (depth > maxDepth) return []
+
+  const realDir = await fs.realpath(dir).catch(() => null)
+  if (!realDir || visited.has(realDir)) return []
+  visited.add(realDir)
+
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
   const files: string[] = []
   const subdirs: string[] = []
 
@@ -95,7 +129,12 @@ export async function getFilesRecursive(dir: string): Promise<string[]> {
     if (IGNORED_DIRS.has(name) || entry.name.startsWith('.')) continue
 
     const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
+
+    // Check if entry is a directory OR a symlink to a directory
+    // We must handle symlinks explicitly to support "remote" folders
+    const isDir = entry.isDirectory() || (entry.isSymbolicLink() && await isDirSymlink(fullPath))
+
+    if (isDir) {
       subdirs.push(fullPath)
     } else {
       const ext = path.extname(entry.name).toLowerCase()
@@ -104,11 +143,20 @@ export async function getFilesRecursive(dir: string): Promise<string[]> {
   }
 
   if (subdirs.length > 0) {
-    const nested = await Promise.all(subdirs.map(d => getFilesRecursive(d)))
+    const nested = await Promise.all(subdirs.map(d => getFilesRecursive(d, visited, depth + 1, maxDepth)))
     for (const arr of nested) files.push(...arr)
   }
 
   return files
+}
+
+async function isDirSymlink(fullPath: string): Promise<boolean> {
+  try {
+    const stats = await fs.stat(fullPath)
+    return stats.isDirectory()
+  } catch {
+    return false
+  }
 }
 
 export function bufferIsBinary(buffer: Buffer): boolean {

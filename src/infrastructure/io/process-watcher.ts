@@ -83,14 +83,26 @@ export class ProcessWatcher {
       this.stableTimer = null
     }
 
-    if (this.process) {
+    if (this.process && this.process.pid) {
+      const pid = this.process.pid
       const proc = this.process
       this.process = null
-      proc.kill('SIGTERM')
+
+      try {
+        // Kill the whole process group (negative PID)
+        process.kill(-pid, 'SIGTERM')
+      } catch (err) {
+        // Fallback to direct kill if process group kill fails
+        proc.kill('SIGTERM')
+      }
+
       // Escalate to SIGKILL after 5 s for processes that ignore SIGTERM
-      // (e.g. webpack --watch, nest start --watch).
       const killTimer = setTimeout(() => {
-        if (!proc.killed) proc.kill('SIGKILL')
+        try {
+          process.kill(-pid, 'SIGKILL')
+        } catch {
+          if (!proc.killed) proc.kill('SIGKILL')
+        }
       }, 5_000)
       proc.once('exit', () => clearTimeout(killTimer))
     }
@@ -156,6 +168,7 @@ export class ProcessWatcher {
         cwd: this.options.cwd || process.cwd(),
         env: { ...process.env, ...this.options.env },
         stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true, // Needed to kill the whole process group later
       })
 
       this.emitEvent('start', { command: this.options.command })

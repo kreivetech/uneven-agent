@@ -276,6 +276,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-16 | embeddings.rs | Baixo |
 | RE-17 | napi_api.rs | Baixo |
 | RE-18 | Estabilidade (TS) | Médio |
+| RE-19 | Estabilização Adv | Médio |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -299,6 +300,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-16 | embeddings.rs | ✅ 2026-04-20 | `refactor` | 403 ln → 3 arquivos, máx ~200 ln |
 | RE-17 | napi_api.rs | ✅ 2026-04-20 | `refactor` | 391 ln → 5 arquivos, máx ~150 ln |
 | RE-18 | Estabilidade (TS) | ✅ 2026-04-20 | `fix(core)` | Persistência atômica + Fila Mutex + RAM cleanup |
+| RE-19 | Estabilização Adv | ✅ 2026-04-20 | `fix(infra)` | Loop protection + Binary header + PGKill |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -332,6 +334,17 @@ Foco em integridade de dados (anti-corrupção) e estabilização de recursos na
 | `orchestration/engine/indexer.ts` | Helper `chunkAndStore` | Reduz duplicação de lógica entre DB e Web; `save()` agora é `await`. |
 | `orchestration/incremental-index.ts`| `save()` assíncrono e atômico | Protege o `index-state.json` contra interrupções de processo. |
 | `infrastructure/adapters/bridge.ts` | `safeParseNativeJson` helper | Diagnóstico claro quando o core Rust envia JSON malformado. |
+
+### RE-19 — Detalhes da implementação (2026-04-20)
+
+Estabilização avançada com foco em segurança de I/O e gestão de processos.
+
+| Arquivo alterado | Mudança | Impacto |
+|---|---|---|
+| `engine/file-reader.ts` | Loop Protection & Binary Header | Impede crash por recursão infinita em symlinks e OOM em arquivos gigantes. |
+| `infrastructure/io/process-watcher.ts` | Process Group Kill (`-pid`) | Encerra toda a árvore de processos filhos, evitando zumbis no sistema. |
+| `utils/error-parser/parsers-compiled.ts` | Regex Hardening & Line Limit | Proteção contra ataques de ReDoS e eficiência em logs extensos. |
+| `entities/session/lock-manager.ts`| PID-based Lock Validation | Liberação automática de travas se o processo dono morrer abruptamente. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

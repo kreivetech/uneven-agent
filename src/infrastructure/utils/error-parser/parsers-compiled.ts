@@ -1,12 +1,18 @@
 import type { ParsedError } from './types.js'
 import { getContext } from './helpers.js'
 
+// Safety: limit line length to avoid ReDoS on massive log lines
+const MAX_LINE_LENGTH = 4096
+
 export function parseTypeScriptErrors(lines: string[]): ParsedError[] {
   const errors: ParsedError[] = []
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const match = line.match(/^(.+?)\((\d+),(\d+)\):\s*(error|warning)\s+([A-Z0-9]+):\s*(.+)$/)
+    if (line.length > MAX_LINE_LENGTH) continue
+
+    // Regex hardened: anchored first segments, avoided greddy catch-all at start
+    const match = line.match(/^([^(\n]+?)\((\d+),(\d+)\):\s*(error|warning)\s+([A-Z0-9]+):\s*(.*)$/)
     if (match) {
       const [, file, lineNum, colNum, severity, code, message] = match
       errors.push({
@@ -15,7 +21,7 @@ export function parseTypeScriptErrors(lines: string[]): ParsedError[] {
         file,
         line: parseInt(lineNum),
         column: parseInt(colNum),
-        message,
+        message: message.trim(),
         code,
         context: getContext(lines, i),
         fullOutput: line,
@@ -31,17 +37,24 @@ export function parseRustErrors(lines: string[]): ParsedError[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    if (!line.match(/^error(\[E\d+\])?:/)) continue
+    if (line.length > MAX_LINE_LENGTH) continue
 
-    const codeMatch = line.match(/\[E(\d+)\]/)
-    const code = codeMatch ? `E${codeMatch[1]}` : 'unknown'
-    const msgMatch = line.match(/^error(?:\[[^\]]+\])?: (.+)$/)
-    const message = msgMatch ? msgMatch[1] : line.substring(6)
+    // Rigid check for Rust error line
+    if (!line.startsWith('error') && !line.startsWith('warning')) continue
+
+    const match = line.match(/^(?:error|warning)(?:\[(E\d+)\])?:\s*(.*)$/)
+    if (!match) continue
+
+    const code = match[1] || 'unknown'
+    const message = match[2].trim()
 
     let file = 'unknown', lineNum = 0, colNum = 0, arrowIdx = i
 
     for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
-      const fileMatch = lines[j].match(/-->\s+(.+?):(\d+):(\d+)/)
+      const subLine = lines[j]
+      if (subLine.length > MAX_LINE_LENGTH) continue
+
+      const fileMatch = subLine.match(/-->\s+([^:\n]+):(\d+):(\d+)/)
       if (fileMatch) {
         file = fileMatch[1]
         lineNum = parseInt(fileMatch[2])
@@ -53,7 +66,7 @@ export function parseRustErrors(lines: string[]): ParsedError[] {
 
     errors.push({
       type: 'compiler',
-      severity: 'error',
+      severity: line.startsWith('error') ? 'error' : 'warning',
       file,
       line: lineNum,
       column: colNum,
@@ -72,7 +85,10 @@ export function parseGoErrors(lines: string[]): ParsedError[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const match = line.match(/^(.+\.go):(\d+):(\d+):\s+(.+)$/)
+    if (line.length > MAX_LINE_LENGTH) continue
+
+    // Anchored regex for Go errors (filename.go:line:col: message)
+    const match = line.match(/^([^:\n]+\.go):(\d+):(\d+):\s*(.*)$/)
     if (!match) continue
 
     const [, file, lineNum, colNum, message] = match
@@ -94,7 +110,7 @@ export function parseGoErrors(lines: string[]): ParsedError[] {
       file,
       line: parseInt(lineNum),
       column: parseInt(colNum),
-      message,
+      message: message.trim(),
       code,
       context: getContext(lines, i),
       fullOutput: line,
@@ -109,8 +125,9 @@ export function parseJavaErrors(lines: string[]): ParsedError[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+    if (line.length > MAX_LINE_LENGTH) continue
 
-    const compileMatch = line.match(/^(.+\.java):(\d+):\s+error:\s+(.+)$/)
+    const compileMatch = line.match(/^([^:\n]+\.java):(\d+):\s+error:\s*(.*)$/)
     if (compileMatch) {
       const [, file, lineNum, message] = compileMatch
 
@@ -127,7 +144,7 @@ export function parseJavaErrors(lines: string[]): ParsedError[] {
         file,
         line: parseInt(lineNum),
         column: 0,
-        message,
+        message: message.trim(),
         code,
         context: getContext(lines, i),
         fullOutput: line,
@@ -135,14 +152,21 @@ export function parseJavaErrors(lines: string[]): ParsedError[] {
       continue
     }
 
-    const runtimeMatch = line.match(/^Exception in thread ".+?"\s+([\w.]+(?:Exception|Error))(?::\s*(.+))?$/)
+    const runtimeMatch = line.match(/^Exception in thread "([^"]+)"\s+([\w.]+(?:Exception|Error))(?::\s*(.*))?$/)
     if (runtimeMatch) {
-      const [, exceptionType, exMessage] = runtimeMatch
+      const [, thread, exceptionType, exMessage] = runtimeMatch
 
       let file = 'unknown', lineNum = 0
       for (let j = i + 1; j < Math.min(lines.length, i + 10); j++) {
-        const atMatch = lines[j].match(/\s+at\s+[\w.]+\((.+\.java):(\d+)\)/)
-        if (atMatch) { file = atMatch[1]; lineNum = parseInt(atMatch[2]); break }
+        const subLine = lines[j]
+        if (subLine.length > MAX_LINE_LENGTH) continue
+
+        const atMatch = subLine.match(/^\s+at\s+[\w.]+\(([^:\n]+\.java):(\d+)\)/)
+        if (atMatch) { 
+          file = atMatch[1]
+          lineNum = parseInt(atMatch[2])
+          break 
+        }
       }
 
       errors.push({
@@ -151,7 +175,7 @@ export function parseJavaErrors(lines: string[]): ParsedError[] {
         file,
         line: lineNum,
         column: 0,
-        message: exMessage || exceptionType,
+        message: (exMessage || exceptionType).trim(),
         code: exceptionType.split('.').pop() || 'JAVA_RUNTIME',
         context: getContext(lines, i),
         fullOutput: line,

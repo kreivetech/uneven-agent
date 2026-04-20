@@ -24,6 +24,12 @@ export class SessionLockManager {
       const session = this.readFn()
       if (!session?.writeLock.active) break
 
+      // New: Check if the lock owner is still alive
+      if (session.writeLock.pid && !this.isProcessAlive(session.writeLock.pid)) {
+        await this.forceReleaseLock()
+        break
+      }
+
       if (session.writeLock.lockedAt) {
         const lockAge = Date.now() - new Date(session.writeLock.lockedAt).getTime()
         if (lockAge > (session.writeLock.timeoutMs ?? LOCK_TIMEOUT_MS)) {
@@ -39,7 +45,7 @@ export class SessionLockManager {
     if (sessionAfterWait?.writeLock.active) {
       throw new Error(
         `Could not acquire Uneven write lock within ${LOCK_MAX_WAIT_MS}ms.\n` +
-        `Locked by: ${sessionAfterWait.writeLock.lockedBy}.\n` +
+        `Locked by: ${sessionAfterWait.writeLock.lockedBy} (PID ${sessionAfterWait.writeLock.pid}).\n` +
         `Run 'uneven reset' to clear the lock.`
       )
     }
@@ -51,6 +57,7 @@ export class SessionLockManager {
         lockedBy: agentName,
         lockedAt: new Date().toISOString(),
         lockId,
+        pid: process.pid,
         timeoutMs: LOCK_TIMEOUT_MS,
         debounceMs: LOCK_DEBOUNCE_MS,
       },
@@ -88,6 +95,7 @@ export class SessionLockManager {
         lockedBy: null,
         lockedAt: null,
         lockId: null,
+        pid: null,
       },
     })
   }
@@ -106,6 +114,16 @@ export class SessionLockManager {
       return await fn()
     } finally {
       await this.releaseLock(lockId)
+    }
+  }
+
+  private isProcessAlive(pid: number): boolean {
+    try {
+      // Signal 0 is used to check if research process exists without killing it
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
     }
   }
 }

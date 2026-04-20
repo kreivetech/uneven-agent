@@ -57,6 +57,7 @@ export interface UnevenSession {
     lockedBy: string | null
     lockedAt: string | null
     lockId: string | null
+    pid: number | null
     timeoutMs: number
     debounceMs: number
   }
