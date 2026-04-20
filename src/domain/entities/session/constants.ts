@@ -1,5 +1,5 @@
 export const SESSION_FILE = '.uneven/session.json'
-export const UNEVEN_VERSION = '1.0.8'
+export const UNEVEN_VERSION = '1.1.0'
 export const STALE_THRESHOLD_MS = 60 * 60 * 1000 // 1 hour
 export const LOCK_TIMEOUT_MS = 30_000             // 30 seconds
 export const LOCK_DEBOUNCE_MS = 1_500             // 1.5 seconds

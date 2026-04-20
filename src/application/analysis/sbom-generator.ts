@@ -106,7 +106,7 @@ export class SBOMGenerator {
     const projectName    = packageJson?.name ?? path.basename(this.cwd)
     const projectVersion = packageJson?.version
 
-    let unevenVersion = '1.0.8'
+    let unevenVersion = '1.1.0'
     try {
       const pkg = await readJson(new URL('../../../package.json', import.meta.url).pathname)
       unevenVersion = pkg?.version ?? unevenVersion
