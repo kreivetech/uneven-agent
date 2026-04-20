@@ -31,39 +31,6 @@ impl Provider {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_valid_providers_parse() {
-        for s in &["local", "openai", "claude", "gemini", "ollama"] {
-            assert!(Provider::from_string(s).is_ok(), "failed for: {s}");
-        }
-    }
-
-    #[test]
-    fn provider_parsing_is_case_insensitive() {
-        assert!(matches!(Provider::from_string("LOCAL"),  Ok(Provider::Local)));
-        assert!(matches!(Provider::from_string("OpenAI"), Ok(Provider::OpenAi)));
-        assert!(matches!(Provider::from_string("CLAUDE"), Ok(Provider::Claude)));
-        assert!(matches!(Provider::from_string("Gemini"), Ok(Provider::Gemini)));
-        assert!(matches!(Provider::from_string("OLLAMA"), Ok(Provider::Ollama)));
-    }
-
-    #[test]
-    fn unknown_provider_returns_err() {
-        assert!(Provider::from_string("mistral").is_err());
-        assert!(Provider::from_string("").is_err());
-        assert!(Provider::from_string("  openai  ").is_err()); // whitespace not trimmed
-    }
-
-    #[test]
-    fn error_message_contains_provider_name() {
-        let err = Provider::from_string("unknown-llm").unwrap_err();
-        assert!(err.to_string().contains("unknown-llm"), "{err}");
-    }
-}
 
 pub async fn route_inference(
     provider: Provider,
@@ -98,5 +65,39 @@ pub async fn route_inference(
                 "Ollama provider not yet implemented".to_string(),
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_valid_providers_parse() {
+        for s in &["local", "openai", "claude", "gemini", "ollama"] {
+            assert!(Provider::from_string(s).is_ok(), "failed for: {s}");
+        }
+    }
+
+    #[test]
+    fn provider_parsing_is_case_insensitive() {
+        assert!(matches!(Provider::from_string("LOCAL"), Ok(Provider::Local)));
+        assert!(matches!(Provider::from_string("OpenAI"), Ok(Provider::OpenAi)));
+        assert!(matches!(Provider::from_string("CLAUDE"), Ok(Provider::Claude)));
+        assert!(matches!(Provider::from_string("Gemini"), Ok(Provider::Gemini)));
+        assert!(matches!(Provider::from_string("OLLAMA"), Ok(Provider::Ollama)));
+    }
+
+    #[test]
+    fn unknown_provider_returns_err() {
+        assert!(Provider::from_string("mistral").is_err());
+        assert!(Provider::from_string("").is_err());
+        assert!(Provider::from_string("  openai  ").is_err()); // whitespace not trimmed
+    }
+
+    #[test]
+    fn error_message_contains_provider_name() {
+        let err = Provider::from_string("unknown-llm").unwrap_err();
+        assert!(err.to_string().contains("unknown-llm"), "{err}");
     }
 }

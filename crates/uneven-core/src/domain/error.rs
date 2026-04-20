@@ -20,6 +20,18 @@ pub enum UnevenError {
     #[error("LLM error: {0}")]
     LlmError(String),
 
+    #[error("Model not found: {0}")]
+    ModelNotFound(String),
+
+    #[error("Out of memory (OOM): {0}")]
+    OutOfMemory(String),
+
+    #[error("Inference interrupted by user")]
+    Interrupted,
+
+    #[error("Inference timed out: {0}")]
+    Timeout(String),
+
     #[error("Watcher error: {0}")]
     WatcherError(String),
 

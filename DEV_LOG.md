@@ -278,6 +278,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-18 | Estabilidade (TS) | Médio |
 | RE-19 | Estabilização Adv | Médio |
 | RE-20 | Validação & Audit | Médio |
+| RE-21 | Refinamento Rust | Médio |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -303,6 +304,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-18 | Estabilidade (TS) | ✅ 2026-04-20 | `fix(core)` | Persistência atômica + Fila Mutex + RAM cleanup |
 | RE-19 | Estabilização Adv | ✅ 2026-04-20 | `fix(infra)` | Loop protection + Binary header + PGKill |
 | RE-20 | Validação & Audit | ✅ 2026-04-20 | `feat(security)`| Schema validation + Path remapping + NPM hygiene |
+| RE-21 | Refinamento Rust | ✅ 2026-04-20 | `refactor(core)`| Panic Safety + Streaming Indexer + Enriched Errors |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -358,6 +360,17 @@ Foco em integridade de dados e anonimização do pacote para distribuição.
 | `package.json` | Rust Path Remapping (`RUSTFLAGS`) | Remove caminhos absolutos locais (`/home/kreive`) dos binários finais. |
 | `.npmignore` | Blacklist de arquivos dev | Garante que logs, chaves `.env` e arquivos de histórico não cheguem ao usuário final. |
 | `crates/uneven-core` | Hardening de Profile Release | Otimização agressiva e strip de símbolos para reduzir pegada digital. |
+
+### RE-21 — Detalhes da implementação (2026-04-20)
+
+Refatoração profunda das camadas nativas para robustez e escalabilidade.
+
+| Arquivo alterado | Mudança | Impacto |
+|---|---|---|
+| `inference/mod.rs` | Refatoração de Mutex (`as_mut`) | Garante Panic Safety; o modelo não fica "preso" se a inferência falhar. |
+| `knowledge/indexer.rs` | Indexação via Streaming Callback | Permite indexar projetos de qualquer tamanho sem estourar a RAM. |
+| `domain/error.rs` | Enriquecimento de `UnevenError` | Distinção entre OOM, Interrupção e Erros Críticos de Modelo. |
+| `llm/providers.rs` | Clippy Alignment | Conformidade idiomática total com o ecossistema Rust. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

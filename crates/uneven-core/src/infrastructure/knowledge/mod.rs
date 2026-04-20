@@ -42,9 +42,25 @@ pub async fn init() -> Result<(), UnevenError> {
 pub async fn index_all(dirs: Vec<&str>) -> Result<IndexStats, UnevenError> {
     tracing::info!("Starting knowledge base indexing for {} directories", dirs.len());
 
-    let mut ki = indexer::KnowledgeIndexer::new();
+    let ki = indexer::KnowledgeIndexer::new();
+    let mut total_stats = IndexStats {
+        total_documents: 0,
+        total_chunks: 0,
+        disk_size: 0,
+    };
+
     for dir in dirs {
-        ki.index_directory(dir).await?;
+        let stats = ki.index_directory(dir, |doc| {
+            // Here we could store in vector store, but for now we follow the 
+            // current architecture where Node.js orchestrates storage.
+            // We just trace for now to stay safe.
+            tracing::debug!("Document indexed: {}", doc.path);
+            Ok(())
+        }).await?;
+        
+        total_stats.total_documents += stats.total_documents;
+        total_stats.disk_size += stats.disk_size;
     }
-    Ok(ki.get_stats())
+    
+    Ok(total_stats)
 }
