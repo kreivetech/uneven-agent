@@ -300,25 +300,25 @@ function validateConfig(config: any): UnevenConfig {
   // local
   if (c.brain.local) {
     if (typeof c.brain.local.threads !== 'number' || c.brain.local.threads <= 0) {
-      c.brain.local.threads = DEFAULTS.brain.local.threads
+      c.brain.local.threads = DEFAULTS.brain.local!.threads
     }
     if (typeof c.brain.local.gpuLayers !== 'number' || c.brain.local.gpuLayers < 0) {
-      c.brain.local.gpuLayers = DEFAULTS.brain.local.gpuLayers
+      c.brain.local.gpuLayers = DEFAULTS.brain.local!.gpuLayers
     }
     if (typeof c.brain.local.unloadTimeout !== 'number' || c.brain.local.unloadTimeout < 0) {
-      c.brain.local.unloadTimeout = DEFAULTS.brain.local.unloadTimeout
+      c.brain.local.unloadTimeout = DEFAULTS.brain.local!.unloadTimeout
     }
   }
 
   // knowledge
-  if (!Array.isArray(c.knowledge.dirs))  c.knowledge.dirs  = DEFAULTS.knowledge.dirs
-  if (!Array.isArray(c.knowledge.files)) c.knowledge.files = DEFAULTS.knowledge.files
-  if (!Array.isArray(c.knowledge.urls))  c.knowledge.urls  = DEFAULTS.knowledge.urls
+  if (!Array.isArray(c.knowledge.dirs))  c.knowledge.dirs  = DEFAULTS.knowledge!.dirs
+  if (!Array.isArray(c.knowledge.files)) c.knowledge.files = DEFAULTS.knowledge!.files
+  if (!Array.isArray(c.knowledge.urls))  c.knowledge.urls  = DEFAULTS.knowledge!.urls
 
   // watch
-  if (typeof c.watch.autoFix !== 'boolean')          c.watch.autoFix          = DEFAULTS.watch.autoFix
-  if (typeof c.watch.confirmBeforeFix !== 'boolean') c.watch.confirmBeforeFix = DEFAULTS.watch.confirmBeforeFix
-  if (!Array.isArray(c.watch.dirs))                  c.watch.dirs             = DEFAULTS.watch.dirs
+  if (typeof c.watch.autoFix !== 'boolean')          c.watch.autoFix          = DEFAULTS.watch!.autoFix
+  if (typeof c.watch.confirmBeforeFix !== 'boolean') c.watch.confirmBeforeFix = DEFAULTS.watch!.confirmBeforeFix
+  if (!Array.isArray(c.watch.dirs))                  c.watch.dirs             = DEFAULTS.watch!.dirs
 
   // notifications
   if (c.notifications) {

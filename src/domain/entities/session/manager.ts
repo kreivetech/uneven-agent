@@ -269,6 +269,7 @@ export class SessionManager {
         lockedBy: null,
         lockedAt: null,
         lockId: null,
+        pid: null,
         timeoutMs: LOCK_TIMEOUT_MS,
         debounceMs: LOCK_DEBOUNCE_MS,
       },

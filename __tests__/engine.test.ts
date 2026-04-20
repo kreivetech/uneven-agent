@@ -57,6 +57,8 @@ const makeSuggestion = (confidence = 0.9) => ({
 // ── Module under test (assigned in beforeAll after mocks are registered) ──────
 
 let Uneven: any
+let handleErrorFix: any
+let runFixForError: any
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
@@ -93,7 +95,7 @@ describe('Uneven Engine', () => {
       migrateLegacyStructure: jest.fn(async () => {}),
     }))
 
-    mockModule('../src/domain/entities/session.js', () => ({
+    mockModule('../src/domain/entities/session/index.js', () => ({
       SessionManager: jest.fn().mockImplementation(() => ({
         create:               jest.fn(),
         read:                 jest.fn(() => ({ autoFix: true, confirmBeforeFix: false })),
@@ -140,7 +142,7 @@ describe('Uneven Engine', () => {
       })),
     }))
 
-    mockModule('../src/application/development/fix-engine.js', () => ({
+    mockModule('../src/application/development/fix/index.js', () => ({
       FixEngine: jest.fn().mockImplementation(() => ({
         suggestFix: jest.fn(async () => null),
         applyFix:   jest.fn(async () => ({ applied: false, revertedDueToFailure: false })),
@@ -151,16 +153,20 @@ describe('Uneven Engine', () => {
       KnowledgeRetriever: jest.fn().mockImplementation(() => ({})),
     }))
 
-    mockModule('../src/application/analysis/security-analyzer.js',        () => ({ SecurityAnalyzer:      jest.fn().mockImplementation(() => ({})) }))
-    mockModule('../src/application/analysis/active-scanner.js',           () => ({ ActiveScanner:          jest.fn().mockImplementation(() => ({})) }))
+    mockModule('../src/application/analysis/security/index.js',           () => ({ SecurityAnalyzer:      jest.fn().mockImplementation(() => ({})) }))
+    mockModule('../src/application/analysis/active/index.js',             () => ({ ActiveScanner:          jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/pentest-security-context.js', () => ({ PentestSecurityContext: jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/llm-security-reviewer.js',    () => ({ LLMSecurityReviewer:    jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/supply-chain-auditor.js',     () => ({ SupplyChainAuditor:     jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/sbom-generator.js',           () => ({ SBOMGenerator:          jest.fn().mockImplementation(() => ({})) }))
-    mockModule('../src/infrastructure/adapters/external-providers.js',    () => ({ ExternalProviders:      jest.fn().mockImplementation(() => ({})) }))
+    mockModule('../src/infrastructure/adapters/providers/index.js',       () => ({ ExternalProviders:      jest.fn().mockImplementation(() => ({})) }))
 
-    const mod = await import('../src/application/orchestration/engine.js')
+    const mod = await import('../src/application/orchestration/engine/index.js')
     Uneven = mod.Uneven
+
+    const errMod = await import('../src/application/orchestration/engine/error-handler.js')
+    handleErrorFix = errMod.handleErrorFix
+    runFixForError = errMod.runFixForError
   })
 
   beforeEach(() => {
@@ -273,7 +279,7 @@ describe('Uneven Engine', () => {
       const warnings: any[] = []
       engine.on('warning', (e: any) => warnings.push(e))
 
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
 
       expect(warnings).toHaveLength(1)
       expect(warnings[0].data.message).toContain('Auto-fix suspended')
@@ -284,12 +290,12 @@ describe('Uneven Engine', () => {
       const error  = makeError({ file: '/tmp/counter.ts', line: 1 })
       const fixKey = `${error.file}:${error.line}`
 
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
       expect((engine as any).sessionFixAttempts.get(fixKey)).toBe(1)
 
       // Reset activeFixes to allow a second call to pass the dedup guard
       ;(engine as any).activeFixes.delete(fixKey)
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
       expect((engine as any).sessionFixAttempts.get(fixKey)).toBe(2)
     })
 
@@ -299,7 +305,7 @@ describe('Uneven Engine', () => {
       ;(engine as any).activeFixes.add(fixKey)
 
       const debugSpy = jest.spyOn((engine as any).logger, 'debug')
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
 
       expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('skipping duplicate'))
     })
@@ -308,7 +314,7 @@ describe('Uneven Engine', () => {
       const error  = makeError({ file: '/tmp/active.ts', line: 5 })
       const fixKey = `${error.file}:${error.line}`
 
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
 
       expect((engine as any).activeFixes.has(fixKey)).toBe(true)
     })
@@ -317,7 +323,7 @@ describe('Uneven Engine', () => {
       const error   = makeError({ file: '/tmp/queue.ts', line: 3 })
       const fileKey = error.file
 
-      ;(engine as any).handleErrorFix(error, mockFixEngine, false)
+      handleErrorFix(engine, error, mockFixEngine, false)
 
       expect((engine as any).fileFixQueue.has(fileKey)).toBe(true)
     })
@@ -334,13 +340,11 @@ describe('Uneven Engine', () => {
         applyFix:   jest.fn(async () => ({ applied: true, revertedDueToFailure: false })),
       }
       ;(engine as any).running = true
-      // Prevent promptUserConfirmFix from blocking on readline in non-TTY environments
-      ;(engine as any).promptUserConfirmFix = jest.fn(async () => false)
     })
 
     it('returns immediately without calling suggestFix if engine is stopped', async () => {
       ;(engine as any).running = false
-      await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.suggestFix).not.toHaveBeenCalled()
     })
 
@@ -349,19 +353,19 @@ describe('Uneven Engine', () => {
         ;(engine as any).running = false
         return makeSuggestion()
       })
-      await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
     })
 
     it('does not apply fix when suggestFix returns null', async () => {
       mockFixEngine.suggestFix.mockResolvedValue(null)
-      await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
     })
 
     it('does not apply fix when confidence < 0.5', async () => {
       mockFixEngine.suggestFix.mockResolvedValue(makeSuggestion(0.49))
-      await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
     })
 
@@ -372,7 +376,7 @@ describe('Uneven Engine', () => {
       const events: any[] = []
       engine.on('fix-suggested', (e: any) => events.push(e))
 
-      await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
 
       expect(events).toHaveLength(1)
     })
@@ -385,7 +389,7 @@ describe('Uneven Engine', () => {
       })
 
       it('posts a pendingDiff to the session', async () => {
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
         expect((engine as any).session.addPendingDiff).toHaveBeenCalledTimes(1)
       })
 
@@ -393,7 +397,7 @@ describe('Uneven Engine', () => {
         const events: any[] = []
         engine.on('fix-pending', (e: any) => events.push(e))
 
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
 
         expect(events).toHaveLength(1)
         expect(events[0].data.file).toBe('/tmp/uneven-test.ts')
@@ -401,7 +405,7 @@ describe('Uneven Engine', () => {
       })
 
       it('does NOT call applyFix', async () => {
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
         expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
       })
     })
@@ -414,7 +418,7 @@ describe('Uneven Engine', () => {
       })
 
       it('calls applyFix with the fix suggestion', async () => {
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
         expect(mockFixEngine.applyFix).toHaveBeenCalledTimes(1)
       })
 
@@ -422,7 +426,7 @@ describe('Uneven Engine', () => {
         const events: any[] = []
         engine.on('fix-applied', (e: any) => events.push(e))
 
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
 
         expect(events).toHaveLength(1)
       })
@@ -435,7 +439,7 @@ describe('Uneven Engine', () => {
         const events: any[] = []
         engine.on('fix-reverted', (e: any) => events.push(e))
 
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
 
         expect(events).toHaveLength(1)
       })
@@ -444,7 +448,7 @@ describe('Uneven Engine', () => {
         const events: any[] = []
         engine.on('fix-pending', (e: any) => events.push(e))
 
-        await (engine as any)._runFixForError(makeError(), 'key', mockFixEngine, false)
+        await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
 
         expect(events).toHaveLength(0)
       })

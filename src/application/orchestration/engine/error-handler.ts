@@ -37,7 +37,7 @@ export function handleErrorFix(
   })
 }
 
-async function runFixForError(
+export async function runFixForError(
   ctx: EngineCtx,
   error: any,
   fixKey: string,

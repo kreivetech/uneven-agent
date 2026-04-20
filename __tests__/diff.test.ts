@@ -1,6 +1,6 @@
 import { jest, describe, it, expect, beforeAll, beforeEach } from '@jest/globals'
 import * as crypto from 'crypto'
-import type { PendingDiff } from '../src/domain/entities/session.js'
+import type { PendingDiff } from '../src/domain/entities/session/index.js'
 
 // ─── Shared mock handles ──────────────────────────────────────────────────────
 
