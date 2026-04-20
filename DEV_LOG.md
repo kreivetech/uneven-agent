@@ -262,7 +262,7 @@ commands/init/
 |---|---|---|---|
 | RE-1 | ✅ Concluído — 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln, `tsc --noEmit` limpo |
 | RE-2 | ✅ Concluído — 2026-04-20 | `a48ca05` | 1215 ln → 9 arquivos, máx 257 ln, `tsc --noEmit` limpo |
-| RE-3 | ⬜ Pendente | — | — |
+| RE-3 | ✅ Concluído — 2026-04-20 | `efdc36c` | 655 ln → 8 arquivos, máx 257 ln, `tsc --noEmit` limpo |
 | RE-4 | ⬜ Pendente | — | — |
 | RE-5 | ⬜ Pendente | — | — |
 | RE-6 | ⬜ Pendente | — | — |
@@ -3723,6 +3723,22 @@ Padrão aplicado: Divisão funcional em módulos especializados. A classe `Secur
 | `index.ts` | 3 | Exportações públicas (types + analyzer) |
 
 ---
+
+### RE-3 — Detalhes da implementação (2026-04-20)
+
+Padrão aplicado: Modularização por responsabilidade (Scanners, Regras, Semântica). A classe `MalwareScanner` em `analyzer.ts` atua como fachada, mantendo a compatibilidade com o CLI e o motor de orquestração. Todos os novos arquivos respeitam o limite de 300 linhas.
+
+| Arquivo novo | Linhas | Conteúdo |
+|---|---|---|
+| `types.ts` | 46 | Tipagens para categorias, achados e resultados de scan |
+| `rules.ts` | 132 | `STATIC_RULES` com padrões regex para Shell, Exfiltração, Obfuscação, etc. |
+| `utils.ts` | 85 | `collectFiles`, `findTyposquatCandidate` e detecção de arquivos de teste |
+| `file-scanner.ts` | 99 | Lógica de scan de conteúdo de arquivos fonte |
+| `dep-scanner.ts` | 152 | Scan de `package.json` e `node_modules` (typosquatting + install hooks) |
+| `semantic.ts` | 40 | `llmEvaluateSnippet` para re-avaliação semântica local |
+| `analyzer.ts` | 66 | Classe `MalwareScanner`: orquestração centralizada |
+| `index.ts` | 3 | Exportações públicas do módulo |
+
 
 ## Regras inegociáveis de colaboração
 
