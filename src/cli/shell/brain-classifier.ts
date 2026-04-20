@@ -148,7 +148,7 @@ export async function classifyWithBrain(
       prompt,
       config.brain.provider as 'openai' | 'claude' | 'gemini' | 'ollama',
       config.brain.model ?? '',
-      256,
+      config.brain.maxTokens ?? 2048,
     )
 
     const parsed = extractJson(result.content)
