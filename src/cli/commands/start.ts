@@ -6,8 +6,9 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
-import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel } from '../../infrastructure/index.js'
+import { Uneven, UnevenEvent }        from '../../index.js'
+import { loadConfig, brainLabel }     from '../../infrastructure/index.js'
+import { startRemoteShellServer }     from '../../application/remote-shell/server.js'
 
 export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Uneven...').start()
@@ -15,6 +16,13 @@ export async function startCommand(): Promise<void> {
   try {
     const config = await loadConfig()
     const uneven = new Uneven(config)
+
+    // Start remote shell server in the background when configured.
+    if (config.remoteShell) {
+      startRemoteShellServer(config.remoteShell)
+        .then(()  => spinner.text = 'Starting Uneven...')
+        .catch(err => console.error(chalk.yellow(`\n  ⚠ Remote shell failed to start: ${err instanceof Error ? err.message : err}`)))
+    }
 
     uneven.on('brain-ready', (event: UnevenEvent) => {
       const { provider, model } = event.data as { provider: string; model: string; mode: string }

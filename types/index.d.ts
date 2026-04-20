@@ -111,6 +111,22 @@ export interface NotificationsConfig {
   minSeverity?: 'error' | 'warning'
 }
 
+export interface RemoteShellHttpsConfig {
+  /** Path to TLS certificate file (PEM format) */
+  cert: string
+  /** Path to TLS private key file (PEM format) */
+  key: string
+}
+
+export interface RemoteShellConfig {
+  /** Local port to listen on (e.g. 4242) */
+  port: number
+  /** Bearer token the caller must send in Authorization header. Omit to allow unauthenticated requests. */
+  secret?: string
+  /** Enable HTTPS by providing cert and key paths. Omit for plain HTTP. */
+  https?: RemoteShellHttpsConfig
+}
+
 export interface UnevenConfig {
   brain: BrainConfig
   knowledge?: KnowledgeConfig
@@ -118,6 +134,12 @@ export interface UnevenConfig {
   pentester?: PentesterConfig
   log?: LogConfig
   notifications?: NotificationsConfig
+  /**
+   * Exposes a local HTTP/HTTPS endpoint so external tools (Discord bots,
+   * Slack bots, custom scripts) can send natural-language messages to Uneven
+   * and receive the result as JSON — same pipeline as the interactive shell.
+   */
+  remoteShell?: RemoteShellConfig
 }
 
 export interface ErrorEvent {

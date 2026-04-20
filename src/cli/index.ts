@@ -311,6 +311,15 @@ program
     })
   })
 
+// ─── Remote Shell ─────────────────────────────────────────────────────────────
+program
+  .command('remote-shell')
+  .description('Start a local HTTP/HTTPS server so bots and external tools can send commands to Uneven')
+  .action(async () => {
+    const { remoteShellCommand } = await import('./commands/remote-shell.js')
+    await remoteShellCommand()
+  })
+
 // ─── Log ──────────────────────────────────────────────────────────────────────
 program
   .command('log')
@@ -462,6 +471,7 @@ function printHelp(): void {
   section('Dev tools')
   console.log(w('test [-f <file>]', 'Run your tests — auto-detects Jest, Vitest, Pytest…'))
   console.log(w('ci', 'Full CI pipeline: typecheck → security → tests'))
+  console.log(w('remote-shell', 'Expose a local HTTP/HTTPS endpoint for bots and external tools'))
   console.log(w('undo', 'Undo the last fix Uneven applied'))
   console.log(w('restore -f <file>', 'Restore a file to before Uneven changed it'))
   console.log(w('log', 'Show the activity log'))

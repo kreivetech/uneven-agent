@@ -1,0 +1,282 @@
+/**
+ * Remote Shell Server
+ *
+ * Exposes a local HTTP/HTTPS endpoint so any external client — a Discord bot,
+ * a Slack bot, a custom script — can POST natural-language messages to Uneven
+ * and receive JSON responses. The same classify() + subcommand-spawn pipeline
+ * used by the interactive shell is reused here; no command logic is duplicated.
+ *
+ * POST /message   { "text": "index my project" }
+ * GET  /health    → { "status": "ok", "version": "..." }
+ *
+ * Auth (optional): Authorization: Bearer <secret>
+ * Session history: x-session-id header — keeps conversation context per caller
+ *                  (e.g. one Discord channel = one session)
+ */
+
+import http              from 'http'
+import https             from 'https'
+import { spawn }         from 'child_process'
+import { readFileSync }  from 'fs'
+import { join, dirname } from 'path'
+import { fileURLToPath } from 'url'
+import { classify, type BrainTurn } from '../../cli/shell/brain-classifier.js'
+import type { RemoteShellConfig }   from '../../../types/index.js'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const pkg       = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+
+// ─── Session history ──────────────────────────────────────────────────────────
+// Each caller session (keyed by x-session-id) gets its own rolling history
+// so the brain has conversation context between messages.
+
+const SESSION_TTL_MS = 30 * 60 * 1000  // 30 min idle expiry
+const MAX_HISTORY    = 6               // last 6 turns (3 exchanges)
+
+interface Session {
+  history:  BrainTurn[]
+  lastUsed: number
+}
+
+const sessions = new Map<string, Session>()
+
+function getHistory(id: string): BrainTurn[] {
+  const now = Date.now()
+  for (const [k, v] of sessions) {
+    if (now - v.lastUsed > SESSION_TTL_MS) sessions.delete(k)
+  }
+  if (!sessions.has(id)) sessions.set(id, { history: [], lastUsed: now })
+  const s = sessions.get(id)!
+  s.lastUsed = now
+  return s.history
+}
+
+function appendHistory(id: string, role: 'user' | 'assistant', content: string): void {
+  const s = sessions.get(id)
+  if (!s) return
+  s.history.push({ role, content })
+  if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY)
+}
+
+// ─── Child-process helpers ────────────────────────────────────────────────────
+
+function spawnCapture(args: string[]): Promise<{ output: string; code: number }> {
+  return new Promise(resolve => {
+    const child  = spawn(process.execPath, [process.argv[1]!, ...args], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env:   process.env,
+    })
+    const chunks: Buffer[] = []
+    child.stdout?.on('data', (c: Buffer) => chunks.push(c))
+    child.stderr?.on('data', (c: Buffer) => chunks.push(c))
+    child.on('close', code  => resolve({ output: Buffer.concat(chunks).toString('utf-8').trim(), code: code ?? 0 }))
+    child.on('error', ()    => resolve({ output: '', code: 1 }))
+  })
+}
+
+// Fire-and-forget — used for long-running commands (watch, askf).
+function spawnDetached(args: string[]): void {
+  const child = spawn(process.execPath, [process.argv[1]!, ...args], {
+    stdio:    'ignore',
+    env:      process.env,
+    detached: true,
+  })
+  child.unref()
+}
+
+// ─── Intent execution ─────────────────────────────────────────────────────────
+
+export interface RemoteShellResult {
+  action:  string
+  message: string
+  output:  string
+  status:  'ok' | 'error' | 'async'
+}
+
+async function executeIntent(text: string, sessionId: string): Promise<RemoteShellResult> {
+  const history           = getHistory(sessionId)
+  const { intent, message } = await classify(text, history)
+
+  appendHistory(sessionId, 'user', text)
+  if (message) appendHistory(sessionId, 'assistant', message)
+
+  switch (intent.action) {
+
+    case 'index': {
+      const { output, code } = await spawnCapture(['index'])
+      return { action: 'index', message: message || 'Indexing complete.', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'scan': {
+      const { output, code } = await spawnCapture(['scan'])
+      return { action: 'scan', message: message || 'Scan complete.', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'explain': {
+      const file = intent.args.file as string | undefined
+      if (!file) return { action: 'explain', message: 'Which file should I explain? e.g. "explain src/app.ts"', output: '', status: 'ok' }
+      const { output, code } = await spawnCapture(['explain', file])
+      return { action: 'explain', message: message || `Explained ${file}.`, output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'review': {
+      const args = ['review']
+      if (intent.args.commit) args.push('--commit', intent.args.commit as string)
+      if (intent.args.from)   args.push('--from',   intent.args.from   as string)
+      if (intent.args.staged) args.push('--staged')
+      const { output, code } = await spawnCapture(args)
+      return { action: 'review', message: message || 'Review complete.', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'docs': {
+      const file = intent.args.file as string | undefined
+      if (!file) return { action: 'docs', message: 'Which file should I document? e.g. "docs src/app.ts"', output: '', status: 'ok' }
+      const { output, code } = await spawnCapture(['docs', file])
+      return { action: 'docs', message: message || `Documentation for ${file} generated.`, output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'ask': {
+      const question        = intent.args.question as string
+      const { output, code } = await spawnCapture(['ask', question])
+      return { action: 'ask', message: message || '', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'log': {
+      const { output, code } = await spawnCapture(['log'])
+      return { action: 'log', message: message || 'Activity log:', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'undo': {
+      const { output, code } = await spawnCapture(['undo'])
+      return { action: 'undo', message: message || 'Last fix reverted.', output, status: code === 0 ? 'ok' : 'error' }
+    }
+
+    case 'watch': {
+      spawnDetached(['watch'])
+      return { action: 'watch', message: message || 'Terminal watcher started in the background.', output: '', status: 'async' }
+    }
+
+    case 'askf': {
+      const task = intent.args.task as string
+      spawnDetached(['askf', task])
+      return { action: 'askf', message: message || `Task started: "${task}". Working on it in the background.`, output: '', status: 'async' }
+    }
+
+    case 'help':
+      return {
+        action:  'help',
+        message: 'Available: index · scan · watch · explain <file> · review · docs <file> · ask <question> · askf <task> · log · undo',
+        output:  '',
+        status:  'ok',
+      }
+
+    case 'exit':
+      return { action: 'exit', message: 'To stop the server, kill the uneven-ai remote-shell process.', output: '', status: 'ok' }
+
+    default:
+      return {
+        action:  'unknown',
+        message: message || "I didn't understand that. Try asking about your project or say 'help'.",
+        output:  '',
+        status:  'ok',
+      }
+  }
+}
+
+// ─── HTTP handler ─────────────────────────────────────────────────────────────
+
+function writeJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body)
+  res.writeHead(status, {
+    'Content-Type':   'application/json',
+    'Content-Length': Buffer.byteLength(payload),
+  })
+  res.end(payload)
+}
+
+function makeHandler(secret?: string) {
+  return function handler(req: http.IncomingMessage, res: http.ServerResponse): void {
+    handle(req, res, secret).catch(err => {
+      writeJson(res, 500, { error: 'Internal error', detail: err instanceof Error ? err.message : String(err) })
+    })
+  }
+}
+
+async function handle(
+  req:    http.IncomingMessage,
+  res:    http.ServerResponse,
+  secret: string | undefined,
+): Promise<void> {
+  // ─── Auth ──────────────────────────────────────────────────────────────────
+  if (secret && req.headers['authorization'] !== `Bearer ${secret}`) {
+    writeJson(res, 401, { error: 'Unauthorized' })
+    return
+  }
+
+  // ─── Health ────────────────────────────────────────────────────────────────
+  if (req.method === 'GET' && req.url === '/health') {
+    writeJson(res, 200, { status: 'ok', version: pkg.version })
+    return
+  }
+
+  // ─── Message ───────────────────────────────────────────────────────────────
+  if (req.method === 'POST' && req.url === '/message') {
+    const sessionId = (req.headers['x-session-id'] as string | undefined) ?? 'default'
+
+    let body = ''
+    for await (const chunk of req) body += chunk
+
+    let text: string
+    try {
+      const parsed = JSON.parse(body) as Record<string, unknown>
+      text = typeof parsed['text'] === 'string' ? parsed['text'].trim() : ''
+    } catch {
+      writeJson(res, 400, { error: 'Invalid JSON body' })
+      return
+    }
+
+    if (!text) {
+      writeJson(res, 400, { error: 'Field "text" is required and must be a non-empty string' })
+      return
+    }
+
+    const result = await executeIntent(text, sessionId)
+    writeJson(res, 200, result)
+    return
+  }
+
+  writeJson(res, 404, { error: 'Not found. Use POST /message or GET /health.' })
+}
+
+// ─── Server factory ───────────────────────────────────────────────────────────
+
+export interface RemoteShellServer {
+  close(): Promise<void>
+}
+
+export async function startRemoteShellServer(
+  config: RemoteShellConfig,
+): Promise<RemoteShellServer> {
+  const handler = makeHandler(config.secret)
+
+  const server: http.Server | https.Server = config.https
+    ? https.createServer(
+        {
+          cert: readFileSync(config.https.cert, 'utf-8'),
+          key:  readFileSync(config.https.key,  'utf-8'),
+        },
+        handler,
+      )
+    : http.createServer(handler)
+
+  await new Promise<void>((resolve, reject) => {
+    server.listen(config.port, resolve)
+    server.on('error', reject)
+  })
+
+  return {
+    close: () => new Promise<void>((resolve, reject) =>
+      server.close(err => (err ? reject(err) : resolve()))
+    ),
+  }
+}
