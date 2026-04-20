@@ -46,6 +46,200 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 ---
 
+## Plano de Refatoração — Clean Architecture (2026-04-20)
+
+Análise de todos os arquivos `.ts` em `src/`. Arquivos > 300 linhas com múltiplas responsabilidades
+serão divididos em sub-pastas com barrel re-export (`index.ts`) para que nenhum import externo quebre.
+
+**Regra de ouro de cada etapa:** o `index.ts` da nova pasta re-exporta tudo que o arquivo original
+exportava — nada fora da pasta altera um import.
+
+### Mapa de arquivos > 300 linhas
+
+| Linhas | Arquivo | Responsabilidades identificadas |
+|---|---|---|
+| 1675 | `application/orchestration/engine.ts` | Init/stop, indexer, ask, watch loop |
+| 1215 | `application/analysis/security-analyzer.ts` | Secrets, OWASP, deps CVE, headers, injections, entropy, configs |
+| 965 | `application/development/fix-engine.ts` | Prompt builder, LLM inference, apply diff, rollback |
+| 655 | `infrastructure/utils/error-parser.ts` | 12 parsers por linguagem, helpers de stack trace e code block |
+| 654 | `application/analysis/malware-scanner.ts` | Rules estáticas, source scan, dep scan, LLM semântico |
+| 644 | `application/analysis/data-analyst.ts` | REPL loop, gerador SQL, executor, exportador |
+| 557 | `cli/commands/analyze.ts` | Fluxo principal, formatters, table selector |
+| 554 | `application/analysis/active-scanner.ts` | HTTP attacks (SQLi/XSS/IDOR/CORS), network (port/SSL), auth (brute) |
+| 544 | `domain/entities/session.ts` | Read/write, lifecycle, diffs, write lock |
+| 500 | `cli/index.ts` | Registro de ~18 comandos Commander misturados em um arquivo |
+| 494 | `infrastructure/adapters/external-providers.ts` | OpenAI, Claude, Gemini, Ollama — cada um ~80 linhas |
+| 479 | `cli/commands/init.ts` | Scaffold config, GPU detect, model download |
+| 445 | `application/development/test-runner.ts` | (único, coeso — manter) |
+| 442 | `application/analysis/pentest-security-context.ts` | (único, coeso — manter) |
+| 395 | `cli/commands/ci.ts` | (único, coeso — manter) |
+| 347 | `application/analysis/dashboard-generator.ts` | (único, coeso — manter) |
+| 346 | `application/analysis/security-reporter.ts` | (único, coeso — manter) |
+| 345 | `infrastructure/adapters/bridge.ts` | (único, coeso — manter) |
+| 336 | `cli/commands/shell.ts` | (único, coeso — manter) |
+| 334 | `infrastructure/utils/config-loader.ts` | (único, coeso — manter) |
+| 334 | `application/analysis/data-security-context.ts` | (único, coeso — manter) |
+| 306 | `infrastructure/io/git-manager.ts` | (único, coeso — manter) |
+
+### Etapas de implementação
+
+#### RE-1 — `engine.ts` → `orchestration/engine/`
+Maior arquivo do projeto. Quatro responsabilidades distintas claramente separáveis por seção.
+
+```
+orchestration/engine/
+  index.ts          ← re-export barrel (UnevenClass + tipos)
+  lifecycle.ts      ← init(), stop(), constructor, event wiring
+  indexer.ts        ← planIndex(), index(), chunking loop
+  ask.ts            ← ask(), context assembly, response formatting
+  watcher.ts        ← watch(), autoFix loop, error dispatch
+```
+
+#### RE-2 — `security-analyzer.ts` → `analysis/security/`
+Seis scanners independentes com `runFullAudit()` orquestrando.
+
+```
+analysis/security/
+  index.ts          ← SecurityAnalyzer class + runFullAudit() + file walker
+  secrets.ts        ← scanSecrets(), scanEntropySecrets()
+  owasp.ts          ← scanOWASP(), scanInjections()
+  dependencies.ts   ← scanDependencies(), scanDependenciesExpanded()
+  headers.ts        ← scanHeaders(), scanConfigurations()
+  types.ts          ← SecurityFinding interface + semver helper
+```
+
+#### RE-3 — `fix-engine.ts` → `development/fix/`
+Dois blocos distintos: construção de prompt + LLM (~650 ln) e aplicação de diff (~215 ln).
+
+```
+development/fix/
+  index.ts          ← FixEngine class + interfaces públicas
+  suggest.ts        ← suggestFix() + todos os prompt builders por linguagem
+  apply.ts          ← applyFix() + validação + snapshot write
+  helpers.ts        ← funções puras do bloco "Helpers" (linha 944+)
+```
+
+#### RE-4 — `external-providers.ts` → `adapters/providers/`
+Quatro providers completamente independentes, cada um ~80 linhas.
+
+```
+adapters/providers/
+  index.ts          ← ExternalProviders class + infer() dispatcher + tipos
+  openai.ts         ← _callOpenAI()
+  claude.ts         ← _callClaude()
+  gemini.ts         ← _callGemini()
+  ollama.ts         ← _callOllama()
+```
+
+#### RE-5 — `error-parser.ts` → `utils/error-parser/`
+ErrorParser tem 12 parsers de linguagem mas `readCodeBlockFromFile` e `extractStackTrace` são
+utilitários genéricos sem relação com parsing de erro.
+
+```
+utils/error-parser/
+  index.ts          ← ErrorParser class + re-exports
+  parsers.ts        ← todos os parse*() por linguagem (TypeScript, Python, Rust, Go…)
+  helpers.ts        ← readCodeBlockFromFile(), extractStackTrace()
+```
+
+#### RE-6 — `malware-scanner.ts` → `analysis/malware/`
+STATIC_RULES sozinho ocupa ~150 linhas. Três scanners internos independentes.
+
+```
+analysis/malware/
+  index.ts          ← MalwareScanner class + tipos + scan() orquestrador
+  rules.ts          ← STATIC_RULES (constante de regras regex por categoria)
+  source-scanner.ts ← _scanSourceFiles()
+  dep-scanner.ts    ← _scanDependencies()
+  llm-scanner.ts    ← _runLLMAnalysis()
+```
+
+#### RE-7 — `active-scanner.ts` → `analysis/active/`
+Três domínios de ataque fisicamente separáveis.
+
+```
+analysis/active/
+  index.ts          ← ActiveScanner class + orchestration + tipos
+  http-attacks.ts   ← SQLi, XSS, IDOR, CORS tests
+  network.ts        ← port scan, SSL/TLS analysis
+  auth.ts           ← brute force
+```
+
+#### RE-8 — `data-analyst.ts` → `analysis/analyst/`
+REPL, SQL e exportação são fluxos distintos.
+
+```
+analysis/analyst/
+  index.ts          ← DataAnalyst class + REPL loop
+  sql-generator.ts  ← natural language → SQL + aprovação do usuário
+  executor.ts       ← execução SQL + formatação de resultado
+  exporter.ts       ← Excel export + HTML dashboard
+```
+
+#### RE-9 — `session.ts` → `entities/session/`
+SessionManager com WriteLock e Diffs são sub-domínios que crescem independentemente.
+
+```
+entities/session/
+  index.ts          ← SessionManager class + tipos públicos
+  write-lock.ts     ← acquireLock(), releaseLock(), withLock()
+  diffs.ts          ← addPendingDiff(), removePendingDiff(), listPendingDiffs()
+```
+
+#### RE-10 — `cli/index.ts` → `cli/registry/`
+Registro de 18 comandos Commander em arquivo único. Agrupar por domínio.
+
+```
+cli/registry/
+  index.ts          ← registra todos os grupos + error handler + parse
+  core.ts           ← init, start, watch, index, ask, chat
+  content.ts        ← explain, docs, askf, review
+  analysis.ts       ← scan, pentest, analyze
+  devtools.ts       ← ci, remote-shell, test, undo, restore, diff
+  system.ts         ← log, reset, license
+```
+
+#### RE-11 — `cli/commands/analyze.ts` → `cli/commands/analyze/`
+Comando grande com lógica de UI (formatters, table selector) misturada com fluxo.
+
+```
+commands/analyze/
+  index.ts          ← analyzeCommand() — fluxo principal
+  formatter.ts      ← todas as funções de formatação de output
+  table-selector.ts ← lógica de seleção de tabela interativa
+```
+
+#### RE-12 — `cli/commands/init.ts` → `cli/commands/init/`
+Três fases bem definidas: scaffold, GPU detect, model download.
+
+```
+commands/init/
+  index.ts          ← initCommand() — orquestração das 3 fases
+  gpu-detect.ts     ← detecção de GPU (CUDA/Metal) e seleção de binário
+  model-download.ts ← download do modelo LLM com progress bar
+```
+
+### Ordem de execução sugerida
+
+| Etapa | Arquivo | Risco | Prioridade |
+|---|---|---|---|
+| RE-1 | engine.ts | Alto (core) | 1 |
+| RE-2 | security-analyzer.ts | Médio | 2 |
+| RE-3 | fix-engine.ts | Médio | 3 |
+| RE-4 | external-providers.ts | Baixo | 4 |
+| RE-5 | error-parser.ts | Baixo | 5 |
+| RE-6 | malware-scanner.ts | Baixo | 6 |
+| RE-7 | active-scanner.ts | Baixo | 7 |
+| RE-8 | data-analyst.ts | Baixo | 8 |
+| RE-9 | session.ts | Médio | 9 |
+| RE-10 | cli/index.ts | Baixo | 10 |
+| RE-11 | cli/commands/analyze.ts | Baixo | 11 |
+| RE-12 | cli/commands/init.ts | Baixo | 12 |
+
+**Status geral:** ⬜ Nenhuma etapa iniciada
+
+---
+
 ## Backlog v1.1 — 2026-04-19
 
 ### Interface conversacional e inferência local — ciclo atual
