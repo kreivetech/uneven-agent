@@ -46,6 +46,18 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | I2 | Inferência local híbrida CPU+GPU com fallback automático — seleciona CUDA → Metal → CPU na carga do modelo; detecta OOM durante geração e recarrega no CPU transparentemente; Cargo features opcionais para CUDA, Metal, MKL e Accelerate | Alto | **Concluído** |
 | I3 | Migrar todos os prebuilds de plataforma para GitHub Actions CI — linux-x64, linux-arm64 (cross-compile), darwin-arm64 (Metal+Accelerate), win32-x64; script local reduzido a preflight + tag push | Médio | **Concluído** |
 | I4 | CUDA binary auto-upgrade no init — CI compila `linux-x64-cuda.node` e `win32-x64-cuda.node`; `uneven-ai init` detecta GPU NVIDIA e substitui o binário base pelo CUDA silenciosamente | Médio | **Concluído** |
+| I5 | Estabilidade v1.1 — corrigidos 6 race conditions e gargalos (bridge, engine, config-loader, brain-classifier, shell, session) | Médio | **Concluído** |
+
+### Pendências Rust (próximo ciclo)
+
+| # | Problema | Severidade | Arquivo |
+|---|---|---|---|
+| R-P1 | `block_in_place` segurando `LLAMA` mutex durante toda a inferência Candle — qualquer chamada concorrente bloqueia até o fim da geração | ALTA | `inference.rs` linhas 441–444, 516–518 |
+| R-P2 | `ThreadsafeFunction` de `llmInferStream` continua disparando tokens após o timeout JS — potencial use-after-free no contexto NAPI | ALTA | `napi_api.rs` linhas 309–345 |
+
+**Solução proposta para R-P1:** extrair a inferência Candle para fora do guard — clonar os dados necessários do `LlamaState`, liberar o `LLAMA` mutex, e só então chamar `spawn_blocking`. Requer refatoração de `LlamaState` para separar parâmetros de inferência do estado mutável do modelo.
+
+**Solução proposta para R-P2:** flag de cancelamento por sessão de inferência (`Arc<AtomicBool>`) passado ao callback; o lado Rust verifica o flag antes de cada `on_token.call()` e aborta o streaming se cancelado.
 
 ---
 
