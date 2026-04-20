@@ -5,7 +5,7 @@ export function registerSetupCommands(program: Command): void {
     .command('init')
     .description('Set up Uneven in the current project')
     .action(async () => {
-      const { initCommand } = await import('../commands/init.js')
+      const { initCommand } = await import('../commands/init/index.js')
       await initCommand()
     })
 
