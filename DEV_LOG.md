@@ -274,7 +274,7 @@ commands/init/
 | RE-8 | active-scanner.ts | ✅ 2026-04-20 | `4cc6085` | 554 ln → 5 arquivos, máx ~155 ln |
 | RE-9 | external-providers.ts | ✅ 2026-04-20 | `2e74c5d` | 494 ln → 7 arquivos, máx ~80 ln |
 | RE-10 | session.ts | ✅ 2026-04-20 | `624af9a` | 544 ln → 6 arquivos, máx 226 ln |
-| RE-11 | cli/index.ts | ⬜ Pendente | — | — |
+| RE-11 | cli/index.ts | ✅ 2026-04-20 | `1c8b239` | 500 ln → 6 arquivos, máx 152 ln |
 | RE-12 | cli/commands/analyze.ts | ⬜ Pendente | — | — |
 | RE-13 | cli/commands/init.ts | ⬜ Pendente | — | — |
 
