@@ -260,7 +260,7 @@ commands/init/
 | RE-12 | cli/commands/analyze.ts | Baixo |
 | RE-13 | cli/commands/init.ts | Baixo |
 
-**Status geral:** 9/13 concluídas
+**Status geral:** 13/13 concluídas ✅
 
 | Etapa | Arquivo | Status | Commit | Resultado |
 |---|---|---|---|---|
