@@ -261,7 +261,7 @@ commands/init/
 | Etapa | Status | Commit | Resultado |
 |---|---|---|---|
 | RE-1 | ✅ Concluído — 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln, `tsc --noEmit` limpo |
-| RE-2 | ⬜ Pendente | — | — |
+| RE-2 | ✅ Concluído — 2026-04-20 | `a48ca05` | 1215 ln → 9 arquivos, máx 257 ln, `tsc --noEmit` limpo |
 | RE-3 | ⬜ Pendente | — | — |
 | RE-4 | ⬜ Pendente | — | — |
 | RE-5 | ⬜ Pendente | — | — |
@@ -3705,6 +3705,22 @@ async def on_message(msg):
 | Hash | Scope | Descrição |
 |---|---|---|
 | `0996b1e` | `feat(remote-shell)` | Expose local HTTP/HTTPS endpoint for external bots |
+
+### RE-2 — Detalhes da implementação (2026-04-20)
+
+Padrão aplicado: Divisão funcional em módulos especializados. A classe `SecurityAnalyzer` foi mantida em `analyzer.ts` como orquestradora, delegando a execução para scanners específicos. Todos os arquivos novos mantêm o limite rigoroso de 300 linhas.
+
+| Arquivo novo | Linhas | Conteúdo |
+|---|---|---|
+| `types.ts` | 32 | Interface `SecurityFinding` e constantes de extensões/pastas ignoradas |
+| `utils.ts` | 94 | Cálculo de entropia de Shannon, file walker (`walkDir`) e semver compare |
+| `secrets-scanner.ts` | 204 | `scanSecrets` (regras baseadas em padrão) e `scanEntropySecrets` (órfãos) |
+| `owasp-scanner.ts` | 257 | `scanOWASP` (Top 10) e `scanInjections` (OS, SSTI, ReDoS, Log) |
+| `dependency-scanner.ts` | 240 | `scanDependencies` (npm audit) e `scanDependenciesExpanded` (Python/Rust) |
+| `config-scanner.ts` | 180 | Auditoria de cookies, segredos de sessão fracos e opções de JWT |
+| `header-scanner.ts` | 111 | Verificação de headers HTTP e configurações de Next/Nuxt |
+| `analyzer.ts` | 109 | Classe `SecurityAnalyzer`: orquestração via `runFullAudit` e wrappers de compatibilidade |
+| `index.ts` | 3 | Exportações públicas (types + analyzer) |
 
 ---
 
