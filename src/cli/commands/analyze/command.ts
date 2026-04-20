@@ -1,0 +1,187 @@
+import chalk from 'chalk'
+import ora from 'ora'
+import * as fs from 'fs/promises'
+import * as path from 'path'
+import * as readline from 'readline/promises'
+import { 
+  DataAnalyst, 
+  isSafeQuery, 
+  ExcelExporter, 
+  DashboardGenerator, 
+  ReportPackager, 
+  AnalystJobManager 
+} from '../../../application/index.js'
+import { Logger, acquireLock } from '../../../infrastructure/index.js'
+import { AnalyzeOptions } from './types.js'
+import { printHeader, printSchema, printSQLBox, printPreview } from './ui.js'
+import { promptTableSelection } from './prompts.js'
+import { runBatchDashboard } from './batch.js'
+
+export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
+  const { license } = await import('../../../infrastructure/index.js')
+  const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
+  const logger = new Logger(path.join(process.cwd(), '.uneven', 'logs', 'analyze.log.md'))
+  await license.requirePro()
+  const jobManager = new AnalystJobManager(logger)
+
+  if (options.clearCache) {
+    const count = await jobManager.clearCache()
+    console.log(chalk.green(`\n  ✓ Analyst cache cleared (${count} files removed)`))
+    return
+  }
+
+  if (!dbUrl) {
+    console.log(chalk.red('\n  ✗ No database URL provided.'))
+    console.log(chalk.dim('  Use: uneven-ai analyze --db <url>'))
+    console.log(chalk.dim('  Or:  export DATABASE_URL=<url>'))
+    process.exit(1)
+  }
+
+  const sessionId = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const reportDir = path.join(process.cwd(), 'uneven-reports', 'analysis', sessionId)
+  await fs.mkdir(reportDir, { recursive: true })
+
+  const analyst = new DataAnalyst(logger)
+  const exporter = new ExcelExporter()
+  const dashGen = new DashboardGenerator()
+  const packager = new ReportPackager()
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  const sessionResults: Array<{ result: any; label: string }> = []
+  const releaseLock = await acquireLock('analyze')
+  let analystDisconnected = false
+
+  try {
+    console.log(chalk.yellow('\n  ⚠  SECURE CONNECTION PROTOCOL'))
+    const netConfirm = (await rl.question(chalk.cyan('  Confirm network stability? [Y/n] > '))).trim().toLowerCase()
+    if (netConfirm === 'n') return
+
+    printHeader()
+    process.stdout.write(chalk.dim('  Establishing initial connection…'))
+    const dbType = await analyst.connect(dbUrl)
+    process.stdout.write(chalk.green(` connected to ${dbType}\n\n`))
+
+    const allTableNames = await analyst.discoverTableNames()
+    process.stdout.write(chalk.hex('#a8c8ff')(` ${allTableNames.length} tables found\n\n`))
+
+    let selectedTables: string[] | undefined
+    if (allTableNames.length > 0) {
+      selectedTables = await promptTableSelection(rl, allTableNames)
+    }
+
+    if (selectedTables && selectedTables.length > 0) {
+      const runAuto = (await rl.question(chalk.hex('#a8c8ff')('\n  Generate Auto-Dashboard for selected tables? [y/N] > '))).trim().toLowerCase()
+      if (runAuto === 'y') {
+        await runBatchDashboard(rl, analyst, jobManager, selectedTables, reportDir, options, dbUrl)
+        analystDisconnected = true
+        return
+      }
+    }
+
+    const schema = await analyst.introspectSchema(selectedTables)
+    process.stdout.write(chalk.hex('#00ff8c')(` ${schema.length} tables loaded\n\n`))
+
+    printSchema(schema)
+
+    const suggestions = await analyst.suggestAnalyses()
+    if (suggestions.length > 0) {
+      console.log(chalk.hex('#a8c8ff')('  Suggested analyses:'))
+      suggestions.forEach((s, i) => console.log(chalk.dim(`    ${i + 1}. `) + chalk.hex('#e8edf5')(s)))
+      console.log('')
+    }
+
+    let queryIndex = 0
+    while (true) {
+      const userRequest = (await rl.question(chalk.cyan('  > '))).trim()
+      if (!userRequest || userRequest.toLowerCase() === 'quit' || userRequest.toLowerCase() === 'q') break
+      if (userRequest.toLowerCase() === 'schema') { printSchema(schema); continue }
+
+      const suggestionNum = parseInt(userRequest)
+      const effectiveRequest = (!isNaN(suggestionNum) && suggestionNum >= 1 && suggestionNum <= suggestions.length) 
+        ? suggestions[suggestionNum - 1] : userRequest
+
+      queryIndex++
+      const spinner = setInterval(() => process.stdout.write('.'), 500)
+      const generated = await analyst.generateSQL(effectiveRequest).finally(() => clearInterval(spinner))
+      process.stdout.write('\n\n')
+
+      if (generated.cannotGenerate) {
+        console.log(chalk.yellow(`  ⚠  Could not generate query: ${generated.explanation}\n`))
+        continue
+      }
+
+      console.log(chalk.bold('  Generated SQL:'))
+      printSQLBox(generated.sql)
+
+      let sqlToRun = generated.sql
+      const approval = (await rl.question(chalk.yellow('  [A]pprove  [E]dit  [S]kip > '))).trim().toUpperCase()
+
+      if (approval === 'S' || approval === 'SKIP') continue
+      if (approval === 'E' || approval === 'EDIT') {
+        console.log(chalk.dim('  Paste your SQL (end with a blank line):'))
+        const lines: string[] = []
+        while (true) {
+          const line = await rl.question('')
+          if (line.trim() === '') break
+          lines.push(line)
+        }
+        sqlToRun = lines.join('\n').trim()
+        if (!sqlToRun) continue
+        printSQLBox(sqlToRun)
+        const confirm = (await rl.question(chalk.yellow('  Confirm execution? [Y/n] > '))).trim()
+        if (confirm.toLowerCase() === 'n') continue
+      } else if (approval !== 'A' && approval !== 'APPROVE') continue
+
+      if (!isSafeQuery(sqlToRun)) {
+        console.log(chalk.red('\n  🚫 BLOCKED: Only SELECT statements are permitted.\n'))
+        continue
+      }
+
+      try {
+        process.stdout.write(chalk.dim('  Executing…'))
+        const result = await analyst.executeQuery(sqlToRun)
+        process.stdout.write(chalk.green(` ${result.rowCount} rows in ${result.durationMs}ms\n\n`))
+        if (result.rowCount === 0) continue
+
+        printPreview(result)
+        const label = effectiveRequest.slice(0, 40).replace(/\W+/g, '_')
+        sessionResults.push({ result, label: `Q${queryIndex} ${label}` })
+
+        const choice = (await rl.question(chalk.hex('#a8c8ff')('\n  [X]Excel  [D]Dashboard  [B]Both  [N]New query  [Q]uit > '))).trim().toUpperCase()
+        if (choice === 'Q') break
+
+        if (choice === 'X' || choice === 'B') {
+          const exp = await exporter.exportSingle(result, { outputDir: reportDir, fileName: `Q${queryIndex}-${label}.xlsx`, sheetName: `Q${queryIndex}` })
+          console.log(chalk.green(`\n  📊 Excel saved: ${path.relative(process.cwd(), exp.filePath)}`))
+        }
+
+        if (choice === 'D' || choice === 'B') {
+          const dash = await dashGen.generate(result, { outputDir: reportDir, fileName: `Q${queryIndex}-${label}.html`, title: effectiveRequest })
+          console.log(chalk.green(`  🌐 Dashboard saved: ${path.relative(process.cwd(), dash.filePath)}`))
+
+          if (options.packageExe) {
+            const pkgSpinner = ora('Building Windows executable...').start()
+            try {
+              const pkg = await packager.package(dash.filePath, { outputDir: reportDir, title: effectiveRequest })
+              pkgSpinner.succeed(chalk.green(`  📦 Windows exe: ${path.relative(process.cwd(), pkg.exePath)} (${pkg.sizeMb}MB)`))
+            } catch (err: any) {
+              pkgSpinner.fail(chalk.red(`  ✗ exe build failed: ${err.message}`))
+            }
+          }
+        }
+      } catch (err: any) {
+        console.log(chalk.red(`\n  ✗ Query error: ${err.message}\n`))
+      }
+    }
+
+    if (sessionResults.length > 0 && (await rl.question(chalk.cyan(`\n  Export all into one Excel workbook? [Y/n] > `))).trim().toLowerCase() !== 'n') {
+      const wb = await exporter.exportMultiple(sessionResults.map(s => ({ result: s.result, sheetName: s.label })), { outputDir: reportDir, fileName: `analysis-session-${sessionId}.xlsx` })
+      console.log(chalk.green(`\n  📦 Combined workbook: ${path.relative(process.cwd(), wb.filePath)}`))
+    }
+
+  } finally {
+    rl.close()
+    if (!analystDisconnected) await analyst.disconnect()
+    releaseLock()
+    console.log(chalk.dim('\n  Session ended.\n'))
+  }
+}

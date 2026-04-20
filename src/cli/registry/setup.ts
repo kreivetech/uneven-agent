@@ -123,7 +123,7 @@ export function registerSetupCommands(program: Command): void {
     .option('--db <url>', 'Database URL')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
     .action(async (options) => {
-      const { analyzeCommand } = await import('../commands/analyze.js')
+      const { analyzeCommand } = await import('../commands/analyze/index.js')
       await analyzeCommand({ db: options.db, packageExe: options.packageExe })
     })
 
