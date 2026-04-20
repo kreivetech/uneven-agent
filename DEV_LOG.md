@@ -263,7 +263,7 @@ commands/init/
 | RE-1 | ✅ Concluído — 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln, `tsc --noEmit` limpo |
 | RE-2 | ✅ Concluído — 2026-04-20 | `a48ca05` | 1215 ln → 9 arquivos, máx 257 ln, `tsc --noEmit` limpo |
 | RE-3 | ✅ Concluído — 2026-04-20 | `efdc36c` | 655 ln → 8 arquivos, máx 257 ln, `tsc --noEmit` limpo |
-| RE-4 | ⬜ Pendente | — | — |
+| RE-4 | ✅ Concluído — 2026-04-20 | `da9d441` | 645 ln → 7 arquivos, máx 220 ln, `tsc --noEmit` limpo |
 | RE-5 | ⬜ Pendente | — | — |
 | RE-6 | ⬜ Pendente | — | — |
 | RE-7 | ⬜ Pendente | — | — |
@@ -3737,8 +3737,23 @@ Padrão aplicado: Modularização por responsabilidade (Scanners, Regras, Semân
 | `dep-scanner.ts` | 152 | Scan de `package.json` e `node_modules` (typosquatting + install hooks) |
 | `semantic.ts` | 40 | `llmEvaluateSnippet` para re-avaliação semântica local |
 | `analyzer.ts` | 66 | Classe `MalwareScanner`: orquestração centralizada |
+---
+
+### RE-4 — Detalhes da implementação (2026-04-20)
+
+Padrão aplicado: Modularização por responsabilidade (Conexão/Análise, Introspecção, LLM, Utilitários). A classe `DataAnalyst` em `analyzer.ts` atua como orquestradora central.
+
+| Arquivo novo | Linhas | Conteúdo |
+|---|---|---|
+| `types.ts` | 28 | Interfaces para Esquema, Colunas e Resultados |
+| `constants.ts` | 10 | Timeouts e limites de tabelas |
+| `utils.ts` | 82 | Segurança (`isSafeQuery`), limpeza de URL e tratamento de Mongo pseudo-SQL |
+| `introspection.ts` | 103 | Implementações de introspecção nativa para PG, MySQL, SQLite e Mongo |
+| `query-gen.ts` | 103 | Sugestões de análise e geração de SQL via LLM |
+| `analyzer.ts` | 220 | Classe `DataAnalyst`: orquestração centralizada de conexões e execução |
 | `index.ts` | 3 | Exportações públicas do módulo |
 
+---
 
 ## Regras inegociáveis de colaboração
 
