@@ -260,7 +260,7 @@ commands/init/
 | RE-12 | cli/commands/analyze.ts | Baixo |
 | RE-13 | cli/commands/init.ts | Baixo |
 
-**Status geral:** 7/13 concluídas
+**Status geral:** 9/13 concluídas
 
 | Etapa | Arquivo | Status | Commit | Resultado |
 |---|---|---|---|---|
@@ -271,8 +271,8 @@ commands/init/
 | RE-5 | data-security-context.ts | ✅ 2026-04-20 | `609eb30` | 335 ln → 5 arquivos, máx 188 ln |
 | RE-6 | fix-engine.ts | ✅ 2026-04-20 | `2be0687` | 965 ln → 7 arquivos, máx ~170 ln |
 | RE-7 | error-parser.ts | ✅ 2026-04-20 | `d0f01fa` | 655 ln → 5 arquivos, máx ~220 ln |
-| RE-8 | active-scanner.ts | ⬜ Pendente | — | — |
-| RE-9 | external-providers.ts | ⬜ Pendente | — | — |
+| RE-8 | active-scanner.ts | ✅ 2026-04-20 | `4cc6085` | 554 ln → 5 arquivos, máx ~155 ln |
+| RE-9 | external-providers.ts | ✅ 2026-04-20 | `2e74c5d` | 494 ln → 7 arquivos, máx ~80 ln |
 | RE-10 | session.ts | ⬜ Pendente | — | — |
 | RE-11 | cli/index.ts | ⬜ Pendente | — | — |
 | RE-12 | cli/commands/analyze.ts | ⬜ Pendente | — | — |
