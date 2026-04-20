@@ -1,4 +1,4 @@
-export * from './orchestration/engine.js'
+export * from './orchestration/engine/index.js'
 export * from './orchestration/incremental-index.js'
 export * from './orchestration/knowledge-retriever.js'
 export * from './analysis/security-analyzer.js'

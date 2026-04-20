@@ -1,0 +1,62 @@
+import { EventEmitter } from 'events'
+import type { UnevenConfig, UnevenEvent, UnevenEventHandler, EventType } from '../../../../types/index.js'
+import { Logger } from '../../../infrastructure/io/logger/index.js'
+import { SessionManager } from '../../../domain/entities/session.js'
+import { IncrementalIndex } from '../incremental-index.js'
+import { SafetyGuard } from '../../../domain/services/safety-guard.js'
+import { HardwareDetector } from '../../../domain/services/hardware-detector.js'
+import { doInit, doStop } from './lifecycle.js'
+import { doPlanIndex, doIndex } from './indexer.js'
+import { doAsk } from './ask.js'
+import { doWatch } from './watcher.js'
+import { doPentest } from './pentest.js'
+import type { EngineCtx } from './context.js'
+
+export class Uneven extends EventEmitter implements EngineCtx {
+  config: UnevenConfig
+  logger: Logger
+  session: SessionManager
+  incrementalIndex: IncrementalIndex
+  initialized: boolean = false
+  running: boolean = false
+  activeFixes: Set<string> = new Set()
+  unloadTimer: NodeJS.Timeout | null = null
+  sessionFixAttempts: Map<string, number> = new Map()
+  fileFixQueue: Map<string, Promise<void>> = new Map()
+  debounceTimers: Map<string, NodeJS.Timeout> = new Map()
+  safetyGuard: SafetyGuard
+  hardwareDetector: HardwareDetector
+  stopSignal: (() => void) | null = null
+
+  constructor(config: UnevenConfig) {
+    super()
+    this.config = config
+    this.logger = new Logger(config.log?.path || './.uneven/logs/main.md')
+    this.session = new SessionManager()
+    this.incrementalIndex = new IncrementalIndex()
+    this.safetyGuard = new SafetyGuard(this.logger)
+    this.hardwareDetector = new HardwareDetector(this.logger)
+  }
+
+  async init(): Promise<void>                                                                { return doInit(this) }
+  async planIndex(maxFileBytes?: number)                                                     { return doPlanIndex(this, maxFileBytes) }
+  async index(skipPaths?: Set<string>): Promise<void>                                        { return doIndex(this, skipPaths) }
+  async ask(q: string, onToken?: (t: string) => void, history?: Array<{role:'user'|'assistant';content:string}>): Promise<string> { return doAsk(this, q, onToken, history) }
+  async watch(): Promise<void>                                                               { return doWatch(this) }
+  async stop(): Promise<void>                                                                { return doStop(this) }
+  async pentest(): Promise<void>                                                             { return doPentest(this) }
+
+  emitEvent(type: EventType, data: unknown): void {
+    const event: UnevenEvent = { type, timestamp: new Date(), data }
+    this.emit(type, event)
+  }
+
+  on(event: EventType | string, handler: UnevenEventHandler | ((...args: any[]) => void)): this {
+    return super.on(event, handler)
+  }
+
+  getConfig(): UnevenConfig  { return this.config }
+  getLogger(): Logger        { return this.logger }
+  isInitialized(): boolean   { return this.initialized }
+  isRunning(): boolean       { return this.running }
+}

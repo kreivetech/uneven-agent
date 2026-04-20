@@ -1,0 +1,200 @@
+import * as os from 'os'
+import { flushVectorStore, isNativeAvailable, llmBatchEmbed, storeDocumentsBatch } from '../../../infrastructure/adapters/bridge.js'
+import { chunkDocument } from '../../../domain/services/chunker.js'
+import { DatabaseLoader } from '../../../infrastructure/io/db-loader.js'
+import { WebScraper } from '../../../infrastructure/io/web-scraper.js'
+import { IndexPlanner, DEFAULT_MAX_FILE_BYTES, HARD_SKIP_BYTES, formatBytes } from '../../../domain/services/index-planner.js'
+import { processFile, getFilesRecursive } from './file-reader.js'
+import type { EngineCtx } from './context.js'
+
+export async function doPlanIndex(ctx: EngineCtx, maxFileBytes = DEFAULT_MAX_FILE_BYTES) {
+  if (!ctx.initialized) throw new Error('Uneven not initialized')
+
+  const dirs  = ctx.config.knowledge?.dirs  || []
+  const files = ctx.config.knowledge?.files || []
+  const allFiles: string[] = [...files]
+
+  for (const dir of dirs) {
+    try { allFiles.push(...(await getFilesRecursive(dir))) } catch { /* ignore unreadable dirs */ }
+  }
+
+  return new IndexPlanner(maxFileBytes).plan(allFiles, ctx.config.brain)
+}
+
+export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()): Promise<void> {
+  if (!ctx.initialized) throw new Error('Uneven not initialized')
+
+  try {
+    ctx.logger.info('=== KNOWLEDGE BASE INDEXING ===')
+
+    if (!isNativeAvailable()) throw new Error('Native binding not available')
+
+    const dirs = ctx.config.knowledge?.dirs || []
+    const files = ctx.config.knowledge?.files || []
+    const urls = ctx.config.knowledge?.urls || []
+    const dbConfig = ctx.config.knowledge?.db
+
+    let totalFiles = 0
+    let totalChunks = 0
+    let totalEmbeddings = 0
+    let filesProcessedSinceLastSave = 0
+    const FILES_PER_SAVE = 50
+    const INDEX_CONCURRENCY = Math.max(4, Math.min(os.cpus().length, 16))
+
+    let saveInProgress = false
+    const saveProgress = async () => {
+      if (saveInProgress) return
+      saveInProgress = true
+      filesProcessedSinceLastSave = 0
+      try {
+        await flushVectorStore()
+        ctx.incrementalIndex.save()
+        ctx.logger.debug('Indexing: progress saved to disk')
+      } finally {
+        saveInProgress = false
+      }
+    }
+
+    const runWorkerPool = async (items: string[], handler: (item: string) => Promise<void>) => {
+      let next = 0
+      await Promise.all(Array.from({ length: INDEX_CONCURRENCY }, async () => {
+        while (next < items.length) await handler(items[next++])
+      }))
+    }
+
+    // Phase 2A: directories
+    if (dirs.length > 0) {
+      ctx.logger.info(`Files: Scanning ${dirs.length} directories`)
+
+      for (const dir of dirs) {
+        try {
+          const fileList = await getFilesRecursive(dir)
+          totalFiles += fileList.length
+
+          const toIndex = await ctx.incrementalIndex.needsIndexing(fileList)
+          ctx.logger.debug(
+            `Files: ${fileList.length} found in ${dir} — ${toIndex.length} to index, ${fileList.length - toIndex.length} unchanged`
+          )
+
+          await runWorkerPool(toIndex, async (filePath) => {
+            try {
+              const result = await processFile(ctx, filePath, skipPaths, HARD_SKIP_BYTES, formatBytes)
+              if (result) {
+                totalChunks += result.chunks
+                totalEmbeddings += result.embeddings
+                filesProcessedSinceLastSave++
+                if (filesProcessedSinceLastSave >= FILES_PER_SAVE) await saveProgress()
+              }
+            } catch (error) {
+              ctx.logger.warning(`Files: Error processing ${filePath}: ${error instanceof Error ? error.message : String(error)}`)
+            }
+          })
+          await saveProgress()
+        } catch (error) {
+          ctx.logger.warning(`Files: Error scanning ${dir}: ${error}`)
+        }
+      }
+    }
+
+    // Phase 2B: specific files
+    if (files.length > 0) {
+      const toIndex = await ctx.incrementalIndex.needsIndexing(files)
+      ctx.logger.info(`Files: ${files.length} specific files — ${toIndex.length} to index, ${files.length - toIndex.length} unchanged`)
+
+      await runWorkerPool(toIndex, async (filePath) => {
+        try {
+          const result = await processFile(ctx, filePath, skipPaths, HARD_SKIP_BYTES, formatBytes)
+          if (result) {
+            totalChunks += result.chunks
+            totalEmbeddings += result.embeddings
+            filesProcessedSinceLastSave++
+            if (filesProcessedSinceLastSave >= FILES_PER_SAVE) await saveProgress()
+          }
+        } catch (error) {
+          ctx.logger.warning(`Files: Error loading ${filePath}: ${error}`)
+        }
+      })
+      await saveProgress()
+    }
+
+    // Phase 2C: database
+    if (dbConfig?.url) {
+      ctx.logger.info(`Database: Connecting to ${dbConfig.url.split('://')[0].toUpperCase()}`)
+      const loader = new DatabaseLoader(dbConfig, ctx.logger)
+
+      try {
+        await loader.initialize()
+        const tables = dbConfig.tables || []
+        const dbDocs = await loader.loadDocuments(tables.map(t => ({ ...(t as any), limit: 100 })))
+
+        for (const doc of dbDocs) {
+          try {
+            const chunks = chunkDocument(doc.content, doc.id, 'json', { path: doc.path, source: 'database', ...doc.metadata })
+            totalChunks += chunks.length
+
+            const contents = chunks.map(c => c.content)
+            const embeddings = await llmBatchEmbed(contents)
+            await storeDocumentsBatch(
+              chunks.map(c => c.id), chunks.map(() => doc.path),
+              contents, chunks.map(() => 'database'), embeddings,
+            )
+            totalEmbeddings += chunks.length
+          } catch (error) {
+            ctx.logger.warning(`Database: Chunking error for ${doc.id}: ${error}`)
+          }
+        }
+        await loader.close()
+      } catch (error) {
+        ctx.logger.warning(`Database: Error: ${error}`)
+      }
+    }
+
+    // Phase 2D: web URLs
+    if (urls.length > 0) {
+      ctx.logger.info(`Web: Scraping ${urls.length} URLs`)
+      const scraper = new WebScraper(ctx.logger)
+
+      try {
+        const webDocs = await scraper.fetchMultiple(urls)
+        let nextIdx = 0
+        await Promise.all(Array.from({ length: INDEX_CONCURRENCY }, async () => {
+          while (nextIdx < webDocs.length) {
+            const doc = webDocs[nextIdx++]
+            try {
+              const chunks = chunkDocument(doc.content, doc.id, 'md', doc.metadata)
+              const contents = chunks.map(c => c.content)
+              const embeddings = await llmBatchEmbed(contents)
+              await storeDocumentsBatch(
+                chunks.map(c => c.id), chunks.map(() => doc.url),
+                contents, chunks.map(() => 'url'), embeddings,
+              )
+              totalChunks += chunks.length
+              totalEmbeddings += chunks.length
+            } catch (error) {
+              ctx.logger.warning(`Web: Error processing ${doc.url}: ${error}`)
+            }
+          }
+        }))
+      } catch (error) {
+        ctx.logger.warning(`Web: Error: ${error}`)
+      }
+    }
+
+    await flushVectorStore()
+    ctx.incrementalIndex.save()
+
+    ctx.session.markIndexed({
+      dirs: ctx.config.knowledge?.dirs ?? [],
+      files: ctx.config.knowledge?.files ?? [],
+      urls: ctx.config.knowledge?.urls ?? [],
+      dbConnected: !!ctx.config.knowledge?.db,
+    })
+
+    ctx.emitEvent('indexed', { totalDocuments: totalFiles, totalChunks, totalEmbeddings, diskSize: 0 })
+    ctx.logger.info(`=== INDEXING COMPLETE: ${totalFiles} files, ${totalChunks} chunks, ${totalEmbeddings} embeddings ===`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    ctx.logger.error(`Indexing failed: ${message}`)
+    throw error
+  }
+}
