@@ -9,7 +9,7 @@ export * from './io/logger/index.js'
 export * from './utils/config-loader.js'
 export * from './utils/migration.js'
 export * from './utils/timeout.js'
-export * from './utils/error-parser.js'
+export * from './utils/error-parser/index.js'
 export * from './utils/process-lock.js'
 
 // Sub-modules

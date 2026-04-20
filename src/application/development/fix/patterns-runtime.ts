@@ -1,4 +1,4 @@
-import type { ParsedError } from '../../../infrastructure/utils/error-parser.js'
+import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 import type { FixSuggestion } from './context.js'
 
 export function suggestJavaFix(error: ParsedError): FixSuggestion | null {

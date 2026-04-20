@@ -4,7 +4,7 @@ import type { GitManager } from '../../../infrastructure/io/git-manager.js'
 import type { TestRunner } from '../test-runner.js'
 import type { KnowledgeRetriever } from '../../orchestration/knowledge-retriever.js'
 import type { SafetyGuard } from '../../../domain/services/safety-guard.js'
-import type { ParsedError } from '../../../infrastructure/utils/error-parser.js'
+import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 
 export interface FixSuggestion {
   error: ParsedError

@@ -1,0 +1,195 @@
+import type { ParsedError } from './types.js'
+import { getContext } from './helpers.js'
+
+const PYTHON_EXCEPTION_LINE = /^([A-Za-z][A-Za-z0-9_.]*(?:Error|Exception|Warning|KeyboardInterrupt|SystemExit|GeneratorExit|StopIteration))\s*(?::\s*(.+))?$/
+
+export function parsePythonErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const fileMatch = line.match(/File "(.+?)",\s*line\s+(\d+)/)
+    if (!fileMatch) continue
+
+    const [, file, lineNum] = fileMatch
+    const nextFrame = lines[i + 1]
+    const exceptionLine = lines[i + 2]
+
+    if (exceptionLine !== undefined) {
+      const excMatch = exceptionLine.match(PYTHON_EXCEPTION_LINE)
+      if (excMatch) {
+        const [, exceptionType, exMessage] = excMatch
+        errors.push({
+          type: 'runtime',
+          severity: 'error',
+          file,
+          line: parseInt(lineNum),
+          column: 0,
+          message: exMessage?.trim() || exceptionType,
+          code: exceptionType,
+          context: getContext(lines, i),
+          fullOutput: `${line}\n${nextFrame ?? ''}\n${exceptionLine}`,
+        })
+      }
+    }
+  }
+
+  return errors
+}
+
+export function parsePHPErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const match = line.match(/^PHP\s+(Fatal error|Parse error|Warning|Notice|Deprecated):\s+(.+?)\s+in\s+(.+?)\s+on\s+line\s+(\d+)/)
+    if (!match) continue
+
+    const [, level, message, file, lineNum] = match
+
+    let code = 'PHP'
+    let type: ParsedError['type'] = 'runtime'
+    if (level === 'Fatal error') {
+      if (message.includes('Call to undefined')) code = 'PHP_UNDEF_FUNC'
+      else if (message.includes('Class') && message.includes('not found')) code = 'PHP_UNDEF_CLASS'
+      else code = 'PHP_FATAL'
+    } else if (level === 'Parse error') {
+      type = 'compiler'; code = 'PHP_SYNTAX'
+    } else if (level === 'Warning') {
+      code = message.includes('Undefined variable') ? 'PHP_UNDEF_VAR' : 'PHP_WARN'
+    } else if (level === 'Notice') {
+      code = 'PHP_NOTICE'
+    } else {
+      code = 'PHP_DEPRECATED'
+    }
+
+    errors.push({
+      type,
+      severity: level === 'Fatal error' || level === 'Parse error' ? 'error' : 'warning',
+      file,
+      line: parseInt(lineNum),
+      column: 0,
+      message,
+      code,
+      context: getContext(lines, i),
+      fullOutput: line,
+    })
+  }
+
+  return errors
+}
+
+export function parseRubyErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    const withException = line.match(/^(.+\.rb):(\d+):(?:in\s+`.+?':\s*)?(.+?)\s+\((\w+Error|\w+Exception)\)\s*$/)
+    if (withException) {
+      const [, file, lineNum, message, exceptionClass] = withException
+      errors.push({
+        type: exceptionClass === 'SyntaxError' ? 'compiler' : 'runtime',
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code: exceptionClass,
+        context: getContext(lines, i),
+        fullOutput: line,
+      })
+      continue
+    }
+
+    const syntaxMatch = line.match(/^(.+\.rb):(\d+):\s*(syntax error.+)$/)
+    if (syntaxMatch) {
+      const [, file, lineNum, message] = syntaxMatch
+      errors.push({
+        type: 'compiler',
+        severity: 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code: 'SyntaxError',
+        context: getContext(lines, i),
+        fullOutput: line,
+      })
+    }
+  }
+
+  return errors
+}
+
+export function parseCobolErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const match = line.match(/^(.+\.(?:cbl|cob)):(\d+):\s+(error|warning):\s+(.+)$/i)
+    if (match) {
+      const [, file, lineNum, severity, message] = match
+      errors.push({
+        type: 'compiler',
+        severity: severity.toLowerCase() === 'warning' ? 'warning' : 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code: 'COBOL_ERR',
+        context: getContext(lines, i),
+        fullOutput: line,
+      })
+    }
+  }
+  return errors
+}
+
+export function parseAssemblyErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const match = line.match(/^(.+\.(?:asm|s|nasm|inc)):(\d+):\s+(error|warning|fatal):\s+(.+)$/i)
+    if (match) {
+      const [, file, lineNum, severity, message] = match
+      errors.push({
+        type: 'compiler',
+        severity: severity.toLowerCase() === 'warning' ? 'warning' : 'error',
+        file,
+        line: parseInt(lineNum),
+        column: 0,
+        message,
+        code: 'ASM_ERR',
+        context: getContext(lines, i),
+        fullOutput: line,
+      })
+    }
+  }
+  return errors
+}
+
+export function parseGenericErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const match = line.match(/^\s*(ERROR|FATAL|WARN):\s+(.+)$/i)
+    if (match) {
+      const keyword = match[1].toUpperCase()
+      const severity: ParsedError['severity'] = keyword === 'WARN' ? 'warning' : 'error'
+      errors.push({
+        type: 'unknown',
+        severity,
+        file: 'unknown',
+        line: 0,
+        column: 0,
+        message: match[2],
+        code: match[1],
+        context: [line],
+        fullOutput: line,
+      })
+    }
+  }
+
+  return errors
+}

@@ -1,5 +1,5 @@
-import type { ParsedError } from '../../../infrastructure/utils/error-parser.js'
-import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parser.js'
+import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
+import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parser/index.js'
 import type { RetrievalContext } from '../../orchestration/knowledge-retriever.js'
 import { llmInfer, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
