@@ -1,7 +1,7 @@
 import * as path from 'path'
 import { ProcessWatcher } from '../../../infrastructure/io/process-watcher.js'
 import { FileWatcher } from '../../../infrastructure/io/file-watcher.js'
-import { FixEngine } from '../../development/fix-engine.js'
+import { FixEngine } from '../../development/fix/index.js'
 import { KnowledgeRetriever } from '../knowledge-retriever.js'
 import { handleErrorFix } from './error-handler.js'
 import type { EngineCtx } from './context.js'

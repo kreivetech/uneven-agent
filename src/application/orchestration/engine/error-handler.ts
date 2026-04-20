@@ -1,4 +1,4 @@
-import type { FixEngine, FixSuggestion } from '../../development/fix-engine.js'
+import type { FixEngine, FixSuggestion } from '../../development/fix/index.js'
 import type { PendingDiff } from '../../../domain/entities/session.js'
 import type { EngineCtx } from './context.js'
 
