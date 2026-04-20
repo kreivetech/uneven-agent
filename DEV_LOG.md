@@ -152,7 +152,21 @@ adapters/providers/
   ollama.ts   (~80 ln) ← callOllama(payload, config)
 ```
 
-#### RE-5 — `error-parser.ts` (655 ln) → `utils/error-parser/`
+#### RE-5 — `data-security-context.ts` (335 ln) → `analysis/data-security/`
+_(executado fora da ordem original — substituiu error-parser nesta rodada)_
+
+#### RE-6 — `fix-engine.ts` (965 ln) → `development/fix/`
+`FixEngine` class vira shell de ~80 ln. Implementações em três arquivos focados.
+
+```
+development/fix/
+  index.ts    (~80 ln)  ← class FixEngine: interfaces públicas + stubs
+  suggest.ts  (~200 ln) ← doSuggestFix(ctx, error) + prompt builders por linguagem
+  apply.ts    (~200 ln) ← doApplyFix(ctx, suggestion) + validação + snapshot write
+  helpers.ts  (~100 ln) ← funções puras do bloco "Helpers"
+```
+
+#### RE-7 — `error-parser.ts` (655 ln) → `utils/error-parser/`
 `ErrorParser` class vira dispatcher de ~60 ln. Parsers por linguagem em arquivo dedicado.
 
 ```
@@ -162,19 +176,7 @@ utils/error-parser/
   helpers.ts  (~80 ln)  ← readCodeBlockFromFile(), extractStackTrace()
 ```
 
-#### RE-6 — `malware-scanner.ts` (654 ln) → `analysis/malware/`
-`MalwareScanner` class vira orquestrador de ~80 ln. Rules e scanners separados.
-
-```
-analysis/malware/
-  index.ts          (~80 ln)  ← class MalwareScanner: scan() orquestrador + tipos
-  rules.ts          (~160 ln) ← STATIC_RULES (regex por categoria)
-  source-scanner.ts (~180 ln) ← scanSourceFiles(ctx)
-  dep-scanner.ts    (~150 ln) ← scanDependencies(ctx)
-  llm-scanner.ts    (~80 ln)  ← runLLMAnalysis(ctx, findings)
-```
-
-#### RE-7 — `active-scanner.ts` (554 ln) → `analysis/active/`
+#### RE-8 — `active-scanner.ts` (554 ln) → `analysis/active/`
 `ActiveScanner` class vira orquestrador de ~80 ln. Três domínios de ataque separados.
 
 ```
@@ -185,18 +187,19 @@ analysis/active/
   auth.ts          (~100 ln) ← bruteForce()
 ```
 
-#### RE-8 — `data-analyst.ts` (644 ln) → `analysis/analyst/`
-`DataAnalyst` class vira shell de ~80 ln com REPL loop. Geração, execução e exportação separadas.
+#### RE-9 — `external-providers.ts` (494 ln) → `adapters/providers/`
+`ExternalProviders` class vira dispatcher de ~60 ln. Cada provider em arquivo próprio.
 
 ```
-analysis/analyst/
-  index.ts          (~80 ln)  ← class DataAnalyst: startREPL() loop + stubs
-  sql-generator.ts  (~180 ln) ← generateSQL(ctx, query) + aprovação interativa
-  executor.ts       (~180 ln) ← executeSQL(ctx, sql) + formatação de resultado
-  exporter.ts       (~150 ln) ← exportExcel(result), exportDashboard(result)
+adapters/providers/
+  index.ts    (~60 ln) ← class ExternalProviders: infer() switch + tipos + availability check
+  openai.ts   (~80 ln) ← callOpenAI(payload, config)
+  claude.ts   (~80 ln) ← callClaude(payload, config)
+  gemini.ts   (~80 ln) ← callGemini(payload, config)
+  ollama.ts   (~80 ln) ← callOllama(payload, config)
 ```
 
-#### RE-9 — `session.ts` (544 ln) → `entities/session/`
+#### RE-10 — `session.ts` (544 ln) → `entities/session/`
 `SessionManager` class vira shell de ~100 ln. WriteLock e Diffs crescem independentemente.
 
 ```
@@ -206,7 +209,7 @@ entities/session/
   diffs.ts       (~120 ln) ← doAddDiff(), doRemoveDiff(), doListDiffs()
 ```
 
-#### RE-10 — `cli/index.ts` (500 ln) → `cli/registry/`
+#### RE-11 — `cli/index.ts` (500 ln) → `cli/registry/`
 Registro de 18 comandos viram 5 grupos de ~80 ln cada. `index.ts` só monta o programa.
 
 ```
@@ -219,7 +222,7 @@ cli/registry/
   system.ts     (~80 ln)  ← log, reset, license
 ```
 
-#### RE-11 — `cli/commands/analyze.ts` (557 ln) → `cli/commands/analyze/`
+#### RE-12 — `cli/commands/analyze.ts` (557 ln) → `cli/commands/analyze/`
 Fluxo principal fica limpo. Formatters e seletor de tabela separados.
 
 ```
@@ -229,7 +232,7 @@ commands/analyze/
   table-selector.ts (~100 ln) ← lógica de seleção interativa de tabela
 ```
 
-#### RE-12 — `cli/commands/init.ts` (479 ln) → `cli/commands/init/`
+#### RE-13 — `cli/commands/init.ts` (479 ln) → `cli/commands/init/`
 Três fases independentes e crescem por razões diferentes.
 
 ```
@@ -241,32 +244,39 @@ commands/init/
 
 ### Ordem de execução sugerida
 
-| Etapa | Arquivo | Risco | Prioridade |
-|---|---|---|---|
-| RE-1 | engine.ts | Alto (core) | 1 |
-| RE-2 | security-analyzer.ts | Médio | 2 |
-| RE-3 | fix-engine.ts | Médio | 3 |
-| RE-4 | external-providers.ts | Baixo | 4 |
-| RE-5 | error-parser.ts | Baixo | 5 |
-| RE-6 | malware-scanner.ts | Baixo | 6 |
-| RE-7 | active-scanner.ts | Baixo | 7 |
-| RE-8 | data-analyst.ts | Baixo | 8 |
-| RE-9 | session.ts | Médio | 9 |
-| RE-10 | cli/index.ts | Baixo | 10 |
-| RE-11 | cli/commands/analyze.ts | Baixo | 11 |
-| RE-12 | cli/commands/init.ts | Baixo | 12 |
+| Etapa | Arquivo | Risco |
+|---|---|---|
+| RE-1 | engine.ts | Alto (core) |
+| RE-2 | security-analyzer.ts | Médio |
+| RE-3 | malware-scanner.ts | Baixo |
+| RE-4 | data-analyst.ts | Baixo |
+| RE-5 | data-security-context.ts | Baixo |
+| RE-6 | fix-engine.ts | Médio |
+| RE-7 | error-parser.ts | Baixo |
+| RE-8 | active-scanner.ts | Baixo |
+| RE-9 | external-providers.ts | Baixo |
+| RE-10 | session.ts | Médio |
+| RE-11 | cli/index.ts | Baixo |
+| RE-12 | cli/commands/analyze.ts | Baixo |
+| RE-13 | cli/commands/init.ts | Baixo |
 
-**Status geral:** 1/12 concluídas
+**Status geral:** 5/13 concluídas
 
-| Etapa | Status | Commit | Resultado |
-|---|---|---|---|
-| RE-1 | ✅ Concluído — 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln, `tsc --noEmit` limpo |
-| RE-2 | ✅ Concluído — 2026-04-20 | `a48ca05` | 1215 ln → 9 arquivos, máx 257 ln, `tsc --noEmit` limpo |
-| RE-3 | ✅ Concluído — 2026-04-20 | `efdc36c` | 655 ln → 8 arquivos, máx 257 ln, `tsc --noEmit` limpo |
-| RE-4 | ✅ Concluído — 2026-04-20 | `da9d441` | 645 ln → 7 arquivos, máx 220 ln, `tsc --noEmit` limpo |
-| RE-5 | ✅ Concluído — 2026-04-20 | `609eb30` | 335 ln → 5 arquivos, máx 188 ln, `tsc --noEmit` limpo |
-| RE-6 | ⬜ Pendente | — | — |
-| RE-7 | ⬜ Pendente | — | — |
+| Etapa | Arquivo | Status | Commit | Resultado |
+|---|---|---|---|---|
+| RE-1 | engine.ts | ✅ 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln |
+| RE-2 | security-analyzer.ts | ✅ 2026-04-20 | `a48ca05` | 1215 ln → 9 arquivos, máx 257 ln |
+| RE-3 | malware-scanner.ts | ✅ 2026-04-20 | `efdc36c` | 655 ln → 8 arquivos, máx 257 ln |
+| RE-4 | data-analyst.ts | ✅ 2026-04-20 | `da9d441` | 645 ln → 7 arquivos, máx 220 ln |
+| RE-5 | data-security-context.ts | ✅ 2026-04-20 | `609eb30` | 335 ln → 5 arquivos, máx 188 ln |
+| RE-6 | fix-engine.ts | ⬜ Pendente | — | — |
+| RE-7 | error-parser.ts | ⬜ Pendente | — | — |
+| RE-8 | active-scanner.ts | ⬜ Pendente | — | — |
+| RE-9 | external-providers.ts | ⬜ Pendente | — | — |
+| RE-10 | session.ts | ⬜ Pendente | — | — |
+| RE-11 | cli/index.ts | ⬜ Pendente | — | — |
+| RE-12 | cli/commands/analyze.ts | ⬜ Pendente | — | — |
+| RE-13 | cli/commands/init.ts | ⬜ Pendente | — | — |
 | RE-8 | ⬜ Pendente | — | — |
 | RE-9 | ⬜ Pendente | — | — |
 | RE-10 | ⬜ Pendente | — | — |
