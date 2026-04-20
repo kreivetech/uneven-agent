@@ -1,14 +1,16 @@
 name: Release
 
 # Triggered by tag push (e.g. v1.0.9).
-# Builds all 4 platform prebuilds in CI, assembles them, creates the GitHub
+# Builds all 6 platform prebuilds in CI, assembles them, creates the GitHub
 # Release, and publishes to npm — no local build step required.
 #
 # Acceleration features per platform:
-#   linux-x64    — base (MKL requires runtime install, not safe for prebuilts)
-#   linux-arm64  — base (cross-compiled from ubuntu-latest)
-#   darwin-arm64 — metal + accelerate (Apple system frameworks, always present)
-#   win32-x64    — base
+#   linux-x64        — base  (MKL requires runtime install, not safe for prebuilts)
+#   linux-x64-cuda   — cuda  (downloaded by 'uneven-ai init' when NVIDIA GPU detected)
+#   linux-arm64      — base  (cross-compiled from ubuntu-latest)
+#   darwin-arm64     — metal + accelerate (Apple system frameworks, always present)
+#   win32-x64        — base
+#   win32-x64-cuda   — cuda  (downloaded by 'uneven-ai init' when NVIDIA GPU detected)
 #
 # Secrets required (repository Settings → Secrets → Actions):
 #   NPM_TOKEN — npm automation token with publish access
@@ -19,11 +21,11 @@ on:
       - 'v*'
 
 jobs:
-  # ── Build all 4 platform prebuilds ───────────────────────────────────────────
+  # ── Build all platform prebuilds ─────────────────────────────────────────────
   build:
     name: Build ${{ matrix.prebuild }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +34,12 @@ jobs:
             target: x86_64-unknown-linux-gnu
             prebuild: linux-x64
             features: ""
+
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            prebuild: linux-x64-cuda
+            features: "cuda"
+            cuda: true
 
           - os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
@@ -49,6 +57,12 @@ jobs:
             prebuild: win32-x64
             features: ""
 
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            prebuild: win32-x64-cuda
+            features: "cuda"
+            cuda: true
+
     steps:
       - uses: actions/checkout@v4
 
@@ -62,6 +76,32 @@ jobs:
         run: |
           sudo apt-get install -y gcc-aarch64-linux-gnu
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
+
+      - name: Set up CUDA toolkit (Linux)
+        if: matrix.cuda == true && runner.os == 'Linux'
+        run: |
+          CUDA_DIR=$(ls -d /usr/local/cuda* 2>/dev/null | sort -V | tail -1 || echo "")
+          if [ -n "$CUDA_DIR" ]; then
+            echo "CUDA_PATH=$CUDA_DIR" >> $GITHUB_ENV
+            echo "$CUDA_DIR/bin" >> $GITHUB_PATH
+            echo "LD_LIBRARY_PATH=$CUDA_DIR/lib64:${LD_LIBRARY_PATH:-}" >> $GITHUB_ENV
+          else
+            echo "CUDA not found in /usr/local — attempting apt install"
+            sudo apt-get install -y cuda-toolkit-12-3 || sudo apt-get install -y nvidia-cuda-toolkit
+          fi
+
+      - name: Set up CUDA toolkit (Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $cudaPath = (Get-ChildItem "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1)?.FullName
+          if ($cudaPath) {
+            "CUDA_PATH=$cudaPath" | Add-Content $env:GITHUB_ENV
+            "$cudaPath\bin" | Add-Content $env:GITHUB_PATH
+          } else {
+            Write-Host "CUDA not found — using choco"
+            choco install cuda --no-progress -y
+          }
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
@@ -141,7 +181,7 @@ jobs:
           path: artifact-downloads
           merge-multiple: false
 
-      - name: Arrange prebuilds
+      - name: Arrange base prebuilds (bundled in npm)
         run: |
           for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             mkdir -p prebuilds/$platform
@@ -149,7 +189,7 @@ jobs:
                prebuilds/$platform/uneven_core.node
           done
 
-      - name: Verify all 4 prebuilds present
+      - name: Verify all 4 base prebuilds present
         run: |
           for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             test -f prebuilds/$platform/uneven_core.node \
@@ -159,10 +199,15 @@ jobs:
 
       - name: Create GitHub Release
         run: |
+          # Base prebuilds
           cp prebuilds/linux-x64/uneven_core.node    linux-x64.node
-          cp prebuilds/linux-arm64/uneven_core.node   linux-arm64.node
-          cp prebuilds/darwin-arm64/uneven_core.node  darwin-arm64.node
-          cp prebuilds/win32-x64/uneven_core.node     win32-x64.node
+          cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
+          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
+          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
+
+          # CUDA prebuilds (optional — downloaded by 'uneven-ai init' on NVIDIA machines)
+          cp artifact-downloads/prebuild-linux-x64-cuda/uneven_core.node  linux-x64-cuda.node
+          cp artifact-downloads/prebuild-win32-x64-cuda/uneven_core.node  win32-x64-cuda.node
 
           gh release create "${GITHUB_REF_NAME}" \
             --title "Uneven AI ${GITHUB_REF_NAME}" \
@@ -170,9 +215,12 @@ jobs:
             linux-x64.node \
             linux-arm64.node \
             darwin-arm64.node \
-            win32-x64.node
+            win32-x64.node \
+            linux-x64-cuda.node \
+            win32-x64-cuda.node
 
-          rm -f linux-x64.node linux-arm64.node darwin-arm64.node win32-x64.node
+          rm -f linux-x64.node linux-arm64.node darwin-arm64.node win32-x64.node \
+                linux-x64-cuda.node win32-x64-cuda.node
         env:
           GH_TOKEN: ${{ github.token }}
 

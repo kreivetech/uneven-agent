@@ -6,6 +6,7 @@ import * as fs from 'fs/promises'
 import * as fsSync from 'fs'
 import * as path from 'path'
 import * as readline from 'readline/promises'
+import { fileURLToPath } from 'url'
 import chalk from 'chalk'
 import ora from 'ora'
 import { saveConfig } from '../../infrastructure/index.js'
@@ -196,6 +197,74 @@ async function fileExists(p: string): Promise<boolean> {
   try { await fs.access(p); return true } catch { return false }
 }
 
+// ─── CUDA binary swapper ──────────────────────────────────────────────────────
+
+const CUDA_PLATFORMS = ['linux-x64', 'win32-x64'] as const
+const CUDA_FLAG_FILE = path.join('.uneven', 'cuda-upgraded')
+const GITHUB_REPO    = 'kreivesler/uneven'
+
+async function swapToCudaBinary(version: string): Promise<void> {
+  const platformKey = `${process.platform}-${process.arch}`
+  if (!(CUDA_PLATFORMS as readonly string[]).includes(platformKey)) return
+
+  // Skip if already upgraded to this version
+  try {
+    const flag = await fs.readFile(CUDA_FLAG_FILE, 'utf-8')
+    if (flag.trim() === version) return
+  } catch { /* first run */ }
+
+  const assetName = `${platformKey}-cuda.node`
+  const url = `https://github.com/${GITHUB_REPO}/releases/download/v${version}/${assetName}`
+
+  // Resolve the .node path in the installed package (3 levels up from dist/cli/commands/)
+  const pkgRoot   = fileURLToPath(new URL('../../../', import.meta.url))
+  const destPath  = path.join(pkgRoot, 'prebuilds', platformKey, 'uneven_core.node')
+
+  const spinner = ora({ text: t.dim('Installing GPU-accelerated binary (CUDA)...'), color: 'blue' }).start()
+
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(5 * 60 * 1000),
+      headers: { 'User-Agent': `uneven-ai-init/${version}` },
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.body) throw new Error('empty body')
+
+    const tmpPath = destPath + '.cuda.tmp'
+    const writer  = fsSync.createWriteStream(tmpPath)
+    const reader  = res.body.getReader()
+
+    const total = parseInt(res.headers.get('content-length') ?? '0', 10)
+    let downloaded = 0
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const canContinue = writer.write(Buffer.from(value))
+      if (!canContinue) await new Promise<void>(r => writer.once('drain', r))
+      downloaded += value.length
+      if (total > 0) {
+        const pct = ((downloaded / total) * 100).toFixed(0)
+        spinner.text = t.dim(`Installing CUDA binary  `) + t.accent(`${pct}%`)
+      }
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      writer.end()
+      writer.on('finish', resolve)
+      writer.on('error', reject)
+    })
+
+    await fs.rename(tmpPath, destPath)
+    await fs.writeFile(CUDA_FLAG_FILE, version)
+
+    spinner.succeed(t.green('✓ ') + t.crystal('GPU-accelerated binary installed') + t.dim(' (CUDA)'))
+  } catch {
+    spinner.stop()
+    // Silent fallback — user keeps the base CPU binary
+  }
+}
+
 // ─── Main command ─────────────────────────────────────────────────────────────
 
 export async function initCommand(): Promise<void> {
@@ -228,6 +297,11 @@ export async function initCommand(): Promise<void> {
     ok('Hardware diagnostic: System meets recommended standards.')
     info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB | GPU: ${hardware.gpu.detected ? hardware.gpu.name : 'None detected'}`)
     blank()
+  }
+
+  // Silently upgrade to CUDA binary when NVIDIA GPU is present
+  if (hardware.gpu.detected && version) {
+    await swapToCudaBinary(version)
   }
 
   console.log(t.crystal('  Welcome! Let\'s set up Uneven for your project.'))

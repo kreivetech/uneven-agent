@@ -45,6 +45,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | I1 | `uneven-ai` sem argumentos abre interface conversacional em linguagem natural — substitui a tela de help atual por um agente que interpreta intenções, executa os comandos internos correspondentes e responde em diálogo amigável | Muito Alto | **Concluído** |
 | I2 | Inferência local híbrida CPU+GPU com fallback automático — seleciona CUDA → Metal → CPU na carga do modelo; detecta OOM durante geração e recarrega no CPU transparentemente; Cargo features opcionais para CUDA, Metal, MKL e Accelerate | Alto | **Concluído** |
 | I3 | Migrar todos os prebuilds de plataforma para GitHub Actions CI — linux-x64, linux-arm64 (cross-compile), darwin-arm64 (Metal+Accelerate), win32-x64; script local reduzido a preflight + tag push | Médio | **Concluído** |
+| I4 | CUDA binary auto-upgrade no init — CI compila `linux-x64-cuda.node` e `win32-x64-cuda.node`; `uneven-ai init` detecta GPU NVIDIA e substitui o binário base pelo CUDA silenciosamente | Médio | **Concluído** |
 
 ---
 
@@ -108,6 +109,26 @@ cargo build --release --features accelerate
 | `28f99b6` | `refactor(shell)` | Simplify intent classifier to minimal fallback |
 | *(pendente)* | `feat(inference)` | Hybrid CPU/GPU inference with automatic OOM fallback |
 | *(pendente)* | `ci(release)` | Move all platform prebuilds to GitHub Actions CI |
+
+### I4 — CUDA binary auto-upgrade no `uneven-ai init`
+
+**Motivação:** usuários com GPU NVIDIA precisavam compilar o Rust localmente com `--features cuda` para ter aceleração. Agora o `init` detecta o hardware e troca o binário automaticamente.
+
+**Arquivos alterados:**
+
+| Arquivo | Mudança |
+|---|---|
+| `.github/workflows/release.yml` | +2 jobs na matrix: `linux-x64-cuda` e `win32-x64-cuda` com `--features cuda`; uploads como assets do GitHub Release (não vão para o npm) |
+| `.github/workflows/build.yml` | Mesmos 2 jobs adicionados para smoke tests manuais |
+| `src/cli/commands/init.ts` | `swapToCudaBinary(version)` — detecta GPU NVIDIA (`hardware.gpu.detected`), baixa asset `-cuda.node` do GitHub Release, substitui `prebuilds/{platform}/uneven_core.node` atomicamente; flag `.uneven/cuda-upgraded` evita re-download |
+
+**Fluxo completo para usuário NVIDIA:**
+1. `npm install uneven-ai` — instala prebuild base (CPU)
+2. `uneven-ai init` — detecta NVIDIA GPU → baixa `linux-x64-cuda.node` → substitui binário → próximas execuções usam CUDA automaticamente
+3. Nenhum passo extra para o usuário
+
+**Plataformas com CUDA automático:** `linux-x64`, `win32-x64`
+**Não aplicável:** `linux-arm64` (CUDA não suportado em ARM), `darwin-arm64` (usa Metal, já no prebuild)
 
 ### I3 — Prebuilds totalmente gerenciados pelo GitHub Actions CI
 
