@@ -277,6 +277,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-17 | napi_api.rs | Baixo |
 | RE-18 | Estabilidade (TS) | Médio |
 | RE-19 | Estabilização Adv | Médio |
+| RE-20 | Validação & Audit | Médio |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -301,6 +302,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-17 | napi_api.rs | ✅ 2026-04-20 | `refactor` | 391 ln → 5 arquivos, máx ~150 ln |
 | RE-18 | Estabilidade (TS) | ✅ 2026-04-20 | `fix(core)` | Persistência atômica + Fila Mutex + RAM cleanup |
 | RE-19 | Estabilização Adv | ✅ 2026-04-20 | `fix(infra)` | Loop protection + Binary header + PGKill |
+| RE-20 | Validação & Audit | ✅ 2026-04-20 | `feat(security)`| Schema validation + Path remapping + NPM hygiene |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -345,6 +347,17 @@ Estabilização avançada com foco em segurança de I/O e gestão de processos.
 | `infrastructure/io/process-watcher.ts` | Process Group Kill (`-pid`) | Encerra toda a árvore de processos filhos, evitando zumbis no sistema. |
 | `utils/error-parser/parsers-compiled.ts` | Regex Hardening & Line Limit | Proteção contra ataques de ReDoS e eficiência em logs extensos. |
 | `entities/session/lock-manager.ts`| PID-based Lock Validation | Liberação automática de travas se o processo dono morrer abruptamente. |
+
+### RE-20 — Detalhes da implementação (2026-04-20)
+
+Foco em integridade de dados e anonimização do pacote para distribuição.
+
+| Arquivo alterado | Mudança | Impacto |
+|---|---|---|
+| `utils/config-loader.ts` | Layer de Validação (Schema) | Impede crashes por tipos errados ou valores fora de range no `uneven.config.ts`. |
+| `package.json` | Rust Path Remapping (`RUSTFLAGS`) | Remove caminhos absolutos locais (`/home/kreive`) dos binários finais. |
+| `.npmignore` | Blacklist de arquivos dev | Garante que logs, chaves `.env` e arquivos de histórico não cheguem ao usuário final. |
+| `crates/uneven-core` | Hardening de Profile Release | Otimização agressiva e strip de símbolos para reduzir pegada digital. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

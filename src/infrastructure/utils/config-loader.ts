@@ -272,6 +272,67 @@ async function syncConfigFromTs(): Promise<void> {
   }
 }
 
+/**
+ * Validate and sanitize configuration object.
+ * Fixes out-of-range values and ensures correct types.
+ */
+function validateConfig(config: any): UnevenConfig {
+  const c = { ...DEFAULTS, ...config }
+
+  // brain
+  if (!['local', 'openai', 'claude', 'gemini', 'ollama'].includes(c.brain.provider)) {
+    c.brain.provider = DEFAULTS.brain.provider
+  }
+  c.brain.model = typeof c.brain.model === 'string' ? c.brain.model : DEFAULTS.brain.model
+  
+  // temperature: 0.0 to 2.0
+  if (typeof c.brain.temperature !== 'number' || isNaN(c.brain.temperature)) {
+    c.brain.temperature = DEFAULTS.brain.temperature
+  } else {
+    c.brain.temperature = Math.max(0, Math.min(2, c.brain.temperature))
+  }
+
+  // maxTokens: positive integer
+  if (typeof c.brain.maxTokens !== 'number' || c.brain.maxTokens <= 0) {
+    c.brain.maxTokens = DEFAULTS.brain.maxTokens
+  }
+
+  // local
+  if (c.brain.local) {
+    if (typeof c.brain.local.threads !== 'number' || c.brain.local.threads <= 0) {
+      c.brain.local.threads = DEFAULTS.brain.local.threads
+    }
+    if (typeof c.brain.local.gpuLayers !== 'number' || c.brain.local.gpuLayers < 0) {
+      c.brain.local.gpuLayers = DEFAULTS.brain.local.gpuLayers
+    }
+    if (typeof c.brain.local.unloadTimeout !== 'number' || c.brain.local.unloadTimeout < 0) {
+      c.brain.local.unloadTimeout = DEFAULTS.brain.local.unloadTimeout
+    }
+  }
+
+  // knowledge
+  if (!Array.isArray(c.knowledge.dirs))  c.knowledge.dirs  = DEFAULTS.knowledge.dirs
+  if (!Array.isArray(c.knowledge.files)) c.knowledge.files = DEFAULTS.knowledge.files
+  if (!Array.isArray(c.knowledge.urls))  c.knowledge.urls  = DEFAULTS.knowledge.urls
+
+  // watch
+  if (typeof c.watch.autoFix !== 'boolean')          c.watch.autoFix          = DEFAULTS.watch.autoFix
+  if (typeof c.watch.confirmBeforeFix !== 'boolean') c.watch.confirmBeforeFix = DEFAULTS.watch.confirmBeforeFix
+  if (!Array.isArray(c.watch.dirs))                  c.watch.dirs             = DEFAULTS.watch.dirs
+
+  // notifications
+  if (c.notifications) {
+    if (c.notifications.webhookUrl && typeof c.notifications.webhookUrl !== 'string') {
+      delete c.notifications.webhookUrl
+    }
+    if (c.notifications.minSeverity && !['error', 'warning'].includes(c.notifications.minSeverity)) {
+      c.notifications.minSeverity = 'error'
+    }
+  }
+
+  return c as UnevenConfig
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -287,15 +348,7 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<Une
   try {
     const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<UnevenConfig>
-
-    config = {
-      brain:     { ...DEFAULTS.brain,     ...parsed.brain },
-      knowledge: { ...DEFAULTS.knowledge, ...parsed.knowledge },
-      watch:     { ...DEFAULTS.watch,     ...parsed.watch },
-      log:       { ...DEFAULTS.log,       ...parsed.log },
-      ...(parsed.pentester     ? { pentester:     parsed.pentester }     : {}),
-      ...(parsed.notifications ? { notifications: parsed.notifications } : {}),
-    }
+    config = validateConfig(parsed)
   } catch {
     config = DEFAULTS
   }
@@ -308,6 +361,8 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<Une
     if (overrides.knowledge) {
       config.knowledge = { ...config.knowledge, ...overrides.knowledge }
     }
+    // Re-validate after overrides
+    config = validateConfig(config)
   }
 
   return config

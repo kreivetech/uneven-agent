@@ -1,0 +1,26 @@
+# Development Artifacts
+.uneven/
+.git/
+.env
+*.log
+*.tmp
+node_modules/
+crates/
+target/
+tests/
+__tests__/
+scripts/*.sh
+scripts/*.py
+
+# Documentation & Logs
+DEV_LOG.md
+CHANGELOG.md-draft
+implementation_plan.md
+task.md
+walkthrough.md
+
+# Build artifacts are included via 'files' in package.json, 
+# but we exclude them here as double-safety for local dev builds
+.github/
+.vscode/
+.idea/
