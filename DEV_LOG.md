@@ -256,7 +256,41 @@ commands/init/
 | RE-11 | cli/commands/analyze.ts | Baixo | 11 |
 | RE-12 | cli/commands/init.ts | Baixo | 12 |
 
-**Status geral:** ⬜ Nenhuma etapa iniciada
+**Status geral:** 1/12 concluídas
+
+| Etapa | Status | Commit | Resultado |
+|---|---|---|---|
+| RE-1 | ✅ Concluído — 2026-04-20 | `32a9cd8` | 1675 ln → 10 arquivos, máx 219 ln, `tsc --noEmit` limpo |
+| RE-2 | ⬜ Pendente | — | — |
+| RE-3 | ⬜ Pendente | — | — |
+| RE-4 | ⬜ Pendente | — | — |
+| RE-5 | ⬜ Pendente | — | — |
+| RE-6 | ⬜ Pendente | — | — |
+| RE-7 | ⬜ Pendente | — | — |
+| RE-8 | ⬜ Pendente | — | — |
+| RE-9 | ⬜ Pendente | — | — |
+| RE-10 | ⬜ Pendente | — | — |
+| RE-11 | ⬜ Pendente | — | — |
+| RE-12 | ⬜ Pendente | — | — |
+
+### RE-1 — Detalhes da implementação (2026-04-20)
+
+Padrão aplicado: `Uneven` class virou shell de delegação (62 ln). Cada método público
+chama uma função importada que recebe `this` tipado como `EngineCtx` (interface em `context.ts`).
+Sem circular imports — sub-arquivos importam `EngineCtx` de `context.ts`, nunca de `index.ts`.
+
+| Arquivo novo | Linhas | Conteúdo |
+|---|---|---|
+| `context.ts` | 40 | `EngineCtx` interface + `IGNORED_DIRS`, `SUPPORTED_EXTENSIONS`, `IGNORED_EXTENSIONS` |
+| `index.ts` | 62 | Classe `Uneven`: fields + constructor + stubs de uma linha |
+| `lifecycle.ts` | 117 | `doInit`, `doStop`, `resetUnloadTimer`, `stopUnloadTimer` |
+| `indexer.ts` | 200 | `doPlanIndex`, `doIndex` (fases 2A–2D + worker pool) |
+| `file-reader.ts` | 135 | `processFile`, `getFilesRecursive`, `bufferIsBinary`, `hashPath` |
+| `format-readers.ts` | 132 | `readExcelFile`, `readDocxFile`, `readPdfFile` |
+| `ask.ts` | 106 | `doAsk` com safety guard + inference timeout |
+| `watcher.ts` | 143 | `doWatch` com setup de `ProcessWatcher` e `FileWatcher` |
+| `error-handler.ts` | 219 | `handleErrorFix`, `runFixForError`, `applyPendingDiff`, `promptUserConfirmFix` |
+| `pentest.ts` | 135 | `doPentest` (static + active + supply chain + SBOM) |
 
 ---
 
