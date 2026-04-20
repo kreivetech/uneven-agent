@@ -23,7 +23,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import { Logger } from '../../infrastructure/index.js'
 import { PentestSecurityContext } from './pentest-security-context.js'
-import { type SecurityFinding } from './security-analyzer.js'
+import { type SecurityFinding } from './security/index.js'
 
 // ─── Timeouts ─────────────────────────────────────────────────────────────────
 

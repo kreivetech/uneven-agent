@@ -14,7 +14,7 @@
  */
 
 import * as fs from 'fs/promises'
-import { type SecurityFinding } from './security-analyzer.js'
+import { type SecurityFinding } from './security/index.js'
 import { Logger } from '../../infrastructure/index.js'
 
 export interface ReviewedFinding extends SecurityFinding {
