@@ -44,6 +44,7 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 |---|---|---|---|
 | I1 | `uneven-ai` sem argumentos abre interface conversacional em linguagem natural — substitui a tela de help atual por um agente que interpreta intenções, executa os comandos internos correspondentes e responde em diálogo amigável | Muito Alto | **Concluído** |
 | I2 | Inferência local híbrida CPU+GPU com fallback automático — seleciona CUDA → Metal → CPU na carga do modelo; detecta OOM durante geração e recarrega no CPU transparentemente; Cargo features opcionais para CUDA, Metal, MKL e Accelerate | Alto | **Concluído** |
+| I3 | Migrar todos os prebuilds de plataforma para GitHub Actions CI — linux-x64, linux-arm64 (cross-compile), darwin-arm64 (Metal+Accelerate), win32-x64; script local reduzido a preflight + tag push | Médio | **Concluído** |
 
 ---
 
@@ -106,6 +107,39 @@ cargo build --release --features accelerate
 | `a16653d` | `feat(shell)` | Replace keyword classifier with brain-based dispatch |
 | `28f99b6` | `refactor(shell)` | Simplify intent classifier to minimal fallback |
 | *(pendente)* | `feat(inference)` | Hybrid CPU/GPU inference with automatic OOM fallback |
+| *(pendente)* | `ci(release)` | Move all platform prebuilds to GitHub Actions CI |
+
+### I3 — Prebuilds totalmente gerenciados pelo GitHub Actions CI
+
+**Motivação:** sem GPU NVIDIA local, e com GPU integrada do CPU, builds nativas para Linux precisavam rodar em CI de qualquer forma. Unificou-se todas as plataformas para consistência e para eliminar dependências locais de compilação no fluxo de release.
+
+**Arquivos alterados:**
+
+| Arquivo | Mudança |
+|---|---|
+| `.github/workflows/release.yml` | Reescrito com matrix de 4 plataformas; job `publish` baixa artefatos do Actions, cria GitHub Release e publica no npm |
+| `.github/workflows/build.yml` | Atualizado com mesma matrix de 4 plataformas para smoke tests manuais |
+| `scripts/local-release.sh` | Simplificado de ~250 para ~80 linhas — remove todos os steps de build nativo; mantém apenas preflight, `npx tsc` e `git tag + push` |
+
+**Configuração de aceleração por plataforma no CI:**
+
+| Plataforma | Runner | Features | Motivo |
+|---|---|---|---|
+| `linux-x64` | ubuntu-latest | base | MKL requer instalação em runtime — não adequado para prebuilds distribuídos |
+| `linux-arm64` | ubuntu-latest (cross) | base | Cross-compile com `gcc-aarch64-linux-gnu` |
+| `darwin-arm64` | macos-latest | `metal,accelerate` | Frameworks de sistema Apple — sempre disponíveis em qualquer Mac |
+| `win32-x64` | windows-latest | base | DirectX/CUDA opcional via recompile local |
+
+**Fluxo de release pós-migração:**
+1. `./scripts/local-release.sh` — preflight (tsc, clippy, testes) + compila TS + cria e push tag `vX.Y.Z`
+2. GitHub Actions dispara automaticamente, constrói os 4 prebuilds em paralelo
+3. Job `publish` reúne artefatos, cria GitHub Release com os 4 binários e publica no npm
+
+### Commits
+
+| Hash | Scope | Descrição |
+|---|---|---|
+| *(pendente)* | `ci(release)` | Move all platform prebuilds to GitHub Actions CI |
 
 ---
 

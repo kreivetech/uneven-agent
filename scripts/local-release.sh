@@ -1,27 +1,23 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-#  local-release.sh — Full local release pipeline for Uneven AI
+#  local-release.sh — Uneven AI release trigger
 #
-#  What runs here (Linux machine):
-#    - Pre-flight: tsc --noEmit, cargo clippy, npm test
-#    - Native builds: linux-x64 (native) + linux-arm64 (cross-compile)
-#    - TypeScript compile
-#    - Create git tag + GitHub Release with Linux binaries
+#  What this script does:
+#    1. Pre-flight: tsc --noEmit, cargo clippy, npm test
+#    2. Compile TypeScript
+#    3. Create git tag + push → GitHub Actions handles everything else:
+#         - Builds all 4 platform prebuilds (linux-x64, linux-arm64,
+#           darwin-arm64 with Metal+Accelerate, win32-x64)
+#         - Creates GitHub Release with all binaries
+#         - Publishes to npm
 #
-#  What GitHub Actions handles automatically (release.yml):
-#    - darwin-arm64 build (Apple Silicon — requires macOS hardware)
-#    - win32-x64 build    (requires MSVC/Windows)
-#    - npm publish        (uses NPM_TOKEN secret set in repo settings)
-#    Intel Mac (darwin-x64) dropped — all Apple hardware is M1+ since 2021.
-#
-#  Prerequisites (script will verify all):
-#    - gh CLI            https://cli.github.com
+#  Prerequisites:
+#    - gh CLI            https://cli.github.com (authenticated)
 #    - cargo + rustup
-#    - gcc-aarch64-linux-gnu     → sudo apt-get install gcc-aarch64-linux-gnu
 #
 #  Usage:
 #    ./scripts/local-release.sh
-#    ./scripts/local-release.sh --skip-tests   (skip preflight)
+#    ./scripts/local-release.sh --skip-tests
 # ──────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -32,9 +28,7 @@ cd "$ROOT"
 # ── Flags ─────────────────────────────────────────────────────────────────────
 SKIP_TESTS=false
 for arg in "$@"; do
-  case "$arg" in
-    --skip-tests) SKIP_TESTS=true ;;
-  esac
+  case "$arg" in --skip-tests) SKIP_TESTS=true ;; esac
 done
 
 # ── Colors ────────────────────────────────────────────────────────────────────
@@ -50,45 +44,24 @@ die()     { echo -e "${RED}[release]${RESET} ✗ $*" >&2; exit 1; }
 VERSION=$(node -p "require('./package.json').version")
 TAG="v$VERSION"
 
-# Run ID is populated in wait_actions() and used in collect_remote_builds()
-ACTIONS_RUN_ID=""
-# Set to true by build_linux() if MinGW is available and win32 was built locally
-WIN32_LOCAL=false
-
 # ── Prerequisites ─────────────────────────────────────────────────────────────
 check_prereqs() {
   info "Checking prerequisites..."
   local missing=()
-
   command -v gh    &>/dev/null || missing+=("gh CLI  →  https://cli.github.com")
   command -v cargo &>/dev/null || missing+=("cargo   →  https://rustup.rs")
   command -v npm   &>/dev/null || missing+=("npm")
   command -v node  &>/dev/null || missing+=("node ≥ 18")
-  command -v aarch64-linux-gnu-gcc &>/dev/null \
-    || missing+=("gcc-aarch64-linux-gnu  →  sudo apt-get install gcc-aarch64-linux-gnu")
 
   if (( ${#missing[@]} > 0 )); then
-    echo ""
     die "Missing prerequisites:\n$(printf '  - %s\n' "${missing[@]}")"
   fi
 
-  # Rust targets
-  for target in aarch64-unknown-linux-gnu; do
-    if ! rustup target list --installed 2>/dev/null | grep -q "^${target}"; then
-      info "Adding Rust target $target..."
-      rustup target add "$target"
-    fi
-  done
-
-  # Verify gh is authenticated
-  if ! gh auth status &>/dev/null; then
-    die "gh CLI is not authenticated. Run: gh auth login"
-  fi
-
+  gh auth status &>/dev/null || die "gh CLI not authenticated — run: gh auth login"
   success "All prerequisites met"
 }
 
-# ── Pre-flight: type check + lint + tests ─────────────────────────────────────
+# ── Pre-flight ─────────────────────────────────────────────────────────────────
 preflight() {
   if [[ "$SKIP_TESTS" == "true" ]]; then
     warn "Skipping pre-flight checks (--skip-tests)"
@@ -107,34 +80,6 @@ preflight() {
   success "Pre-flight passed"
 }
 
-# ── Build native binaries (Linux + Windows via cross-compile) ────────────────
-build_linux() {
-  local size
-
-  # linux-x64 — native
-  info "Building linux-x64 (native)..."
-  cargo build --release -p uneven-core --target x86_64-unknown-linux-gnu
-  mkdir -p prebuilds/linux-x64
-  cp target/x86_64-unknown-linux-gnu/release/libuneven_core.so \
-     prebuilds/linux-x64/uneven_core.node
-  size=$(du -sh prebuilds/linux-x64/uneven_core.node | cut -f1)
-  success "linux-x64  $size"
-
-  # linux-arm64 — cross-compile
-  info "Building linux-arm64 (aarch64 cross-compile)..."
-  cargo build --release -p uneven-core --target aarch64-unknown-linux-gnu
-  mkdir -p prebuilds/linux-arm64
-  cp target/aarch64-unknown-linux-gnu/release/libuneven_core.so \
-     prebuilds/linux-arm64/uneven_core.node
-  size=$(du -sh prebuilds/linux-arm64/uneven_core.node | cut -f1)
-  success "linux-arm64  $size"
-
-  # win32-x64 — requires MSVC or Node.js Windows headers for NAPI linking.
-  # Cross-compiling NAPI bindings for Windows from Linux is not supported without
-  # libnode.dll import library. win32-x64 is handled by GitHub Actions (windows-latest).
-  WIN32_LOCAL=false
-}
-
 # ── Compile TypeScript ─────────────────────────────────────────────────────────
 build_ts() {
   info "Compiling TypeScript..."
@@ -142,171 +87,46 @@ build_ts() {
   success "TypeScript compiled → dist/"
 }
 
-# ── Create tag + GitHub Release ───────────────────────────────────────────────
-create_release() {
-  # Abort if there are uncommitted changes (prebuilds/ excluded — built by this script)
+# ── Create tag + push ──────────────────────────────────────────────────────────
+push_tag() {
   if ! git diff --quiet HEAD -- . ':(exclude)prebuilds/'; then
     die "Uncommitted changes detected. Commit or stash before releasing."
   fi
 
-  # Check tag
   if git rev-parse "$TAG" &>/dev/null; then
-    warn "Tag $TAG already exists locally. If you want to re-release, delete it first:"
+    warn "Tag $TAG already exists. Delete it first if you need to re-release:"
     warn "  git tag -d $TAG && git push origin :refs/tags/$TAG"
-    die "Aborting to avoid overwriting an existing release."
+    die "Aborting."
   fi
 
   info "Creating git tag $TAG..."
   git tag -a "$TAG" -m "Release $TAG"
 
-  info "Pushing tag to GitHub — this triggers the darwin + win32 Actions build..."
+  info "Pushing tag — GitHub Actions will build all prebuilds and publish to npm..."
   git push origin "$TAG"
 
-  info "Creating GitHub Release $TAG..."
-  cp prebuilds/linux-x64/uneven_core.node   linux-x64.node
-  cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
-
-  local assets=(linux-x64.node linux-arm64.node)
-  if [[ "${WIN32_LOCAL:-false}" == "true" ]]; then
-    cp prebuilds/win32-x64/uneven_core.node win32-x64.node
-    assets+=(win32-x64.node)
-  fi
-
-  gh release create "$TAG" \
-    --title "Uneven AI $TAG" \
-    --generate-notes \
-    "${assets[@]}"
-
-  rm -f linux-x64.node linux-arm64.node win32-x64.node
-
-  success "GitHub Release $TAG created — Linux binaries uploaded"
-  info "Actions is building darwin-arm64 + win32-x64 and will publish to npm..."
-}
-
-# ── Wait for GitHub Actions (darwin + win32) ──────────────────────────────────
-wait_actions() {
-  if [[ "$SKIP_WAIT" == "true" ]]; then
-    warn "--skip-wait: publishing immediately with Linux-only prebuilds"
-    warn "darwin and win32 users will see a 'binary not found' warning until Actions completes"
-    return
-  fi
-
-  local what="darwin-arm64 + win32"
-  [[ "${WIN32_LOCAL:-false}" == "true" ]] && what="darwin-arm64"
-  info "Waiting for GitHub Actions run ($what builds, triggered by tag push) — ~15-20 min..."
-  echo ""
-
-  # Give Actions a moment to register the run triggered by the tag push.
-  local attempts=0
-  while [[ -z "$ACTIONS_RUN_ID" ]] && (( attempts < 24 )); do
-    sleep 5
-    ACTIONS_RUN_ID=$(
-      gh run list \
-        --workflow=release.yml \
-        --event=push \
-        --branch "$TAG" \
-        --limit=1 \
-        --json databaseId \
-        --jq '.[0].databaseId' \
-        2>/dev/null || true
-    )
-    (( attempts++ ))
-  done
-
-  if [[ -z "$ACTIONS_RUN_ID" ]]; then
-    warn "Could not detect the Actions run for tag $TAG."
-    warn "Check manually: gh run list --workflow=release.yml --branch $TAG"
-    warn "Once it completes, publish manually:"
-    warn "  npm publish --access public"
-    die "Could not find run for tag $TAG."
-  fi
-
-  info "Actions run ID: $ACTIONS_RUN_ID"
-  info "You can monitor it at: https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions/runs/$ACTIONS_RUN_ID"
-  echo ""
-
-  gh run watch "$ACTIONS_RUN_ID" --exit-status \
-    || die "Actions build failed. Check: gh run view $ACTIONS_RUN_ID"
-
-  success "darwin-arm64 + win32 builds completed"
-}
-
-# ── Collect remote prebuilds + upload to release ──────────────────────────────
-collect_remote_builds() {
-  if [[ "$SKIP_WAIT" == "true" ]]; then
-    return
-  fi
-
-  local remote_targets=(prebuild-darwin-arm64)
-  [[ "${WIN32_LOCAL:-false}" != "true" ]] && remote_targets+=(prebuild-win32-x64)
-
-  info "Downloading ${remote_targets[*]} artifacts from Actions..."
-
-  for name in "${remote_targets[@]}"; do
-    local platform="${name#prebuild-}"
-    mkdir -p "prebuilds/$platform"
-    gh run download "$ACTIONS_RUN_ID" \
-      --name "$name" \
-      --dir "prebuilds/$platform" \
-      || die "Failed to download artifact $name. Run: gh run view $ACTIONS_RUN_ID"
-    local size
-    size=$(du -sh "prebuilds/$platform/uneven_core.node" | cut -f1)
-    success "Downloaded $platform  $size"
-  done
-
-  info "Uploading remote-built binaries to GitHub Release $TAG..."
-  local upload_assets=(
-    "prebuilds/darwin-arm64/uneven_core.node#darwin-arm64.node"
-  )
-  [[ "${WIN32_LOCAL:-false}" != "true" ]] && \
-    upload_assets+=("prebuilds/win32-x64/uneven_core.node#win32-x64.node")
-
-  gh release upload "$TAG" "${upload_assets[@]}"
-
-  success "All 4 platform binaries uploaded to release"
-  echo ""
-  echo "  Prebuilds:"
-  find prebuilds -name "*.node" | sort | while IFS= read -r f; do
-    printf "    %-35s %s\n" "$f" "$(du -sh "$f" | cut -f1)"
-  done
-  echo ""
-}
-
-# ── Publish to npm ─────────────────────────────────────────────────────────────
-publish_npm() {
-  info "Publishing uneven-ai@$VERSION to npm..."
-  NODE_AUTH_TOKEN="$NPM_TOKEN" npm publish --access public
-
-  info "Deprecating older versions..."
-  NODE_AUTH_TOKEN="$NPM_TOKEN" npm deprecate \
-    "uneven-ai@<$VERSION" \
-    "Upgrade to uneven-ai@$VERSION — latest stable release." \
-    2>/dev/null \
-    || warn "Deprecate skipped (no prior versions or insufficient permissions)"
-
-  success "uneven-ai@$VERSION published to npm"
+  success "Tag $TAG pushed"
 }
 
 # ── Main ───────────────────────────────────────────────────────────────────────
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "kreivesler/uneven")
+
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo -e "${BOLD}  Uneven AI — Local Release Pipeline — $TAG${RESET}"
+echo -e "${BOLD}  Uneven AI — Release Pipeline — $TAG${RESET}"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
 
 check_prereqs
 preflight
-build_linux
 build_ts
-create_release
+push_tag
 
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "kreivesler/uneven")
 echo ""
 echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo -e "${GREEN}${BOLD}  Linux prebuilds uploaded — Actions is building darwin + win32${RESET}"
+echo -e "${GREEN}${BOLD}  Tag pushed — CI is building all 4 prebuilds${RESET}"
 echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
-echo "  Actions will publish to npm automatically once the build completes."
 echo "  Monitor: https://github.com/$REPO/actions"
 echo "  Release: https://github.com/$REPO/releases/tag/$TAG"
 echo ""

@@ -1,13 +1,17 @@
 name: Release
 
-# Triggered by tag push from local-release.sh.
-# Builds darwin-arm64 (Apple Silicon) and win32-x64 — the two targets that
-# require remote hardware. Linux builds are handled locally by local-release.sh,
-# which also creates the GitHub Release and uploads the Linux binaries before
-# pushing the tag. Intel Mac (darwin-x64) dropped — all Apple hardware is M1+.
+# Triggered by tag push (e.g. v1.0.9).
+# Builds all 4 platform prebuilds in CI, assembles them, creates the GitHub
+# Release, and publishes to npm — no local build step required.
+#
+# Acceleration features per platform:
+#   linux-x64    — base (MKL requires runtime install, not safe for prebuilts)
+#   linux-arm64  — base (cross-compiled from ubuntu-latest)
+#   darwin-arm64 — metal + accelerate (Apple system frameworks, always present)
+#   win32-x64    — base
 #
 # Secrets required (repository Settings → Secrets → Actions):
-#   NPM_TOKEN  — npm automation token with publish access
+#   NPM_TOKEN — npm automation token with publish access
 
 on:
   push:
@@ -15,22 +19,35 @@ on:
       - 'v*'
 
 jobs:
-  # ── Build remote targets (darwin-arm64 + win32-x64) ──────────────────────────
+  # ── Build all 4 platform prebuilds ───────────────────────────────────────────
   build:
     name: Build ${{ matrix.prebuild }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            prebuild: linux-x64
+            features: ""
+
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            prebuild: linux-arm64
+            features: ""
+            cross: true
+
           - os: macos-latest
             target: aarch64-apple-darwin
             prebuild: darwin-arm64
+            features: "metal,accelerate"
 
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             prebuild: win32-x64
+            features: ""
 
     steps:
       - uses: actions/checkout@v4
@@ -40,13 +57,36 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Install ARM64 cross-compile toolchain
+        if: matrix.cross == true
+        run: |
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
+
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
+          key: ${{ matrix.prebuild }}-${{ matrix.features }}
 
-      - name: Build uneven-core (release)
-        run: cargo build --release -p uneven-core --target ${{ matrix.target }}
+      - name: Build native binary
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.features }}" ]; then
+            cargo build --release -p uneven-core \
+              --target ${{ matrix.target }} \
+              --features "${{ matrix.features }}"
+          else
+            cargo build --release -p uneven-core \
+              --target ${{ matrix.target }}
+          fi
+
+      - name: Stage binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p prebuilds/${{ matrix.prebuild }}
+          cp target/${{ matrix.target }}/release/libuneven_core.so \
+             prebuilds/${{ matrix.prebuild }}/uneven_core.node
 
       - name: Stage binary (macOS)
         if: runner.os == 'macOS'
@@ -70,13 +110,7 @@ jobs:
           path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
-  # ── Publish to npm + complete GitHub Release ──────────────────────────────────
-  # local-release.sh pushes the tag, creates the GitHub Release with Linux
-  # binaries (linux-x64.node + linux-arm64.node), then exits. This job:
-  #   1. Downloads darwin-arm64 + win32-x64 from the build artifacts above
-  #   2. Downloads linux-x64 + linux-arm64 from the GitHub Release
-  #   3. Uploads darwin + win32 to the GitHub Release (completes it)
-  #   4. Publishes to npm with all 4 platform prebuilds included
+  # ── Assemble, release, and publish ───────────────────────────────────────────
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
@@ -101,60 +135,44 @@ jobs:
       - name: Compile TypeScript
         run: npx tsc
 
-      - name: Download darwin-arm64 + win32-x64 artifacts
+      - name: Download all prebuild artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifact-downloads
           merge-multiple: false
 
-      - name: Download linux prebuilds from GitHub Release
-        # local-release.sh uploads linux-x64.node and linux-arm64.node to the
-        # GitHub Release right after pushing the tag (~30 s before this job
-        # starts). Retry up to 10 min in case of a brief delay.
-        run: |
-          for i in $(seq 1 20); do
-            if gh release download "${GITHUB_REF_NAME}" \
-                 --repo "${{ github.repository }}" \
-                 --pattern "linux-*.node" \
-                 --dir release-linux 2>/dev/null; then
-              echo "Downloaded linux prebuilds."
-              break
-            fi
-            echo "Waiting for GitHub Release... ($i/20)"
-            sleep 30
-          done
-          ls release-linux/
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Arrange prebuilds
         run: |
-          for platform in darwin-arm64 win32-x64; do
+          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             mkdir -p prebuilds/$platform
             mv artifact-downloads/prebuild-$platform/uneven_core.node \
                prebuilds/$platform/uneven_core.node
           done
-          mkdir -p prebuilds/linux-x64 prebuilds/linux-arm64
-          mv release-linux/linux-x64.node   prebuilds/linux-x64/uneven_core.node
-          mv release-linux/linux-arm64.node  prebuilds/linux-arm64/uneven_core.node
 
-      - name: Verify all 4 prebuilds are present
+      - name: Verify all 4 prebuilds present
         run: |
           for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             test -f prebuilds/$platform/uneven_core.node \
-              || (echo "Missing: $platform" && exit 1)
+              || (echo "Missing prebuild: $platform" && exit 1)
           done
           find prebuilds -name "*.node" | sort
 
-      - name: Upload darwin + win32 to GitHub Release
+      - name: Create GitHub Release
         run: |
-          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
-          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
-          gh release upload "${GITHUB_REF_NAME}" \
+          cp prebuilds/linux-x64/uneven_core.node    linux-x64.node
+          cp prebuilds/linux-arm64/uneven_core.node   linux-arm64.node
+          cp prebuilds/darwin-arm64/uneven_core.node  darwin-arm64.node
+          cp prebuilds/win32-x64/uneven_core.node     win32-x64.node
+
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Uneven AI ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            linux-x64.node \
+            linux-arm64.node \
             darwin-arm64.node \
-            win32-x64.node \
-            --repo "${{ github.repository }}" \
-            --clobber
+            win32-x64.node
+
+          rm -f linux-x64.node linux-arm64.node darwin-arm64.node win32-x64.node
         env:
           GH_TOKEN: ${{ github.token }}
 
