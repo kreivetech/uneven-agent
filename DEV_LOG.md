@@ -260,7 +260,7 @@ commands/init/
 | RE-12 | cli/commands/analyze.ts | Baixo |
 | RE-13 | cli/commands/init.ts | Baixo |
 
-**Status geral:** 5/13 concluídas
+**Status geral:** 6/13 concluídas
 
 | Etapa | Arquivo | Status | Commit | Resultado |
 |---|---|---|---|---|
@@ -269,7 +269,7 @@ commands/init/
 | RE-3 | malware-scanner.ts | ✅ 2026-04-20 | `efdc36c` | 655 ln → 8 arquivos, máx 257 ln |
 | RE-4 | data-analyst.ts | ✅ 2026-04-20 | `da9d441` | 645 ln → 7 arquivos, máx 220 ln |
 | RE-5 | data-security-context.ts | ✅ 2026-04-20 | `609eb30` | 335 ln → 5 arquivos, máx 188 ln |
-| RE-6 | fix-engine.ts | ⬜ Pendente | — | — |
+| RE-6 | fix-engine.ts | ✅ 2026-04-20 | `2be0687` | 965 ln → 7 arquivos, máx ~170 ln |
 | RE-7 | error-parser.ts | ⬜ Pendente | — | — |
 | RE-8 | active-scanner.ts | ⬜ Pendente | — | — |
 | RE-9 | external-providers.ts | ⬜ Pendente | — | — |
@@ -277,11 +277,6 @@ commands/init/
 | RE-11 | cli/index.ts | ⬜ Pendente | — | — |
 | RE-12 | cli/commands/analyze.ts | ⬜ Pendente | — | — |
 | RE-13 | cli/commands/init.ts | ⬜ Pendente | — | — |
-| RE-8 | ⬜ Pendente | — | — |
-| RE-9 | ⬜ Pendente | — | — |
-| RE-10 | ⬜ Pendente | — | — |
-| RE-11 | ⬜ Pendente | — | — |
-| RE-12 | ⬜ Pendente | — | — |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -301,6 +296,21 @@ Sem circular imports — sub-arquivos importam `EngineCtx` de `context.ts`, nunc
 | `watcher.ts` | 143 | `doWatch` com setup de `ProcessWatcher` e `FileWatcher` |
 | `error-handler.ts` | 219 | `handleErrorFix`, `runFixForError`, `applyPendingDiff`, `promptUserConfirmFix` |
 | `pentest.ts` | 135 | `doPentest` (static + active + supply chain + SBOM) |
+
+### RE-6 — Detalhes da implementação (2026-04-20)
+
+Padrão aplicado: `FixEngine` class virou shell de delegação (~45 ln). Cada método público
+chama uma função importada que recebe `this` tipado como `FixCtx` (interface em `context.ts`).
+
+| Arquivo novo | Linhas | Conteúdo |
+|---|---|---|
+| `context.ts` | 54 | `FixCtx` interface + `FixSuggestion`, `FixOptions`, `FixApplyResult`, `LockCallbacks` |
+| `helpers.ts` | 17 | `extractField()` para parsing de output estruturado do LLM |
+| `patterns-compiled.ts` | 138 | `suggestTypeScriptFix`, `suggestRustFix`, `suggestGoFix` |
+| `patterns-runtime.ts` | 258 | `suggestJavaFix`, `suggestPHPFix`, `suggestRubyFix`, `suggestRuntimeFix`, `suggestLinterFix` |
+| `suggest.ts` | 155 | `doSuggestFix`: RAF → heuristic dispatch → sanitização de segurança |
+| `apply.ts` | 170 | `doApplyFix`: snapshot → lock → checksum guard → write → test → commit |
+| `index.ts` | 45 | Classe `FixEngine`: fields + constructor + stubs de uma linha |
 
 ---
 
