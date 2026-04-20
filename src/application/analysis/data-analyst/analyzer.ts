@@ -1,5 +1,5 @@
 import { Logger, withTimeout, TimeoutError } from '../../../infrastructure/index.js'
-import { DataSecurityContext, SecurityPolicy } from '../data-security-context.js'
+import { DataSecurityContext, SecurityPolicy } from '../data-security/index.js'
 import { DbType, TableSchema, QueryResult, GeneratedQuery } from './types.js'
 import { 
   DB_CONNECT_TIMEOUT_MS, 
