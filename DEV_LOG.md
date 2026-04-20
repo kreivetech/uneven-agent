@@ -48,16 +48,16 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | I4 | CUDA binary auto-upgrade no init — CI compila `linux-x64-cuda.node` e `win32-x64-cuda.node`; `uneven-ai init` detecta GPU NVIDIA e substitui o binário base pelo CUDA silenciosamente | Médio | **Concluído** |
 | I5 | Estabilidade v1.1 — corrigidos 6 race conditions e gargalos (bridge, engine, config-loader, brain-classifier, shell, session) | Médio | **Concluído** |
 
-### Pendências Rust (próximo ciclo)
+### Pendências Rust — **Concluídas**
 
-| # | Problema | Severidade | Arquivo |
+| # | Problema | Severidade | Status |
 |---|---|---|---|
-| R-P1 | `block_in_place` segurando `LLAMA` mutex durante toda a inferência Candle — qualquer chamada concorrente bloqueia até o fim da geração | ALTA | `inference.rs` linhas 441–444, 516–518 |
-| R-P2 | `ThreadsafeFunction` de `llmInferStream` continua disparando tokens após o timeout JS — potencial use-after-free no contexto NAPI | ALTA | `napi_api.rs` linhas 309–345 |
+| R-P1 | `block_in_place` segurando `LLAMA` mutex durante toda a inferência | ALTA | ✅ `f5b511c` |
+| R-P2 | `ThreadsafeFunction` disparando tokens após timeout JS | ALTA | ✅ `f5b511c` |
 
-**Solução proposta para R-P1:** extrair a inferência Candle para fora do guard — clonar os dados necessários do `LlamaState`, liberar o `LLAMA` mutex, e só então chamar `spawn_blocking`. Requer refatoração de `LlamaState` para separar parâmetros de inferência do estado mutável do modelo.
+**R-P1 implementado:** `run_inference` e `run_inference_streaming` fazem `guard.take()` para extrair o `LlamaState` e imediatamente liberam o lock. O `LLAMA` mutex fica `None` durante toda a geração Candle. Estado é devolvido após `Ok` ou erro não-OOM; em OOM, o estado GPU é descartado e um novo estado CPU é carregado.
 
-**Solução proposta para R-P2:** flag de cancelamento por sessão de inferência (`Arc<AtomicBool>`) passado ao callback; o lado Rust verifica o flag antes de cada `on_token.call()` e aborta o streaming se cancelado.
+**R-P2 implementado:** `generate_streaming` recebe `&AtomicBool cancelled` (reutiliza `INTERRUPT`) e verifica o flag antes de cada `on_token()` — tokens não são entregues ao receptor JS após cancelamento.
 
 ---
 
