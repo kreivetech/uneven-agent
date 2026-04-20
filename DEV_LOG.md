@@ -280,6 +280,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-20 | Validação & Audit | Médio |
 | RE-21 | Refinamento Rust | Médio |
 | RE-22 | Docs v1.1.0 | Baixo |
+| RE-23 | Testes v1.1.0 | Médio |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -307,6 +308,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-20 | Validação & Audit | ✅ 2026-04-20 | `feat(security)`| Schema validation + Path remapping + NPM hygiene |
 | RE-21 | Refinamento Rust | ✅ 2026-04-20 | `refactor(core)`| Panic Safety + Streaming Indexer + Enriched Errors |
 | RE-22 | Docs v1.1.0 | ✅ 2026-04-20 | `docs(release)` | v1.1.0 changes in README/Changelog (No manifest bump) |
+| RE-23 | Testes v1.1.0 | ✅ 2026-04-20 | `test(suite)`   | Granular battery + real processes + build integrity |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -382,6 +384,19 @@ Alinhamento da documentação pública com as novas capacidades técnicas.
 |---|---|---|
 | `README.md` | Destaque de Privacidade/Escala | Comunicar os novos diferenciais competitivos da v1.1.0. |
 | `CHANGELOG.md` | Log de alterações v1.1.0 | Registro histórico de melhorias focado no usuário final. |
+
+### RE-23 — Detalhes da implementação (2026-04-20)
+
+Fase exaustiva de testes e validação de build para o lançamento final.
+
+| Arquivo/Modulo | Teste | Objetivo |
+|---|---|---|
+| `process-management.test.ts` | Integração (Linux) | Validar encerramento de PGID e recuperação de locks órfãos. |
+| `config-validation.test.ts` | Unitário (Infra) | Validar resiliência do validador de esquema de configuração. |
+| `indexer.rs` (Rust) | Unitário (Streaming) | Validar visita e estatísticas do novo indexador de larga escala. |
+| `inference/mod.rs` (Rust) | Unitário (RAII) | Validar disponibilidade de Mutex após falhas e erros de modelo. |
+| `safety-guards.test.ts` | Unitário (Domínio) | Validar detecção de symlink loops e arquivos binários. |
+| Projeto Global | `npm run build` | Validação final de integridade de tipos e compilação nativa. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

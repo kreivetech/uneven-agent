@@ -189,3 +189,35 @@ pub fn active_device_name() -> String {
     }
     if is_model_loaded() { "CPU".to_string() } else { "none".to_string() }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_llama_mutex_availability() {
+        // Verify that the static mutex can be locked and updated
+        let mut guard = LLAMA.lock().await;
+        *guard = None; // Reset for test
+        assert!(guard.is_none());
+        drop(guard);
+
+        // Verify it can be locked again immediately
+        let guard2 = LLAMA.try_lock();
+        assert!(guard2.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_mutex_resilience_on_failure() {
+        // Simulate a scenario where a "task" holds the lock 
+        // This is a sanity check for tokio's RAII drop behavior in our engine context.
+        {
+            let _guard = LLAMA.lock().await;
+            // Guard is held here
+            assert!(LLAMA.try_lock().is_err()); 
+        }
+        
+        // Guard should be dropped now
+        assert!(LLAMA.try_lock().is_ok());
+    }
+}

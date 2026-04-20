@@ -276,7 +276,7 @@ async function syncConfigFromTs(): Promise<void> {
  * Validate and sanitize configuration object.
  * Fixes out-of-range values and ensures correct types.
  */
-function validateConfig(config: any): UnevenConfig {
+export function validateConfig(config: any): UnevenConfig {
   const c = { ...DEFAULTS, ...config }
 
   // brain

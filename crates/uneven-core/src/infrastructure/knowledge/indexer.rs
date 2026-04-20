@@ -108,3 +108,46 @@ impl Default for KnowledgeIndexer {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+
+    #[tokio::test]
+    async fn test_index_directory_streaming() -> Result<(), UnevenError> {
+        let test_dir = "test_knowledge_streaming";
+        let _ = fs::remove_dir_all(test_dir);
+        fs::create_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        // Create 3 test files
+        for i in 1..=3 {
+            let path = format!("{}/file{}.ts", test_dir, i);
+            let mut file = fs::File::create(path).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+            writeln!(file, "console.log('file {}')", i).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        }
+
+        let indexer = KnowledgeIndexer::new();
+        let mut visited_files = 0;
+        
+        let stats = indexer.index_directory(test_dir, |_doc| {
+            visited_files += 1;
+            Ok(())
+        }).await?;
+
+        assert_eq!(visited_files, 3);
+        assert_eq!(stats.total_documents, 3);
+        assert!(stats.disk_size > 0);
+
+        fs::remove_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_refuse_traversal_component() {
+        let indexer = KnowledgeIndexer::new();
+        let result = indexer.index_directory("../outside", |_| Ok(())).await;
+        assert!(result.is_err());
+    }
+}
