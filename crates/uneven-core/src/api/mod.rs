@@ -1,3 +1,3 @@
-pub mod napi_api;
+pub mod napi;
 
-pub use napi_api::*;
+pub use napi::*;

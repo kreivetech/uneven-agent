@@ -242,6 +242,18 @@ commands/init/
   model-download.ts (~160 ln) ← downloadModel(), progress bar, verificação de hash
 ```
 
+#### RE-14 — `retrieval/mod.rs` (686 ln) → `infrastructure/retrieval/`
+Orquestrador central + backends HashMap e HNSW.
+
+#### RE-15 — `inference.rs` (644 ln) → `infrastructure/llm/inference/`
+Estado global (LLAMA) separado da lógica de carregamento e loops de geração.
+
+#### RE-16 — `embeddings.rs` (403 ln) → `infrastructure/llm/embeddings/`
+Lógica de fallback entre modelo BERT (Candle) e hash determinístico.
+
+#### RE-17 — `napi_api.rs` (391 ln) → `api/napi/`
+Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
+
 ### Ordem de execução sugerida
 
 | Etapa | Arquivo | Risco |
@@ -259,8 +271,12 @@ commands/init/
 | RE-11 | cli/index.ts | Baixo |
 | RE-12 | cli/commands/analyze.ts | Baixo |
 | RE-13 | cli/commands/init.ts | Baixo |
+| RE-14 | retrieval/mod.rs | Médio |
+| RE-15 | inference.rs | Alto |
+| RE-16 | embeddings.rs | Baixo |
+| RE-17 | napi_api.rs | Baixo |
 
-**Status geral:** 13/13 concluídas ✅
+**Status geral:** 17/17 concluídas ✅
 
 | Etapa | Arquivo | Status | Commit | Resultado |
 |---|---|---|---|---|
@@ -277,6 +293,10 @@ commands/init/
 | RE-11 | cli/index.ts | ✅ 2026-04-20 | `1c8b239` | 500 ln → 6 arquivos, máx 152 ln |
 | RE-12 | cli/commands/analyze.ts | ✅ 2026-04-20 | `33527e5` | 557 ln → 6 arquivos, máx 187 ln |
 | RE-13 | cli/commands/init.ts | ✅ 2026-04-20 | `fa6c5f6` | 479 ln → 5 arquivos, máx 171 ln |
+| RE-14 | retrieval/mod.rs | ✅ 2026-04-20 | `refactor` | 686 ln → 5 arquivos, máx ~300 ln |
+| RE-15 | inference.rs | ✅ 2026-04-20 | `refactor` | 644 ln → 5 arquivos, máx ~250 ln |
+| RE-16 | embeddings.rs | ✅ 2026-04-20 | `refactor` | 403 ln → 3 arquivos, máx ~200 ln |
+| RE-17 | napi_api.rs | ✅ 2026-04-20 | `refactor` | 391 ln → 5 arquivos, máx ~150 ln |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 

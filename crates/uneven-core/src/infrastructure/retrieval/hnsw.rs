@@ -1,0 +1,261 @@
+use super::*;
+use super::types::{StoredDocument, RetrievalResult};
+use std::sync::Mutex as StdMutex;
+use std::collections::HashMap;
+use tokio::sync::RwLock;
+use once_cell::sync::Lazy;
+use serde::{Deserialize, Serialize};
+use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
+use crate::UnevenError;
+
+/// Document metadata and key mappings
+#[derive(Default, Serialize, Deserialize)]
+pub struct StoreMeta {
+    pub key_to_id: HashMap<u64, String>,
+    pub id_to_key: HashMap<String, u64>,
+    pub documents: HashMap<String, StoredDocument>,
+    pub next_key: u64,
+}
+
+pub struct HnswStore {
+    pub index: StdMutex<Index>,
+    pub meta:  StoreMeta,
+}
+
+const DIMS: usize = 384;
+
+fn make_index() -> Result<Index, UnevenError> {
+    let mut opts = IndexOptions::default();
+    opts.dimensions    = DIMS;
+    opts.metric        = MetricKind::Cos;
+    opts.quantization  = ScalarKind::F32;
+    opts.connectivity  = 16;
+    opts.expansion_add = 128;
+    Index::new(&opts)
+        .map_err(|e| UnevenError::RetrievalError(format!("usearch Index::new: {e}")))
+}
+
+pub static STORE: Lazy<RwLock<HnswStore>> = Lazy::new(|| {
+    let index = make_index().expect("usearch index construction must not fail at startup");
+    RwLock::new(HnswStore {
+        index: StdMutex::new(index),
+        meta:  StoreMeta::default(),
+    })
+});
+
+pub async fn init() -> Result<(), UnevenError> {
+    tracing::info!("Vector store (HNSW backend): initializing");
+
+    std::fs::create_dir_all(STORE_DIR)
+        .map_err(|e| UnevenError::RetrievalError(format!("create_dir_all: {e}")))?;
+
+    let mut store = STORE.write().await;
+
+    let usearch_exists = std::path::Path::new(STORE_USEARCH).exists();
+    let meta_exists    = std::path::Path::new(STORE_META_BIN).exists();
+
+    if usearch_exists && meta_exists {
+        match try_load_hnsw(&mut store).await {
+            Ok(n) => {
+                tracing::info!("HNSW store loaded ({n} documents)");
+                return Ok(());
+            }
+            Err(e) => tracing::warn!("HNSW load failed — rebuilding: {e}"),
+        }
+    }
+
+    // Migrate legacy JSON
+    if std::path::Path::new(STORE_JSON).exists() {
+        tracing::info!("Migrating vector store from JSON to HNSW");
+        if let Ok(json) = tokio::fs::read_to_string(STORE_JSON).await {
+            #[derive(Deserialize)]
+            struct Legacy {
+                embeddings: HashMap<String, Vec<f32>>,
+                documents:  HashMap<String, StoredDocument>,
+            }
+            if let Ok(legacy) = serde_json::from_str::<Legacy>(&json) {
+                let n = legacy.documents.len();
+                {
+                    let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                    *idx = make_index()?;
+                    idx.reserve(n.max(1024))
+                        .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
+                    for (id, emb) in &legacy.embeddings {
+                        let key = store.meta.next_key;
+                        store.meta.next_key += 1;
+                        store.meta.key_to_id.insert(key, id.clone());
+                        store.meta.id_to_key.insert(id.clone(), key);
+                        if let Err(e) = idx.add(key, emb) {
+                            tracing::warn!("HNSW add failed for {id}: {e}");
+                        }
+                    }
+                }
+                store.meta.documents = legacy.documents;
+                if write_hnsw(&store).await.is_ok() {
+                    let _ = tokio::fs::remove_file(STORE_JSON).await;
+                    tracing::info!("Migration complete — legacy JSON removed");
+                }
+                return Ok(());
+            }
+        }
+    }
+
+    // Migrate from bincode
+    if std::path::Path::new(STORE_BIN).exists() {
+        tracing::info!("Migrating vector store from bincode to HNSW");
+        if let Ok(bytes) = tokio::fs::read(STORE_BIN).await {
+            #[derive(Deserialize)]
+            struct BincodeStore {
+                embeddings: HashMap<String, Vec<f32>>,
+                documents:  HashMap<String, StoredDocument>,
+            }
+            if let Ok(old) = bincode::deserialize::<BincodeStore>(&bytes) {
+                let n = old.embeddings.len();
+                {
+                    let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                    *idx = make_index()?;
+                    idx.reserve(n.max(1024))
+                        .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
+                    for (id, emb) in &old.embeddings {
+                        let key = store.meta.next_key;
+                        store.meta.next_key += 1;
+                        store.meta.key_to_id.insert(key, id.clone());
+                        store.meta.id_to_key.insert(id.clone(), key);
+                        if let Err(e) = idx.add(key, emb) {
+                            tracing::warn!("HNSW add failed for {id}: {e}");
+                        }
+                    }
+                }
+                store.meta.documents = old.documents;
+                if write_hnsw(&store).await.is_ok() {
+                    let _ = tokio::fs::remove_file(STORE_BIN).await;
+                    tracing::info!("Migration complete — bincode removed");
+                }
+                return Ok(());
+            }
+        }
+    }
+
+    tracing::info!("HNSW store initialized empty");
+    Ok(())
+}
+
+pub async fn add(docs: Vec<(StoredDocument, Vec<f32>)>) -> Result<(), UnevenError> {
+    if docs.is_empty() { return Ok(()); }
+    let mut store = STORE.write().await;
+    {
+        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        let needed = store.meta.next_key as usize + docs.len();
+        idx.reserve(needed)
+            .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
+
+        for (doc, emb) in &docs {
+            if emb.is_empty() { continue; }
+            let key = if let Some(&k) = store.meta.id_to_key.get(&doc.id) {
+                k
+            } else {
+                let k = store.meta.next_key;
+                store.meta.next_key += 1;
+                store.meta.key_to_id.insert(k, doc.id.clone());
+                store.meta.id_to_key.insert(doc.id.clone(), k);
+                k
+            };
+            if let Err(e) = idx.add(key, emb) {
+                tracing::warn!("HNSW add failed for {}: {e}", doc.id);
+            }
+        }
+    }
+    for (doc, _) in docs {
+        store.meta.documents.insert(doc.id.clone(), doc);
+    }
+    Ok(())
+}
+
+pub async fn flush() -> Result<(), UnevenError> {
+    let store = STORE.read().await;
+    write_hnsw(&store).await
+}
+
+pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, UnevenError> {
+    if query.is_empty() {
+        return Err(UnevenError::RetrievalError("Empty query embedding".into()));
+    }
+    let store = STORE.read().await;
+    if store.meta.documents.is_empty() {
+        return Ok(RetrievalResult { documents: vec![], scores: vec![] });
+    }
+
+    let results = {
+        let idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        idx.search(&query, top_k)
+            .map_err(|e| UnevenError::RetrievalError(format!("HNSW search: {e}")))?
+    };
+
+    let mut documents = Vec::with_capacity(results.keys.len());
+    let mut scores    = Vec::with_capacity(results.keys.len());
+
+    for (key, dist) in results.keys.iter().zip(results.distances.iter()) {
+        if let Some(id) = store.meta.key_to_id.get(key) {
+            if let Some(doc) = store.meta.documents.get(id) {
+                let similarity = (1.0 - dist).max(0.0_f32);
+                documents.push(doc.content.clone());
+                scores.push(similarity);
+            }
+        }
+    }
+
+    Ok(RetrievalResult { documents, scores })
+}
+
+pub async fn clear() -> Result<(), UnevenError> {
+    let mut store = STORE.write().await;
+    store.meta = StoreMeta::default();
+    {
+        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        *idx = make_index()?;
+    }
+    for p in [STORE_USEARCH, STORE_USEARCH_TMP, STORE_META_BIN, STORE_JSON, STORE_BIN] {
+        let _ = tokio::fs::remove_file(p).await;
+    }
+    Ok(())
+}
+
+pub async fn stats() -> (usize, usize) {
+    let s = STORE.read().await;
+    let n = s.meta.documents.len();
+    let indexed = s.index.lock().unwrap_or_else(|e| e.into_inner()).size();
+    (n, indexed)
+}
+
+async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
+    let meta_bytes = tokio::fs::read(STORE_META_BIN).await
+        .map_err(|e| UnevenError::RetrievalError(format!("read meta: {e}")))?;
+    let meta = bincode::deserialize::<StoreMeta>(&meta_bytes)
+        .map_err(|e| UnevenError::RetrievalError(format!("deserialize meta: {e}")))?;
+    let n = meta.documents.len();
+
+    let new_index = Index::load(STORE_USEARCH)
+        .map_err(|e| UnevenError::RetrievalError(format!("usearch load: {e}")))?;
+
+    store.meta = meta;
+    *store.index.lock().unwrap_or_else(|e| e.into_inner()) = new_index;
+    Ok(n)
+}
+
+async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
+    store.index.lock().unwrap_or_else(|e| e.into_inner())
+        .save(STORE_USEARCH_TMP)
+        .map_err(|e| UnevenError::RetrievalError(format!("usearch save tmp: {e}")))?;
+    tokio::fs::rename(STORE_USEARCH_TMP, STORE_USEARCH).await
+        .map_err(|e| UnevenError::RetrievalError(format!("rename usearch: {e}")))?;
+
+    let meta_bytes = bincode::serialize(&store.meta)
+        .map_err(|e| UnevenError::RetrievalError(format!("bincode serialize meta: {e}")))?;
+    let tmp = format!("{STORE_META_BIN}.tmp");
+    tokio::fs::write(&tmp, &meta_bytes).await
+        .map_err(|e| UnevenError::RetrievalError(format!("write meta tmp: {e}")))?;
+    tokio::fs::rename(&tmp, STORE_META_BIN).await
+        .map_err(|e| UnevenError::RetrievalError(format!("rename meta: {e}")))?;
+
+    Ok(())
+}

@@ -1,0 +1,62 @@
+use napi::bindgen_prelude::*;
+use napi_derive::napi;
+use std::sync::Arc;
+use crate::application::UnevenEngine;
+use crate::domain::UnevenConfig;
+use crate::infrastructure::{llm, retrieval};
+use super::types::EngineInfo;
+use super::{ENGINE, UNEVEN_VERSION};
+
+#[napi]
+pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
+    tracing::info!("napi: initializing Uneven engine (threads={})", threads);
+
+    if let Err(e) = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads as usize)
+        .build_global()
+    {
+        tracing::warn!("napi: rayon thread pool init failed ({}); using rayon defaults", e);
+    }
+
+    if ENGINE.get().is_some() {
+        return Err(Error::new(Status::GenericFailure, "engine already initialized"));
+    }
+
+    let config: UnevenConfig = serde_json::from_str(&config_json)
+        .map_err(|e| Error::new(Status::InvalidArg, format!("init_engine: invalid config JSON: {}", e)))?;
+
+    let engine = Arc::new(UnevenEngine::new(config));
+    engine
+        .initialize()
+        .await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("engine init failed: {}", e)))?;
+
+    ENGINE
+        .set(engine)
+        .map_err(|_| Error::new(Status::GenericFailure, "engine already initialized (concurrent call)"))?;
+
+    Ok("Engine initialized successfully".to_string())
+}
+
+#[napi]
+pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
+    tracing::info!("Initializing LLM engine from napi (provider={}, threads={})", provider, threads);
+    llm::init(&provider, threads).await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("LLM init failed: {}", e)))?;
+    retrieval::init_store().await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Vector store init failed: {}", e)))?;
+    Ok(format!("LLM engine initialized (provider={})", provider))
+}
+
+#[napi]
+pub fn get_version() -> String {
+    UNEVEN_VERSION.to_string()
+}
+
+#[napi]
+pub fn get_engine_info() -> EngineInfo {
+    EngineInfo {
+        version: UNEVEN_VERSION.to_string(),
+        platform: std::env::consts::OS.to_string(),
+    }
+}
