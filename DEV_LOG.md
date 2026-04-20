@@ -36,6 +36,16 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 
 ---
 
+## Backlog v1.0.8 — 2026-04-20
+
+### Remote Shell e integrações externas
+
+| # | Proposta | Esforço | Status |
+|---|---|---|---|
+| I6 | Remote Shell — `uneven-ai remote-shell` expõe servidor HTTP/HTTPS local que aceita mensagens POST de bots externos (Discord, Slack, scripts) e executa via mesma pipeline do shell interativo; suporte a HTTPS via cert/key, auth Bearer, histórico de sessão por canal (`x-session-id`) | Alto | **Concluído 2026-04-20** |
+
+---
+
 ## Backlog v1.1 — 2026-04-19
 
 ### Interface conversacional e inferência local — ciclo atual
@@ -3340,6 +3350,113 @@ Ao iniciar uma nova sessão de análise/correção:
 2. Verificar se há tag pendente de push: `git tag -l | tail -3`
 3. Confirmar versão atual: `cat package.json | grep version`
 4. Rodar `cargo check` e `npx tsc --noEmit` antes de qualquer mudança
+
+---
+
+## Sessão — 2026-04-20 · I6: Remote Shell (HTTP/HTTPS para bots externos)
+
+### Motivação
+
+Usuário com bot Discord existente quer enviar mensagens ao Uneven para execução local, sem instalar nenhum SDK na Uneven. O bot é externo e faz simples chamadas HTTP — a Uneven só precisa expor um endpoint local.
+
+**Fluxo:**
+```
+Discord user digita → bot externo recebe → POST http://localhost:4242/message → Uneven classifica + executa → JSON de resposta → bot repassa ao Discord
+```
+
+### Arquitetura implementada
+
+| Arquivo | Mudança |
+|---|---|
+| `types/index.d.ts` | `RemoteShellConfig { port, secret?, https? }` e `RemoteShellHttpsConfig { cert, key }` adicionados; `UnevenConfig.remoteShell?` |
+| `src/application/remote-shell/server.ts` | Servidor HTTP/HTTPS (módulos nativos Node — zero dependências externas); `POST /message`, `GET /health`; sessões por `x-session-id` com TTL 30 min; auth Bearer; `spawnCapture()` para comandos síncronos; `spawnDetached()` para watch e askf |
+| `src/cli/commands/remote-shell.ts` | Comando standalone `uneven-ai remote-shell` com banner e instruções de uso |
+| `src/cli/commands/start.ts` | Inicia servidor em background quando `config.remoteShell` configurado — sem bloquear o watcher |
+| `src/cli/index.ts` | Registra `remote-shell` no CLI e no help |
+
+### Protocolo HTTP
+
+**Endpoint principal:**
+```
+POST /message
+Authorization: Bearer <secret>     ← obrigatório se secret configurado
+x-session-id: canal-discord-123    ← opcional; mantém histórico de conversa por caller
+Content-Type: application/json
+
+{ "text": "indexa meu projeto" }
+```
+
+**Resposta:**
+```json
+{
+  "action":  "index",
+  "message": "Indexing complete.",
+  "output":  "...",
+  "status":  "ok"
+}
+```
+
+`status` pode ser `"ok"`, `"error"` ou `"async"` (para watch e askf que disparam detached).
+
+**Health check:**
+```
+GET /health → { "status": "ok", "version": "1.0.8" }
+```
+
+### HTTPS
+
+```typescript
+remoteShell: {
+  port:   4242,
+  secret: 'token-secreto',
+  https: {
+    cert: './certs/cert.pem',
+    key:  './certs/key.pem',
+  }
+}
+```
+
+Qualquer CA ou certificado self-signed funciona. Para desenvolvimento, `mkcert localhost` gera um par válido sem warnings no browser.
+
+### Histórico de sessão
+
+O servidor mantém um `Map<sessionId, BrainTurn[]>` em memória. Cada chamador que passa `x-session-id` recebe contexto de conversa independente (ex: cada canal Discord = uma sessão). Sessões expiram após 30 minutos de inatividade. Janela máxima: 6 turnos (3 pares usuário/assistant).
+
+### Exemplo de integração (bot Python/discord.py)
+
+```python
+import discord, aiohttp
+
+@client.event
+async def on_message(msg):
+    if msg.author.bot: return
+    async with aiohttp.ClientSession() as s:
+        r = await s.post('http://localhost:4242/message',
+            json={'text': msg.content},
+            headers={
+                'Authorization': 'Bearer meu-token',
+                'x-session-id':  str(msg.channel.id),
+            })
+        data = await r.json()
+    reply = data['message']
+    if data['output']:
+        reply += f"\n```\n{data['output'][:1800]}\n```"
+    await msg.channel.send(reply)
+```
+
+### Decisões técnicas
+
+1. **Zero dependências externas** — `http`/`https` nativos do Node; sem `express`, `fastify` ou SDK Discord. Qualquer bot em qualquer linguagem pode consumir o endpoint.
+2. **Mesmo pipeline do shell** — `classify()` + `spawnCapture()`/`spawnDetached()` idêntico ao `shell.ts`; sem duplicação de lógica de comando.
+3. **Async para comandos longos** — `watch` e `askf` disparam com `child.unref()` e retornam `status: "async"` imediatamente; o bot recebe confirmação sem timeout HTTP.
+4. **Sessões por caller** — `x-session-id` permite que múltiplos canais/usuários Discord tenham histórico de conversa independente sem conflito.
+5. **Integrado no `start`** — quando `remoteShell` está configurado, o servidor sobe junto com `uneven-ai start` sem bloquear o watcher principal.
+
+### Commits
+
+| Hash | Scope | Descrição |
+|---|---|---|
+| `0996b1e` | `feat(remote-shell)` | Expose local HTTP/HTTPS endpoint for external bots |
 
 ---
 
