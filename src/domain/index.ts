@@ -1,4 +1,4 @@
-export * from './entities/session.js'
+export * from './entities/session/index.js'
 export * from './entities/snapshot.js'
 export * from './services/safety-guard.js'
 export * from './services/hardware-detector.js'

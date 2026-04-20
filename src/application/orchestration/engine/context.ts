@@ -1,6 +1,6 @@
 import type { UnevenConfig, EventType } from '../../../../types/index.js'
 import type { Logger } from '../../../infrastructure/io/logger/index.js'
-import type { SessionManager } from '../../../domain/entities/session.js'
+import type { SessionManager } from '../../../domain/entities/session/index.js'
 import type { IncrementalIndex } from '../incremental-index.js'
 import type { SafetyGuard } from '../../../domain/services/safety-guard.js'
 import type { HardwareDetector } from '../../../domain/services/hardware-detector.js'

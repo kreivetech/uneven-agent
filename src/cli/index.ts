@@ -378,7 +378,7 @@ const opts = program.opts()
 
 // Handle global --autofix flag
 if (opts.autofix !== undefined) {
-  const { SessionManager } = await import('../domain/entities/session.js')
+  const { SessionManager } = await import('../domain/entities/session/index.js')
   const session = new SessionManager()
   const val = opts.autofix === 'true' || opts.autofix === '1' || opts.autofix === 'yes'
   session.updateAutoFix(val)

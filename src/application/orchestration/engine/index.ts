@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events'
 import type { UnevenConfig, UnevenEvent, UnevenEventHandler, EventType } from '../../../../types/index.js'
 import { Logger } from '../../../infrastructure/io/logger/index.js'
-import { SessionManager } from '../../../domain/entities/session.js'
+import { SessionManager } from '../../../domain/entities/session/index.js'
 import { IncrementalIndex } from '../incremental-index.js'
 import { SafetyGuard } from '../../../domain/services/safety-guard.js'
 import { HardwareDetector } from '../../../domain/services/hardware-detector.js'

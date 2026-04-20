@@ -14,9 +14,9 @@ import ora from 'ora'
 import * as crypto from 'crypto'
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import { SessionManager } from '../../domain/entities/session.js'
+import { SessionManager } from '../../domain/entities/session/index.js'
 import { SnapshotManager } from '../../domain/entities/snapshot.js'
-import type { PendingDiff } from '../../domain/entities/session.js'
+import type { PendingDiff } from '../../domain/entities/session/index.js'
 
 export async function diffCommand(options: {
   apply?: string
