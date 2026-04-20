@@ -3876,6 +3876,71 @@ Padrão aplicado: Modularização por responsabilidade (Tipos, Padrões Default,
 ---
 
 
+---
+
+## Sessão — 2026-04-20 · Preflight v1.1.0: correção de erros de TypeScript e paths de teste
+
+### Motivação
+
+Antes de executar o `local-release.sh` para a tag `v1.1.0`, foram rodados os checks de preflight (tsc, clippy, npm test) para garantir que o build não falharia. A tag não foi criada pois o DevOps está bloqueado até 01/05 (GitHub Actions esgotado + e-mail de confirmação pendente).
+
+### Erros encontrados e corrigidos
+
+#### 1 — TypeScript: `writeLock` sem campo `pid`
+
+O tipo `SessionState.writeLock` em `session/types.ts` exige `pid: number | null`, mas o inicializador em `session/manager.ts` não incluía o campo.
+
+**Arquivo:** `src/domain/entities/session/manager.ts`
+**Correção:** adicionado `pid: null` ao objeto `writeLock` no método `createInitialState`.
+
+#### 2 — TypeScript: acesso sem verificação de nulidade em `DEFAULTS`
+
+`DEFAULTS.brain.local`, `DEFAULTS.knowledge` e `DEFAULTS.watch` são opcionais no tipo `UnevenConfig`, gerando 9 erros `TS18048` no `config-loader.ts`. Como o objeto `DEFAULTS` sempre os define, a correção foi adicionar non-null assertions (`!`).
+
+**Arquivo:** `src/infrastructure/utils/config-loader.ts`
+**Correção:** `DEFAULTS.brain.local!`, `DEFAULTS.knowledge!`, `DEFAULTS.watch!` nas linhas de validação.
+
+#### 3 — Testes: module paths desatualizados após modularização
+
+A modularização de `session.ts` → `session/`, `engine.ts` → `engine/`, `fix-engine.ts` → `fix/`, `security-analyzer.ts` → `security/`, `active-scanner.ts` → `active/`, `external-providers.ts` → `providers/` não foi refletida nos testes.
+
+**Arquivos:** `__tests__/diff.test.ts`, `__tests__/engine.test.ts`
+
+| Path antigo | Path correto |
+|---|---|
+| `domain/entities/session.js` | `domain/entities/session/index.js` |
+| `orchestration/engine.js` | `orchestration/engine/index.js` |
+| `development/fix-engine.js` | `development/fix/index.js` |
+| `analysis/security-analyzer.js` | `analysis/security/index.js` |
+| `analysis/active-scanner.js` | `analysis/active/index.js` |
+| `adapters/external-providers.js` | `adapters/providers/index.js` |
+
+#### 4 — Testes: `handleErrorFix` e `_runFixForError` não são mais métodos da classe `Uneven`
+
+Após a modularização do engine, essas funções foram extraídas para `engine/error-handler.ts` como funções standalone. Os testes chamavam `(engine as any).handleErrorFix(...)` e `(engine as any)._runFixForError(...)`.
+
+**Correção:**
+- `runFixForError` exportado de `error-handler.ts`
+- Testes importam `handleErrorFix` e `runFixForError` dinamicamente (mesmo padrão ESM do restante do arquivo)
+- Chamadas reescritas para `handleErrorFix(engine, ...)` e `runFixForError(engine, ...)`
+- Mock desnecessário de `promptUserConfirmFix` removido (`process.stdin.isTTY` é `false` em testes)
+
+### Resultado do preflight
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros |
+| `cargo clippy -p uneven-core -- -D warnings` | ✅ 0 warnings |
+| `npm test` | ✅ 19 suites · 334 testes passando |
+
+### Commits
+
+| Hash | Scope | Descrição |
+|---|---|---|
+| `ea28bc8` | `fix(tests)` | Fix TypeScript errors and update test module paths after modularization |
+
+---
+
 ## Regras inegociáveis de colaboração
 
 - Aalise o codigo como um Engenheiro de Software Sênior e QA Sênior
