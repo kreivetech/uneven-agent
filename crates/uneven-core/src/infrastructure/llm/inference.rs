@@ -81,9 +81,15 @@ mod candle_infer {
 
     pub fn device_label(d: &Device) -> String {
         match d {
-            Device::Cpu          => "CPU".to_string(),
-            Device::Cuda(inner)  => format!("CUDA:{}", inner.ordinal()),
-            Device::Metal(inner) => format!("Metal:{}", inner.registry_id()),
+            Device::Cpu => "CPU".to_string(),
+            // CUDA/Metal variants only exist when their respective features are
+            // compiled in; we always select device 0, so ":0" is always correct.
+            #[cfg(feature = "cuda")]
+            Device::Cuda(_) => "CUDA:0".to_string(),
+            #[cfg(feature = "metal")]
+            Device::Metal(_) => "Metal:0".to_string(),
+            #[allow(unreachable_patterns)]
+            _ => "GPU".to_string(),
         }
     }
 
@@ -254,6 +260,7 @@ mod candle_infer {
         prompt: &str,
         p: &super::GenerateParams,
         on_token: &impl Fn(String),
+        cancelled: &std::sync::atomic::AtomicBool,
     ) -> anyhow::Result<(String, usize)> {
         let encoding = state.tokenizer
             .encode(prompt, true)
@@ -318,7 +325,9 @@ mod candle_infer {
                 if full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
                     let piece = full[prev_text_len..].to_string();
                     prev_text_len = full.len();
-                    if !piece.is_empty() {
+                    // Do not invoke the callback after JS-side cancellation —
+                    // avoids delivering tokens to a timed-out / GC'd receiver.
+                    if !piece.is_empty() && !cancelled.load(Ordering::Relaxed) {
                         on_token(piece);
                     }
                 }
@@ -436,53 +445,55 @@ pub async fn run_inference(
 
     #[cfg(feature = "llm")]
     {
-        // First attempt — on the currently loaded device (GPU or CPU).
-        let first_result = {
+        // Take the LlamaState out of the mutex — LLAMA holds None during inference,
+        // releasing the lock so unload / status queries are never blocked for minutes.
+        let state_opt = {
             let mut guard = LLAMA.lock().await;
-            guard.as_mut().map(|state| {
-                tokio::task::block_in_place(|| candle_infer::generate(state, prompt, &params))
-            })
+            guard.take()
         };
 
-        match first_result {
-            Some(Ok(r))  => return Ok(r),
-            Some(Err(e)) if candle_infer::is_oom(&e) => {
-                // GPU OOM — reload on CPU and retry once.
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                tracing::warn!("Inference: OOM, reloading '{model_name}' on CPU for retry");
-                match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
-                    Ok(cpu_state) => {
-                        let mut guard = LLAMA.lock().await;
-                        *guard = Some(cpu_state);
-                        let retry = guard.as_mut().map(|state| {
-                            tokio::task::block_in_place(|| candle_infer::generate(state, prompt, &params))
-                        });
-                        if let Some(r) = retry {
-                            return r.map_err(|e| UnevenError::LlmError(
+        if let Some(mut state) = state_opt {
+            // Blocking inference — LLAMA mutex is free the entire time.
+            let result = tokio::task::block_in_place(|| candle_infer::generate(&mut state, prompt, &params));
+
+            match result {
+                Ok(r) => {
+                    *LLAMA.lock().await = Some(state);
+                    return Ok(r);
+                }
+                Err(e) if candle_infer::is_oom(&e) => {
+                    // GPU OOM — discard the GPU state, reload on CPU, retry once.
+                    drop(state);
+                    let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+                    tracing::warn!("Inference: OOM on GPU, reloading '{model_name}' on CPU for retry");
+                    match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
+                        Ok(mut cpu_state) => {
+                            let retry = tokio::task::block_in_place(|| {
+                                candle_infer::generate(&mut cpu_state, prompt, &params)
+                            });
+                            *LLAMA.lock().await = Some(cpu_state);
+                            return retry.map_err(|e| UnevenError::LlmError(
                                 format!("CPU fallback generation failed: {e}")
                             ));
                         }
+                        Err(e) => return Err(UnevenError::LlmError(
+                            format!("CPU fallback load failed: {e}")
+                        )),
                     }
-                    Err(e) => return Err(UnevenError::LlmError(
-                        format!("CPU fallback load failed: {e}")
-                    )),
+                }
+                Err(e) => {
+                    *LLAMA.lock().await = Some(state);
+                    return Err(UnevenError::LlmError(format!("Generation failed: {e}")));
                 }
             }
-            Some(Err(e)) => return Err(UnevenError::LlmError(format!("Generation failed: {e}"))),
-            None => {}
         }
     }
 
-    let current = LOADED_MODEL.read().await;
-    if current.is_none() {
-        return Err(UnevenError::LlmError(
-            "No local model loaded. Run `uneven init` or set provider to \
-             'claude', 'openai', 'gemini', or 'ollama' in uneven.config.ts."
-                .to_string(),
-        ));
-    }
-
-    Err(UnevenError::LlmError("LLM feature not enabled in this build.".to_string()))
+    Err(UnevenError::LlmError(
+        "No local model loaded. Run `uneven init` or set provider to \
+         'claude', 'openai', 'gemini', or 'ollama' in uneven.config.ts."
+            .to_string(),
+    ))
 }
 
 /// Run streaming text generation on the currently-loaded model.
@@ -510,57 +521,56 @@ pub async fn run_inference_streaming(
 
     #[cfg(feature = "llm")]
     {
-        let first_result = {
+        // Same take-then-release pattern as run_inference.
+        let state_opt = {
             let mut guard = LLAMA.lock().await;
-            guard.as_mut().map(|state| {
-                tokio::task::block_in_place(|| {
-                    candle_infer::generate_streaming(state, prompt, &params, &on_token)
-                })
-            })
+            guard.take()
         };
 
-        match first_result {
-            Some(Ok(r))  => return Ok(r),
-            Some(Err(e)) if candle_infer::is_oom(&e) => {
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                tracing::warn!("Inference(stream): OOM, reloading '{model_name}' on CPU for retry");
-                match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
-                    Ok(cpu_state) => {
-                        let mut guard = LLAMA.lock().await;
-                        *guard = Some(cpu_state);
-                        let retry = guard.as_mut().map(|state| {
-                            tokio::task::block_in_place(|| {
-                                candle_infer::generate_streaming(state, prompt, &params, &on_token)
-                            })
-                        });
-                        if let Some(r) = retry {
-                            return r.map_err(|e| UnevenError::LlmError(
+        if let Some(mut state) = state_opt {
+            // INTERRUPT doubles as the per-call cancellation flag for on_token —
+            // already set to false above, so a fresh generation always starts clean.
+            let result = tokio::task::block_in_place(|| {
+                candle_infer::generate_streaming(&mut state, prompt, &params, &on_token, &INTERRUPT)
+            });
+
+            match result {
+                Ok(r) => {
+                    *LLAMA.lock().await = Some(state);
+                    return Ok(r);
+                }
+                Err(e) if candle_infer::is_oom(&e) => {
+                    drop(state);
+                    let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+                    tracing::warn!("Inference(stream): OOM on GPU, reloading '{model_name}' on CPU for retry");
+                    match candle_infer::try_load_on_device(&model_name, candle_core::Device::Cpu) {
+                        Ok(mut cpu_state) => {
+                            let retry = tokio::task::block_in_place(|| {
+                                candle_infer::generate_streaming(&mut cpu_state, prompt, &params, &on_token, &INTERRUPT)
+                            });
+                            *LLAMA.lock().await = Some(cpu_state);
+                            return retry.map_err(|e| UnevenError::LlmError(
                                 format!("CPU fallback streaming failed: {e}")
                             ));
                         }
+                        Err(e) => return Err(UnevenError::LlmError(
+                            format!("CPU fallback load failed: {e}")
+                        )),
                     }
-                    Err(e) => return Err(UnevenError::LlmError(
-                        format!("CPU fallback load failed: {e}")
-                    )),
+                }
+                Err(e) => {
+                    *LLAMA.lock().await = Some(state);
+                    return Err(UnevenError::LlmError(format!("Streaming generation failed: {e}")));
                 }
             }
-            Some(Err(e)) => return Err(UnevenError::LlmError(
-                format!("Streaming generation failed: {e}")
-            )),
-            None => {}
         }
     }
 
-    let current = LOADED_MODEL.read().await;
-    if current.is_none() {
-        return Err(UnevenError::LlmError(
-            "No local model loaded. Run `uneven init` or set provider to \
-             'claude', 'openai', 'gemini', or 'ollama' in uneven.config.ts."
-                .to_string(),
-        ));
-    }
-
-    Err(UnevenError::LlmError("LLM feature not enabled in this build.".to_string()))
+    Err(UnevenError::LlmError(
+        "No local model loaded. Run `uneven init` or set provider to \
+         'claude', 'openai', 'gemini', or 'ollama' in uneven.config.ts."
+            .to_string(),
+    ))
 }
 
 /// Returns true when a local model is loaded and ready for inference.

@@ -12,7 +12,6 @@
 use crate::UnevenError;
 use once_cell::sync::Lazy;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::sync::RwLock;
 
 /// Embedding dimension produced by all-MiniLM-L6-v2
 pub const EMBEDDING_DIM: usize = 384;
