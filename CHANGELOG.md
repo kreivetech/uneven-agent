@@ -5,6 +5,20 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-04-20
+
+### Added
+
+- **Privacy Hardening**: Enhanced protection for development environment privacy. Absolute paths from the host machine are now automatically stripped from distribution binaries.
+- **Scalability**: New memory-optimized indexing architecture for massive codebases, allowing the engine to scale to millions of lines with a minimal RAM footprint.
+- **Project Integrity**: Real-time configuration schema validation to prevent malformed settings from affecting system stability.
+
+### Fixed
+
+- **Stability**: Improved sub-process management to ensure clean termination of development servers and dependent tasks, preventing orphan processes and resource leaks.
+- **Reliability**: Advanced loop protection and binary-header identification in the knowledge indexing engine for safer directory traversal.
+- **Error Propagation**: Enriched internal error system for more precise diagnostics and user feedback during AI inference.
+
 ## [1.0.8] - 2026-04-19
 
 ### Fixed

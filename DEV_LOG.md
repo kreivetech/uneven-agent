@@ -279,6 +279,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-19 | Estabilização Adv | Médio |
 | RE-20 | Validação & Audit | Médio |
 | RE-21 | Refinamento Rust | Médio |
+| RE-22 | Docs v1.1.0 | Baixo |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -305,6 +306,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-19 | Estabilização Adv | ✅ 2026-04-20 | `fix(infra)` | Loop protection + Binary header + PGKill |
 | RE-20 | Validação & Audit | ✅ 2026-04-20 | `feat(security)`| Schema validation + Path remapping + NPM hygiene |
 | RE-21 | Refinamento Rust | ✅ 2026-04-20 | `refactor(core)`| Panic Safety + Streaming Indexer + Enriched Errors |
+| RE-22 | Docs v1.1.0 | ✅ 2026-04-20 | `docs(release)` | v1.1.0 changes in README/Changelog (No manifest bump) |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -371,6 +373,15 @@ Refatoração profunda das camadas nativas para robustez e escalabilidade.
 | `knowledge/indexer.rs` | Indexação via Streaming Callback | Permite indexar projetos de qualquer tamanho sem estourar a RAM. |
 | `domain/error.rs` | Enriquecimento de `UnevenError` | Distinção entre OOM, Interrupção e Erros Críticos de Modelo. |
 | `llm/providers.rs` | Clippy Alignment | Conformidade idiomática total com o ecossistema Rust. |
+
+### RE-22 — Detalhes da implementação (2026-04-20)
+
+Alinhamento da documentação pública com as novas capacidades técnicas.
+
+| Arquivo alterado | Mudança | Objetivo |
+|---|---|---|
+| `README.md` | Destaque de Privacidade/Escala | Comunicar os novos diferenciais competitivos da v1.1.0. |
+| `CHANGELOG.md` | Log de alterações v1.1.0 | Registro histórico de melhorias focado no usuário final. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

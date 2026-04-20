@@ -17,7 +17,7 @@
 
 - **💬 Conversational Shell** — Run `uneven-ai` with no arguments to open a natural-language interface. Ask questions, request code, or trigger any command through dialogue. Powered by your configured brain (free tier included).
 - **🧠 Neural Memory** — Embedded inference engine with optional local model (100% offline) or cloud brain (OpenAI, Claude, Gemini, Ollama).
-- **🔍 Semantic Knowledge Base** — Indexes your codebase, databases, and docs into a fast vector index for instant semantic search.
+- **🔍 Semantic Knowledge Base** — Scalable indexing for massive codebases, databases, and docs into a fast vector index for instant semantic search. Optimized for professional projects.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
 - **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
 - **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
@@ -157,7 +157,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.0.8
+  ◈  Uneven AI  v1.1.0
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)
@@ -442,6 +442,7 @@ await ai.stop()
 Privacy is not a feature — it's the foundation.
 
 ✅ **Absolute sovereignty** — 100% local execution available  
+✅ **Privacy Sanity** — Development environment paths automatically stripped from distribution binaries  
 ✅ **No telemetry** — zero usage tracking or analytics  
 ✅ **No data sent anywhere** — your code stays on your machine  
 ✅ **Scope-enforced pentester** — active mode blocked without explicit digital authorization  
