@@ -7,39 +7,54 @@
 
 > **Autonomous local development agent for Node.js.**
 >
-> Runs 100% on your machine. No cloud. No API keys required.
+> Runs on your machine. Indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, generates **shareable reports** — and now features a **conversational shell** powered by your configured AI brain.
 >
-> Embeds a **local LLM**, indexes your entire codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, and generates **shareable reports** — all from a single CLI.
->
-> **High-performance native engine** with **Modular Clean Architecture**. Zero network dependencies.
+> Use your own API key or run 100% offline with a local model. No telemetry. No cloud lock-in.
 
-## 🏗️ Architecture
-
-Starting with **v1.0.0**, Uneven AI is built on a robust modular architecture that ensures stability, privacy, and performance. The system is divided into clear layers of responsibility:
-
-- **🌍 Domain**: Pure business logic and safety rules (the "Brain").
-- **⚙️ Application**: Orchestrates analysis, terminal watching, and fix application.
-- **🔌 Infrastructure**: High-performance adapters for local vector search, Rust core bridge, and I/O.
-- **🖥️ CLI Layer**: Premium terminal user experience with rich visual feedback.
-
-This design ensures that your code and credentials stay strictly local, only interacting with the necessary technical adapters in a controlled, auditable way.
+---
 
 ## Features
 
-- **🧠 Neural Memory** — Embedded neural inference engine running 100% locally.
-- **🔍 Semantic Knowledge Base** — Indices your codebase, databases, and docs into an optimized vector index.
-- **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real-time.
-- **🤖 Autonomous Correction** — Diagnoses errors using proprietary context-retrieval and applies surgical fixes.
+- **💬 Conversational Shell** — Run `uneven-ai` with no arguments to open a natural-language interface. Ask questions, request code, or trigger any command through dialogue. Powered by your configured brain (free tier included).
+- **🧠 Neural Memory** — Embedded inference engine with optional local model (100% offline) or cloud brain (OpenAI, Claude, Gemini, Ollama).
+- **🔍 Semantic Knowledge Base** — Indexes your codebase, databases, and docs into a fast vector index for instant semantic search.
+- **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
+- **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
 - **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
-- **📊 Intelligence Analyst** — Natural language data exploration with secure executive report exports.
+- **📊 Intelligence Analyst** — Natural-language data exploration with secure executive report exports.
 - **🔐 Privacy Pentester** — Scoped security assessment with strict authorization enforcement.
 - **🚦 CI/CD Automation** — Headless validation pipeline for production readiness.
 - **📝 Forensic Logging** — Detailed activity review with secure timestamps and code diffs.
-- **⚙️ Instant Setup** — Production-ready default configuration.
+- **⚡ GPU Acceleration** — Automatically detects your GPU on `init` and installs the optimized binary. No manual steps.
+
+---
+
+## Free vs Pro
+
+| Feature | Free | Pro |
+|---|:---:|:---:|
+| Conversational shell | ✅ | ✅ |
+| `ask` — query your codebase | ✅ | ✅ |
+| `index` — index knowledge base | ✅ | ✅ |
+| `explain` — explain any file | ✅ | ✅ |
+| `docs` — generate documentation | ✅ | ✅ |
+| `scan` — malware & supply chain | ✅ | ✅ |
+| `log` / `undo` / `info` | ✅ | ✅ |
+| `watch` — terminal error watcher | ✅ | ✅ |
+| `watch` — auto-fix errors | — | ✅ |
+| `askf` — AI writes/edits files | — | ✅ |
+| `review` — AI code review | — | ✅ |
+| `pentest` — security testing | — | ✅ |
+| `analyze` — data analyst | — | ✅ |
+| `ci` — CI/CD pipeline | — | ✅ |
+
+> Free users using their own API key can chat freely in the shell — including receiving code in responses — with no interaction limits. `askf` (writing files to disk) requires Pro.
+
+---
 
 ## Requirements
 
-Requirements vary significantly depending on the **brain provider** you choose.
+Requirements vary depending on the **brain provider** you choose.
 
 ### API providers (OpenAI, Claude, Gemini)
 
@@ -48,9 +63,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 256 MB | Only embeddings model loaded (~300 MB peak) |
 | Disk | 200 MB | Embeddings model only |
-| OS | Linux, macOS, Windows 11 (Native) | |
-
-> API providers delegate processing to verified cloud endpoints. Uneven AI maintains a local semantic index for lightning-fast search while the core intelligence runs remotely. This is the optimal mode for low-resource environments.
+| OS | Linux, macOS, Windows 11 | |
 
 ### Ollama (local via Ollama daemon)
 
@@ -59,9 +72,7 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 512 MB (Uneven AI) | Ollama manages model memory separately |
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
-| OS | Linux, macOS, Windows 11 (Native) | |
-
-> Uneven AI itself uses ~512 MB. The Ollama daemon handles model memory independently — RAM required depends on the model you pull (e.g. `llama3.2` ~2 GB).
+| OS | Linux, macOS, Windows 11 | |
 
 ### Local brain (LLaMA — no API, no cloud)
 
@@ -70,13 +81,13 @@ Requirements vary significantly depending on the **brain provider** you choose.
 | Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
 | Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
-| OS | Linux, macOS, Windows 11 (Native) | Linux / macOS |
-
-> The independent local mode loads a neural model directly into system memory. This ensures 100% offline operation and absolute data sovereignty with zero external dependencies.
+| OS | Linux, macOS, Windows 11 | Linux / macOS |
 
 ---
 
-> **ESM package** — Uneven AI uses `"type": "module"`. Your project must use ESM (`import/export`) or use dynamic `import('uneven-ai')` in CommonJS.
+> **ESM package** — Uneven AI uses `"type": "module"`. Your project must use ESM (`import/export`) or dynamic `import('uneven-ai')` in CommonJS.
+
+---
 
 ## Installation
 
@@ -90,31 +101,39 @@ Or via `npx`:
 npx uneven-ai init
 ```
 
+---
+
 ## Quick Start
 
 ```bash
-# 1. Initialize — choose AI provider, download models interactively
+# 1. Initialize — choose brain, download models, auto-detect GPU
 uneven-ai init
 
 # 2. Index your knowledge base
 uneven-ai index
 
-# 3. Start the agent (watch + auto-fix)
-uneven-ai start
+# 3. Open the conversational shell (natural language interface)
+uneven-ai
 
 # 4. Ask questions about your code
 uneven-ai ask "What does the authenticateUser function do?"
 
-# 5. Scan for malware
+# 5. Start the autonomous agent (watch + auto-fix) [Pro]
+uneven-ai start
+
+# 6. Scan for malware and supply chain attacks
 uneven-ai scan
 
-# 6. Analyze data
+# 7. Run a code review [Pro]
+uneven-ai review
+
+# 8. Analyze data [Pro]
 uneven-ai analyze --db postgresql://localhost/mydb
 
-# 7. Run security analysis
+# 9. Run security analysis [Pro]
 uneven-ai pentest
 
-# 8. Run CI pipeline
+# 10. Run CI pipeline [Pro]
 uneven-ai ci
 ```
 
@@ -122,45 +141,58 @@ uneven-ai ci
 
 `uneven-ai init` walks you through selecting a provider and downloading required models:
 
-- **Local** — Interactive setup for optimized offline neural models.
+- **Local** — Downloads an optimized offline model. Detects GPU automatically and installs the accelerated binary if NVIDIA GPU is found.
 - **Ollama** — Connects to your existing Ollama infrastructure.
-- **Cloud Providers** — Leverages enterprise-grade models via secure API integration (requires environment keys).
+- **Cloud providers** — Requires environment API keys:
   ```bash
   export ANTHROPIC_API_KEY=sk-ant-...   # Claude
   export OPENAI_API_KEY=sk-...          # OpenAI
   export GOOGLE_API_KEY=AI...           # Gemini
   ```
 
-### Running Uneven AI via API with minimal memory
+---
 
-If you are on a machine with limited RAM (VPS, CI, container, low-end laptop), use an API provider. Uneven AI in API mode loads only the embeddings model and stays well under 512 MB:
+## Conversational Shell
 
-```typescript
-// uneven.config.ts — optimized for API + low memory
-const config: UnevenConfig = {
-  brain: {
-    provider: 'claude',                        // or 'openai' / 'gemini'
-    model: 'claude-haiku-4-5-20251001',        // smaller/cheaper model = lower latency
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    maxTokens: 1024,                           // keep responses focused
-  },
-  knowledge: {
-    dirs: ['./src'],                           // index only what matters
-    chunkSize: 512,                            // smaller chunks = smaller vector index
-    maxChunks: 2000,                           // cap total vectors in memory
-  },
-  watch: {
-    terminal: 'npm run dev',
-    autoFix: true,
-  },
-}
+Run `uneven-ai` with no arguments to open the interactive shell:
+
+```
+  ◈  Uneven AI  v1.0.8
+  ────────────────────────────────────────────────────────────
+  Olá! O que posso fazer por você hoje?
+  (Escreva sua mensagem ou "sair" para encerrar)
+
+  ›
 ```
 
-**Tips for API mode:**
-- Use `chunkSize: 512` + `maxChunks: 2000` to keep the vector store small
-- Prefer smaller/faster models (e.g. `claude-haiku`, `gpt-4o-mini`, `gemini-flash`) — they handle dev-agent tasks just as well as large models
-- Run `uneven-ai index --include src` to index only source dirs, skip `node_modules`, `dist`, etc.
-- The embeddings model is always loaded locally (needed for semantic search) — this is unavoidable but costs only ~300 MB
+Type in any language. Your configured brain understands your intent and responds conversationally — then executes the right command automatically.
+
+**Examples:**
+
+```
+› explain the auth middleware
+› is there anything suspicious in my dependencies?
+› what does the payment service do?
+› write a unit test for the UserService class   ← needs Pro (askf)
+```
+
+The shell uses your configured brain (`maxTokens` from `uneven.config.ts`) so responses are never truncated. Free users can receive full code snippets in chat — the Pro gate applies only to `askf` (writing files to disk).
+
+---
+
+## GPU Acceleration
+
+`uneven-ai init` automatically detects your hardware and installs the optimal binary:
+
+| Hardware | What happens |
+|---|---|
+| NVIDIA GPU (Linux / Windows) | CUDA-accelerated binary downloaded and installed silently |
+| Apple Silicon (macOS) | Metal + Accelerate already bundled in the npm package |
+| CPU only | Optimized CPU binary (bundled in npm) — no extra steps |
+
+No manual compilation required. If your GPU is detected after a fresh `npm install`, just run `uneven-ai init` again.
+
+---
 
 ## Configuration
 
@@ -172,10 +204,14 @@ import { UnevenConfig } from 'uneven-ai'
 const config: UnevenConfig = {
   brain: {
     provider: 'local',          // 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
-    model: 'llama-3.2-1b-q8',  // local: 'llama-3.2-1b-q8' | ollama: 'llama3.2' | cloud: model id
-    apiKey: process.env.AI_KEY, // only for cloud providers (openai, claude, gemini)
+    model: 'llama-3.2-1b-q8',  // local: model name | cloud: model id
+    apiKey: process.env.AI_KEY, // cloud providers only
     temperature: 0.3,
     maxTokens: 2048,
+    local: {
+      threads: 4,
+      gpuLayers: 35,            // set by init based on your VRAM
+    },
   },
   knowledge: {
     dirs: ['./src', './docs'],
@@ -204,21 +240,58 @@ const config: UnevenConfig = {
 export default config
 ```
 
+### Low-memory / API mode
+
+```typescript
+const config: UnevenConfig = {
+  brain: {
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    apiKey: process.env.GOOGLE_API_KEY,
+    maxTokens: 1024,
+  },
+  knowledge: {
+    dirs: ['./src'],
+  },
+  watch: {
+    terminal: 'npm run dev',
+    autoFix: true,
+  },
+}
+```
+
+In API mode Uneven AI stays well under 512 MB — only the local embeddings model is loaded for semantic search.
+
+---
+
 ## CLI Commands
 
-### Core
+### Shell & Knowledge
 
 ```bash
-uneven-ai init                    # Initialize project (interactive provider setup + model download)
-uneven-ai start                   # Start full agent (watch + fixes)
-uneven-ai watch "npm run dev"     # Watch terminal only
-uneven-ai index                   # Index knowledge base
-uneven-ai ask "query"             # Query knowledge base
-uneven-ai log                     # View log
-uneven-ai reset                   # Clear cache and re-index
-uneven-ai info                    # Show system diagnostics (GPU/VRAM/Version)
+uneven-ai                         # Open conversational shell (natural language interface)
+uneven-ai init                    # Initialize project (interactive setup + model download)
+uneven-ai index                   # Index knowledge base (codebase, docs, DBs, URLs)
+uneven-ai ask "query"             # Single-turn question about your codebase
+uneven-ai explain <file>          # Explain a file in plain English
+uneven-ai docs <file>             # Generate Markdown documentation for a file
+uneven-ai log                     # View Uneven activity history
 uneven-ai undo                    # Undo last applied fix
 uneven-ai restore                 # Restore file from backup
+uneven-ai reset                   # Clear cache and re-index
+uneven-ai info                    # Show system info (GPU, version, model)
+```
+
+### Watch & Fix
+
+```bash
+uneven-ai start                   # Start full agent (watch + auto-fix) [Pro]
+uneven-ai watch "npm run dev"     # Watch terminal — log errors only (Free) / auto-fix (Pro)
+uneven-ai watch "cmd1" "cmd2"     # Watch multiple processes simultaneously
+uneven-ai askf "create a login endpoint"   # AI writes/edits files for the task [Pro]
+uneven-ai review                  # AI code review of latest commit [Pro]
+uneven-ai review --staged         # Review staged changes
+uneven-ai review --from <ref>     # Review from a git ref
 ```
 
 ### Malware Scanner
@@ -236,10 +309,10 @@ Detects:
 - **Supply chain attacks** — network downloads in `postinstall` scripts
 - **Credential theft** — SSH keys, `/etc/passwd`, `~/.aws/credentials` access
 - **Persistence** — crontab writes, systemd units, shell profile modification
-- **Typosquatting** — package names within edit-distance 2 of popular packages (react, lodash, express, etc.)
+- **Typosquatting** — package names within edit-distance 2 of popular packages
 - **Data exfiltration** — credential harvesting + external network upload patterns
 
-### Data Analyst
+### Data Analyst [Pro]
 
 ```bash
 uneven-ai analyze --db postgresql://localhost/mydb
@@ -251,32 +324,30 @@ uneven-ai analyze --db mysql://user:pass@localhost/mydb --package-exe
 Interactive workflow:
 1. Connects and introspects real schema (read-only)
 2. Shows security policy (blocked columns + tables)
-3. You describe what you want in plain English
+3. Describe what you want in plain English
 4. Uneven AI generates SQL — you `[A]pprove`, `[E]dit`, or `[S]kip`
 5. Query executes — sensitive data auto-redacted in results
 6. Export to Excel and/or HTML dashboard
-7. `--package-exe`: dashboard packaged as a portable `.exe` (Windows, macOS, Linux)
 
-**Data Security (3-layer defense):**
+**3-layer data protection:**
+
 | Layer | What it does |
 |---|---|
-| Schema filter | Removes sensitive tables/columns before LLM generates SQL |
-| SQL audit | Blocks DML/DDL, references to sensitive tables, wildcard token columns |
-| Result masking | Redacts values matching sensitive patterns (bcrypt, JWT, AWS keys, CPF, etc.) |
+| Schema filter | Removes sensitive tables/columns before LLM sees the schema |
+| SQL audit | Blocks DML/DDL and references to sensitive tables |
+| Result masking | Redacts values matching sensitive patterns (bcrypt, JWT, AWS keys, etc.) |
 
-Blocked by default: `password`, `token`, `api_key`, `cpf`, `cvv`, `secret`, `private_key`, `sessions` table, `oauth_tokens` table, and 40+ more patterns.
-
-### Pentester
+### Pentester [Pro]
 
 ```bash
 uneven-ai pentest                         # Static analysis
-uneven-ai pentest --mode active           # Active testing (requires scope)
+uneven-ai pentest --mode active           # Active testing (requires scope declaration)
 uneven-ai pentest --declare-scope         # Declare authorization scope
 uneven-ai pentest --report html           # Generate HTML report
 uneven-ai pentest --report both           # HTML + Markdown
 ```
 
-**Scope enforcement (active mode):**
+Active mode requires explicit authorization:
 
 ```
 ? Who authorized this test? John Doe
@@ -286,14 +357,11 @@ uneven-ai pentest --report both           # HTML + Markdown
 ✓ Scope declared. Expires in 8h. Integrity-signed.
 ```
 
-- CIDR matching — only in-scope IPs/hostnames can be tested
+- Only in-scope IPs/hostnames can be tested
 - Public internet IPs blocked unless explicitly in scope
-- DoS tools blocked: `hping3 --flood`, `slowloris`, `loic`, `hoic`, `slowhttptest`
-- Mass scans blocked: `/16`+ CIDR
-- Destructive flags blocked: `sqlmap --dump-all`
-- Scope stored with SHA-256 integrity — tamper-detected on reload
+- DoS tools, mass scans, and destructive flags blocked at the engine level
 
-### CI/CD
+### CI/CD [Pro]
 
 ```bash
 uneven-ai ci                        # Full pipeline
@@ -304,12 +372,9 @@ uneven-ai ci --github               # Write GitHub Actions step summary
 uneven-ai ci --output ./ci-out.json # Custom output path
 ```
 
-Pipeline steps:
-1. **TypeScript typecheck** — `tsc --noEmit`
-2. **Malware scan** — `uneven-ai scan --json`
-3. **Test suite** — `npm test`
+Pipeline steps: TypeScript typecheck → malware scan → test suite. Exit code 0 = pass.
 
-Exit code 0 = pass, exit code 1 = fail. Writes `.uneven/ci-summary.json`.
+---
 
 ## Programmatic API
 
@@ -326,7 +391,6 @@ await ai.init()
 await ai.index()
 await ai.watch()
 
-// Events
 ai.on('error-detected', (event) => console.log('Error:', event.data))
 ai.on('fix-applied', (event) => console.log('Fixed:', event.data))
 ai.on('pentest-finding', (event) => console.log('Security:', event.data))
@@ -335,10 +399,12 @@ ai.on('indexed', (event) => console.log('Indexed:', event.data))
 await ai.stop()
 ```
 
+---
+
 ## Supported Languages
 
 | Language | Error Parsing | Auto-Fix |
-|---|---|---|
+|---|:---:|:---:|
 | TypeScript / JavaScript | ✅ | ✅ |
 | Python | ✅ | ✅ |
 | Rust | ✅ | ✅ |
@@ -354,8 +420,8 @@ await ai.stop()
 | Source | Details |
 |---|---|
 | **Local files** | `.ts .js .py .rs .go .java .php .rb .md .txt .json .yaml .toml` |
-| **Spreadsheets** | **Excel (.xlsx, .xls)** and **CSV Pro** (with complex field support) |
-| **Documents** | **PDF (.pdf)** and **Word (.docx)** |
+| **Spreadsheets** | Excel (.xlsx, .xls) and CSV |
+| **Documents** | PDF (.pdf) and Word (.docx) |
 | **Databases** | PostgreSQL, MySQL, SQLite, MongoDB |
 | **URLs** | Any web page or documentation site |
 
@@ -363,31 +429,28 @@ await ai.stop()
 
 | Provider | Config | Requires |
 |---|---|---|
-| **Local (default)** | `provider: 'local'` | Nothing — model downloads automatically |
+| **Local (default)** | `provider: 'local'` | Nothing — model downloads via `init` |
 | **OpenAI** | `provider: 'openai'` | `OPENAI_API_KEY` env var |
 | **Anthropic Claude** | `provider: 'claude'` | `ANTHROPIC_API_KEY` env var |
 | **Google Gemini** | `provider: 'gemini'` | `GOOGLE_API_KEY` env var |
-| **Ollama** | `provider: 'ollama'` | Ollama running locally (`ollama pull llama3.2`) |
+| **Ollama** | `provider: 'ollama'` | Ollama running locally |
+
+---
 
 ## Security & Privacy
 
-Privacy is not a feature; it's our foundation.
+Privacy is not a feature — it's the foundation.
 
-✅ **Absolute Sovereignty** — 100% local execution option  
-✅ **Zero-Trust Metadata** — No code ever leaves your infrastructure  
-✅ **No Telemetry** — Zero usage tracking or analytics  
-✅ **Scoped Enforcement** — Active security mode requires explicit digital authorization  
-✅ **Multi-Layer Data Guard** — Sensitive data is auto-redacted before analysis  
-✅ **Auditable Diffs** — Every automated change is fully logged and reversible  
+✅ **Absolute sovereignty** — 100% local execution available  
+✅ **No telemetry** — zero usage tracking or analytics  
+✅ **No data sent anywhere** — your code stays on your machine  
+✅ **Scope-enforced pentester** — active mode blocked without explicit digital authorization  
+✅ **3-layer data protection** — sensitive schema and data never reach the LLM or output  
+✅ **Ethical safety guard** — built-in protection against generating malware or exploits  
+✅ **GPU acceleration** — automatic, transparent, no cloud involved  
+✅ **Auditable diffs** — every automated change is fully logged and reversible  
 
-✅ **Zero cloud calls** — everything runs locally  
-✅ **No data sent anywhere** — your code never leaves your machine  
-✅ **No telemetry** — no usage tracking  
-✅ **Scope-enforced pentester** — active mode blocked without explicit authorization  
-✅ **3-Layer Data Protection** — Sensitive schema/data never reaches LLM or output  
-✅ **Ethical Safety Guard** — Built-in protection against generating malware or exploits  
-✅ **Hardware Acceleration** — Automated GPU/VRAM offloading for faster local inference  
-✅ **Production-Safe** — `autoFix: false` disables all writes  
+---
 
 ## Production Mode
 
@@ -395,7 +458,7 @@ Privacy is not a feature; it's our foundation.
 const config: UnevenConfig = {
   watch: {
     terminal: 'node dist/server.js',
-    autoFix: false,      // NEVER auto-fix in production
+    autoFix: false,     // never auto-fix in production
     alertOnly: true,
   },
   pentester: {
@@ -405,11 +468,13 @@ const config: UnevenConfig = {
 }
 ```
 
-Uneven AI becomes a **monitoring agent** — detects issues but never modifies code.
+In `alertOnly` mode, Uneven AI is a monitoring agent — it detects issues but never modifies code.
+
+---
 
 ## Log Format
 
-All findings are logged to `.uneven/log.md`:
+All findings are written to `.uneven/log.md`:
 
 ```markdown
 ## [10:32:14] Error Detected
@@ -438,6 +503,8 @@ return user?.id ?? null
 eval(atob('aGVsbG8gd29ybGQ='))
 ```
 
+---
+
 ## Disclaimer
 
 Uneven AI uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, SQL queries, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
@@ -446,14 +513,16 @@ KR Riley Soluções is **not liable** for:
 
 - Damages caused by incorrect or incomplete AI-generated suggestions
 - Data loss, system failures, or security incidents resulting from automated fixes
-- Misuse of security testing features (pentester, malware scanner) against systems without explicit authorization
-- Any direct, indirect, incidental, or consequential damages arising from the use or inability to use this software
+- Misuse of security testing features against systems without explicit authorization
+- Any direct, indirect, incidental, or consequential damages arising from use of this software
 
-**You are solely responsible** for validating AI outputs and ensuring compliance with applicable laws and regulations before acting on any recommendation produced by Uneven AI.
+**You are solely responsible** for validating AI outputs and ensuring compliance with applicable laws and regulations.
+
+---
 
 ## License & Ownership
 
-Uneven AI is proprietary software. All intellectual property rights — including source code, design, architecture, and documentation — are owned exclusively by **KR Riley Soluções**.
+Uneven AI is proprietary software. All intellectual property rights — including source code, design, and documentation — are owned exclusively by **KR Riley Soluções**.
 
 **Business Source License 1.1 (BSL)**
 
@@ -465,11 +534,15 @@ Read the full [LICENSE](./LICENSE) file.
 
 > This is not an open-source project. Contributions, forks, and redistributions are subject to the terms of the BSL license above.
 
+---
+
 ## Testing Guide
 
-New to Uneven AI? Follow the step-by-step guide to verify each feature works correctly on your machine — no external services required:
+New to Uneven AI? Follow the step-by-step guide to verify each feature works correctly:
 
-**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers 10 scenarios: info/hardware detection, indexing, ask, error detection + auto-fix, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
+**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers init, indexing, shell, ask, error detection, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
+
+---
 
 ## Support & Issues
 
@@ -479,9 +552,9 @@ New to Uneven AI? Follow the step-by-step guide to verify each feature works cor
 
 ---
 
-**© 2024 KR Riley Soluções. All rights reserved.**
+**© 2025 KR Riley Soluções. All rights reserved.**
 
-Uneven AI is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil. Unauthorized commercial use, redistribution, or modification without a valid license is prohibited.
+Uneven AI is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil.
 
 - 🌐 [uneven.dev](https://uneven.dev)
 - 📧 [contato@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
@@ -489,4 +562,4 @@ Uneven AI is developed and owned by **KR Riley Soluções** — a software engin
 
 ---
 
-**Made with ❤️ for developers who want AI that respects their privacy and stays local.**
+**Made with ❤️ for developers who want AI that respects their privacy.**

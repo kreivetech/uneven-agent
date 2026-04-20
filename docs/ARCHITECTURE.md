@@ -1,59 +1,65 @@
-# Architecture Guide — Uneven AI
+# How Uneven AI Works
 
-This document describes the modular architecture of Uneven AI, implemented after the 0.12.0 refactor. The project follows **Clean Architecture** principles to separate business logic from technical infrastructure and delivery mechanisms.
-
-## Core Principles
-
-1.  **Dependency Rule**: Dependencies only flow inwards. Inner layers (Domain) never depend on outer layers (Infrastructure).
-2.  **Layered Separation**: Each technical domain (IO, LLM, Analysis) is isolated into its own layer.
-3.  **Stability**: Changes in technical details (e.g., switching database libraries or LLM providers) do not affect core business rules.
-
-## The Layers
-
-```mermaid
-graph TD
-    subgraph Layers
-        D[Domain Layer]
-        A[Application Layer]
-        I[Infrastructure Layer]
-        C[CLI / Interface Layer]
-    end
-
-    C --> A
-    A --> D
-    A --> I
-    I -.-> D
-```
-
-### 1. Domain Layer (`src/domain/`)
-The "heart" of the system. Contains the business entities and core services that define how Uneven AI thinks and plans.
-- **Entities**: Data structures that represent the state of the system (Projects, Sessions, Findings).
-- **Core Services**: Logic that is independent of execution environment (e.g., `IndexPlanner`, `SecurityContext`).
-
-### 2. Application Layer (`src/application/`)
-Orchestrates the flow of data between the Domain and Infrastructure layers. This is where the "feature logic" lives.
-- **Engines**: The main execution loops (`Engine`, `FixEngine`, `SecurityAnalyzer`).
-- **Use Cases**: Specific high-level tasks like "Perform a database analysis" or "Watch for terminal errors".
-
-### 3. Infrastructure Layer (`src/infrastructure/`)
-Contains technical adapters and low-level implementations.
-- **Adapters**: Bridges to external worlds (`Bridge` for Rust core, `ExternalProviders` for Cloud LLMs).
-- **IO**: Filesystem watchers, database loaders, loggers, and web scrapers.
-- **Utilities**: Process locks, timeouts, and error parsers.
-- **License**: Security and gatekeeping logic.
-
-### 4. Interface/CLI Layer (`src/cli/`)
-The primary way users interact with the system.
-- **Commands**: Orchestrates the setup of engines and calls application layer methods.
-- **Theme**: Visual consistency and UX for the terminal.
-
-## Cross-Cutting Concerns
-
-- **Native Bridge**: The Rust core (`uneven-core`) is treated as an infrastructure adapter. It provides high-performance vector operations and local neural inference.
-- **Barrels**: Each layer exposes its public API through an `index.ts` file, preventing deep internal imports and ensuring a clean public interface.
-- **Legacy Expansion**: The architecture natively supports adding new languages via infrastructure adapters. v0.12.0 introduces **Bank-Ready** support for COBOL and Assembly, demonstrating how the core logic remains stable while expanding technical capabilities.
+This document describes the high-level design of Uneven AI — what it does, how its subsystems relate, and the privacy guarantees it provides. Internal implementation details are not disclosed.
 
 ---
 
-> [!NOTE]
-> This architecture is designed for **maximum local privacy**. No data from the Domain layer ever travels to the Infrastructure layer unless explicitly configured by the user (e.g., using a Cloud LLM provider).
+## Overview
+
+Uneven AI is a local-first development agent. Every component that handles your code, your data, or your credentials operates on your machine. Nothing leaves your environment unless you explicitly configure a cloud brain.
+
+---
+
+## Subsystems
+
+### Knowledge Base
+Uneven indexes your codebase, documentation, and connected databases into a local vector store. Semantic search over this index powers every feature — from answering questions about your project to generating context-aware fixes.
+
+The index is stored on disk and updated incrementally. Only changed files are re-processed on subsequent runs.
+
+### Inference Engine
+Uneven supports two inference modes:
+
+- **Local model** — runs fully offline; no API key required. The engine uses your CPU (or GPU when available) to run a bundled quantized model.
+- **Cloud brain** — delegates reasoning to an external provider (OpenAI, Claude, Gemini, or Ollama). Your API key stays local; only the prompt and response travel over the network.
+
+Both modes use the same interface. You can switch at any time via `uneven-ai configure`.
+
+### GPU Acceleration
+During `uneven-ai init`, Uneven detects your GPU and automatically installs the optimized native binary for your hardware. No manual steps or recompilation required.
+
+Supported acceleration: **CUDA** (NVIDIA), **Metal** (Apple Silicon). Falls back to CPU on unsupported hardware.
+
+### Terminal Watcher
+A background process monitors your terminal for runtime errors. When an error is detected, Uneven retrieves relevant context from the knowledge base and applies a targeted fix — or surfaces the analysis for your review, depending on your configuration.
+
+### Security Shield
+Static analysis across your dependency tree and source files detects malicious patterns, supply chain indicators, and compromised packages. Results are scoped strictly to your project.
+
+### Conversational Shell
+Running `uneven-ai` with no arguments opens an interactive shell. You can issue any command through natural language in any language. The shell routes your input to the correct subsystem and responds conversationally.
+
+The shell is available on the **free tier**. Commands that modify files on disk (`askf`, `review`, `ci`, `pentest`) require a Pro license.
+
+---
+
+## Privacy Model
+
+| Data | Where it goes |
+|---|---|
+| Source code | Stays local (vector index on disk) |
+| Terminal output | Stays local |
+| Prompts (local mode) | Stays local |
+| Prompts (cloud brain) | Sent to your configured provider only |
+| API keys | Stored in local config; never transmitted |
+| Activity logs | Stored on disk; never transmitted |
+
+No telemetry. No analytics. No callbacks to Uneven AI servers.
+
+---
+
+## License
+
+Uneven AI is proprietary software. The source code is not open. See [LICENSE](../LICENSE) for terms.
+
+© 2025 KR Riley Soluções. All rights reserved.
