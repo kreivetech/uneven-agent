@@ -6,7 +6,7 @@ import {
   retrievalSearch,
   externalInfer,
 } from '../../../infrastructure/adapters/bridge.js'
-import { ExternalProviders } from '../../../infrastructure/adapters/external-providers.js'
+import { ExternalProviders } from '../../../infrastructure/adapters/providers/index.js'
 import { resetUnloadTimer } from './lifecycle.js'
 import type { EngineCtx } from './context.js'
 

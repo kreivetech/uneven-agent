@@ -1,5 +1,5 @@
 export * from './adapters/bridge.js'
-export * from './adapters/external-providers.js'
+export * from './adapters/providers/index.js'
 export * from './io/file-watcher.js'
 export * from './io/process-watcher.js'
 export * from './io/db-loader.js'

@@ -10,7 +10,7 @@
  * so it works identically across OpenAI, Claude, Gemini, and Ollama.
  */
 
-import { ExternalProviders }                          from '../../infrastructure/adapters/external-providers.js'
+import { ExternalProviders }                          from '../../infrastructure/adapters/providers/index.js'
 import { Logger }                                     from '../../infrastructure/io/logger/index.js'
 import { loadConfig }                                 from '../../infrastructure/utils/config-loader.js'
 import { classifyIntent, type ClassifiedIntent }      from './intent-classifier.js'

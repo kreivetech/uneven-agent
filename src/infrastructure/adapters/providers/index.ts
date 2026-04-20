@@ -1,0 +1,70 @@
+import type { Logger } from '../../io/logger/index.js'
+import type { ProviderResponse } from './types.js'
+import { DEFAULT_MODELS } from './helpers.js'
+import { inferOpenAI } from './openai.js'
+import { inferClaude } from './claude.js'
+import { inferGemini } from './gemini.js'
+import { inferOllama } from './ollama.js'
+
+export type { ProviderResponse }
+
+export class ExternalProviders {
+  private logger: Logger
+
+  constructor(logger: Logger) {
+    this.logger = logger
+  }
+
+  async infer(
+    prompt: string,
+    provider: 'openai' | 'claude' | 'gemini' | 'ollama',
+    model: string,
+    maxTokens: number = 512,
+    onToken?: (token: string) => void,
+    apiKeyOverride?: string
+  ): Promise<ProviderResponse> {
+    const resolvedModel = model || DEFAULT_MODELS[provider] || 'default'
+    this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens`)
+
+    try {
+      switch (provider) {
+        case 'openai': return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
+        case 'claude': return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
+        case 'gemini': return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
+        case 'ollama': return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken)
+        default:       throw new Error(`Unknown provider: ${provider}`)
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      this.logger.error(`External provider ${provider} failed: ${message}`)
+      throw new Error(`Provider ${provider} failed: ${message}`)
+    }
+  }
+
+  async checkProviderAvailability(provider: string): Promise<boolean> {
+    try {
+      switch (provider) {
+        case 'openai': return !!process.env.OPENAI_API_KEY
+        case 'claude': return !!process.env.ANTHROPIC_API_KEY
+        case 'gemini': return !!process.env.GOOGLE_API_KEY
+        case 'ollama': {
+          const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
+          const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(2000) })
+          return res.ok
+        }
+        default: return false
+      }
+    } catch { return false }
+  }
+
+  async getAvailableProviders(): Promise<string[]> {
+    const checks = await Promise.all(
+      ['openai', 'claude', 'gemini', 'ollama'].map(async p => ({
+        p, ok: await this.checkProviderAvailability(p),
+      }))
+    )
+    const available = checks.filter(c => c.ok).map(c => c.p)
+    this.logger.info(`Available external providers: ${available.join(', ') || 'none'}`)
+    return available
+  }
+}
