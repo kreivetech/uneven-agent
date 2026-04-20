@@ -44,8 +44,8 @@ jobs:
       - script: rustup target add aarch64-apple-darwin
         displayName: 'Add Rust target aarch64-apple-darwin'
 
-      - script: cargo build --release -p uneven-core --target aarch64-apple-darwin
-        displayName: 'Build uneven-core (darwin-arm64)'
+      - script: cargo build --release -p uneven-core --target aarch64-apple-darwin --features metal,accelerate
+        displayName: 'Build uneven-core (darwin-arm64, Metal+Accelerate)'
 
       - script: |
           mkdir -p prebuilds/darwin-arm64

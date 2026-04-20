@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-#  local-release.sh — Uneven AI release trigger
+#  local-release.sh — Uneven AI release script
 #
 #  What this script does:
 #    1. Pre-flight: tsc --noEmit, cargo clippy, npm test
 #    2. Compile TypeScript
-#    3. Create git tag + push → GitHub Actions handles everything else:
-#         - Builds all 4 platform prebuilds (linux-x64, linux-arm64,
-#           darwin-arm64 with Metal+Accelerate, win32-x64)
-#         - Creates GitHub Release with all binaries
-#         - Publishes to npm
+#    3. Build linux-x64 (native) and linux-arm64 (cross-compile)
+#    4. Create git tag + GitHub Release with linux prebuilds
+#       → Azure DevOps picks up the tag, builds darwin-arm64 (Metal+Accelerate)
+#         and win32-x64, downloads the linux prebuilds from the Release,
+#         uploads all 4 to the Release, and publishes to npm
 #
 #  Prerequisites:
-#    - gh CLI            https://cli.github.com (authenticated)
+#    - gh CLI                https://cli.github.com (authenticated)
 #    - cargo + rustup
+#    - gcc-aarch64-linux-gnu (for linux-arm64 cross-compile)
+#        sudo apt-get install gcc-aarch64-linux-gnu
 #
 #  Usage:
 #    ./scripts/local-release.sh
@@ -48,10 +50,11 @@ TAG="v$VERSION"
 check_prereqs() {
   info "Checking prerequisites..."
   local missing=()
-  command -v gh    &>/dev/null || missing+=("gh CLI  →  https://cli.github.com")
-  command -v cargo &>/dev/null || missing+=("cargo   →  https://rustup.rs")
-  command -v npm   &>/dev/null || missing+=("npm")
-  command -v node  &>/dev/null || missing+=("node ≥ 18")
+  command -v gh                        &>/dev/null || missing+=("gh CLI              →  https://cli.github.com")
+  command -v cargo                     &>/dev/null || missing+=("cargo               →  https://rustup.rs")
+  command -v npm                       &>/dev/null || missing+=("npm")
+  command -v node                      &>/dev/null || missing+=("node ≥ 18")
+  command -v aarch64-linux-gnu-gcc     &>/dev/null || missing+=("gcc-aarch64-linux-gnu  →  sudo apt-get install gcc-aarch64-linux-gnu")
 
   if (( ${#missing[@]} > 0 )); then
     die "Missing prerequisites:\n$(printf '  - %s\n' "${missing[@]}")"
@@ -80,6 +83,24 @@ preflight() {
   success "Pre-flight passed"
 }
 
+# ── Build Linux prebuilds ──────────────────────────────────────────────────────
+build_linux() {
+  info "Building linux-x64 (native)..."
+  cargo build --release -p uneven-core
+  mkdir -p prebuilds/linux-x64
+  cp target/release/libuneven_core.so prebuilds/linux-x64/uneven_core.node
+  success "linux-x64 built"
+
+  info "Building linux-arm64 (cross-compile)..."
+  rustup target add aarch64-unknown-linux-gnu &>/dev/null
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    cargo build --release -p uneven-core --target aarch64-unknown-linux-gnu
+  mkdir -p prebuilds/linux-arm64
+  cp target/aarch64-unknown-linux-gnu/release/libuneven_core.so \
+     prebuilds/linux-arm64/uneven_core.node
+  success "linux-arm64 built"
+}
+
 # ── Compile TypeScript ─────────────────────────────────────────────────────────
 build_ts() {
   info "Compiling TypeScript..."
@@ -87,25 +108,35 @@ build_ts() {
   success "TypeScript compiled → dist/"
 }
 
-# ── Create tag + push ──────────────────────────────────────────────────────────
-push_tag() {
+# ── Create GitHub Release with linux prebuilds ─────────────────────────────────
+create_release() {
   if ! git diff --quiet HEAD -- . ':(exclude)prebuilds/'; then
     die "Uncommitted changes detected. Commit or stash before releasing."
   fi
 
-  if git rev-parse "$TAG" &>/dev/null; then
-    warn "Tag $TAG already exists. Delete it first if you need to re-release:"
+  if gh release view "$TAG" --repo "$REPO" &>/dev/null; then
+    warn "Release $TAG already exists. Delete it first if you need to re-release:"
+    warn "  gh release delete $TAG --repo $REPO --yes"
     warn "  git tag -d $TAG && git push origin :refs/tags/$TAG"
     die "Aborting."
   fi
 
-  info "Creating git tag $TAG..."
-  git tag -a "$TAG" -m "Release $TAG"
+  # Stage linux prebuilds with flat names for GitHub Release assets
+  cp prebuilds/linux-x64/uneven_core.node  linux-x64.node
+  cp prebuilds/linux-arm64/uneven_core.node linux-arm64.node
 
-  info "Pushing tag — GitHub Actions will build all prebuilds and publish to npm..."
-  git push origin "$TAG"
+  info "Creating GitHub Release $TAG with linux prebuilds..."
+  gh release create "$TAG" \
+    linux-x64.node \
+    linux-arm64.node \
+    --repo "$REPO" \
+    --title "Release $TAG" \
+    --notes "Linux prebuilds attached. Azure DevOps will add darwin-arm64 and win32-x64 and publish to npm." \
+    --draft=false
 
-  success "Tag $TAG pushed"
+  rm -f linux-x64.node linux-arm64.node
+
+  success "Release $TAG created — linux prebuilds uploaded"
 }
 
 # ── Main ───────────────────────────────────────────────────────────────────────
@@ -120,13 +151,17 @@ echo ""
 check_prereqs
 preflight
 build_ts
-push_tag
+build_linux
+create_release
 
 echo ""
 echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-echo -e "${GREEN}${BOLD}  Tag pushed — CI is building all 4 prebuilds${RESET}"
+echo -e "${GREEN}${BOLD}  Release $TAG created — linux prebuilds uploaded${RESET}"
 echo -e "${GREEN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo ""
-echo "  Monitor: https://github.com/$REPO/actions"
+echo "  Azure DevOps will now build darwin-arm64 (Metal) + win32-x64"
+echo "  and publish to npm when all 4 prebuilds are ready."
+echo ""
+echo "  Monitor: https://dev.azure.com/$(echo "$REPO" | cut -d/ -f1)"
 echo "  Release: https://github.com/$REPO/releases/tag/$TAG"
 echo ""
