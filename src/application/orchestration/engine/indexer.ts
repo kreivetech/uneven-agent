@@ -21,6 +21,34 @@ export async function doPlanIndex(ctx: EngineCtx, maxFileBytes = DEFAULT_MAX_FIL
   return new IndexPlanner(maxFileBytes).plan(allFiles, ctx.config.brain)
 }
 
+/**
+ * Shared helper for chunking, embedding and storing content in the vector store.
+ */
+async function chunkAndStore(
+  content: string, 
+  id: string, 
+  type: string, 
+  metadata: any,
+  sourcePath: string,
+  sourceType: string
+): Promise<number> {
+  const chunks = chunkDocument(content, id, type, metadata)
+  if (chunks.length === 0) return 0
+
+  const contents = chunks.map(c => c.content)
+  const embeddings = await llmBatchEmbed(contents)
+  
+  await storeDocumentsBatch(
+    chunks.map(c => c.id), 
+    chunks.map(() => sourcePath),
+    contents, 
+    chunks.map(() => sourceType), 
+    embeddings,
+  )
+
+  return chunks.length
+}
+
 export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()): Promise<void> {
   if (!ctx.initialized) throw new Error('Uneven not initialized')
 
@@ -48,7 +76,7 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
       filesProcessedSinceLastSave = 0
       try {
         await flushVectorStore()
-        ctx.incrementalIndex.save()
+        await ctx.incrementalIndex.save()
         ctx.logger.debug('Indexing: progress saved to disk')
       } finally {
         saveInProgress = false
@@ -129,18 +157,18 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
 
         for (const doc of dbDocs) {
           try {
-            const chunks = chunkDocument(doc.content, doc.id, 'json', { path: doc.path, source: 'database', ...doc.metadata })
-            totalChunks += chunks.length
-
-            const contents = chunks.map(c => c.content)
-            const embeddings = await llmBatchEmbed(contents)
-            await storeDocumentsBatch(
-              chunks.map(c => c.id), chunks.map(() => doc.path),
-              contents, chunks.map(() => 'database'), embeddings,
+            const count = await chunkAndStore(
+              doc.content, 
+              doc.id, 
+              'json', 
+              { path: doc.path, source: 'database', ...doc.metadata },
+              doc.path,
+              'database'
             )
-            totalEmbeddings += chunks.length
+            totalChunks += count
+            totalEmbeddings += count
           } catch (error) {
-            ctx.logger.warning(`Database: Chunking error for ${doc.id}: ${error}`)
+            ctx.logger.warning(`Database: Processing error for ${doc.id}: ${error}`)
           }
         }
         await loader.close()
@@ -161,15 +189,16 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
           while (nextIdx < webDocs.length) {
             const doc = webDocs[nextIdx++]
             try {
-              const chunks = chunkDocument(doc.content, doc.id, 'md', doc.metadata)
-              const contents = chunks.map(c => c.content)
-              const embeddings = await llmBatchEmbed(contents)
-              await storeDocumentsBatch(
-                chunks.map(c => c.id), chunks.map(() => doc.url),
-                contents, chunks.map(() => 'url'), embeddings,
+              const count = await chunkAndStore(
+                doc.content,
+                doc.id,
+                'md',
+                doc.metadata,
+                doc.url,
+                'url'
               )
-              totalChunks += chunks.length
-              totalEmbeddings += chunks.length
+              totalChunks += count
+              totalEmbeddings += count
             } catch (error) {
               ctx.logger.warning(`Web: Error processing ${doc.url}: ${error}`)
             }
@@ -181,9 +210,9 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
     }
 
     await flushVectorStore()
-    ctx.incrementalIndex.save()
+    await ctx.incrementalIndex.save()
 
-    ctx.session.markIndexed({
+    await ctx.session.markIndexed({
       dirs: ctx.config.knowledge?.dirs ?? [],
       files: ctx.config.knowledge?.files ?? [],
       urls: ctx.config.knowledge?.urls ?? [],

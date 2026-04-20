@@ -10,10 +10,10 @@ import { UnevenSession } from './types.js'
 
 export class SessionLockManager {
   private readFn: () => UnevenSession | null
-  private patchFn: (updates: any) => void
+  private patchFn: (updates: any) => Promise<any>
   private lockTimeoutHandle: NodeJS.Timeout | null = null
 
-  constructor(read: () => UnevenSession | null, patch: (updates: any) => void) {
+  constructor(read: () => UnevenSession | null, patch: (updates: any) => Promise<any>) {
     this.readFn = read
     this.patchFn = patch
   }
@@ -27,7 +27,7 @@ export class SessionLockManager {
       if (session.writeLock.lockedAt) {
         const lockAge = Date.now() - new Date(session.writeLock.lockedAt).getTime()
         if (lockAge > (session.writeLock.timeoutMs ?? LOCK_TIMEOUT_MS)) {
-          this.forceReleaseLock()
+          await this.forceReleaseLock()
           break
         }
       }
@@ -45,7 +45,7 @@ export class SessionLockManager {
     }
 
     const lockId = crypto.randomUUID()
-    this.patchFn({
+    await this.patchFn({
       writeLock: {
         active: true,
         lockedBy: agentName,
@@ -61,15 +61,15 @@ export class SessionLockManager {
       throw new Error('Could not acquire Uneven write lock — another agent won the race.')
     }
 
-    this.lockTimeoutHandle = setTimeout(() => {
+    this.lockTimeoutHandle = setTimeout(async () => {
       this.lockTimeoutHandle = null
-      this.forceReleaseLock()
+      await this.forceReleaseLock()
     }, LOCK_TIMEOUT_MS)
 
     return lockId
   }
 
-  releaseLock(lockId: string): void {
+  async releaseLock(lockId: string): Promise<void> {
     const session = this.readFn()
     if (!session || session.writeLock.lockId !== lockId) return
 
@@ -78,11 +78,11 @@ export class SessionLockManager {
       this.lockTimeoutHandle = null
     }
 
-    this.forceReleaseLock()
+    await this.forceReleaseLock()
   }
 
-  forceReleaseLock(): void {
-    this.patchFn({
+  async forceReleaseLock(): Promise<void> {
+    await this.patchFn({
       writeLock: {
         active: false,
         lockedBy: null,
@@ -92,12 +92,12 @@ export class SessionLockManager {
     })
   }
 
-  emergencyReleaseLock(): void {
+  async emergencyReleaseLock(): Promise<void> {
     if (this.lockTimeoutHandle) {
       clearTimeout(this.lockTimeoutHandle)
       this.lockTimeoutHandle = null
     }
-    this.forceReleaseLock()
+    await this.forceReleaseLock()
   }
 
   async withLock<T>(agentName: string, fn: () => Promise<T>): Promise<T> {
@@ -105,7 +105,7 @@ export class SessionLockManager {
     try {
       return await fn()
     } finally {
-      this.releaseLock(lockId)
+      await this.releaseLock(lockId)
     }
   }
 }

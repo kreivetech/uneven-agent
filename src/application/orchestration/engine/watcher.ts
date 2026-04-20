@@ -43,7 +43,7 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     ctx.logger.info(`Confirm before fix: ${confirmBeforeFix}`)
     if (ignorePatterns.length > 0) ctx.logger.info(`Ignore patterns: ${ignorePatterns.join(', ')}`)
 
-    ctx.session.watcherStarted(commands.join(' | '), process.pid)
+    await ctx.session.watcherStarted(commands.join(' | '), process.pid)
 
     const watchers = commands.map(cmd => ({
       label: labelOf(cmd),
@@ -97,9 +97,13 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
               const existingTimer = ctx.debounceTimers.get(fixKey)
               if (existingTimer) clearTimeout(existingTimer)
 
-              const timer = setTimeout(() => {
+              const timer = setTimeout(async () => {
                 ctx.debounceTimers.delete(fixKey)
-                handleErrorFix(ctx, error, fixEngine, confirmBeforeFix)
+                try {
+                  await handleErrorFix(ctx, error, fixEngine, confirmBeforeFix)
+                } catch (fixError) {
+                  ctx.logger.error(`[Watcher] Error during auto-fix attempt: ${fixError instanceof Error ? fixError.message : String(fixError)}`)
+                }
               }, 500)
               ctx.debounceTimers.set(fixKey, timer)
             }

@@ -201,15 +201,19 @@ export class IncrementalIndex {
 
   /**
    * Persist state to disk. Call after a batch of markIndexed() calls.
-   * Synchronous atomic write — rename() is atomic on POSIX so a concurrent
+   * Asynchronous atomic write — rename() is atomic on POSIX so a concurrent
    * reader never sees a partial file.
    */
-  save(): void {
-    fsSync.mkdirSync(path.dirname(this.statePath), { recursive: true })
+  async save(): Promise<void> {
+    const dir = path.dirname(this.statePath)
+    try {
+      await fs.mkdir(dir, { recursive: true })
+    } catch { /* exists */ }
+
     const tmp = this.statePath + '.tmp'
     try {
-      fsSync.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8')
-      fsSync.renameSync(tmp, this.statePath)
+      await fs.writeFile(tmp, JSON.stringify(this.state, null, 2), 'utf8')
+      await fs.rename(tmp, this.statePath)
     } catch (err) {
       try { fsSync.unlinkSync(tmp) } catch { /* already gone */ }
       throw err

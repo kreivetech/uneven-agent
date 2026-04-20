@@ -275,6 +275,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-15 | inference.rs | Alto |
 | RE-16 | embeddings.rs | Baixo |
 | RE-17 | napi_api.rs | Baixo |
+| RE-18 | Estabilidade (TS) | Médio |
 
 **Status geral:** 17/17 concluídas ✅
 
@@ -297,6 +298,7 @@ Bindings NAPI organizados por sub-módulos (engine, llm, retrieval).
 | RE-15 | inference.rs | ✅ 2026-04-20 | `refactor` | 644 ln → 5 arquivos, máx ~250 ln |
 | RE-16 | embeddings.rs | ✅ 2026-04-20 | `refactor` | 403 ln → 3 arquivos, máx ~200 ln |
 | RE-17 | napi_api.rs | ✅ 2026-04-20 | `refactor` | 391 ln → 5 arquivos, máx ~150 ln |
+| RE-18 | Estabilidade (TS) | ✅ 2026-04-20 | `fix(core)` | Persistência atômica + Fila Mutex + RAM cleanup |
 
 ### RE-1 — Detalhes da implementação (2026-04-20)
 
@@ -316,6 +318,20 @@ Sem circular imports — sub-arquivos importam `EngineCtx` de `context.ts`, nunc
 | `watcher.ts` | 143 | `doWatch` com setup de `ProcessWatcher` e `FileWatcher` |
 | `error-handler.ts` | 219 | `handleErrorFix`, `runFixForError`, `applyPendingDiff`, `promptUserConfirmFix` |
 | `pentest.ts` | 135 | `doPentest` (static + active + supply chain + SBOM) |
+
+### RE-18 — Detalhes da implementação (2026-04-20)
+
+Foco em integridade de dados (anti-corrupção) e estabilização de recursos nativos.
+
+| Arquivo alterado | Mudança | Impacto |
+|---|---|---|
+| `entities/session/manager.ts` | Adição de fila `enqueue` e `atomicWrite` | Garante que o `session.json` nunca corrompa e updates concorrentes não se percam. |
+| `entities/session/lock-manager.ts`| Suporte a `patchFn` assíncrono | Alinhamento com a nova persistência atômica. |
+| `orchestration/engine/lifecycle.ts` | `unloadLocalModel()` no `doStop` | Libera a RAM da GPU/CPU imediatamente ao parar o engine. |
+| `orchestration/engine/watcher.ts` | `try/catch` no `setTimeout` | Impede que falhas de detecção derrubem o watcher principal. |
+| `orchestration/engine/indexer.ts` | Helper `chunkAndStore` | Reduz duplicação de lógica entre DB e Web; `save()` agora é `await`. |
+| `orchestration/incremental-index.ts`| `save()` assíncrono e atômico | Protege o `index-state.json` contra interrupções de processo. |
+| `infrastructure/adapters/bridge.ts` | `safeParseNativeJson` helper | Diagnóstico claro quando o core Rust envia JSON malformado. |
 
 ### RE-6 — Detalhes da implementação (2026-04-20)
 

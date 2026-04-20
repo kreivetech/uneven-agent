@@ -209,6 +209,21 @@ export async function storeDocumentsBatch(
   }
 }
 
+/**
+ * Helper to safely parse JSON from native core with descriptive error context.
+ */
+function safeParseNativeJson(raw: string, context: string): any {
+  try {
+    return JSON.parse(raw)
+  } catch (parseError) {
+    const preview = raw.length > 500 ? raw.slice(0, 500) + '...' : raw
+    throw new Error(
+      `Native Bridge [${context}]: Malformed JSON from core — ${parseError}\n` +
+      `Raw output (len: ${raw.length}): ${preview}`
+    )
+  }
+}
+
 export async function llmInfer(
   prompt: string,
   maxTokens: number,
@@ -223,16 +238,10 @@ export async function llmInfer(
       LLM_INFER_TIMEOUT_MS,
       'llmInfer',
     )
-    try {
-      return JSON.parse(raw)
-    } catch (parseError) {
-      throw new Error(`llmInfer returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
-    }
+    return safeParseNativeJson(raw, 'llmInfer')
   } catch (error) {
-    // Unblock the LLAMA mutex so the next call is not stuck waiting for a
-    // timed-out inference that is still running on the Rust side.
     if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
-    throw new Error(`Failed to run inference: ${error}`)
+    throw new Error(`Failed to run inference: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -246,8 +255,6 @@ export async function llmInferStream(
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    // napi v3 ThreadsafeFunction uses Node-callback style: (err, value).
-    // Adapt to the clean (token: string) => void contract exposed to callers.
     const raw = await withTimeout(
       nativeBinding.llmInferStream(
         prompt, maxTokens, threads, temperature, repeatPenalty,
@@ -256,14 +263,10 @@ export async function llmInferStream(
       LLM_INFER_TIMEOUT_MS,
       'llmInferStream',
     )
-    try {
-      return JSON.parse(raw)
-    } catch (parseError) {
-      throw new Error(`llmInferStream returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
-    }
+    return safeParseNativeJson(raw, 'llmInferStream')
   } catch (error) {
     if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
-    throw new Error(`Failed to run streaming inference: ${error}`)
+    throw new Error(`Failed to run streaming inference: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -272,7 +275,7 @@ export async function flushVectorStore(): Promise<void> {
   try {
     await nativeBinding.flushVectorStore()
   } catch (error) {
-    throw new Error(`Failed to flush vector store: ${error}`)
+    throw new Error(`Failed to flush vector store: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -287,7 +290,7 @@ export async function storeDocument(
   try {
     await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
   } catch (error) {
-    throw new Error(`Failed to store document: ${error}`)
+    throw new Error(`Failed to store document: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -297,15 +300,13 @@ export async function retrievalSearch(
 ): Promise<{ documents: string[]; scores: number[] }> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    // Rust now returns a NapiRetrievalResult object directly — no JSON round-trip.
-    // scores come back as f64 (number[]) matching the existing contract.
     return await withTimeout(
       nativeBinding.retrievalSearch(embedding, topK) as Promise<{ documents: string[]; scores: number[] }>,
       LLM_EMBED_TIMEOUT_MS,
       'retrievalSearch',
     )
   } catch (error) {
-    throw new Error(`Failed to search vector store: ${error}`)
+    throw new Error(`Failed to search vector store: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -322,13 +323,9 @@ export async function externalInfer(
       LLM_EXTERNAL_TIMEOUT_MS,
       `externalInfer(${provider})`,
     )
-    try {
-      return JSON.parse(raw)
-    } catch (parseError) {
-      throw new Error(`externalInfer returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
-    }
+    return safeParseNativeJson(raw, `externalInfer(${provider})`)
   } catch (error) {
-    throw new Error(`Failed to call external provider: ${error}`)
+    throw new Error(`Failed to call external provider: ${error instanceof Error ? error.message : error}`)
   }
 }
 

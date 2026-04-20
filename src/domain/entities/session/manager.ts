@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import * as fsp from 'fs/promises'
 import * as path from 'path'
 import * as crypto from 'crypto'
 import { 
@@ -19,6 +20,7 @@ import { SessionLockManager } from './lock-manager.js'
 export class SessionManager {
   private sessionPath: string
   private lockManager: SessionLockManager
+  private queue: Promise<any> = Promise.resolve()
 
   constructor(projectRoot: string = process.cwd()) {
     this.sessionPath = path.join(projectRoot, SESSION_FILE)
@@ -28,8 +30,21 @@ export class SessionManager {
     )
   }
 
+  /**
+   * Serializes a task to ensure atomic state updates.
+   */
+  private async enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(task)
+    this.queue = next.catch(() => {}) // Prevent queue stall on error
+    return next
+  }
+
   // ── Read / Write ────────────────────────────────────────────────────────────
 
+  /**
+   * Reads the current session. Still synchronous for simple read-only access
+   * but uses try/catch to handle corruption during reading.
+   */
   read(): UnevenSession | null {
     try {
       if (!fs.existsSync(this.sessionPath)) return null
@@ -40,51 +55,82 @@ export class SessionManager {
     }
   }
 
-  private write(session: UnevenSession): void {
-    fs.mkdirSync(path.dirname(this.sessionPath), { recursive: true })
-    fs.writeFileSync(this.sessionPath, JSON.stringify(session, null, 2), 'utf8')
+  /**
+   * Asynchronous, atomic write using tmp-file and rename.
+   * Ensures that if the process dies mid-write, the original file is preserved.
+   */
+  private async atomicWrite(session: UnevenSession): Promise<void> {
+    const tmpPath = `${this.sessionPath}.tmp`
+    try {
+      await fsp.mkdir(path.dirname(this.sessionPath), { recursive: true })
+      await fsp.writeFile(tmpPath, JSON.stringify(session, null, 2), 'utf8')
+      await fsp.rename(tmpPath, this.sessionPath)
+    } catch (error) {
+      // Cleanup tmp file if something failed before rename
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
+      throw error
+    }
   }
 
-  private patch(updates: DeepPartial<UnevenSession>): UnevenSession {
-    const current = this.read() ?? this.defaultSession()
-    const merged = deepMerge(current, updates) as UnevenSession
-    this.write(merged)
-    return merged
+  /**
+   * Synchronous fallback for critical shutdown paths
+   */
+  writeSync(session: UnevenSession): void {
+    const tmpPath = `${this.sessionPath}.tmp`
+    try {
+      fs.mkdirSync(path.dirname(this.sessionPath), { recursive: true })
+      fs.writeFileSync(tmpPath, JSON.stringify(session, null, 2), 'utf8')
+      fs.renameSync(tmpPath, this.sessionPath)
+    } catch {
+      // Last resort: try direct write if atomic fails
+      fs.writeFileSync(this.sessionPath, JSON.stringify(session, null, 2), 'utf8')
+    }
+  }
+
+  async patch(updates: DeepPartial<UnevenSession>): Promise<UnevenSession> {
+    return this.enqueue(async () => {
+      const current = this.read() ?? this.defaultSession()
+      const merged = deepMerge(current, updates) as UnevenSession
+      await this.atomicWrite(merged)
+      return merged
+    })
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
-  create(config: {
+  async create(config: {
     mode?: 'development' | 'production'
     autoFix?: boolean
     confirmBeforeFix?: boolean
     alertOnly?: boolean
     brain?: { provider: string; model: string }
     knowledge?: { dirs?: string[]; files?: string[]; urls?: string[] }
-  }): UnevenSession {
-    const session = this.defaultSession()
-    session.mode = config.mode ?? 'development'
-    session.autoFix = config.autoFix ?? true
-    session.confirmBeforeFix = config.confirmBeforeFix ?? false
-    session.alertOnly = config.alertOnly ?? false
+  }): Promise<UnevenSession> {
+    return this.enqueue(async () => {
+      const session = this.defaultSession()
+      session.mode = config.mode ?? 'development'
+      session.autoFix = config.autoFix ?? true
+      session.confirmBeforeFix = config.confirmBeforeFix ?? false
+      session.alertOnly = config.alertOnly ?? false
 
-    if (config.brain) {
-      session.brain.provider = config.brain.provider
-      session.brain.model = config.brain.model
-    }
+      if (config.brain) {
+        session.brain.provider = config.brain.provider
+        session.brain.model = config.brain.model
+      }
 
-    if (config.knowledge) {
-      session.knowledge.indexedDirs = config.knowledge.dirs ?? []
-      session.knowledge.indexedFiles = config.knowledge.files ?? []
-      session.knowledge.indexedUrls = config.knowledge.urls ?? []
-    }
+      if (config.knowledge) {
+        session.knowledge.indexedDirs = config.knowledge.dirs ?? []
+        session.knowledge.indexedFiles = config.knowledge.files ?? []
+        session.knowledge.indexedUrls = config.knowledge.urls ?? []
+      }
 
-    this.write(session)
-    return session
+      await this.atomicWrite(session)
+      return session
+    })
   }
 
-  end(): void {
-    this.patch({
+  async end(): Promise<void> {
+    await this.patch({
       watcher: { active: false, pid: null },
       writeLock: { active: false, lockedBy: null, lockedAt: null, lockId: null },
     })
@@ -98,10 +144,10 @@ export class SessionManager {
 
   // ── Updates ─────────────────────────────────────────────────────────────────
 
-  markIndexed(opts: {
+  async markIndexed(opts: {
     dirs?: string[]; files?: string[]; urls?: string[]; dbConnected?: boolean
-  }): void {
-    this.patch({
+  }): Promise<void> {
+    await this.patch({
       knowledge: {
         lastIndexedAt: new Date().toISOString(),
         staleness: 'fresh',
@@ -120,55 +166,61 @@ export class SessionManager {
     return age < STALE_THRESHOLD_MS ? 'fresh' : 'stale'
   }
 
-  watcherStarted(terminal: string, pid: number): void {
-    this.patch({ watcher: { active: true, terminal, pid } })
+  async watcherStarted(terminal: string, pid: number): Promise<void> {
+    await this.patch({ watcher: { active: true, terminal, pid } })
   }
 
-  watcherStopped(): void {
-    this.patch({ watcher: { active: false, pid: null } })
+  async watcherStopped(): Promise<void> {
+    await this.patch({ watcher: { active: false, pid: null } })
   }
 
-  pentesterStarted(mode: 'static' | 'active', target?: string): void {
-    this.patch({ pentester: { enabled: true, mode, target: target ?? null } })
+  async pentesterStarted(mode: 'static' | 'active', target?: string): Promise<void> {
+    await this.patch({ pentester: { enabled: true, mode, target: target ?? null } })
   }
 
-  pentesterDone(): void {
-    this.patch({ pentester: { enabled: false, mode: null, target: null } })
+  async pentesterDone(): Promise<void> {
+    await this.patch({ pentester: { enabled: false, mode: null, target: null } })
   }
 
-  brainReady(provider: string, model: string): void {
-    this.patch({ brain: { provider, model, ready: true } })
+  async brainReady(provider: string, model: string): Promise<void> {
+    await this.patch({ brain: { provider, model, ready: true } })
   }
 
   // ── Pending Diffs ───────────────────────────────────────────────────────────
 
-  addPendingDiff(diff: PendingDiff): void {
-    const session = this.read() ?? this.defaultSession()
-    session.pendingDiffs.push(diff)
-    this.write(session)
+  async addPendingDiff(diff: PendingDiff): Promise<void> {
+    await this.enqueue(async () => {
+      const session = this.read() ?? this.defaultSession()
+      session.pendingDiffs.push(diff)
+      await this.atomicWrite(session)
+    })
   }
 
-  resolveDiff(id: string, status: 'approved' | 'rejected' | 'applied'): void {
-    const session = this.read()
-    if (!session) return
-    const diff = session.pendingDiffs.find(d => d.id === id)
-    if (diff) diff.status = status
-    this.write(session)
+  async resolveDiff(id: string, status: 'approved' | 'rejected' | 'applied'): Promise<void> {
+    await this.enqueue(async () => {
+      const session = this.read()
+      if (!session) return
+      const diff = session.pendingDiffs.find(d => d.id === id)
+      if (diff) diff.status = status
+      await this.atomicWrite(session)
+    })
   }
 
-  updateAutoFix(autoFix: boolean): void {
-    this.patch({ autoFix })
+  async updateAutoFix(autoFix: boolean): Promise<void> {
+    await this.patch({ autoFix })
   }
 
   getPendingDiffs(): PendingDiff[] {
     return [...(this.read()?.pendingDiffs ?? [])].reverse()
   }
 
-  clearResolvedDiffs(): void {
-    const session = this.read()
-    if (!session) return
-    session.pendingDiffs = session.pendingDiffs.filter(d => d.status === 'pending')
-    this.write(session)
+  async clearResolvedDiffs(): Promise<void> {
+    await this.enqueue(async () => {
+      const session = this.read()
+      if (!session) return
+      session.pendingDiffs = session.pendingDiffs.filter(d => d.status === 'pending')
+      await this.atomicWrite(session)
+    })
   }
 
   // ── Write Lock (Delegated) ──────────────────────────────────────────────────
@@ -177,12 +229,12 @@ export class SessionManager {
     return this.lockManager.acquireLock(agentName)
   }
 
-  releaseLock(lockId: string): void {
-    this.lockManager.releaseLock(lockId)
+  async releaseLock(lockId: string): Promise<void> {
+    await this.lockManager.releaseLock(lockId)
   }
 
-  emergencyReleaseLock(): void {
-    this.lockManager.emergencyReleaseLock()
+  async emergencyReleaseLock(): Promise<void> {
+    await this.lockManager.emergencyReleaseLock()
   }
 
   async withLock<T>(agentName: string, fn: () => Promise<T>): Promise<T> {

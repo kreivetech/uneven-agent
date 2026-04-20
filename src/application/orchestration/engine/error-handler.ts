@@ -104,7 +104,7 @@ async function runFixForError(
       expectedChecksum: expectedChecksum ?? '',
       status: 'pending',
     }
-    ctx.session.addPendingDiff(diff)
+    await ctx.session.addPendingDiff(diff)
     ctx.emitEvent('fix-pending', { id: diff.id, file: diff.file, suggestion })
 
     ctx.logger.info(
@@ -161,11 +161,11 @@ export async function applyPendingDiff(ctx: EngineCtx, diff: PendingDiff, fixEng
   })
 
   if (result.applied) {
-    ctx.session.resolveDiff(diff.id, 'applied')
+    await ctx.session.resolveDiff(diff.id, 'applied')
     ctx.logger.info(`Pending diff ${diff.id.slice(0, 8)} applied successfully`)
     ctx.emitEvent('fix-applied', { suggestion, result, fromPendingDiff: true })
   } else if (result.revertedDueToFailure) {
-    ctx.session.resolveDiff(diff.id, 'rejected')
+    await ctx.session.resolveDiff(diff.id, 'rejected')
     ctx.logger.warning(`Pending diff ${diff.id.slice(0, 8)}: applied but tests failed — reverted`)
     ctx.emitEvent('fix-reverted', { suggestion, result, fromPendingDiff: true })
   } else {

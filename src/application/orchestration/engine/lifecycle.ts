@@ -46,7 +46,7 @@ export async function doInit(ctx: EngineCtx): Promise<void> {
     ctx.logger.info('Uneven engine initialized successfully')
     ctx.initialized = true
 
-    ctx.session.create({
+    await ctx.session.create({
       mode: (ctx.config.watch?.autoFix === false || (ctx.config.watch as any)?.alertOnly)
         ? 'production' : 'development',
       autoFix: ctx.config.watch?.autoFix ?? true,
@@ -59,7 +59,7 @@ export async function doInit(ctx: EngineCtx): Promise<void> {
         urls: ctx.config.knowledge?.urls ?? [],
       },
     })
-    ctx.session.brainReady(provider, model)
+    await ctx.session.brainReady(provider, model)
 
     ctx.emitEvent('brain-ready', { provider, model, mode: provider === 'local' ? 'offline' : 'api' })
     ctx.emitEvent('info', { version: getNativeVersion() })
@@ -77,6 +77,18 @@ export async function doStop(ctx: EngineCtx): Promise<void> {
   ctx.debounceTimers.clear()
   ctx.sessionFixAttempts.clear()
 
+  stopUnloadTimer(ctx)
+  if (isNativeAvailable()) {
+    try {
+      await unloadLocalModel()
+      ctx.logger.debug('Memory: Local model unloaded')
+    } catch (e) {
+      ctx.logger.debug(`Memory: Failed to unload model: ${e}`)
+    }
+  }
+
+  await ctx.session.watcherStopped()
+  
   ctx.stopSignal?.()
   ctx.stopSignal = null
   ctx.logger.info('Uneven stopped')
