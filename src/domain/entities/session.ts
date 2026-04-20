@@ -356,7 +356,10 @@ export class SessionManager {
       )
     }
 
-    // Acquire lock
+    // Acquire lock — write then immediately verify our lockId won the race.
+    // A concurrent process may have written its own lockId in the same window;
+    // if so, our lockId will not be in the file and we throw instead of
+    // silently proceeding with a lock we do not actually hold.
     const lockId = crypto.randomUUID()
     this.patch({
       writeLock: {
@@ -368,6 +371,13 @@ export class SessionManager {
         debounceMs: LOCK_DEBOUNCE_MS,
       },
     })
+    const written = this.read()
+    if (written?.writeLock.lockId !== lockId) {
+      throw new Error(
+        'Could not acquire Uneven write lock — another agent won the race. ' +
+        'Retry or run \'uneven reset\' to clear the lock.'
+      )
+    }
 
     // Set auto-release timeout. Nullify handle before calling forceReleaseLock so
     // that a concurrent acquireLock's emergencyReleaseLock cannot cancel the new handle.

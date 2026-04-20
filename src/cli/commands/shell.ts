@@ -84,12 +84,28 @@ async function spawnWatch(): Promise<void> {
   })
 }
 
+// ─── Background task guard ────────────────────────────────────────────────────
+// Prevents unbounded process accumulation when the user spams askf commands.
+const MAX_BG_TASKS = 3
+let activeBgTasks  = 0
+
 /**
  * Spawns a subcommand in the background and notifies when it finishes.
  * Returns immediately so the shell stays interactive while the task runs.
  * Output is buffered and printed in full on completion.
+ * Rejects new tasks when MAX_BG_TASKS are already running.
  */
 function spawnBackground(args: string[], label: string): void {
+  if (activeBgTasks >= MAX_BG_TASKS) {
+    process.stdout.write(
+      '\n' + Y('  ⚠ ') +
+      D(`${MAX_BG_TASKS} tasks already running — wait for one to finish before starting more.\n\n`) +
+      PROMPT
+    )
+    return
+  }
+
+  activeBgTasks++
   const chunks: Buffer[] = []
 
   const child = spawn(process.execPath, [process.argv[1], ...args], {
@@ -101,6 +117,7 @@ function spawnBackground(args: string[], label: string): void {
   child.stderr?.on('data', (chunk: Buffer) => chunks.push(chunk))
 
   child.on('close', (code) => {
+    activeBgTasks--
     const output = Buffer.concat(chunks).toString('utf-8').trim()
     const ok     = code === 0
 
@@ -120,6 +137,7 @@ function spawnBackground(args: string[], label: string): void {
   })
 
   child.on('error', () => {
+    activeBgTasks--
     process.stdout.write('\n' + Y('  ⚠ ') + D(`Failed to start task "${label}".\n\n`) + PROMPT)
   })
 }

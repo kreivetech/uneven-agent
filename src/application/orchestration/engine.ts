@@ -278,14 +278,21 @@ export class Uneven extends EventEmitter {
       // overwhelming slower machines. Minimum of 4 for any modern hardware.
       const INDEX_CONCURRENCY = Math.max(4, Math.min(os.cpus().length, 16))
 
-      // saveProgress is called from multiple concurrent workers. Reset the counter
-      // synchronously before the first await so that a second worker racing into
-      // the if-branch sees counter=0 and does not trigger a redundant save.
+      // Only one flush at a time — concurrent workers that hit FILES_PER_SAVE
+      // while a flush is in progress skip instead of stacking simultaneous writes
+      // to vectors.bin, which would corrupt the file.
+      let saveInProgress = false
       const saveProgress = async () => {
+        if (saveInProgress) return
+        saveInProgress = true
         filesProcessedSinceLastSave = 0
-        await flushVectorStore()
-        this.incrementalIndex.save()
-        this.logger.debug('Indexing: progress saved to disk')
+        try {
+          await flushVectorStore()
+          this.incrementalIndex.save()
+          this.logger.debug('Indexing: progress saved to disk')
+        } finally {
+          saveInProgress = false
+        }
       }
       if (dirs.length > 0) {
         this.logger.info(`Files: Scanning ${dirs.length} directories`)

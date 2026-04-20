@@ -13,7 +13,7 @@
 import { createRequire } from 'module'
 import { resolve, dirname, join } from 'path'
 import { fileURLToPath } from 'url'
-import { withTimeout } from '../utils/timeout.js'
+import { withTimeout, TimeoutError } from '../utils/timeout.js'
 
 // ─── Timeout budgets ──────────────────────────────────────────────────────────
 // Embedding: fast pass through the model — 2 min covers cold-start on CPU
@@ -229,6 +229,9 @@ export async function llmInfer(
       throw new Error(`llmInfer returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
     }
   } catch (error) {
+    // Unblock the LLAMA mutex so the next call is not stuck waiting for a
+    // timed-out inference that is still running on the Rust side.
+    if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
     throw new Error(`Failed to run inference: ${error}`)
   }
 }
@@ -259,6 +262,7 @@ export async function llmInferStream(
       throw new Error(`llmInferStream returned malformed JSON: ${parseError} — raw: ${raw.slice(0, 200)}`)
     }
   } catch (error) {
+    if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
     throw new Error(`Failed to run streaming inference: ${error}`)
   }
 }

@@ -113,6 +113,16 @@ function jsonToIntent(parsed: Record<string, unknown>): ClassifiedIntent {
   }
 }
 
+// ─── Config cache ─────────────────────────────────────────────────────────────
+// Loaded once per shell session — avoids 2-3 fs syscalls on every keystroke.
+// Cleared by resetConfigCache() in tests or when the user changes provider.
+
+import type { UnevenConfig } from '../../../types/index.js'
+
+let _configCache: UnevenConfig | null = null
+
+export function resetConfigCache(): void { _configCache = null }
+
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 /**
@@ -125,7 +135,8 @@ export async function classifyWithBrain(
   history: BrainTurn[],
 ): Promise<BrainClassification | null> {
   try {
-    const config = await loadConfig()
+    if (!_configCache) _configCache = await loadConfig()
+    const config = _configCache
 
     // Local provider requires engine init — skip brain for shell performance.
     if (!config.brain.provider || config.brain.provider === 'local') return null

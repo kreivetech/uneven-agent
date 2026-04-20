@@ -319,7 +319,9 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<Une
  */
 export async function saveConfig(config: UnevenConfig): Promise<void> {
   await fs.mkdir('.uneven', { recursive: true })
-  await fs.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2))
+  const tmp = CONFIG_FILE + '.tmp'
+  await fs.writeFile(tmp, JSON.stringify(config, null, 2))
+  await fs.rename(tmp, CONFIG_FILE)
 }
 
 /**
