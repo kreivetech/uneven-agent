@@ -81,142 +81,162 @@ exportava — nada fora da pasta altera um import.
 | 334 | `application/analysis/data-security-context.ts` | (único, coeso — manter) |
 | 306 | `infrastructure/io/git-manager.ts` | (único, coeso — manter) |
 
+### Padrão de delegação (aplicado em todas as etapas)
+
+O objetivo é que **nenhum arquivo do projeto ultrapasse ~200 linhas** após todas as etapas.
+
+Para classes: `index.ts` contém apenas propriedades, constructor e métodos como stubs de uma linha
+que delegam para funções importadas dos sub-arquivos. Cada sub-arquivo recebe `this` (tipado) e
+contém a implementação real. Imports externos não mudam — o barrel continua exportando tudo.
+
+```typescript
+// Antes: class com método de 600 linhas dentro do mesmo arquivo
+// Depois:
+import { doIndex } from './indexer'
+
+export class Uneven extends EventEmitter {
+  // propriedades + constructor (~60 ln)
+  async index(skip?: Set<string>) { return doIndex(this, skip) }
+}
+```
+
+Para módulos funcionais (sem classe): `index.ts` re-exporta as funções dos sub-arquivos.
+
 ### Etapas de implementação
 
-#### RE-1 — `engine.ts` → `orchestration/engine/`
-Maior arquivo do projeto. Quatro responsabilidades distintas claramente separáveis por seção.
+#### RE-1 — `engine.ts` (1675 ln) → `orchestration/engine/`
+`Uneven` class fica como shell de ~150 ln. Cada método delega para o sub-arquivo correspondente.
 
 ```
 orchestration/engine/
-  index.ts          ← re-export barrel (UnevenClass + tipos)
-  lifecycle.ts      ← init(), stop(), constructor, event wiring
-  indexer.ts        ← planIndex(), index(), chunking loop
-  ask.ts            ← ask(), context assembly, response formatting
-  watcher.ts        ← watch(), autoFix loop, error dispatch
+  index.ts      (~150 ln) ← class Uneven: propriedades + constructor + stubs de delegação
+  lifecycle.ts  (~200 ln) ← doInit(ctx), doStop(ctx) — init sequence + event wiring
+  indexer.ts    (~220 ln) ← doPlanIndex(ctx), doIndex(ctx) — chunking loop
+  ask.ts        (~130 ln) ← doAsk(ctx, query, opts) — context assembly + response
+  watcher.ts    (~220 ln) ← doWatch(ctx) — process loop + autoFix dispatch
 ```
 
-#### RE-2 — `security-analyzer.ts` → `analysis/security/`
-Seis scanners independentes com `runFullAudit()` orquestrando.
+#### RE-2 — `security-analyzer.ts` (1215 ln) → `analysis/security/`
+`SecurityAnalyzer` class vira shell de ~80 ln. Cada scanner é uma função pura importada.
 
 ```
 analysis/security/
-  index.ts          ← SecurityAnalyzer class + runFullAudit() + file walker
-  secrets.ts        ← scanSecrets(), scanEntropySecrets()
-  owasp.ts          ← scanOWASP(), scanInjections()
-  dependencies.ts   ← scanDependencies(), scanDependenciesExpanded()
-  headers.ts        ← scanHeaders(), scanConfigurations()
-  types.ts          ← SecurityFinding interface + semver helper
+  index.ts          (~80 ln)  ← class SecurityAnalyzer: stubs + runFullAudit() + file walker
+  types.ts          (~30 ln)  ← SecurityFinding interface + semver helper
+  secrets.ts        (~180 ln) ← scanSecrets(ctx), scanEntropySecrets(ctx)
+  owasp.ts          (~200 ln) ← scanOWASP(ctx), scanInjections(ctx)
+  dependencies.ts   (~200 ln) ← scanDependencies(ctx), scanDependenciesExpanded(ctx)
+  headers.ts        (~200 ln) ← scanHeaders(ctx), scanConfigurations(ctx)
 ```
 
-#### RE-3 — `fix-engine.ts` → `development/fix/`
-Dois blocos distintos: construção de prompt + LLM (~650 ln) e aplicação de diff (~215 ln).
+#### RE-3 — `fix-engine.ts` (965 ln) → `development/fix/`
+`FixEngine` class vira shell de ~80 ln. Implementações em três arquivos focados.
 
 ```
 development/fix/
-  index.ts          ← FixEngine class + interfaces públicas
-  suggest.ts        ← suggestFix() + todos os prompt builders por linguagem
-  apply.ts          ← applyFix() + validação + snapshot write
-  helpers.ts        ← funções puras do bloco "Helpers" (linha 944+)
+  index.ts    (~80 ln)  ← class FixEngine: interfaces públicas + stubs
+  suggest.ts  (~200 ln) ← doSuggestFix(ctx, error) + prompt builders por linguagem
+  apply.ts    (~200 ln) ← doApplyFix(ctx, suggestion) + validação + snapshot write
+  helpers.ts  (~100 ln) ← funções puras do bloco "Helpers" (linha 944+)
 ```
 
-#### RE-4 — `external-providers.ts` → `adapters/providers/`
-Quatro providers completamente independentes, cada um ~80 linhas.
+#### RE-4 — `external-providers.ts` (494 ln) → `adapters/providers/`
+`ExternalProviders` class vira dispatcher de ~60 ln. Cada provider em arquivo próprio.
 
 ```
 adapters/providers/
-  index.ts          ← ExternalProviders class + infer() dispatcher + tipos
-  openai.ts         ← _callOpenAI()
-  claude.ts         ← _callClaude()
-  gemini.ts         ← _callGemini()
-  ollama.ts         ← _callOllama()
+  index.ts    (~60 ln) ← class ExternalProviders: infer() switch + tipos + availability check
+  openai.ts   (~80 ln) ← callOpenAI(payload, config)
+  claude.ts   (~80 ln) ← callClaude(payload, config)
+  gemini.ts   (~80 ln) ← callGemini(payload, config)
+  ollama.ts   (~80 ln) ← callOllama(payload, config)
 ```
 
-#### RE-5 — `error-parser.ts` → `utils/error-parser/`
-ErrorParser tem 12 parsers de linguagem mas `readCodeBlockFromFile` e `extractStackTrace` são
-utilitários genéricos sem relação com parsing de erro.
+#### RE-5 — `error-parser.ts` (655 ln) → `utils/error-parser/`
+`ErrorParser` class vira dispatcher de ~60 ln. Parsers por linguagem em arquivo dedicado.
 
 ```
 utils/error-parser/
-  index.ts          ← ErrorParser class + re-exports
-  parsers.ts        ← todos os parse*() por linguagem (TypeScript, Python, Rust, Go…)
-  helpers.ts        ← readCodeBlockFromFile(), extractStackTrace()
+  index.ts    (~60 ln)  ← class ErrorParser: parse() dispatcher + re-exports
+  parsers.ts  (~200 ln) ← parseTypeScript(), parsePython(), parseRust(), parseGo()… (12 parsers)
+  helpers.ts  (~80 ln)  ← readCodeBlockFromFile(), extractStackTrace()
 ```
 
-#### RE-6 — `malware-scanner.ts` → `analysis/malware/`
-STATIC_RULES sozinho ocupa ~150 linhas. Três scanners internos independentes.
+#### RE-6 — `malware-scanner.ts` (654 ln) → `analysis/malware/`
+`MalwareScanner` class vira orquestrador de ~80 ln. Rules e scanners separados.
 
 ```
 analysis/malware/
-  index.ts          ← MalwareScanner class + tipos + scan() orquestrador
-  rules.ts          ← STATIC_RULES (constante de regras regex por categoria)
-  source-scanner.ts ← _scanSourceFiles()
-  dep-scanner.ts    ← _scanDependencies()
-  llm-scanner.ts    ← _runLLMAnalysis()
+  index.ts          (~80 ln)  ← class MalwareScanner: scan() orquestrador + tipos
+  rules.ts          (~160 ln) ← STATIC_RULES (regex por categoria)
+  source-scanner.ts (~180 ln) ← scanSourceFiles(ctx)
+  dep-scanner.ts    (~150 ln) ← scanDependencies(ctx)
+  llm-scanner.ts    (~80 ln)  ← runLLMAnalysis(ctx, findings)
 ```
 
-#### RE-7 — `active-scanner.ts` → `analysis/active/`
-Três domínios de ataque fisicamente separáveis.
+#### RE-7 — `active-scanner.ts` (554 ln) → `analysis/active/`
+`ActiveScanner` class vira orquestrador de ~80 ln. Três domínios de ataque separados.
 
 ```
 analysis/active/
-  index.ts          ← ActiveScanner class + orchestration + tipos
-  http-attacks.ts   ← SQLi, XSS, IDOR, CORS tests
-  network.ts        ← port scan, SSL/TLS analysis
-  auth.ts           ← brute force
+  index.ts         (~80 ln)  ← class ActiveScanner: run() orquestrador + tipos
+  http-attacks.ts  (~180 ln) ← testSQLi(), testXSS(), testIDOR(), testCORS()
+  network.ts       (~150 ln) ← scanPorts(), analyzeSSL()
+  auth.ts          (~100 ln) ← bruteForce()
 ```
 
-#### RE-8 — `data-analyst.ts` → `analysis/analyst/`
-REPL, SQL e exportação são fluxos distintos.
+#### RE-8 — `data-analyst.ts` (644 ln) → `analysis/analyst/`
+`DataAnalyst` class vira shell de ~80 ln com REPL loop. Geração, execução e exportação separadas.
 
 ```
 analysis/analyst/
-  index.ts          ← DataAnalyst class + REPL loop
-  sql-generator.ts  ← natural language → SQL + aprovação do usuário
-  executor.ts       ← execução SQL + formatação de resultado
-  exporter.ts       ← Excel export + HTML dashboard
+  index.ts          (~80 ln)  ← class DataAnalyst: startREPL() loop + stubs
+  sql-generator.ts  (~180 ln) ← generateSQL(ctx, query) + aprovação interativa
+  executor.ts       (~180 ln) ← executeSQL(ctx, sql) + formatação de resultado
+  exporter.ts       (~150 ln) ← exportExcel(result), exportDashboard(result)
 ```
 
-#### RE-9 — `session.ts` → `entities/session/`
-SessionManager com WriteLock e Diffs são sub-domínios que crescem independentemente.
+#### RE-9 — `session.ts` (544 ln) → `entities/session/`
+`SessionManager` class vira shell de ~100 ln. WriteLock e Diffs crescem independentemente.
 
 ```
 entities/session/
-  index.ts          ← SessionManager class + tipos públicos
-  write-lock.ts     ← acquireLock(), releaseLock(), withLock()
-  diffs.ts          ← addPendingDiff(), removePendingDiff(), listPendingDiffs()
+  index.ts       (~100 ln) ← class SessionManager: read/write/lifecycle + stubs
+  write-lock.ts  (~160 ln) ← doAcquireLock(), doReleaseLock(), doWithLock()
+  diffs.ts       (~120 ln) ← doAddDiff(), doRemoveDiff(), doListDiffs()
 ```
 
-#### RE-10 — `cli/index.ts` → `cli/registry/`
-Registro de 18 comandos Commander em arquivo único. Agrupar por domínio.
+#### RE-10 — `cli/index.ts` (500 ln) → `cli/registry/`
+Registro de 18 comandos viram 5 grupos de ~80 ln cada. `index.ts` só monta o programa.
 
 ```
 cli/registry/
-  index.ts          ← registra todos os grupos + error handler + parse
-  core.ts           ← init, start, watch, index, ask, chat
-  content.ts        ← explain, docs, askf, review
-  analysis.ts       ← scan, pentest, analyze
-  devtools.ts       ← ci, remote-shell, test, undo, restore, diff
-  system.ts         ← log, reset, license
+  index.ts      (~60 ln)  ← cria program, registra grupos, error handler, parse
+  core.ts       (~80 ln)  ← init, start, watch, index, ask, chat
+  content.ts    (~80 ln)  ← explain, docs, askf, review
+  analysis.ts   (~80 ln)  ← scan, pentest, analyze
+  devtools.ts   (~100 ln) ← ci, remote-shell, test, undo, restore, diff
+  system.ts     (~80 ln)  ← log, reset, license
 ```
 
-#### RE-11 — `cli/commands/analyze.ts` → `cli/commands/analyze/`
-Comando grande com lógica de UI (formatters, table selector) misturada com fluxo.
+#### RE-11 — `cli/commands/analyze.ts` (557 ln) → `cli/commands/analyze/`
+Fluxo principal fica limpo. Formatters e seletor de tabela separados.
 
 ```
 commands/analyze/
-  index.ts          ← analyzeCommand() — fluxo principal
-  formatter.ts      ← todas as funções de formatação de output
-  table-selector.ts ← lógica de seleção de tabela interativa
+  index.ts          (~150 ln) ← analyzeCommand() — orquestração do fluxo
+  formatter.ts      (~200 ln) ← todas as funções de formatação de output
+  table-selector.ts (~100 ln) ← lógica de seleção interativa de tabela
 ```
 
-#### RE-12 — `cli/commands/init.ts` → `cli/commands/init/`
-Três fases bem definidas: scaffold, GPU detect, model download.
+#### RE-12 — `cli/commands/init.ts` (479 ln) → `cli/commands/init/`
+Três fases independentes e crescem por razões diferentes.
 
 ```
 commands/init/
-  index.ts          ← initCommand() — orquestração das 3 fases
-  gpu-detect.ts     ← detecção de GPU (CUDA/Metal) e seleção de binário
-  model-download.ts ← download do modelo LLM com progress bar
+  index.ts          (~80 ln)  ← initCommand() — orquestração das 3 fases
+  gpu-detect.ts     (~160 ln) ← detectGPU(), selectBinary(), installCUDABinary()
+  model-download.ts (~160 ln) ← downloadModel(), progress bar, verificação de hash
 ```
 
 ### Ordem de execução sugerida
