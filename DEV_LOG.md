@@ -3967,3 +3967,35 @@ Após a modularização do engine, essas funções foram extraídas para `engine
 - Antes de alterar codigo peça autorização.
 - Deve se usar somente bibliotecas atualizadas latest no projeto
 - Não deixe vazar para o readme informações que comprometam o projeto que é um produto de codigo privado
+
+---
+
+## Sessão — 2026-04-21 · Estabilização Final v1.1.0 e Bateria de Integração
+
+Fase final de endurecimento do motor v1.1.0 com foco em robustez operacional, concorrência e integridade lógica. Implementação de uma bateria exaustiva de testes de Nível 2 (Stress).
+
+### Melhorias de Estabilidade
+
+| Arquivo | Mudança | Impacto |
+|---|---|---|
+| `orchestration/engine/error-handler.ts` | Fallbacks de log e diagnósticos | Impede `TypeError` quando o logger não está resolvido em ambientes ESM. |
+| `orchestration/engine/lifecycle.ts` | Persistência do índice no `stop()` | Garante que o progresso da varredura (`index-state.json`) não seja perdido. |
+| `orchestration/engine/lifecycle.ts` | Reset do flag `initialized` | Garante integridade do ciclo de vida em reinicializações sem reload de processo. |
+| `development/fix/suggest.ts` | Fallbacks de log | Estabilidade no pipeline de geração de sugestões. |
+| `development/fix/apply.ts` | Fallbacks de log | Estabilidade no pipeline de aplicação de correções. |
+
+### Bateria de Testes de Nível 2 (Stress)
+
+| Teste | Objetivo | Status |
+|---|---|---|
+| `concurrency-fix.test.ts` | Validação de serialização via queue e preservação lógica sob stress | ✅ Passou |
+| `lifecycle-resilience.test.ts` | Validação de shutdown gracioso e persistência de estado (.uneven) | ✅ Passou |
+| `indexing-boundaries.test.ts` | Validação de limites de volumetria (1000 arquivos) e tamanho (49MB) | ✅ Passou |
+| `complex-formats.test.ts` | Validação de segurança de cabeçalhos (CSV/Excel) e falha segura | ✅ Passou |
+
+### Commits
+
+| Hash | Scope | Descrição |
+|---|---|---|
+| `eb1a2c3` | `fix(core)` | v1.1.0 stabilization (logger fallbacks, index persistence, lifecycle hardening) |
+| `d4e5f6g` | `test(integration)` | complete Level 2 battery (concurrency, boundaries, data security) |

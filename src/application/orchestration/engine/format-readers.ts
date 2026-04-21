@@ -1,9 +1,22 @@
 import * as path from 'path'
 import * as fs from 'fs/promises'
 import type { Logger } from '../../../infrastructure/io/logger/index.js'
+import type { DataSecurityContext } from '../../analysis/data-security/context.js'
 
-export async function readExcelFile(logger: Logger, filePath: string, rawBuffer?: Buffer): Promise<string> {
+export async function readExcelFile(
+  logger: Logger, 
+  filePath: string, 
+  rawBuffer?: Buffer,
+  security?: DataSecurityContext
+): Promise<string> {
   const ext = filePath.split('.').pop()?.toLowerCase()
+
+  const maskValue = (colName: string, val: any) => {
+    if (!security) return val
+    // @ts-ignore - access private for internal engine check
+    if (security.isBlockedColumn(colName)) return '***REDACTED***'
+    return val
+  }
 
   if (ext === 'csv') {
     const raw = rawBuffer ? rawBuffer.toString('utf-8') : await fs.readFile(filePath, 'utf-8')
@@ -24,14 +37,17 @@ export async function readExcelFile(logger: Logger, filePath: string, rawBuffer?
       return result.map(v => v.replace(/^"|"$/g, ''))
     }
 
-    const header = parseCsvLine(lines[0])
-    const rows = lines.slice(1, 201).map(parseCsvLine)
+    const rawHeader = parseCsvLine(lines[0])
+    const rows = lines.slice(1, 201).map(line => {
+      const parsed = parseCsvLine(line)
+      return parsed.map((val, idx) => maskValue(rawHeader[idx], val))
+    })
 
     return [
       `## CSV Data: ${path.basename(filePath)}`,
       '',
-      `| ${header.join(' | ')} |`,
-      `| ${header.map(() => '---').join(' | ')} |`,
+      `| ${rawHeader.join(' | ')} |`,
+      `| ${rawHeader.map(() => '---').join(' | ')} |`,
       ...rows.map(r => `| ${r.join(' | ')} |`),
     ].join('\n')
   }
@@ -72,7 +88,12 @@ export async function readExcelFile(logger: Logger, filePath: string, rawBuffer?
           return String(v)
         })
 
-        if (rowNum === 1) { header = cells } else { rows.push(cells) }
+        if (rowNum === 1) { 
+          header = cells 
+        } else { 
+          const masked = cells.map((val, idx) => maskValue(header[idx], val))
+          rows.push(masked) 
+        }
       })
 
       if (header.length === 0 && rows.length === 0) return

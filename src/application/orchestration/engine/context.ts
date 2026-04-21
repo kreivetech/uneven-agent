@@ -4,6 +4,7 @@ import type { SessionManager } from '../../../domain/entities/session/index.js'
 import type { IncrementalIndex } from '../incremental-index.js'
 import type { SafetyGuard } from '../../../domain/services/safety-guard.js'
 import type { HardwareDetector } from '../../../domain/services/hardware-detector.js'
+import type { DataSecurityContext } from '../../analysis/data-security/context.js'
 
 export const IGNORED_DIRS = new Set([
   'node_modules', 'dist', 'build', 'target', 'bin', 'obj',
@@ -34,7 +35,9 @@ export interface EngineCtx {
   fileFixQueue: Map<string, Promise<void>>
   debounceTimers: Map<string, NodeJS.Timeout>
   safetyGuard: SafetyGuard
+  dataSecurity: DataSecurityContext
   hardwareDetector: HardwareDetector
   stopSignal: (() => void) | null
+  projectRoot: string
   emitEvent(type: EventType, data: unknown): void
 }

@@ -38,9 +38,15 @@ export async function doApplyFix(
     ctx.logger.info(`Fix: Applying fix to ${filePath}`)
 
     const resolvedTarget = resolvePath(filePath)
-    const cwd = resolvePath(process.cwd())
+    const cwd = resolvePath(ctx.projectRoot)
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug(`Fix: validate target=${resolvedTarget} root=${cwd}`)
+    } else {
+      console.error(`[DEBUG-FALLBACK] Fix: validate target=${resolvedTarget} root=${cwd}`)
+    }
+
     if (!resolvedTarget.startsWith(cwd + sep) && resolvedTarget !== cwd) {
-      ctx.logger.warning(`Fix: Refusing to modify file outside working directory: ${filePath}`)
+      ctx.logger.warning(`Fix: Refusing to modify file outside working directory: ${filePath} (root: ${cwd})`)
       return result
     }
 
@@ -60,10 +66,15 @@ export async function doApplyFix(
         `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`
       )
       result.snapshotId = snapshot.id
-      ctx.logger.debug(`Fix: Snapshot created (id=${snapshot.id})`)
+      if (typeof ctx.logger?.debug === 'function') {
+        ctx.logger.debug(`Fix: Snapshot created (id=${snapshot.id})`)
+      }
 
       const content = await fs.readFile(filePath, 'utf-8')
       const errorLine = fix.error.line - 1
+      if (typeof ctx.logger?.debug === 'function') {
+        ctx.logger.debug(`Fix: content length=${content.length} errorLine=${errorLine}`)
+      }
 
       if (errorLine < 0 || errorLine >= content.split('\n').length) {
         ctx.logger.warning(`Fix: Error line ${fix.error.line} out of range`)
@@ -107,7 +118,8 @@ export async function doApplyFix(
       )
 
       contentLines.splice(errorLine, 1, ...fixedLines)
-      await fs.writeFile(filePath, contentLines.join('\n'), 'utf-8')
+      const newContent = contentLines.join('\n')
+      await fs.writeFile(filePath, newContent, 'utf-8')
       result.applied = true
       ctx.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced with ${fixedLines.length} lines)`)
     } finally {
@@ -173,7 +185,9 @@ async function rollbackBranch(
     try {
       await ctx.git.checkout(originalBranch)
       await ctx.git.deleteBranch(fixBranch, true)
-      ctx.logger.debug(`Git: Rolled back branch ${fixBranch}`)
+      if (typeof ctx.logger?.debug === 'function') {
+        ctx.logger.debug(`Git: Rolled back branch ${fixBranch}`)
+      }
     } catch (err) {
       ctx.logger.warning(
         `Git: Branch rollback failed (${fixBranch} → ${originalBranch}): ${err instanceof Error ? err.message : String(err)}`

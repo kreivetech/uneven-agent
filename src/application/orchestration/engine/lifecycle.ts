@@ -72,6 +72,7 @@ export async function doInit(ctx: EngineCtx): Promise<void> {
 
 export async function doStop(ctx: EngineCtx): Promise<void> {
   ctx.running = false
+  ctx.initialized = false
 
   for (const timer of ctx.debounceTimers.values()) clearTimeout(timer)
   ctx.debounceTimers.clear()
@@ -88,6 +89,7 @@ export async function doStop(ctx: EngineCtx): Promise<void> {
   }
 
   await ctx.session.watcherStopped()
+  await ctx.incrementalIndex.save()
   
   ctx.stopSignal?.()
   ctx.stopSignal = null

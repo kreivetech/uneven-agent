@@ -50,8 +50,8 @@ export async function processFile(
     const fd = await fs.open(filePath, 'r').catch(() => null)
     if (fd) {
       try {
-        const { buffer } = await fd.read(Buffer.alloc(4096), 0, 4096, 0)
-        isBinary = bufferIsBinary(buffer)
+        const { bytesRead, buffer } = await fd.read(Buffer.alloc(4096), 0, 4096, 0)
+        isBinary = bufferIsBinary(buffer.subarray(0, bytesRead))
       } finally {
         await fd.close()
       }
@@ -68,7 +68,7 @@ export async function processFile(
   if (!rawBuffer) return null
 
   const content = isSpreadsheet
-    ? await readExcelFile(ctx.logger, filePath, rawBuffer)
+    ? await readExcelFile(ctx.logger, filePath, rawBuffer, ctx.dataSecurity)
     : isWord ? await readDocxFile(ctx.logger, filePath, rawBuffer)
     : isPdf ? await readPdfFile(ctx.logger, filePath, rawBuffer)
     : rawBuffer.toString('utf-8')

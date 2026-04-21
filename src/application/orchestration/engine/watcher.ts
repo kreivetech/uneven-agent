@@ -72,9 +72,9 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     await fileWatcher.start()
 
     const retriever = new KnowledgeRetriever(ctx.logger)
-    const fixEngine = new FixEngine(ctx.logger, retriever, {
-      acquire: (name) => ctx.session.acquireLock(name),
-      release: (lockId) => ctx.session.releaseLock(lockId),
+    const fixEngine = new FixEngine(ctx.logger, ctx.projectRoot, retriever, {
+      acquire: (name: string) => ctx.session.acquireLock(name),
+      release: (lockId: string) => ctx.session.releaseLock(lockId),
     })
 
     let errorCount = 0

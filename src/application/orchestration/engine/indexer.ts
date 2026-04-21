@@ -1,3 +1,5 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import * as os from 'os'
 import { flushVectorStore, isNativeAvailable, llmBatchEmbed, storeDocumentsBatch } from '../../../infrastructure/adapters/bridge.js'
 import { chunkDocument } from '../../../domain/services/chunker.js'
@@ -61,6 +63,21 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
     const files = ctx.config.knowledge?.files || []
     const urls = ctx.config.knowledge?.urls || []
     const dbConfig = ctx.config.knowledge?.db
+    ctx.logger.debug(`Indexer: discovery in dirs=[${dirs.join(',')}] files=[${files.join(',')}]`)
+
+    const filesToProcess = new Set<string>()
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) {
+        ctx.logger.debug(`Indexer: dir NOT FOUND: ${dir}`)
+        continue
+      }
+      
+      const found = await getFilesRecursive(dir)
+      ctx.logger.debug(`Indexer: getFilesRecursive found ${found.length} files in ${dir}`)
+      for (const f of found) {
+        filesToProcess.add(path.resolve(f))
+      }
+    }
 
     let totalFiles = 0
     let totalChunks = 0
@@ -153,12 +170,30 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
       try {
         await loader.initialize()
         const tables = dbConfig.tables || []
-        const dbDocs = await loader.loadDocuments(tables.map(t => ({ ...(t as any), limit: 100 })))
+        const dbDocs = await loader.loadDocuments(tables.map(table => (typeof table === 'string' ? table : (table as any).name)))
 
         for (const doc of dbDocs) {
           try {
+            // Apply data security masking to the database document
+            let content = doc.content
+            try {
+              const rows = JSON.parse(doc.content)
+              const result = ctx.dataSecurity.maskResult({
+                columns: Object.keys(rows),
+                rows: [rows],
+                rowCount: 1,
+                durationMs: 0
+              })
+              content = JSON.stringify(result.masked.rows[0], null, 2)
+              if (result.audit.wasBlocked) {
+                ctx.logger.debug(`Database: Masked sensitive data in ${doc.id}: ${result.audit.reasons.join(', ')}`)
+              }
+            } catch (pErr) {
+              ctx.logger.debug(`Database: Could not parse doc ${doc.id} as JSON for masking: ${pErr}`)
+            }
+
             const count = await chunkAndStore(
-              doc.content, 
+              content, 
               doc.id, 
               'json', 
               { path: doc.path, source: 'database', ...doc.metadata },

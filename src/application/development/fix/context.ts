@@ -50,4 +50,5 @@ export interface FixCtx {
   lock: LockCallbacks | null
   fixAttempts: Map<string, number>
   MAX_RETRIES: number
+  projectRoot: string
 }

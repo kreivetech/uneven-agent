@@ -22,8 +22,11 @@ export class FixEngine implements FixCtx {
   fixAttempts: Map<string, number> = new Map()
   readonly MAX_RETRIES = 5
 
-  constructor(logger: Logger, retriever?: KnowledgeRetriever, lock?: LockCallbacks) {
+  projectRoot: string
+
+  constructor(logger: Logger, projectRoot: string = process.cwd(), retriever?: KnowledgeRetriever, lock?: LockCallbacks) {
     this.logger = logger
+    this.projectRoot = projectRoot
     this.snapshots = new SnapshotManager()
     this.git = new GitManager(logger)
     this.testRunner = new TestRunner(logger)

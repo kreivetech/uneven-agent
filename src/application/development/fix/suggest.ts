@@ -8,7 +8,11 @@ import { suggestTypeScriptFix, suggestRustFix, suggestGoFix } from './patterns-c
 import { suggestJavaFix, suggestPHPFix, suggestRubyFix, suggestRuntimeFix, suggestLinterFix } from './patterns-runtime.js'
 
 export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
-  ctx.logger.debug(`Fix: Analyzing error in ${error.file}:${error.line}`)
+  if (typeof ctx.logger?.debug === 'function') {
+    ctx.logger.debug(`Fix: Analyzing error in ${error.file}:${error.line}`)
+  } else {
+    console.error(`[DEBUG-FALLBACK] Fix: Analyzing error in ${error.file}:${error.line}`)
+  }
 
   if (ctx.retriever) {
     try {
@@ -104,19 +108,23 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
     const response = await llmInfer(prompt, 256)
     const text = response.content.trim()
 
-    if (text.includes('INSUFFICIENT_CONTEXT')) {
-      ctx.logger.debug('Fix: RAF — LLM reported insufficient context, falling back')
-      return null
-    }
+      if (text.includes('INSUFFICIENT_CONTEXT')) {
+        if (typeof ctx.logger?.debug === 'function') {
+          ctx.logger.debug('Fix: RAF — LLM reported insufficient context, falling back')
+        }
+        return null
+      }
 
     const explanation = extractField(text, 'EXPLANATION') ?? `${error.code}: ${error.message}`
     const suggestedFix = extractField(text, 'FIX') ?? 'See context for relevant patterns'
     const afterCode = extractField(text, 'AFTER_CODE') ?? ''
 
-    if (!explanation && !suggestedFix) {
-      ctx.logger.debug('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
-      return null
-    }
+      if (!explanation && !suggestedFix) {
+        if (typeof ctx.logger?.debug === 'function') {
+          ctx.logger.debug('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
+        }
+        return null
+      }
 
     return {
       error,

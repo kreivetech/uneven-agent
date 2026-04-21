@@ -127,6 +127,15 @@ export interface RemoteShellConfig {
   https?: RemoteShellHttpsConfig
 }
 
+export interface DataSecurityConfig {
+  /** Column name patterns (case-insensitive) that are always blocked. */
+  blockedColumns?: string[]
+  /** Table names (exact, case-insensitive) whose entire schema is hidden. */
+  blockedTables?: string[]
+  /** Privacy masking for reports. */
+  reportRedactions?: boolean
+}
+
 export interface UnevenConfig {
   brain: BrainConfig
   knowledge?: KnowledgeConfig
@@ -134,6 +143,10 @@ export interface UnevenConfig {
   pentester?: PentesterConfig
   log?: LogConfig
   notifications?: NotificationsConfig
+  /**
+   * Data privacy and masking policies for DB, CSV, and Excel sources.
+   */
+  security?: DataSecurityConfig
   /**
    * Exposes a local HTTP/HTTPS endpoint so external tools (Discord bots,
    * Slack bots, custom scripts) can send natural-language messages to Uneven

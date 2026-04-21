@@ -64,9 +64,20 @@ export class SessionManager {
     try {
       await fsp.mkdir(path.dirname(this.sessionPath), { recursive: true })
       await fsp.writeFile(tmpPath, JSON.stringify(session, null, 2), 'utf8')
-      await fsp.rename(tmpPath, this.sessionPath)
+      
+      try {
+        await fsp.rename(tmpPath, this.sessionPath)
+      } catch (err: any) {
+        if (err.code === 'EXDEV') {
+          // Cross-device link: rename fails across different mount points or /tmp
+          await fsp.copyFile(tmpPath, this.sessionPath)
+          await fsp.unlink(tmpPath)
+        } else {
+          throw err
+        }
+      }
     } catch (error) {
-      // Cleanup tmp file if something failed before rename
+      // Cleanup tmp file if something failed
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
       throw error
     }

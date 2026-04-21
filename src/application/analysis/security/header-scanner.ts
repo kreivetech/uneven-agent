@@ -91,9 +91,20 @@ export async function scanHeaders(dirs: string[], collectFiles: (dirs: string[])
   }
 
   // Next.js / Nuxt config check
-  const nextConfig = await readFileSafe(path.join(process.cwd(), 'next.config.js'))
-    ?? await readFileSafe(path.join(process.cwd(), 'next.config.ts'))
-    ?? await readFileSafe(path.join(process.cwd(), 'next.config.mjs'))
+  // Look in the provided directories first, then fallback to cwd
+  let nextConfig: string | null = null
+  for (const dir of dirs) {
+    nextConfig = await readFileSafe(path.join(dir, 'next.config.js'))
+      ?? await readFileSafe(path.join(dir, 'next.config.ts'))
+      ?? await readFileSafe(path.join(dir, 'next.config.mjs'))
+    if (nextConfig) break
+  }
+
+  if (!nextConfig) {
+    nextConfig = await readFileSafe(path.join(process.cwd(), 'next.config.js'))
+      ?? await readFileSafe(path.join(process.cwd(), 'next.config.ts'))
+      ?? await readFileSafe(path.join(process.cwd(), 'next.config.mjs'))
+  }
 
   if (nextConfig && !/headers\s*\(\s*\)/.test(nextConfig)) {
     findings.push({

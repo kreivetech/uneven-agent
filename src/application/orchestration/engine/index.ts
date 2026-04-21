@@ -1,10 +1,12 @@
 import { EventEmitter } from 'events'
+import * as path from 'path'
 import type { UnevenConfig, UnevenEvent, UnevenEventHandler, EventType } from '../../../../types/index.js'
 import { Logger } from '../../../infrastructure/io/logger/index.js'
 import { SessionManager } from '../../../domain/entities/session/index.js'
 import { IncrementalIndex } from '../incremental-index.js'
 import { SafetyGuard } from '../../../domain/services/safety-guard.js'
 import { HardwareDetector } from '../../../domain/services/hardware-detector.js'
+import { DataSecurityContext } from '../../analysis/data-security/context.js'
 import { doInit, doStop } from './lifecycle.js'
 import { doPlanIndex, doIndex } from './indexer.js'
 import { doAsk } from './ask.js'
@@ -25,16 +27,20 @@ export class Uneven extends EventEmitter implements EngineCtx {
   fileFixQueue: Map<string, Promise<void>> = new Map()
   debounceTimers: Map<string, NodeJS.Timeout> = new Map()
   safetyGuard: SafetyGuard
+  dataSecurity: DataSecurityContext
   hardwareDetector: HardwareDetector
   stopSignal: (() => void) | null = null
+  projectRoot!: string
 
-  constructor(config: UnevenConfig) {
+  constructor(config: UnevenConfig, projectRoot: string = process.cwd()) {
     super()
     this.config = config
-    this.logger = new Logger(config.log?.path || './.uneven/logs/main.md')
-    this.session = new SessionManager()
-    this.incrementalIndex = new IncrementalIndex()
+    this.projectRoot = projectRoot
+    this.logger = new Logger(config.log?.path || path.join(projectRoot, '.uneven/logs/main.md'))
+    this.session = new SessionManager(projectRoot)
+    this.incrementalIndex = new IncrementalIndex(projectRoot)
     this.safetyGuard = new SafetyGuard(this.logger)
+    this.dataSecurity = new DataSecurityContext(config.security || {})
     this.hardwareDetector = new HardwareDetector(this.logger)
   }
 

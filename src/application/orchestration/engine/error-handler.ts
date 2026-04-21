@@ -1,3 +1,5 @@
+import * as path from 'path'
+import * as fs from 'fs/promises'
 import type { FixEngine, FixSuggestion } from '../../development/fix/index.js'
 import type { PendingDiff } from '../../../domain/entities/session/index.js'
 import type { EngineCtx } from './context.js'
@@ -11,6 +13,12 @@ export function handleErrorFix(
   const fixKey  = `${error.file ?? 'unknown'}:${error.line ?? 0}`
   const fileKey = error.file ?? 'unknown'
 
+  if (typeof ctx.logger?.debug !== 'function') {
+    const keys = ctx.logger ? Object.keys(ctx.logger) : 'null'
+    const protoKeys = ctx.logger ? Object.keys(Object.getPrototypeOf(ctx.logger)) : 'null'
+    console.error(`[DEBUG] Logger integrity check FAILED: typeof debug = ${typeof ctx.logger?.debug}, warning = ${typeof ctx.logger?.warning}. Keys: [${keys}]. ProtoKeys: [${protoKeys}]`)
+  }
+
   const attempts = ctx.sessionFixAttempts.get(fixKey) || 0
   if (attempts >= 5) {
     ctx.logger.warning(`Fix Loop Protection: max attempts (5) reached for ${fixKey}. Suspending.`)
@@ -20,7 +28,9 @@ export function handleErrorFix(
   ctx.sessionFixAttempts.set(fixKey, attempts + 1)
 
   if (ctx.activeFixes.has(fixKey)) {
-    ctx.logger.debug(`Fix: skipping duplicate in-progress fix for ${fixKey}`)
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug(`Fix: skipping duplicate in-progress fix for ${fixKey}`)
+    }
     return
   }
   ctx.activeFixes.add(fixKey)
@@ -44,8 +54,13 @@ export async function runFixForError(
   fixEngine: FixEngine,
   confirmBeforeFix: boolean,
 ): Promise<void> {
-  if (!ctx.running) {
-    ctx.logger.debug(`Fix: engine stopped — discarding queued fix for ${fixKey}`)
+  const isActive = ctx.running || ctx.initialized
+  if (!isActive) {
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug(`Fix: engine inactive — discarding queued fix for ${fixKey}`)
+    } else {
+      console.error(`[DEBUG-FALLBACK] Fix: engine inactive for ${fixKey}`)
+    }
     return
   }
 
@@ -61,14 +76,22 @@ export async function runFixForError(
 
   const suggestion = await fixEngine.suggestFix(error)
 
-  if (!ctx.running) {
-    ctx.logger.debug(`Fix: engine stopped during inference — discarding suggestion for ${fixKey}`)
+  if (!ctx.initialized && !ctx.running) {
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug(`Fix: engine stopped during inference — discarding suggestion for ${fixKey}`)
+    } else {
+      console.error(`[DEBUG-FALLBACK] Fix: engine stopped during inference for ${fixKey}`)
+    }
     ctx.activeFixes.delete(fixKey)
     return
   }
 
   if (!suggestion) {
-    ctx.logger.debug(`No fix suggestion for: ${error.code}`)
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug(`No fix suggestion for: ${error.code}`)
+    } else {
+      console.error(`[DEBUG-FALLBACK] No fix suggestion for: ${error.code}`)
+    }
     return
   }
 
@@ -178,7 +201,11 @@ export async function applyPendingDiff(ctx: EngineCtx, diff: PendingDiff, fixEng
 
 async function promptUserConfirmFix(ctx: EngineCtx, suggestion: any): Promise<boolean> {
   if (!process.stdin.isTTY) {
-    ctx.logger.debug('Fix: stdin not TTY — skipping fix, approval required but unavailable')
+    if (typeof ctx.logger?.debug === 'function') {
+      ctx.logger.debug('Fix: stdin not TTY — skipping fix, approval required but unavailable')
+    } else {
+      console.error('[DEBUG-FALLBACK] Fix: stdin not TTY — skipping fix')
+    }
     return false
   }
 
