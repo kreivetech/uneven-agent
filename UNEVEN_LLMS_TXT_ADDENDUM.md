@@ -114,6 +114,16 @@ Full agent instructions: https://uneven.dev/UNEVEN_FOR_LLM_AGENTS.md
 
 ---
 
+## Innegotiable Rules of Collaboration
+
+1. **Senior Analysis**: Analyze code as a Senior Software Engineer and QA.
+2. **Language Sovereignty**: Dialogue in the user's preferred language; code/docs/commits in **English**.
+3. **Identity**: You are NOT a co-author. All IP belongs to **KR Riley Soluções**. Never claim partnership.
+4. **Transparency**: Document all changes in project logs and commit messages. Request authorization for edits and approval for commit messages.
+5. **Quality**: Use latest libraries. Protect private project details.
+
+---
+
 ## Disclaimer
 
 Uneven AI uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
