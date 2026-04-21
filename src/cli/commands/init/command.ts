@@ -56,7 +56,7 @@ export async function initCommand(): Promise<void> {
 
   section('Which brain should power Uneven?')
   const providers = [
-    { key: '1', id: 'local',  label: 'Local LLM',    note: `${chalk.green('Recommended:')} 100% Private and Free` },
+    { key: '1', id: 'local',  label: 'Maria',        note: `${chalk.green('Recommended:')} 100% Private and Sovereing` },
     { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
     { key: '3', id: 'ollama', label: 'Ollama',       note: 'Customizable local — requires Ollama API' },
     { key: '4', id: 'openai', label: 'OpenAI',       note: 'Paid alternative — requires API Key' },
@@ -126,8 +126,8 @@ export async function initCommand(): Promise<void> {
   }
 
   if (provider === 'local') {
-    section('Local LLM  (Llama 3.2 1B Q8 — ~1.4 GB)')
-    info('Runs 100% on your machine.')
+    section('Maria Local Engine  (Llama 3.2 — ~1.4 GB)')
+    info('Runs 100% on your machine, totally offline.')
     blank()
     for (const f of LLAMA_FILES) {
       if (await fileExists(f.dest)) {

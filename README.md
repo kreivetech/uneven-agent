@@ -7,16 +7,16 @@
 
 > **Autonomous local development agent for Node.js.**
 >
-> Runs on your machine. Indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code and compromised dependencies**, runs a built-in **AI data analyst**, performs **scoped security testing**, generates **shareable reports** — and now features a **conversational shell** powered by your configured AI brain.
+> Runs on your machine. Meets **Maria**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
 >
-> Use your own API key or run 100% offline with a local model. No telemetry. No cloud lock-in.
+> Use your own API key or run 100% offline with **Maria** (Standard or Pro). No telemetry. No cloud lock-in.
 
 ---
 
 ## Features
 
-- **💬 Conversational Shell** — Run `uneven-ai` with no arguments to open a natural-language interface. Ask questions, request code, or trigger any command through dialogue. Powered by your configured brain (free tier included).
-- **🧠 Neural Memory** — Embedded inference engine with optional local model (100% offline) or cloud brain (OpenAI, Claude, Gemini, Ollama).
+- **💬 Maria Shell** — Run `uneven-ai` to talk with **Maria**, your local senior agent. She understands your intent and dispatches commands automatically.
+- **🧠 Local Sovereignty** — Powered by **Maria**, our built-in offline brain. Choose between **Maria Standard** (Llama 3.2 — fast & light) or **Maria Pro** (Llama 4 Scout — high performance).
 - **⚡ Selective Knowledge Retrieval** — New **Knowledge Map Strategy** for massive projects. The AI identifies relevant files from a compact project map before reading content, reducing token costs by up to 90% and eliminating "context noise".
 - **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.0.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
@@ -142,7 +142,7 @@ uneven-ai ci
 
 `uneven-ai init` walks you through selecting a provider and downloading required models:
 
-- **Local** — Downloads an optimized offline model. Detects GPU automatically and installs the accelerated binary if NVIDIA GPU is found.
+- **Maria (Local)** — Downloads an optimized offline model. Detects GPU automatically. Choose **Maria Standard** (Llama 3.2) for speed or **Maria Pro** (Llama 4) for advanced reasoning.
 - **Ollama** — Connects to your existing Ollama infrastructure.
 - **Cloud providers** — Requires environment API keys:
   ```bash
@@ -204,8 +204,8 @@ import { UnevenConfig } from 'uneven-ai'
 
 const config: UnevenConfig = {
   brain: {
-    provider: 'local',          // 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
-    model: 'llama-3.2-1b-q8',  // local: model name | cloud: model id
+    provider: 'local',          // 'local' (Maria) | 'openai' | 'claude' | 'gemini' | 'ollama'
+    model: 'maria-standard',    // 'maria-standard' (Llama 3.2) | 'maria-pro' (Llama 4)
     apiKey: process.env.AI_KEY, // cloud providers only
     temperature: 0.3,
     maxTokens: 2048,

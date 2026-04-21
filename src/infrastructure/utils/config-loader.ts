@@ -19,7 +19,7 @@ const TS_CONFIG_FILE = 'uneven.config.ts'
 const DEFAULTS: UnevenConfig = {
   brain: { 
     provider: 'local', 
-    model: 'llama-3.2-1b-q8', 
+    model: 'maria-standard', 
     temperature: 0.3, 
     maxTokens: 2048,
     local: {

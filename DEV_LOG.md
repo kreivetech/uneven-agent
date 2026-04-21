@@ -4028,16 +4028,30 @@ Aumentar a eficiência da RAG (Retrieval-Augmented Generation) em projetos grand
 
 ---
 
-## Sessão — 2026-04-21 · Sincronização Dinâmica do Mapa de Conhecimento
+## Sessão — 2026-04-21 · Projeto Maria: Agente Local Soberano
 
 ### Motivação
-Garantir que novos arquivos criados pela IA através do comando `askf` fiquem imediatamente visíveis para o "Knowledge Map" em interações subsequentes, mantendo o contexto do projeto sempre atualizado sem a necessidade de uma re-indexação manual.
+Elevar o nível da Uneven AI através da criação de uma identidade própria para o motor de IA local, humanizando o produto e desvinculando a marca de dependências diretas de nomes de terceiros (Meta/Llama). Introdução da **Maria** como a persona sênior da Uneven.
 
 ### Implementação
-- **Integração `askf` + `IncrementalIndex`**: O comando `askf.ts` foi atualizado para registrar automaticamente novos arquivos no índice (`markIndexed`) e persistir o estado (`save`) imediatamente após a escrita no disco.
-- **Rastreabilidade**: Qualquer arquivo gerado pela IA agora faz parte da base de conhecimento oficial do projeto para fins de roteamento semântico.
+- **Rebranding Maria**:
+    - Atualizados rótulos de interface (`theme.ts`) e fluxos de inicialização (`init/command.ts`) para apresentar a **Maria** como a opção padrão e recomendada.
+    - Nova hierarquia de modelos: **Maria Standard** (Llama 3.2 1B) e **Maria Pro** (Llama 4 Scout).
+- **Persona e Identidade**:
+    - `SafetyGuard` e instruções de sistema atualizados para que a IA se identifique como "Maria, Engenheira Sênior e QA na Uneven AI".
+- **Conformidade Legal**:
+    - Adicionada atribuição obrigatória da Meta Llama ao arquivo `LICENSE`.
+- **Configuração**:
+    - Modelos locais renomeados para `maria-standard` e `maria-pro` nos geradores de configuração e defaults do sistema.
+
+### Validação
+- Verificação manual das strings de interface e prompts de sistema.
+- Garantia de que a soberania da KR Riley Soluções é mantida na nova persona.
 
 ### Commits
 | Hash | Scope | Descrição |
 |---|---|---|
-| `feat` | `cli` | Update askf to automatically register new files in index |
+| `feat` | `ui` | Rename Local LLM to Maria in CLI theme and init flows |
+| `feat` | `security` | Introduce Maria persona in system instructions |
+| `docs` | `branding` | Update README to introduce Maria and add Meta attribution to LICENSE |
+| `refactor`| `config` | Standardize local model names as maria-standard/pro |
