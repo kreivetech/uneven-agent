@@ -221,9 +221,13 @@ export async function askfCommand(
           await fs.mkdir(dir, { recursive: true })
           await fs.writeFile(filePath, file.content, 'utf-8')
 
+          // Register in index so the map is updated for the next turn
+          await uneven.incrementalIndex.markIndexed(filePath, [])
+
           const sizeKb = (Buffer.byteLength(file.content, 'utf-8') / 1024).toFixed(1)
           console.log(t.green('  ✓  ') + t.crystal(file.filename) + t.dim(` (${sizeKb} KB)`))
         }
+        await uneven.incrementalIndex.save()
       } finally {
         rl.close()
       }

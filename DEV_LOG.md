@@ -4028,28 +4028,16 @@ Aumentar a eficiência da RAG (Retrieval-Augmented Generation) em projetos grand
 
 ---
 
-## Sessão — 2026-04-21 · Soberania Intelectual e Persona Sênior/Clean Arch
+## Sessão — 2026-04-21 · Sincronização Dinâmica do Mapa de Conhecimento
 
 ### Motivação
-Finalizar a blindagem da identidade da Uneven AI e elevar o rigor técnico do motor de inferência. Garantir que o projeto não possua dependências de contexto ou artefatos de terceiros que sugiram coautoria.
+Garantir que novos arquivos criados pela IA através do comando `askf` fiquem imediatamente visíveis para o "Knowledge Map" em interações subsequentes, mantendo o contexto do projeto sempre atualizado sem a necessidade de uma re-indexação manual.
 
 ### Implementação
-- **Hardening de Identidade**: Removida a pasta `.claude/` do projeto, eliminando qualquer rastro de contexto de ferramentas externas.
-- **Refinamento de Persona**: Instruções de sistema (`SafetyGuard`) e arquivos de contexto (`UNEVEN_FOR_LLM_AGENTS.md`) atualizados com:
-    - Mentalidade **Sênior/QA** com abordagem Zero-Trust.
-    - Princípios de **Clean Architecture** e **Clean Code** (SOLID, DRY).
-    - Limite sugerido de **300 linhas por arquivo** para forçar modularização.
-    - Soberania da **KR Riley Soluções** em todos os prompts.
-- **Ajuste de Transparência**: Unificação do registro de logs no `.uneven/log.md` e commits detalhados.
-
-### Validação
-- Varredura profunda confirma a ausência de claims de autoria externas.
-- Verificação da integridade das instruções de sistema.
+- **Integração `askf` + `IncrementalIndex`**: O comando `askf.ts` foi atualizado para registrar automaticamente novos arquivos no índice (`markIndexed`) e persistir o estado (`save`) imediatamente após a escrita no disco.
+- **Rastreabilidade**: Qualquer arquivo gerado pela IA agora faz parte da base de conhecimento oficial do projeto para fins de roteamento semântico.
 
 ### Commits
 | Hash | Scope | Descrição |
 |---|---|---|
-| `feat` | `security` | Refine Senior/QA persona and ownership rules |
-| `feat` | `arch` | Inject Clean Architecture and 300-line file limit rules |
-| `docs` | `context` | Strengthen professional criteria in LLM agent instructions |
-| `refactor`| `core` | Remove legacy .claude context folder |
+| `feat` | `cli` | Update askf to automatically register new files in index |
