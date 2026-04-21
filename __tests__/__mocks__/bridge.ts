@@ -1,7 +1,4 @@
-/**
- * Bridge mock for tests — simulates native binding unavailable.
- * Tests that need LLM responses mock llmInfer directly.
- */
+import { jest } from '@jest/globals'
 
 export const isNativeAvailable = jest.fn(() => false)
 export const getNativeVersion = jest.fn(() => '0.1.0-test')
