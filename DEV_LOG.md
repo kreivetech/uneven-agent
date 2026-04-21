@@ -4028,10 +4028,10 @@ Aumentar a eficiência da RAG (Retrieval-Augmented Generation) em projetos grand
 
 ---
 
-## Sessão — 2026-04-21 · Projeto Maria: Agente Local Soberano
+## Sessão — 2026-04-21 · Projeto Maria: Agente Local Soberano & UI Refinement
 
 ### Motivação
-Elevar o nível da Uneven AI através da criação de uma identidade própria para o motor de IA local, humanizando o produto e desvinculando a marca de dependências diretas de nomes de terceiros (Meta/Llama). Introdução da **Maria** como a persona sênior da Uneven.
+Elevar o nível da Uneven AI através da criação de uma identidade própria para o motor de IA local, humanizando o produto e desvinculando a marca de dependências diretas de nomes de terceiros (Meta/Llama). Introdução da **Maria** como a persona sênior da Uneven e refinamento estético da interface.
 
 ### Implementação
 - **Rebranding Maria**:
@@ -4039,19 +4039,24 @@ Elevar o nível da Uneven AI através da criação de uma identidade própria pa
     - Nova hierarquia de modelos: **Maria Standard** (Llama 3.2 1B) e **Maria Pro** (Llama 4 Scout).
 - **Persona e Identidade**:
     - `SafetyGuard` e instruções de sistema atualizados para que a IA se identifique como "Maria, Engenheira Sênior e QA na Uneven AI".
+- **Refinamento de UI (Shell Chat)**:
+    - Redesign do banner de boas-vindas do shell para seguir o estilo "Box Senior" (largo e alto) do comando `init`.
+    - Banner dinâmico: Identifica a **Maria** como agente e especifica o **Brain** (provedor/modelo) ativo.
+    - Otimização estética com espaçamento vertical estendido (5 linhas) para um visual mais premium.
+    - Correção da lógica de lançamento da CLI: o shell agora inicia instantaneamente sem interferência do help automático do Commander.
 - **Conformidade Legal**:
     - Adicionada atribuição obrigatória da Meta Llama ao arquivo `LICENSE`.
-- **Configuração**:
-    - Modelos locais renomeados para `maria-standard` e `maria-pro` nos geradores de configuração e defaults do sistema.
 
 ### Validação
-- Verificação manual das strings de interface e prompts de sistema.
-- Garantia de que a soberania da KR Riley Soluções é mantida na nova persona.
+- Verificação manual das strings de interface e prompts de sistema em diversos provedores.
+- Build completo validado (`npm run build`).
+- Lógica de lançamento testada com `node dist/cli/index.js`.
 
 ### Commits
 | Hash | Scope | Descrição |
 |---|---|---|
-| `feat` | `ui` | Rename Local LLM to Maria in CLI theme and init flows |
+| `feat` | `ui` | Redesign shell banner with dynamic brain info and premium spacing |
+| `feat` | `cli` | Fix shell auto-launch logic and global flags handling |
 | `feat` | `security` | Introduce Maria persona in system instructions |
 | `docs` | `branding` | Update README to introduce Maria and add Meta attribution to LICENSE |
 | `refactor`| `config` | Standardize local model names as maria-standard/pro |

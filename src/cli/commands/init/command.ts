@@ -52,11 +52,11 @@ export async function initCommand(): Promise<void> {
   await fs.mkdir('.uneven/models', { recursive: true })
   await fs.mkdir('.uneven/logs', { recursive: true })
   await fs.mkdir('uneven-reports', { recursive: true })
-  spinner.succeed(t.green('✓ ') + t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
+  spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
   section('Which brain should power Uneven?')
   const providers = [
-    { key: '1', id: 'local',  label: 'Maria',        note: `${chalk.green('Recommended:')} 100% Private and Sovereing` },
+    { key: '1', id: 'local',  label: 'Maria',        note: `${chalk.green('Recommended:')} 100% Private and Sovereign` },
     { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
     { key: '3', id: 'ollama', label: 'Ollama',       note: 'Customizable local — requires Ollama API' },
     { key: '4', id: 'openai', label: 'OpenAI',       note: 'Paid alternative — requires API Key' },

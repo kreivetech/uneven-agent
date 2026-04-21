@@ -33,29 +33,31 @@ registerCommands(program)
 // ─── Main Logic ───────────────────────────────────────────────────────────────
 
 async function main() {
-  program.parse(process.argv)
   const opts = program.opts()
 
-  // Handle global --autofix flag
-  if (opts.autofix !== undefined) {
+  // Handle global --autofix flag before parsing commands
+  if (process.argv.includes('--autofix')) {
+    const idx = process.argv.indexOf('--autofix')
+    const valStr = process.argv[idx + 1]
     const { SessionManager } = await import('../domain/entities/session/index.js')
     const session = new SessionManager()
-    const val = opts.autofix === 'true' || opts.autofix === '1' || opts.autofix === 'yes'
+    const val = valStr === 'true' || valStr === '1' || valStr === 'yes'
     session.updateAutoFix(val)
     console.log(chalk.green(`✓ Auto-fix ${val ? 'enabled' : 'disabled'} for current session`))
-    
-    if (process.argv.slice(2).filter(a => !a.startsWith('--autofix')).length === 0) {
-      process.exit(0)
-    }
   }
 
   const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
 
-  if (opts.help) {
-    printHelp(pkg.version)
-  } else if (!hasCommand) {
+  if (!hasCommand && !process.argv.includes('-h') && !process.argv.includes('--help')) {
     const { shellCommand } = await import('./commands/shell.js')
     await shellCommand()
+    return
+  }
+
+  program.parse(process.argv)
+
+  if (opts.help) {
+    printHelp(pkg.version)
   }
 }
 

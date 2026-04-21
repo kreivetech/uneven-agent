@@ -22,6 +22,8 @@ import chalk               from 'chalk'
 import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
 import { classify, type BrainTurn }                from '../shell/brain-classifier.js'
 
+import { loadConfig, brainLabel } from '../../infrastructure/utils/config-loader.js'
+
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 
@@ -262,20 +264,35 @@ function printShellHelp(): void {
 
 // ─── Welcome banner ───────────────────────────────────────────────────────────
 
-function printWelcome(): void {
+function printWelcome(brain: string): void {
+  const W = 52
+  const line1 = `◈  U N E V E N   A I   v${pkg.version}`
+  const line2 = `Agent: Maria (Senior Engineer)`
+  const line3 = `Brain: ${brain}`
+  
   console.log('')
-  console.log(A('  ┌─────────────────────────────────────────────────┐'))
-  console.log(A('  │') + chalk.hex('#e8edf5')('  ◈  U N E V E N') + D(`  v${pkg.version}`) + ' '.repeat(Math.max(0, 28 - pkg.version.length)) + A('│'))
-  console.log(A('  │') + D('  Interactive mode — just tell me what you need  ') + A('│'))
-  console.log(A('  └─────────────────────────────────────────────────┘'))
+  console.log(A(`  ╭${'─'.repeat(W)}╮`))
+  console.log(A('  │') + ' '.repeat(W) + A('│'))
+  console.log(A('  │  ') + chalk.hex('#e8edf5')(line1.padEnd(W - 4)) + A('  │'))
+  console.log(A('  │  ') + D(line2.padEnd(W - 4)) + A('  │'))
+  console.log(A('  │  ') + D(line3.padEnd(W - 4)) + A('  │'))
+  console.log(A('  │') + ' '.repeat(W) + A('│'))
+  console.log(A(`  ╰${'─'.repeat(W)}╯`))
   console.log('')
-  console.log(D('  What can I help you with? (type "help" or "exit")'))
+  console.log('')
+  console.log('')
+  console.log('')
+  console.log('')
+  console.log(D('  How can I help you today? (type "help" or "exit")'))
   console.log('')
 }
 
 // ─── Main shell loop ──────────────────────────────────────────────────────────
 
 export async function shellCommand(): Promise<void> {
+  const config = await loadConfig()
+  const activeBrain = brainLabel(config.brain.provider, config.brain.model)
+
   // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
   // Individual subcommands manage their own SIGINT while they are running.
   process.removeAllListeners('SIGINT')
@@ -283,7 +300,7 @@ export async function shellCommand(): Promise<void> {
     console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n'))
   })
 
-  printWelcome()
+  printWelcome(activeBrain)
 
   // Short rolling history sent to the brain for context (last 3 exchanges = 6 turns).
   const history: BrainTurn[] = []
