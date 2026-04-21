@@ -240,6 +240,22 @@ export class IncrementalIndex {
     }
   }
 
+  /**
+   * Generates a compact string map of all indexed files for LLM context.
+   * Returns relative paths from the provided root.
+   */
+  getFilesMap(root: string): string {
+    const absRoot = path.resolve(root)
+    const paths = Object.keys(this.state.files)
+      .map(abs => path.relative(absRoot, abs))
+      .filter(rel => !rel.startsWith('..')) // only inside root
+      .sort()
+
+    if (paths.length === 0) return '(No files indexed in knowledge base)'
+    
+    return paths.join('\n')
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────────────
 
   /**

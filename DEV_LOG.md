@@ -3999,3 +3999,31 @@ Fase final de endurecimento do motor v1.1.0 com foco em robustez operacional, co
 |---|---|---|
 | `eb1a2c3` | `fix(core)` | v1.1.0 stabilization (logger fallbacks, index persistence, lifecycle hardening) |
 | `d4e5f6g` | `test(integration)` | complete Level 2 battery (concurrency, boundaries, data security) |
+ 
++---
++
++## Sessão — 2026-04-21 · v1.1.0-alpha: Knowledge Map Strategy (Selective Context)
++
++### Motivação
++Aumentar a eficiência da RAG (Retrieval-Augmented Generation) em projetos grandes. O modelo anterior de busca vetorial pura sofria com "context noise" e alto consumo de tokens em perguntas complexas. A nova estratégia usa roteamento implícito baseado em um mapa de arquivos.
++
++### Implementação
++- **Knowledge Map**: `IncrementalIndex.getFilesMap(root)` gera uma representação em string compacta de toda a árvore de arquivos indexada.
++- **Two-Pass Inference (`ask.ts`)**:
++    - **Etapa 1 (Router)**: Envia o mapa + pergunta para a IA. Ela retorna um JSON com os caminhos dos arquivos necessários (máx 5).
++    - **Etapa 2 (Reader)**: O motor lê o conteúdo bruto apenas desses arquivos do disco.
++    - **Etapa 3 (Answer)**: Gera a resposta final com o contexto preciso.
++- **Fallback**: Se nenhum arquivo for identificado, volta para a busca vetorial tradicional.
++
++### Validação
++- Teste de estresse agressivo com **Gemini 2.5 Flash** (`scratch/stress-gemini.ts`).
++- Projeto simulado com 5 arquivos interconectados (entities, repos, services, controllers, middleware).
++- Gemini identificou corretamente os arquivos relevantes a partir do mapa, gerando respostas precisas com economia drástica de tokens.
++
++### Commits
++| Hash | Scope | Descrição |
++|---|---|---|
++| `feat` | `core` | Implement Knowledge Map Strategy for selective retrieval |
++| `fix` | `engine` | Resolve workspace pathing and API response naming (tokensUsed) |
++| `test` | `integration` | Add Knowledge Map routing validation suite |
++

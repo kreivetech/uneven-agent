@@ -17,7 +17,8 @@
 
 - **💬 Conversational Shell** — Run `uneven-ai` with no arguments to open a natural-language interface. Ask questions, request code, or trigger any command through dialogue. Powered by your configured brain (free tier included).
 - **🧠 Neural Memory** — Embedded inference engine with optional local model (100% offline) or cloud brain (OpenAI, Claude, Gemini, Ollama).
-- **🔍 Semantic Knowledge Base** — Scalable indexing for massive codebases, databases, and docs into a fast vector index for instant semantic search. Optimized for professional projects.
+- **⚡ Selective Knowledge Retrieval** — New **Knowledge Map Strategy** for massive projects. The AI identifies relevant files from a compact project map before reading content, reducing token costs by up to 90% and eliminating "context noise".
+- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.0.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
 - **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
 - **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.

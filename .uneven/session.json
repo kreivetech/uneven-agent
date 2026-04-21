@@ -1,25 +1,25 @@
 {
-  "sessionId": "8c775bdd-09d5-4395-a544-9de07a30c1d5",
-  "startedAt": "2026-04-12T17:51:37.773Z",
-  "unevenVersion": "0.11.1",
+  "sessionId": "ad1920f6-ae72-4b2a-b10d-2d9b483650db",
+  "startedAt": "2026-04-20T23:11:31.606Z",
+  "unevenVersion": "1.1.0",
   "projectRoot": "/home/kreive/Documentos/back-end/uneven-ai",
   "mode": "development",
   "autoFix": true,
   "confirmBeforeFix": false,
   "alertOnly": false,
   "knowledge": {
-    "lastIndexedAt": null,
+    "lastIndexedAt": "2026-04-20T23:11:31.649Z",
     "indexedDirs": [
-      "./src"
+      "/tmp/un-priv-cgt4jt34pfd"
     ],
     "indexedFiles": [],
     "indexedUrls": [],
     "dbConnected": false,
-    "staleness": "unknown"
+    "staleness": "fresh"
   },
   "brain": {
-    "provider": "gemini",
-    "model": "gemini-2.0-flash",
+    "provider": "local",
+    "model": "test",
     "ready": true
   },
   "watcher": {
@@ -37,6 +37,7 @@
     "lockedBy": null,
     "lockedAt": null,
     "lockId": null,
+    "pid": null,
     "timeoutMs": 30000,
     "debounceMs": 1500
   },

@@ -1,3 +1,5 @@
+import * as fs from 'fs/promises'
+import * as path from 'path'
 import {
   isNativeAvailable,
   llmEmbed,
@@ -10,6 +12,13 @@ import { ExternalProviders } from '../../../infrastructure/adapters/providers/in
 import { resetUnloadTimer } from './lifecycle.js'
 import type { EngineCtx } from './context.js'
 
+/**
+ * doAsk — Knowledge Map Strategy
+ * 
+ * 1. Generate project file map.
+ * 2. Phase 1: Ask LLM which paths are relevant.
+ * 3. Phase 2: Read relevant files and generate final answer.
+ */
 export async function doAsk(
   ctx: EngineCtx,
   question: string,
@@ -24,23 +33,38 @@ export async function doAsk(
 
     if (!isNativeAvailable()) throw new Error('Native binding not available')
 
-    ctx.logger.debug('Generating question embedding...')
-    const questionEmbedding = await llmEmbed(question)
-    ctx.logger.debug(`Embedding generated: ${questionEmbedding.length} dimensions`)
+    // 1. Get Knowledge Map
+    const filesMap = ctx.incrementalIndex.getFilesMap(ctx.projectRoot)
+    ctx.logger.debug(`Knowledge Map generated (${filesMap.split('\n').length} files)`)
 
-    ctx.logger.debug('Searching vector store...')
-    const searchResults = await retrievalSearch(questionEmbedding, 5)
-    ctx.logger.debug(`Found ${searchResults.documents.length} relevant documents`)
+    // 2. Phase 1: Routing (Detect relevant paths)
+    const relevantPaths = await detectRelevantPaths(ctx, filesMap, question)
+    ctx.logger.debug(`Relevant paths detected: ${relevantPaths.join(', ') || 'none'}`)
 
-    let context = '## RELEVANT CONTEXT\n\n'
-    if (searchResults.documents.length > 0) {
-      searchResults.documents.forEach((doc, i) => {
-        const relevance = (searchResults.scores[i] * 100).toFixed(1)
-        context += `**Document ${i + 1} (Relevance: ${relevance}%)**\n\n`
-        context += doc + '\n\n---\n\n'
-      })
+    // 3. Phase 2: Context Assembly (Read files)
+    let context = '## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n'
+    if (relevantPaths.length > 0) {
+      for (const relPath of relevantPaths) {
+        try {
+          const absPath = path.resolve(ctx.projectRoot, relPath)
+          const content = await fs.readFile(absPath, 'utf8')
+          context += `**File: ${relPath}**\n\`\`\`\n${content}\n\`\`\`\n\n`
+        } catch (e) {
+          ctx.logger.warning(`Failed to read relevant file ${relPath}: ${e}`)
+        }
+      }
     } else {
-      context += '(No relevant documents found in knowledge base)\n\n'
+      // Fallback to vector search if no explicit paths found OR as a backup
+      ctx.logger.debug('No specific paths identified, falling back to vector search...')
+      const questionEmbedding = await llmEmbed(question)
+      const searchResults = await retrievalSearch(questionEmbedding, 3)
+      if (searchResults.documents.length > 0) {
+        searchResults.documents.forEach((doc, i) => {
+          context += `**Context Chunk ${i + 1}**\n\n${doc}\n\n---\n\n`
+        })
+      } else {
+        context += '(No relevant context found)\n\n'
+      }
     }
 
     const safetyCheck = ctx.safetyGuard.validateIntent(question)
@@ -55,15 +79,14 @@ export async function doAsk(
         '\n'
       : ''
 
-    // SafetyGuard.SYSTEM_INSTRUCTIONS injected via ctx.safetyGuard
     const SafetyGuard = (ctx.safetyGuard.constructor as any)
     const sysInstructions = SafetyGuard.SYSTEM_INSTRUCTIONS ?? ''
     const fullPrompt = `${sysInstructions}\n\n${context}${historySection}\nQuestion: ${question}\n\nAnswer:`
 
     const provider = ctx.config.brain?.provider || 'local'
     const model = ctx.config.brain?.model || 'llama3.2'
-    const maxTokens = ctx.config.brain?.maxTokens || 512
-    const inferTimeoutMs = (ctx.config.brain?.local as any)?.inferTimeoutMs ?? 60_000
+    const maxTokens = ctx.config.brain?.maxTokens || 1024 // Increased for richer answers
+    const inferTimeoutMs = (ctx.config.brain?.local as any)?.inferTimeoutMs ?? 120_000
 
     const withInferTimeout = <T>(p: Promise<T>): Promise<T> =>
       Promise.race([
@@ -95,12 +118,65 @@ export async function doAsk(
     response = ctx.safetyGuard.sanitizeResponse(response)
 
     ctx.logger.info(`Answer: ${response}`)
-    ctx.emitEvent('info', { type: 'ask', question, docsFound: searchResults.documents.length, responseLength: response.length })
+    ctx.emitEvent('info', { type: 'ask', question, pathsFound: relevantPaths.length, responseLength: response.length })
 
     return response
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     ctx.logger.error(`Ask failed: ${message}`)
     throw error
+  }
+}
+
+/**
+ * Phase 1: Knowledge Router
+ * Asks the LLM to identify relevant files from the project map.
+ */
+async function detectRelevantPaths(ctx: EngineCtx, filesMap: string, question: string): Promise<string[]> {
+  const routerPrompt = `
+You are a context router for a coding assistant.
+Given the following list of files in the project and the user's question, identify which files (MAX 5) are necessary to answer the question.
+
+### PROJECT FILES:
+${filesMap}
+
+### QUESTION:
+${question}
+
+### INSTRUCTIONS:
+- Identify files that likely contain the answer.
+- Answer ONLY with a JSON array of relative paths.
+- If no files are relevant, return [].
+- Example: ["src/controllers/user.js", "src/models/user.ts"]
+`.trim()
+
+  const provider = ctx.config.brain?.provider || 'local'
+  const model = ctx.config.brain?.model || 'llama3.2'
+  const apiKey = ctx.config.brain?.apiKey
+
+  try {
+    let result: string
+    if (provider === 'local') {
+      const threads = ctx.config.brain?.local?.threads ?? 4
+      const res = await llmInfer(routerPrompt, 256, threads, 0.0, 1.1)
+      result = res.content
+    } else {
+      const extProviders = new ExternalProviders(ctx.logger)
+      const res = await extProviders.infer(routerPrompt, provider as any, model, 256, undefined, apiKey)
+      result = res.content
+    }
+
+    // Extract JSON array
+    const match = result.match(/\[\s*".*?"\s*(?:,\s*".*?"\s*)*\]/)
+    if (match) {
+      return JSON.parse(match[0])
+    }
+    
+    // Fallback if the LLM returned raw paths without brackets
+    const lines = result.split('\n').map(l => l.trim().replace(/^["']|["']$/g, '')).filter(l => l.includes('/') || l.includes('.'))
+    return lines.slice(0, 5)
+  } catch (e) {
+    ctx.logger.warning(`Context routing failed: ${e}`)
+    return []
   }
 }
