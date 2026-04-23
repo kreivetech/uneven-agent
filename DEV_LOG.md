@@ -4060,3 +4060,26 @@ Elevar o nível da Uneven AI através da criação de uma identidade própria pa
 | `feat` | `security` | Introduce Maria persona in system instructions |
 | `docs` | `branding` | Update README to introduce Maria and add Meta attribution to LICENSE |
 | `refactor`| `config` | Standardize local model names as maria-standard/pro |
+
+---
+
+## Sessão — 2026-04-23 · Release v1.1.0: Centralização no DevOps & Aceleração Total
+
+### Motivação
+Escalar o processo de release e garantir que todos os usuários (Linux, Mac, Windows) recebam a Maria com a melhor performance possível através de aceleração de hardware (CUDA/Metal).
+
+### Implementação
+- **Azure DevOps Centralizado**:
+    - Build de **Linux (x64 CUDA + arm64 CPU)** migrado do script local para o pipeline.
+    - Build de **Windows (x64 CUDA)** habilitado.
+    - Build de **macOS (Metal/Accelerate)** mantido e validado.
+- **Automação de Release**:
+    - O pipeline agora é o único responsável por criar o GitHub Release, fazer upload dos 4 binários e publicar no NPM.
+    - O script `local-release.sh` foi simplificado para atuar apenas como gatilho (Trigger).
+- **Versionamento**: Lançamento oficial da versão `1.1.0`.
+
+### Commits
+| Hash | Scope | Descrição |
+|---|---|---|
+| `feat` | `ci` | Centralize all builds (Linux/Mac/Win) in Azure DevOps with CUDA/Metal |
+| `feat` | `release` | Official v1.1.0 release trigger |

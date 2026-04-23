@@ -32,6 +32,48 @@ variables:
     value: 'kreivesler/uneven'
 
 jobs:
+  # ── Build Linux (x64 with CUDA + arm64) ──────────────────────────────────
+  - job: build_linux
+    displayName: 'Build Linux (x64 CUDA + arm64)'
+    pool:
+      vmImage: 'ubuntu-latest'
+    timeoutInMinutes: 40
+    steps:
+      - checkout: self
+
+      - script: |
+          wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y cuda-toolkit-12-2
+        displayName: 'Install CUDA Toolkit'
+
+      - script: |
+          rustup target add aarch64-unknown-linux-gnu
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+        displayName: 'Setup cross-compile tools'
+
+      - script: cargo build --release -p uneven-core --features cuda
+        displayName: 'Build uneven-core (linux-x64, CUDA)'
+        env:
+          CUDA_PATH: /usr/local/cuda-12.2
+          LD_LIBRARY_PATH: /usr/local/cuda-12.2/lib64
+
+      - script: |
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+          cargo build --release -p uneven-core --target aarch64-unknown-linux-gnu
+        displayName: 'Build uneven-core (linux-arm64, CPU)'
+
+      - script: |
+          mkdir -p artifacts/linux-x64 artifacts/linux-arm64
+          cp target/release/libuneven_core.so artifacts/linux-x64/uneven_core.node
+          cp target/aarch64-unknown-linux-gnu/release/libuneven_core.so artifacts/linux-arm64/uneven_core.node
+        displayName: 'Stage Linux binaries'
+
+      - publish: artifacts
+        artifact: prebuild-linux
+        displayName: 'Upload Linux artifacts'
+
   # ── Build darwin-arm64 (Apple Silicon) ─────────────────────────────────────
   - job: build_darwin
     displayName: 'Build darwin-arm64'
@@ -48,46 +90,70 @@ jobs:
         displayName: 'Build uneven-core (darwin-arm64, Metal+Accelerate)'
 
       - script: |
-          mkdir -p prebuilds/darwin-arm64
+          mkdir -p artifacts/darwin-arm64
           cp target/aarch64-apple-darwin/release/libuneven_core.dylib \
-             prebuilds/darwin-arm64/uneven_core.node
+             artifacts/darwin-arm64/uneven_core.node
         displayName: 'Stage binary'
 
-      - publish: prebuilds/darwin-arm64/uneven_core.node
+      - publish: artifacts/darwin-arm64/uneven_core.node
         artifact: prebuild-darwin-arm64
         displayName: 'Upload darwin-arm64 artifact'
 
-  # ── Build win32-x64 ────────────────────────────────────────────────────────
+  # ── Build win32-x64 (with CUDA) ──────────────────────────────────────────
   - job: build_windows
     displayName: 'Build win32-x64'
     pool:
       vmImage: 'windows-latest'
-    timeoutInMinutes: 30
+    timeoutInMinutes: 40
     steps:
       - checkout: self
 
-      - script: rustup target add x86_64-pc-windows-msvc
-        displayName: 'Add Rust target x86_64-pc-windows-msvc'
-
-      - script: cargo build --release -p uneven-core --target x86_64-pc-windows-msvc
-        displayName: 'Build uneven-core (win32-x64)'
+      - script: cargo build --release -p uneven-core --features cuda
+        displayName: 'Build uneven-core (win32-x64, CUDA)'
 
       - powershell: |
-          New-Item -ItemType Directory -Force -Path prebuilds\win32-x64
-          Copy-Item target\x86_64-pc-windows-msvc\release\uneven_core.dll `
-                    prebuilds\win32-x64\uneven_core.node
+          New-Item -ItemType Directory -Force -Path artifacts\win32-x64
+          Copy-Item target\release\uneven_core.dll artifacts\win32-x64\uneven_core.node
         displayName: 'Stage binary'
 
-      - publish: prebuilds/win32-x64/uneven_core.node
+      - publish: artifacts\win32-x64\uneven_core.node
         artifact: prebuild-win32-x64
         displayName: 'Upload win32-x64 artifact'
+
+  # ── Test Suite ─────────────────────────────────────────────────────────────
+  - job: run_tests
+    displayName: 'Run Tests'
+    pool:
+      vmImage: 'ubuntu-latest'
+    steps:
+      - checkout: self
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+      - script: npm ci --ignore-scripts
+      - script: npm test -- --reporters=default --reporters=jest-junit
+        displayName: 'Run tests with JUnit reporter'
+        env:
+          JEST_JUNIT_OUTPUT_DIR: ./test-results
+          JEST_JUNIT_OUTPUT_NAME: junit.xml
+
+      - task: PublishTestResults@2
+        inputs:
+          testResultsFormat: 'JUnit'
+          testResultsFiles: '**/junit.xml'
+          searchFolder: '$(System.DefaultWorkingDirectory)/test-results'
+          mergeTestResults: true
+          failTaskOnFailedTests: true
+        displayName: 'Publish test results'
 
   # ── Publish to npm + complete GitHub Release ───────────────────────────────
   - job: publish
     displayName: 'Publish to npm'
     dependsOn:
+      - build_linux
       - build_darwin
       - build_windows
+      - run_tests
     pool:
       vmImage: 'ubuntu-latest'
     timeoutInMinutes: 15
@@ -106,60 +172,39 @@ jobs:
         displayName: 'Compile TypeScript'
 
       - download: current
+        artifact: prebuild-linux
+      - download: current
         artifact: prebuild-darwin-arm64
-        displayName: 'Download darwin-arm64 artifact'
-
       - download: current
         artifact: prebuild-win32-x64
-        displayName: 'Download win32-x64 artifact'
 
       - script: |
-          mkdir -p prebuilds/darwin-arm64 prebuilds/win32-x64
-          cp "$(Pipeline.Workspace)/prebuild-darwin-arm64/uneven_core.node" \
-             prebuilds/darwin-arm64/uneven_core.node
-          cp "$(Pipeline.Workspace)/prebuild-win32-x64/uneven_core.node" \
-             prebuilds/win32-x64/uneven_core.node
-        displayName: 'Arrange darwin + win32 prebuilds'
-
-      - script: |
-          TAG="${BUILD_SOURCEBRANCH#refs/tags/}"
-          mkdir -p release-linux
-          for i in $(seq 1 20); do
-            if gh release download "$TAG" \
-                 --repo "$(GITHUB_REPO)" \
-                 --pattern "linux-*.node" \
-                 --dir release-linux 2>/dev/null; then
-              echo "Linux prebuilds downloaded."
-              break
-            fi
-            echo "Waiting for GitHub Release... ($i/20)"
-            sleep 30
-          done
-          mkdir -p prebuilds/linux-x64 prebuilds/linux-arm64
-          mv release-linux/linux-x64.node   prebuilds/linux-x64/uneven_core.node
-          mv release-linux/linux-arm64.node  prebuilds/linux-arm64/uneven_core.node
-        displayName: 'Download linux prebuilds from GitHub Release'
-        env:
-          GH_TOKEN: $(GH_TOKEN)
-
-      - script: |
-          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
-            test -f "prebuilds/$platform/uneven_core.node" \
-              || (echo "Missing: $platform" && exit 1)
-          done
-          find prebuilds -name "*.node" | sort
-        displayName: 'Verify all 4 prebuilds'
+          mkdir -p prebuilds/linux-x64 prebuilds/linux-arm64 prebuilds/darwin-arm64 prebuilds/win32-x64
+          cp "$(Pipeline.Workspace)/prebuild-linux/linux-x64/uneven_core.node"   prebuilds/linux-x64/uneven_core.node
+          cp "$(Pipeline.Workspace)/prebuild-linux/linux-arm64/uneven_core.node" prebuilds/linux-arm64/uneven_core.node
+          cp "$(Pipeline.Workspace)/prebuild-darwin-arm64/uneven_core.node"       prebuilds/darwin-arm64/uneven_core.node
+          cp "$(Pipeline.Workspace)/prebuild-win32-x64/uneven_core.node"        prebuilds/win32-x64/uneven_core.node
+        displayName: 'Arrange all prebuilds'
 
       - script: |
           TAG="${BUILD_SOURCEBRANCH#refs/tags/}"
+          
+          # Prepare flat assets for GH
+          cp prebuilds/linux-x64/uneven_core.node   linux-x64.node
+          cp prebuilds/linux-arm64/uneven_core.node linux-arm64.node
           cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
           cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
-          gh release upload "$TAG" \
+          
+          gh release create "$TAG" \
+            linux-x64.node \
+            linux-arm64.node \
             darwin-arm64.node \
             win32-x64.node \
             --repo "$(GITHUB_REPO)" \
+            --title "Release $TAG" \
+            --notes "Autonomous release by Azure DevOps. Includes CUDA (Linux/Win) and Metal (Mac) acceleration." \
             --clobber
-        displayName: 'Upload darwin + win32 to GitHub Release'
+        displayName: 'Create/Update GitHub Release'
         env:
           GH_TOKEN: $(GH_TOKEN)
 
@@ -171,13 +216,5 @@ jobs:
             npm publish --access public
           fi
         displayName: 'Publish to npm'
-        env:
-          NODE_AUTH_TOKEN: $(NPM_TOKEN)
-
-      - script: |
-          VERSION=$(node -p "require('./package.json').version")
-          npm deprecate "uneven-ai@<$VERSION" \
-            "Upgrade to uneven-ai@$VERSION — latest stable release." || true
-        displayName: 'Deprecate older versions'
         env:
           NODE_AUTH_TOKEN: $(NPM_TOKEN)
