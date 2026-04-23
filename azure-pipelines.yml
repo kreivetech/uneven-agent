@@ -32,32 +32,22 @@ variables:
     value: 'kreivesler/uneven'
 
 jobs:
-  # ── Build Linux (x64 with CUDA + arm64) ──────────────────────────────────
+  # ── Build Linux (x64 + arm64) ────────────────────────────────────────────
   - job: build_linux
-    displayName: 'Build Linux (x64 CUDA + arm64)'
+    displayName: 'Build Linux (x64 + arm64)'
     pool:
       vmImage: 'ubuntu-latest'
-    timeoutInMinutes: 40
+    timeoutInMinutes: 30
     steps:
       - checkout: self
-
-      - script: |
-          wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
-          sudo dpkg -i cuda-keyring_1.1-1_all.deb
-          sudo apt-get update
-          sudo apt-get install -y cuda-toolkit-12-2
-        displayName: 'Install CUDA Toolkit'
 
       - script: |
           rustup target add aarch64-unknown-linux-gnu
           sudo apt-get install -y gcc-aarch64-linux-gnu
         displayName: 'Setup cross-compile tools'
 
-      - script: cargo build --release -p uneven-core --features cuda
-        displayName: 'Build uneven-core (linux-x64, CUDA)'
-        env:
-          CUDA_PATH: /usr/local/cuda-12.2
-          LD_LIBRARY_PATH: /usr/local/cuda-12.2/lib64
+      - script: cargo build --release -p uneven-core
+        displayName: 'Build uneven-core (linux-x64, CPU)'
 
       - script: |
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
@@ -99,21 +89,24 @@ jobs:
         artifact: prebuild-darwin-arm64
         displayName: 'Upload darwin-arm64 artifact'
 
-  # ── Build win32-x64 (with CUDA) ──────────────────────────────────────────
+  # ── Build win32-x64 ────────────────────────────────────────────────────────
   - job: build_windows
     displayName: 'Build win32-x64'
     pool:
       vmImage: 'windows-latest'
-    timeoutInMinutes: 40
+    timeoutInMinutes: 30
     steps:
       - checkout: self
 
-      - script: cargo build --release -p uneven-core --features cuda
-        displayName: 'Build uneven-core (win32-x64, CUDA)'
+      - script: rustup target add x86_64-pc-windows-msvc
+        displayName: 'Add Rust target x86_64-pc-windows-msvc'
+
+      - script: cargo build --release -p uneven-core --target x86_64-pc-windows-msvc
+        displayName: 'Build uneven-core (win32-x64, CPU)'
 
       - powershell: |
           New-Item -ItemType Directory -Force -Path artifacts\win32-x64
-          Copy-Item target\release\uneven_core.dll artifacts\win32-x64\uneven_core.node
+          Copy-Item target\x86_64-pc-windows-msvc\release\uneven_core.dll artifacts\win32-x64\uneven_core.node
         displayName: 'Stage binary'
 
       - publish: artifacts\win32-x64\uneven_core.node
