@@ -34,3 +34,6 @@ export const externalInfer = jest.fn(async () => ({
   model: 'mock',
   provider: 'mock',
 }))
+export const interruptLocalInference = jest.fn(() => {})
+export const resetLocalInterrupt = jest.fn(() => {})
+export const getDeviceInfo = jest.fn(() => 'CPU')

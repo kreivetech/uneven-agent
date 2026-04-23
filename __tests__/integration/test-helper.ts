@@ -42,17 +42,28 @@ export class IntegrationTestHelper {
     return fs.existsSync(path.join(this.workspace, relPath))
   }
 
-  makeConfig() {
+  makeConfig(overrides: any = {}) {
     return {
       watch: {
         autoFix: true,
-        terminal: 'node --version'
+        terminal: 'node --version',
+        ...overrides.watch
       },
       knowledge: {
-        dirs: [this.workspace]
+        dirs: [this.workspace],
+        ...overrides.knowledge
+      },
+      security: {
+        ...overrides.security
+      },
+      brain: {
+        provider: 'local',
+        model: 'maria-standard',
+        ...overrides.brain
       },
       log: {
-        path: path.join(this.workspace, '.uneven/logs/test.md')
+        path: path.join(this.workspace, '.uneven/logs/test.md'),
+        ...overrides.log
       }
     } as any
   }

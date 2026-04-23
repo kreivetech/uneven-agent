@@ -98,9 +98,9 @@ export class KnowledgeRetriever {
 
       // Pair documents with scores, filter and sort
       const pairs = raw.documents
-        .map((doc, i) => ({ content: doc, score: raw.scores?.[i] ?? 0 }))
-        .filter(p => p.score >= MIN_SIMILARITY_THRESHOLD)
-        .sort((a, b) => b.score - a.score)
+        .map((doc: string, i: number) => ({ content: doc, score: raw.scores?.[i] ?? 0 }))
+        .filter((p: { score: number }) => p.score >= MIN_SIMILARITY_THRESHOLD)
+        .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
 
       if (pairs.length === 0) {
         this.logger.debug(
@@ -115,7 +115,7 @@ export class KnowledgeRetriever {
       // field returned by the Rust side. Since the current retrievalSearch
       // returns raw content strings we extract any "// source: <path>" marker
       // or fall back to "unknown".
-      const chunks: RetrievedChunk[] = pairs.map(p => ({
+      const chunks: RetrievedChunk[] = pairs.map((p: { content: string, score: number }) => ({
         content: p.content,
         source: extractSource(p.content),
         score: p.score,

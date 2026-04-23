@@ -1,4 +1,22 @@
-export * from './adapters/bridge.js'
+export { 
+  interruptLocalInference, 
+  resetLocalInterrupt, 
+  getNativeVersion, 
+  isNativeAvailable,
+  initNativeEngine,
+  initLlmEngine,
+  unloadLocalModel,
+  llmEmbed,
+  llmBatchEmbed,
+  llmInfer,
+  llmInferStream,
+  externalInfer,
+  getDeviceInfo,
+  retrievalSearch,
+  storeDocument,
+  storeDocumentsBatch,
+  flushVectorStore
+} from './adapters/bridge.js'
 export * from './adapters/providers/index.js'
 export * from './io/file-watcher.js'
 export * from './io/process-watcher.js'
