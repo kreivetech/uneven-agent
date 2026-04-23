@@ -188,14 +188,18 @@ jobs:
           cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
           cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
           
+          # Attempt to create release, if it exists upload instead
           gh release create "$TAG" \
+            --repo "$(GITHUB_REPO)" \
+            --title "Release $TAG" \
+            --notes "Autonomous release by Azure DevOps. Includes CUDA (Linux/Win) and Metal (Mac) acceleration." || true
+
+          gh release upload "$TAG" \
             linux-x64.node \
             linux-arm64.node \
             darwin-arm64.node \
             win32-x64.node \
             --repo "$(GITHUB_REPO)" \
-            --title "Release $TAG" \
-            --notes "Autonomous release by Azure DevOps. Includes CUDA (Linux/Win) and Metal (Mac) acceleration." \
             --clobber
         displayName: 'Create/Update GitHub Release'
         env:
