@@ -206,6 +206,7 @@ jobs:
           GH_TOKEN: $(GH_TOKEN)
 
       - script: |
+          echo "//registry.npmjs.org/:_authToken=$(NPM_TOKEN)" > .npmrc
           VERSION=$(node -p "require('./package.json').version")
           if npm view "uneven-ai@$VERSION" version 2>/dev/null | grep -qF "$VERSION"; then
             echo "uneven-ai@$VERSION is already published — skipping."
@@ -213,5 +214,3 @@ jobs:
             npm publish --access public
           fi
         displayName: 'Publish to npm'
-        env:
-          NODE_AUTH_TOKEN: $(NPM_TOKEN)
