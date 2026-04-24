@@ -5,6 +5,19 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-04-24
+
+### Fixed
+
+- **Engine Initialization**: Resolved a naming convention mismatch where `maxTokens` (camelCase) from the TypeScript configuration was not being correctly mapped to `max_tokens` (snake_case) expected by the native Rust engine.
+- **Native Bridge**: Updated the bridge to ensure all configuration fields are correctly transformed before being passed to the native core, preventing initialization failures.
+
+## [1.1.1] - 2026-04-24
+
+### Fixed
+
+- **Naming Conventions**: Stabilized internal naming conventions between TypeScript and Rust layers.
+
 ## [1.1.0] - 2026-04-20
 
 ### Added
