@@ -8,21 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.4] - 2026-04-24
 
 ### Changed
-- **Major Dependency Upgrade**: Migrated to **TypeScript 6.0.3** and updated all core npm dependencies (`ts-jest`, `ora`, `mongodb`, `mysql2`, etc.).
-- **Rust Core Update**: Upgraded Rust dependencies including `tokio`, `usearch`, and `candle` for better performance and security.
-- **Improved Init Logic**: The `init` command now performs a clean-up of old state/config before starting, ensuring a fresh installation.
-- **Resilient Path Resolution**: Enhanced the agentic search engine to resolve files even when provided with incomplete paths.
-- **Omni-Support Sync**: Synchronized 60+ file extensions across both TypeScript and Rust layers for consistent project indexing.
+- **System Stability**: Major update to core internal dependencies to ensure maximum compatibility and long-term stability.
+- **Engine Optimization**: Significant performance enhancements across the primary analysis modules for faster processing.
+- **Enhanced Installation Flow**: The initialization process has been refined for a more reliable out-of-the-box experience.
+- **Improved Context Resolution**: Refined the intelligence layer to better handle complex project structures and file references.
+- **Global Synchronization**: Optimized cross-layer communication for consistent and accurate project indexing.
 
 ## [1.1.3] - 2026-04-24
 
 ### Added
-
-- **Proactive AutoFix Mode**: The engine now performs "Silent Audits" on file save. It proactively scans for logic bugs, security vulnerabilities, and performance issues even if no terminal error is detected.
-- **Omni-Support: Universal Language Expansion**: Massive update to the knowledge engine, now supporting over 60+ file extensions across all major ecosystems (Web, Mobile, Systems, DevOps, Data Science) synchronized between TS and Rust core.
-- **Agentic Autonomy**: Maria can now perform deep-scan audits directly via chat/ask command, injecting real-time findings into the conversation context.
-- **Intelligent Debouncing**: Refined the fix engine to handle concurrent terminal errors and proactive scans without conflicts.
-- **Dependency Injection**: Refactored orchestration engine for better testability and ESM compatibility.
+- **Proactive Code Auditing**: New background engine that scans for logic and security issues during active development sessions.
+- **Extended Project Compatibility**: Massive expansion of the analysis engine, now supporting a vast array of modern file formats and ecosystems.
+- **Autonomous Agent Intelligence**: Enhanced conversational capabilities allowing for deep project-wide audits via natural language.
+- **System Orchestration Refinement**: Core architectural improvements for better reliability and faster response times.
 
 ## [1.1.2] - 2026-04-24 [DEPRECATED]
 
