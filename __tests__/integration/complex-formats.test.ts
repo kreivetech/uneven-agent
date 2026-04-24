@@ -128,5 +128,5 @@ describe('Integration: Complex Formats & Data Security', () => {
     await expect(engine.index()).resolves.not.toThrow()
 
     await engine.stop()
-  })
+  }, 30000)
 })

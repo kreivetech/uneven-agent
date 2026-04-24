@@ -18,7 +18,7 @@
 - **💬 Maria Shell** — Run `uneven-ai` to talk with **Maria**, your local senior agent. She understands your intent and dispatches commands automatically.
 - **🧠 Local Sovereignty** — Powered by **Maria**, our built-in offline brain. Choose between **Maria Standard** (Llama 3.2 — fast & light) or **Maria Pro** (Llama 4 Scout — high performance).
 - **⚡ Selective Knowledge Retrieval** — New **Knowledge Map Strategy** for massive projects. The AI identifies relevant files from a compact project map before reading content, reducing token costs by up to 90% and eliminating "context noise".
-- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.0.
+- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.1.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
 - **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
 - **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
@@ -158,7 +158,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.1.0
+  ◈  Uneven AI  v1.1.1
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)

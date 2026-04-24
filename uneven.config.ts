@@ -1,6 +1,6 @@
-import { Uneven AIConfig } from 'uneven-ai'
+import { UnevenConfig } from './types/index.js'
 
-const config: Uneven AIConfig = {
+const config: UnevenConfig = {
   brain: {
     provider: 'local',
     model: 'llama3.2',

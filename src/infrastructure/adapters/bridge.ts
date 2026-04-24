@@ -111,10 +111,45 @@ export function isNativeAvailable(): boolean {
   return nativeBinding !== null
 }
 
+/**
+ * Converts camelCase TypeScript config to snake_case Rust config.
+ * Rust's UnevenConfig expects snake_case for several fields.
+ */
+function toNativeConfig(config: any): any {
+  const native: any = {
+    brain: {
+      provider: config.brain?.provider,
+      model: config.brain?.model,
+      api_key: config.brain?.apiKey,
+      temperature: config.brain?.temperature,
+      max_tokens: config.brain?.maxTokens || config.brain?.max_tokens, // fallback
+      local: config.brain?.local ? {
+        threads: config.brain.local.threads,
+        gpu_layers: config.brain.local.gpuLayers,
+        unload_timeout: config.brain.local.unloadTimeout,
+      } : undefined
+    },
+    knowledge: {
+      dirs: config.knowledge?.dirs || [],
+      files: config.knowledge?.files || [],
+      urls: config.knowledge?.urls || [],
+      external_project: config.knowledge?.externalProject,
+    },
+    watch: {
+      terminal: config.watch?.terminal || 'npm run dev',
+      auto_fix: config.watch?.autoFix ?? true,
+      confirm_before_fix: config.watch?.confirmBeforeFix ?? false,
+      dirs: config.watch?.dirs || [],
+    }
+  }
+  return native
+}
+
 export async function initNativeEngine(config: object, threads: number = 4): Promise<void> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    await nativeBinding.initEngine(JSON.stringify(config), threads)
+    const nativeConfig = toNativeConfig(config)
+    await nativeBinding.initEngine(JSON.stringify(nativeConfig), threads)
   } catch (error) {
     throw new Error(`Failed to initialize native engine: ${error}`)
   }
@@ -214,7 +249,14 @@ export async function storeDocumentsBatch(
  */
 function safeParseNativeJson(raw: string, context: string): any {
   try {
-    return JSON.parse(raw)
+    const parsed = JSON.parse(raw)
+    // Map snake_case response to camelCase TS
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.tokens_used !== undefined) {
+        parsed.tokensUsed = parsed.tokens_used
+      }
+    }
+    return parsed
   } catch (parseError) {
     const preview = raw.length > 500 ? raw.slice(0, 500) + '...' : raw
     throw new Error(

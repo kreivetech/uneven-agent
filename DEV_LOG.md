@@ -4083,3 +4083,19 @@ Escalar o processo de release e garantir que todos os usuários (Linux, Mac, Win
 |---|---|---|
 | `feat` | `ci` | Centralize all builds (Linux/Mac/Win) in Azure DevOps with CUDA/Metal |
 | `feat` | `release` | Official v1.1.0 release trigger |
+
+## Sessão — 2026-04-24 · v1.1.1: Padronização de Nomenclatura (Camel vs Snake)
+Correção de uma inconsistência crítica entre o TypeScript (`camelCase`) e o Rust (`snake_case`). A Maria agora é "bilíngue" e mapeia automaticamente campos como `maxTokens` para `max_tokens` antes de enviar para o motor nativo.
+
+- **Bridge Mapping**: Implementado `toNativeConfig` no `bridge.ts` para converter o JSON de configuração.
+- **Resposta**: Mapeamento de `tokens_used` para `tokensUsed` na volta do Rust.
+- **Configuração**: Correção do `uneven.config.ts` do usuário para usar tipos oficiais.
+- **Testes**: Aumento de timeouts em testes de integração para evitar falhas por concorrência.
+- **Versionamento**: Lançamento da versão `1.1.1`.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `fix` | `bridge` | Implementação de mapeamento camelCase -> snake_case |
+| `fix` | `config` | Correção de tipagem no uneven.config.ts |
+| `test` | `timeout` | Estabilização de testes de integração |
+| `feat` | `release` | Bump para v1.1.1 Estável |
