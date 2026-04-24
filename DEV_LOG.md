@@ -4099,3 +4099,48 @@ Correção de uma inconsistência crítica entre o TypeScript (`camelCase`) e o 
 | `fix` | `config` | Correção de tipagem no uneven.config.ts |
 | `test` | `timeout` | Estabilização de testes de integração |
 | `feat` | `release` | Bump para v1.1.1 Estável |
+ 
+---
+
+## Sessão — 2026-04-24 · v1.1.2: Estabilização do Engine Nativo
+Foco na correção de mapeamentos de configuração e estabilidade da ponte NAPI.
+- **Config Fix**: Garantia de que `maxTokens` seja interpretado corretamente pelo motor Rust.
+- **Bridge**: Refinamento da captura de erros nativos para evitar panic em casos de configuração inválida.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `fix` | `native` | Correção final de mapeamento de tokens e memória |
+| `feat` | `release` | Lançamento da v1.1.2 |
+
+---
+
+## Sessão — 2026-04-24 · v1.1.3: Omni-Support & Autonomia Agêntica (Maria v2)
+Lançamento do motor de auditoria proativa e expansão universal de linguagens.
+- **Omni-Support**: Sincronização de 60+ extensões de arquivo entre TS e Rust Core (Vue, Svelte, Solidity, etc).
+- **Proactive AutoFix**: Implementação de auditorias silenciosas em background ao salvar arquivos.
+- **Agentic Autonomy**: Maria agora pode realizar scans profundos e identificar vulnerabilidades de forma autônoma via chat.
+- **ESM Testing**: Migração para `unstable_mockModule` para garantir estabilidade nos testes de integração.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `feat` | `core` | Suporte universal a 60+ extensões (Omni-Support) |
+| `feat` | `engine` | Implementação do Modo Proativo (Audit on Save) |
+| `feat` | `agent` | Autonomia de auditoria agêntica para Maria |
+| `docs` | `deprecate` | Depreciação oficial da v1.1.2 |
+
+---
+
+## Sessão — 2026-04-24 · v1.1.4: Modernização de Infraestrutura (TypeScript 6.0)
+Upgrade massivo de dependências e resiliência de instalação.
+- **TS Upgrade**: Migração completa para **TypeScript 6.0.3**.
+- **Rust Upgrade**: Atualização das crates `tokio`, `usearch` e `candle` para máxima performance.
+- **Clean Init**: Comando `init` agora limpa estados antigos automaticamente antes da instalação.
+- **Resilient Search**: Fallback inteligente para busca de arquivos mesmo com caminhos incompletos.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `feat` | `infra` | Upgrade para TypeScript 6.0.3 e dependências modernas |
+| `fix` | `init` | Limpeza automática de diretórios e arquivos antigos no setup |
+| `fix` | `ask` | Resolução resiliente de caminhos de arquivos para a agente |
+| `test` | `validation` | Validação completa de 366 testes TS e 35 testes Rust |
+| `feat` | `release` | Lançamento da v1.1.4 (Final Stable) |
