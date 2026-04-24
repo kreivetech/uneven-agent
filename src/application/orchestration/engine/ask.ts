@@ -1,4 +1,5 @@
 import * as fs from 'fs/promises'
+import * as fsSync from 'fs'
 import * as path from 'path'
 import {
   isNativeAvailable,
@@ -54,7 +55,17 @@ export async function doAsk(
 
       for (const relPath of relevantPaths) {
         try {
-          const absPath = path.resolve(ctx.projectRoot, relPath)
+          let absPath = path.resolve(ctx.projectRoot, relPath)
+
+          // Fallback: If LLM returned only filename, try to find it in the files map
+          if (!fsSync.existsSync(absPath)) {
+            const fullMap = filesMap.split('\n')
+            const found = fullMap.find(p => p.endsWith(relPath) || p.endsWith('/' + relPath))
+            if (found) {
+              absPath = path.resolve(ctx.projectRoot, found)
+            }
+          }
+
           const content = await fs.readFile(absPath, 'utf8')
           context += `**File: ${relPath}**\n\`\`\`\n${content}\n\`\`\`\n\n`
 
