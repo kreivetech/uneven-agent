@@ -4144,3 +4144,15 @@ Upgrade massivo de dependências e resiliência de instalação.
 | `fix` | `ask` | Resolução resiliente de caminhos de arquivos para a agente |
 | `test` | `validation` | Validação completa de 366 testes TS e 35 testes Rust |
 | `feat` | `release` | Lançamento da v1.1.4 (Final Stable) |
+
+---
+
+## Sessão — 2026-04-24 · v1.1.5: Hotfix de Setup (Safe Init)
+Reversão da lógica destrutiva de limpeza no comando `init` para evitar conflitos de permissão e falhas de instalação em ambientes restritos.
+- **Safe Init**: O comando agora preserva configurações e diretórios existentes, agindo apenas onde necessário.
+- **Permission Fix**: Eliminação de operações `fs.rm` que causavam bloqueios de I/O em alguns sistemas.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `fix` | `init` | Restauração de setup não-destrutivo e seguro |
+| `feat` | `release` | Hotfix v1.1.5 |

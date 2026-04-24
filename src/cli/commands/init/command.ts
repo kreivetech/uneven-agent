@@ -48,23 +48,11 @@ export async function initCommand(): Promise<void> {
   console.log()
 
   const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
-  
-  // 1. Pre-init Cleanup (as requested by user)
-  // We remove existing state/logs but keep models to avoid 1.4GB redownload
-  try {
-    await fs.rm('.uneven/cache', { recursive: true, force: true })
-    await fs.rm('.uneven/logs', { recursive: true, force: true })
-    await fs.rm('.uneven/index-state.json', { force: true })
-    await fs.rm('.uneven/config.json', { force: true })
-    await fs.rm('.uneven/vectors.json', { force: true })
-    await fs.rm('uneven-reports', { recursive: true, force: true })
-  } catch { /* ignore */ }
-
   await fs.mkdir('.uneven/cache', { recursive: true })
   await fs.mkdir('.uneven/models', { recursive: true })
   await fs.mkdir('.uneven/logs', { recursive: true })
   await fs.mkdir('uneven-reports', { recursive: true })
-  spinner.succeed(t.crystal('Workspace prepared') + t.dim('  (Cleaned and ready)'))
+  spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
   section('Which brain should power Uneven?')
   const providers = [
@@ -93,12 +81,13 @@ export async function initCommand(): Promise<void> {
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
 
   const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
-  try {
-    await fs.rm(newConfigPath, { force: true })
-  } catch { /* ignore */ }
   
-  await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers))
-  ok('uneven.config.ts created')
+  if (!(await fileExists(newConfigPath))) {
+    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers))
+    ok('uneven.config.ts created')
+  } else {
+    info('uneven.config.ts already exists — skipping creation')
+  }
 
   await saveConfig({
     brain: {

@@ -5,6 +5,11 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.5] - 2026-04-24
+
+### Fixed
+- **Setup Reliability**: Restored safe workspace initialization logic to prevent file permission conflicts during setup.
+
 ## [1.1.4] - 2026-04-24
 
 ### Changed
@@ -149,7 +154,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **README**: update architecture section reference from `v0.12.6` to `v1.0.0`
-- **package-lock.json**: regenerated to reflect current version (was stale at `0.12.6`)
+- **package-lock.json**: regenerated| `feat` | `release` | Lançamento da v1.1.4 (Final Stable) |
+
+---
+
+## Sessão — 2026-04-24 · v1.1.5: Hotfix de Setup (Safe Init)
+Reversão da lógica destrutiva de limpeza no comando `init` para evitar conflitos de permissão e falhas de instalação em ambientes restritos.
+- **Safe Init**: O comando agora preserva configurações e diretórios existentes, agindo apenas onde necessário.
+- **Permission Fix**: Eliminação de operações `fs.rm` que causavam bloqueios de I/O em alguns sistemas.
+
+| Tipo | Atividade | Descrição |
+| :--- | :--- | :--- |
+| `fix` | `init` | Restauração de setup não-destrutivo e seguro |
+| `feat` | `release` | Hotfix v1.1.5 |
+at `0.12.6`)
 
 ## [1.0.3] - 2026-04-15
 
