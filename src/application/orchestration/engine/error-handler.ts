@@ -2,6 +2,7 @@ import * as path from 'path'
 import * as fs from 'fs/promises'
 import type { FixEngine, FixSuggestion } from '../../development/fix/index.js'
 import type { PendingDiff } from '../../../domain/entities/session/index.js'
+import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 import type { EngineCtx } from './context.js'
 
 export function handleErrorFix(
@@ -45,6 +46,62 @@ export function handleErrorFix(
   next.finally(() => {
     if (ctx.fileFixQueue.get(fileKey) === next) ctx.fileFixQueue.delete(fileKey)
   })
+}
+
+/**
+ * Handle proactive fixes triggered by file changes (without explicit terminal errors).
+ */
+export function handleProactiveFix(
+  ctx: EngineCtx,
+  filePath: string,
+  fixEngine: FixEngine,
+  confirmBeforeFix: boolean,
+): void {
+  const fixKey = `proactive:${filePath}`
+  const fileKey = filePath
+
+  // Prevent spamming analysis for the same file if already active
+  if (ctx.activeFixes.has(fixKey)) return
+  
+  // Debounce: wait 1.5s after the last save to avoid scanning while typing/saving fast
+  const existingTimer = ctx.debounceTimers.get(fixKey)
+  if (existingTimer) clearTimeout(existingTimer)
+
+  const timer = setTimeout(async () => {
+    ctx.debounceTimers.delete(fixKey)
+    
+    // If there's an active terminal error fix for this file, skip proactive scan
+    if (ctx.activeFixes.has(fileKey)) {
+      ctx.logger.debug(`Proactive: skipping scan for ${filePath} because a terminal fix is active.`)
+      return
+    }
+
+    ctx.activeFixes.add(fixKey)
+    try {
+      const virtualError: ParsedError = {
+        type: 'proactive-scan',
+        severity: 'info',
+        code: 'SCAN',
+        message: 'Proactive quality and bug scan requested on file save.',
+        file: filePath,
+        line: 0,
+        column: 0,
+        context: [],
+        fullOutput: 'PROACTIVE_SCAN_TRIGGERED'
+      }
+
+      ctx.logger.debug(`Proactive: analyzing ${path.basename(filePath)} for bugs/improvements...`)
+      
+      // We ALWAYS force confirmation for proactive fixes to avoid unwanted changes
+      await runFixForError(ctx, virtualError, fixKey, fixEngine, true)
+    } catch (err) {
+      ctx.logger.debug(`Proactive: scan failed for ${filePath}: ${err}`)
+    } finally {
+      ctx.activeFixes.delete(fixKey)
+    }
+  }, 1500) // 1.5s debounce for proactive scans
+
+  ctx.debounceTimers.set(fixKey, timer)
 }
 
 export async function runFixForError(

@@ -10,6 +10,8 @@ import {
 } from '../../../infrastructure/adapters/bridge.js'
 import { ExternalProviders } from '../../../infrastructure/adapters/providers/index.js'
 import { resetUnloadTimer } from './lifecycle.js'
+import { FixEngine } from '../../development/fix/index.js'
+import { KnowledgeRetriever } from '../knowledge-retriever.js'
 import type { EngineCtx } from './context.js'
 
 /**
@@ -24,6 +26,7 @@ export async function doAsk(
   question: string,
   onToken?: (token: string) => void,
   history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
+  fixEngineOverride?: FixEngine,
 ): Promise<string> {
   if (!ctx.initialized) throw new Error('Uneven not initialized')
 
@@ -43,14 +46,41 @@ export async function doAsk(
 
     // 3. Phase 2: Context Assembly (Read files)
     let context = '## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n'
+    const isAuditRequest = /audit|scan|scanear|analis|bug|error|erro|corrig|fix/i.test(question)
+
     if (relevantPaths.length > 0) {
+      const retriever = new KnowledgeRetriever(ctx.logger)
+      const fixEngine = fixEngineOverride ?? new FixEngine(ctx.logger, ctx.projectRoot, retriever)
+
       for (const relPath of relevantPaths) {
         try {
           const absPath = path.resolve(ctx.projectRoot, relPath)
           const content = await fs.readFile(absPath, 'utf8')
           context += `**File: ${relPath}**\n\`\`\`\n${content}\n\`\`\`\n\n`
+
+          // Agentic Autonomy: If it's an audit request, run a proactive scan too
+          if (isAuditRequest) {
+            const virtualError = {
+              type: 'proactive-scan',
+              severity: 'info',
+              code: 'SCAN',
+              message: 'Agentic audit request.',
+              file: absPath,
+              line: 0,
+              column: 0,
+              context: [],
+              fullOutput: 'AGENTIC_AUDIT_TRIGGERED'
+            }
+            const suggestion = await fixEngine.suggestFix(virtualError as any)
+            if (suggestion && suggestion.confidence > 0.6) {
+              context += `**[MARIA AUDIT FINDING for ${relPath}]**\n`
+              context += `ISSUE: ${suggestion.explanation}\n`
+              context += `PROPOSED_FIX: ${suggestion.suggestedFix}\n`
+              context += `CODE_CHANGE:\n${suggestion.afterCode}\n\n`
+            }
+          }
         } catch (e) {
-          ctx.logger.warning(`Failed to read relevant file ${relPath}: ${e}`)
+          ctx.logger.warning(`Failed to read or audit relevant file ${relPath}: ${e}`)
         }
       }
     } else {

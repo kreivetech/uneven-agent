@@ -20,7 +20,11 @@ fn supported_extensions() -> &'static HashSet<&'static str> {
     SUPPORTED_EXTENSIONS.get_or_init(|| {
         [
             "rs", "ts", "tsx", "js", "jsx", "py", "go", "java",
-            "cpp", "c", "md", "txt", "json", "yaml", "yml", "toml",
+            "cpp", "c", "h", "hpp", "cc", "cxx", "md", "txt", "json", "yaml", "yml", "toml",
+            "rb", "php", "cs", "dart", "swift", "kt", "kts", "scala", "sh", "bash", "zsh",
+            "vue", "svelte", "astro", "css", "scss", "less", "html", "htm", "sql", "graphql", "gql",
+            "sol", "zig", "lua", "rb", "pl", "pm", "ex", "exs", "erl", "hs", "jl", "r", "f90", "f95",
+            "dockerfile", "tf", "tfvars", "hcl", "proto", "thrift", "xml", "csv", "log",
         ]
         .into_iter()
         .collect()

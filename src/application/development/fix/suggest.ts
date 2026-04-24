@@ -1,3 +1,5 @@
+import * as fs from 'fs/promises'
+import * as path from 'path'
 import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parser/index.js'
 import type { RetrievalContext } from '../../orchestration/knowledge-retriever.js'
@@ -35,9 +37,14 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
   }
 
   let suggestion: FixSuggestion | null = null
-  if (error.type === 'compiler')     suggestion = suggestCompilerFix(error)
-  else if (error.type === 'runtime') suggestion = suggestRuntimeFix(error)
-  else if (error.type === 'linter')  suggestion = suggestLinterFix(error)
+  const errorType = error.type as string
+
+  if (errorType === 'compiler')      suggestion = suggestCompilerFix(error)
+  else if (errorType === 'runtime') suggestion = suggestRuntimeFix(error)
+  else if (errorType === 'linter')  suggestion = suggestLinterFix(error)
+  else if (errorType === 'proactive-scan') {
+    suggestion = await suggestProactiveScan(ctx, error)
+  }
 
   if (suggestion) {
     suggestion.afterCode = ctx.safetyGuard.sanitizeResponse(suggestion.afterCode)
@@ -45,6 +52,66 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
   }
 
   return suggestion
+}
+
+/**
+ * Special handling for proactive code analysis on file save.
+ * It asks the LLM to find bugs, logic errors, or style violations.
+ */
+async function suggestProactiveScan(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
+  if (!error.file) return null
+
+  // Read the file to analyze its content
+  const content = await fs.readFile(error.file, 'utf-8').catch(() => '')
+  if (!content.trim()) return null
+
+  const prompt = `You are a Senior Software Engineer and Security Auditor. 
+Analyze the following code for:
+1. Logical bugs or edge cases not handled.
+2. Performance bottlenecks or memory leaks.
+3. Security vulnerabilities (SQLi, XSS, etc.).
+4. Style or consistency issues with modern best practices.
+
+### CODE TO ANALYZE (${path.basename(error.file)}):
+\`\`\`
+${content.slice(0, 4000)}
+\`\`\`
+
+### INSTRUCTIONS:
+- If you find NO issues, respond exactly with: NO_ISSUES_FOUND.
+- If you find a potential issue, respond in this exact format (no extra text):
+EXPLANATION: <one sentence describing the issue found>
+FIX: <specific change required>
+AFTER_CODE: <the corrected version of the affected code block>
+CONFIDENCE: <number between 0.0 and 1.0>`
+
+  try {
+    const response = await llmInfer(prompt, 512)
+    const text = response.content.trim()
+
+    if (text.includes('NO_ISSUES_FOUND')) {
+      return null
+    }
+
+    const explanation = extractField(text, 'EXPLANATION') ?? ''
+    const suggestedFix = extractField(text, 'FIX') ?? ''
+    const afterCode = extractField(text, 'AFTER_CODE') ?? ''
+    const confidence = parseFloat(extractField(text, 'CONFIDENCE') ?? '0.0')
+
+    if (!explanation || !suggestedFix) return null
+
+    return {
+      error,
+      explanation,
+      suggestedFix,
+      beforeCode: '', // Not used for proactive scan
+      afterCode,
+      confidence: isNaN(confidence) ? 0.7 : confidence,
+    }
+  } catch (err) {
+    ctx.logger.debug(`Proactive: LLM analysis failed: ${err}`)
+    return null
+  }
 }
 
 async function suggestRAFFix(

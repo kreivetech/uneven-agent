@@ -51,14 +51,32 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     }))
 
     const watchDirs = ctx.config.knowledge?.dirs?.length ? ctx.config.knowledge.dirs : [process.cwd()]
+    const { SUPPORTED_EXTENSIONS } = await import('./context.js')
+    
     const fileWatcher = new FileWatcher(
-      { paths: watchDirs, extensions: ['.ts', '.js', '.tsx', '.jsx', '.py', '.go', '.rs', '.md'] },
+      { 
+        paths: watchDirs, 
+        extensions: Array.from(SUPPORTED_EXTENSIONS) 
+      },
       ctx.logger,
     )
+
+    const retriever = new KnowledgeRetriever(ctx.logger)
+    const fixEngine = new FixEngine(ctx.logger, ctx.projectRoot, retriever, {
+      acquire: (name: string) => ctx.session.acquireLock(name),
+      release: (lockId: string) => ctx.session.releaseLock(lockId),
+    })
+
+    const { handleProactiveFix } = await import('./error-handler.js')
 
     fileWatcher.on('change', (filePath: string) => {
       ctx.logger.info(`FileWatcher: change detected — ${filePath}`)
       ctx.emitEvent('file-changed', { path: filePath })
+      
+      if (autoFix) {
+        // Trigger proactive analysis on save
+        handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
+      }
     })
     fileWatcher.on('add', (filePath: string) => {
       ctx.logger.debug(`FileWatcher: new file — ${filePath}`)
@@ -70,12 +88,6 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     })
 
     await fileWatcher.start()
-
-    const retriever = new KnowledgeRetriever(ctx.logger)
-    const fixEngine = new FixEngine(ctx.logger, ctx.projectRoot, retriever, {
-      acquire: (name: string) => ctx.session.acquireLock(name),
-      release: (lockId: string) => ctx.session.releaseLock(lockId),
-    })
 
     let errorCount = 0
     let stoppedCount = 0

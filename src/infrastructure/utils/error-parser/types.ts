@@ -1,5 +1,5 @@
 export interface ParsedError {
-  type: 'compiler' | 'runtime' | 'linter' | 'test' | 'unknown'
+  type: 'compiler' | 'runtime' | 'linter' | 'test' | 'proactive-scan' | 'unknown'
   severity: 'error' | 'warning' | 'info'
   file: string
   line: number

@@ -13,11 +13,23 @@ export const IGNORED_DIRS = new Set([
 ])
 
 export const SUPPORTED_EXTENSIONS = new Set([
-  '.ts', '.tsx', '.js', '.jsx',
-  '.json', '.md', '.txt', '.yaml', '.yml',
-  '.rs', '.py', '.go', '.java', '.cpp', '.c', '.toml',
+  // Web & Frontend (Frameworks: React, Vue, Svelte, Astro, etc.)
+  '.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte', '.astro', '.html', '.css', '.scss', '.sass', '.less', '.pcss', '.styl',
+  '.json', '.md', '.txt', '.yaml', '.yml', '.sql', '.xml', '.svg', '.graphql', '.gql',
+  // Templating
+  '.pug', '.jade', '.twig', '.hbs', '.ejs', '.liquid',
+  // Backend & Systems (Rust, Go, C++, Java, C#, PHP, Ruby, etc.)
+  '.rs', '.py', '.pyi', '.go', '.java', '.kt', '.kts', '.swift', '.m', '.h', '.cpp', '.c', '.cc', '.hh', '.hpp',
+  '.cs', '.lua', '.php', '.rb', '.ex', '.exs', '.erl', '.hrl', '.fs', '.nim', '.zig', '.sol',
+  // Functional Programming
+  '.scala', '.sc', '.groovy', '.clj', '.cljs', '.cljc', '.edn', '.hs', '.lhs', '.ml', '.mli', '.pl', '.pro', '.lisp', '.scm', '.cl', '.el',
+  // Data Science, AI & Analysis
+  '.r', '.jl', '.ipynb', '.f', '.f90', '.f95',
+  // Infrastructure, DevOps & Config
+  '.toml', '.prisma', '.proto', '.dockerfile', '.dockerignore', '.tf', '.tfvars', '.hcl', '.ini', '.conf', '.editorconfig', '.env.example',
+  '.sh', '.bash', '.zsh', '.cbl', '.cob', '.asm', '.s', '.v', '.vhdl',
+  // Documents & Data
   '.xls', '.xlsx', '.csv', '.docx', '.pdf',
-  '.cbl', '.cob', '.asm', '.s',
 ])
 
 export const IGNORED_EXTENSIONS = new Set(['.env', '.pem', '.key', '.crt', '.pfx', '.db-shm', '.db-wal'])
