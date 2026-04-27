@@ -415,6 +415,31 @@ chama uma função importada que recebe `this` tipado como `FixCtx` (interface e
 
 ---
 
+## Sessão — 2026-04-27 · Cobertura Total de Parsers de Runtime e Heurísticas Universais (v1.1.6)
+
+### Contexto
+O Uneven AI v1.1.5 estava muito focado em erros de *compilação* (via TypeScript e Rust), mas deixava escapar logs críticos lançados em *tempo de execução* (ex: stack traces do V8 Node.js, e panics de Rust/Go). Além disso, as linguagens legadas (Cobol e Assembly) possuíam parsers de detecção, mas não ativavam sugestões proativas (heurísticas) e sempre devolviam o fallback padrão.
+
+### Resoluções aplicadas:
+1. **Node.js (JavaScript/TypeScript Runtime):** 
+   - Criamos a função `parseNodeErrors()` em `parsers-dynamic.ts` para ler cabeçalhos `Error:` ou `Exception:` seguidos por frames de stack trace `at ` do V8.
+   - Filtramos intencionalmente caminhos internos (`node:internal`) para focar no arquivo real do usuário.
+   - Em `patterns-runtime.ts`, criamos `suggestNodeFix()` focado em dar dicas certeiras e pontuais para `TypeError` (ex: `is not a function`, `Cannot read properties of undefined`), `ReferenceError` e `SyntaxError`.
+   - O pré-scanner de despachos do `index.ts` passou a contar com o `hasNode` para acionar a rota dinamicamente.
+2. **Rust e Go (Runtime Panics):**
+   - Expandimos o rígido controle de `parseRustErrors` para permitir captar o log `thread '...' panicked at '...'`. O erro é corretamente marcado como `type: 'runtime'`.
+   - `parseGoErrors` foi ampliado para cobrir `panic: ...` seguido da stack de `goroutine`, também extraindo o arquivo e marcando como `runtime`.
+3. **Cobol & Assembly:**
+   - Preenchemos as lacunas de heurística criando as funções `suggestCobolFix` e `suggestAssemblyFix` em `patterns-compiled.ts`.
+   - Injetamos as diretivas de roteamento na função centralizadora `suggestCompilerFix()` no arquivo `suggest.ts`, usando as flags de ID corretas (`COBOL_ERR` e `ASM_ERR`).
+4. **Verificação da Arquitetura Limpa:** 
+   - Ao executar o build geral de TypeScript e Rust native, tudo fluiu sem quebra de assinaturas, provando o acerto da nossa refatoração recente da Clean Architecture.
+
+### Commits
+*(Sendo commitado nesta sessão)*
+
+---
+
 ## Sessão — 2026-04-27 · AutoFix Interativo, Gatilho de SAVE e Heurísticas Python (v1.1.5)
 
 ### Contexto

@@ -6,7 +6,7 @@ import type { RetrievalContext } from '../../orchestration/knowledge-retriever.j
 import { llmInfer, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
-import { suggestTypeScriptFix, suggestRustFix, suggestGoFix } from './patterns-compiled.js'
+import { suggestTypeScriptFix, suggestRustFix, suggestGoFix, suggestCobolFix, suggestAssemblyFix } from './patterns-compiled.js'
 import { suggestJavaFix, suggestPHPFix, suggestRubyFix, suggestRuntimeFix, suggestLinterFix } from './patterns-runtime.js'
 
 export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
@@ -296,5 +296,7 @@ function suggestCompilerFix(error: ParsedError): FixSuggestion | null {
   if (error.code.startsWith('JAVA')) return suggestJavaFix(error)
   if (error.code === 'PHP_SYNTAX') return suggestPHPFix(error)
   if (error.code === 'SyntaxError') return suggestRubyFix(error)
+  if (error.code === 'COBOL_ERR') return suggestCobolFix(error)
+  if (error.code === 'ASM_ERR') return suggestAssemblyFix(error)
   return null
 }

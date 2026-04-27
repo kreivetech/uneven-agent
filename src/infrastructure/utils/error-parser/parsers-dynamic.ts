@@ -205,3 +205,58 @@ export function parseGenericErrors(lines: string[]): ParsedError[] {
 
   return errors
 }
+
+export function parseNodeErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    
+    // Check for V8 Error header (e.g. TypeError: message)
+    const errMatch = line.match(/^([A-Za-z0-9_.]*(?:Error|Exception)):\s*(.*)$/)
+    if (errMatch && i + 1 < lines.length && lines[i + 1].trim().startsWith('at ')) {
+      const exceptionType = errMatch[1]
+      const exMessage = errMatch[2]
+
+      let file = 'unknown'
+      let lineNum = 0
+      let colNum = 0
+      let contextStart = i
+
+      // Find the first relevant 'at' frame that has a file path
+      for (let j = 1; j <= 5 && (i + j) < lines.length; j++) {
+        const frameLine = lines[i + j]
+        if (!frameLine.trim().startsWith('at ')) continue
+
+        // e.g. "    at foo (/path/to/file.js:10:5)" or "    at /path/to/file.js:10:5"
+        const frameMatch = frameLine.match(/\(?((?:\/|[A-Za-z]:\\)[^:\n]+):(\d+):(\d+)\)?/) || frameLine.match(/\(?([^:\n]+):(\d+):(\d+)\)?/)
+        
+        if (frameMatch && !frameMatch[1].includes('node:internal')) {
+          file = frameMatch[1]
+          lineNum = parseInt(frameMatch[2])
+          colNum = parseInt(frameMatch[3])
+          break
+        }
+      }
+
+      errors.push({
+        type: 'runtime',
+        severity: 'error',
+        file,
+        line: lineNum,
+        column: colNum,
+        message: exMessage.trim() || exceptionType,
+        code: exceptionType,
+        context: getContext(lines, contextStart),
+        fullOutput: lines.slice(i, i + 6).join('\n'),
+      })
+
+      // Skip the rest of the stack trace
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith('at ')) {
+        i++
+      }
+    }
+  }
+
+  return errors
+}

@@ -39,8 +39,24 @@ export function parseRustErrors(lines: string[]): ParsedError[] {
     const line = lines[i]
     if (line.length > MAX_LINE_LENGTH) continue
 
-    // Rigid check for Rust error line
-    if (!line.startsWith('error') && !line.startsWith('warning')) continue
+    // Rigid check for Rust error line or panic
+    if (!line.startsWith('error') && !line.startsWith('warning') && !line.includes('panicked at')) continue
+
+    const panicMatch = line.match(/thread '.*' panicked at '(.*)', (.*):(\d+):(\d+)/)
+    if (panicMatch) {
+      errors.push({
+        type: 'runtime',
+        severity: 'error',
+        file: panicMatch[2],
+        line: parseInt(panicMatch[3]),
+        column: parseInt(panicMatch[4]),
+        message: panicMatch[1].trim(),
+        code: 'Panic',
+        context: getContext(lines, i),
+        fullOutput: line,
+      })
+      continue
+    }
 
     const match = line.match(/^(?:error|warning)(?:\[(E\d+)\])?:\s*(.*)$/)
     if (!match) continue
@@ -87,7 +103,37 @@ export function parseGoErrors(lines: string[]): ParsedError[] {
     const line = lines[i]
     if (line.length > MAX_LINE_LENGTH) continue
 
-    // Anchored regex for Go errors (filename.go:line:col: message)
+    // Check for runtime panics in Go
+    if (line.startsWith('panic: ')) {
+      let file = 'unknown', lineNum = 0
+      const message = line.replace('panic: ', '').trim()
+      
+      // Look ahead for the goroutine stack trace file path
+      for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
+        const traceLine = lines[j]
+        const traceMatch = traceLine.match(/\t([^:\n]+):(\d+)/)
+        if (traceMatch && !traceMatch[1].includes('runtime/')) {
+          file = traceMatch[1]
+          lineNum = parseInt(traceMatch[2])
+          break
+        }
+      }
+
+      errors.push({
+        type: 'runtime',
+        severity: 'error',
+        file,
+        line: lineNum,
+        column: 0,
+        message,
+        code: 'Panic',
+        context: getContext(lines, i),
+        fullOutput: lines.slice(i, i + 4).join('\n'),
+      })
+      continue
+    }
+
+    // Anchored regex for Go compilation errors (filename.go:line:col: message)
     const match = line.match(/^([^:\n]+\.go):(\d+):(\d+):\s*(.*)$/)
     if (!match) continue
 
