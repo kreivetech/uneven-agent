@@ -163,3 +163,47 @@ export function suggestAssemblyFix(error: ParsedError): FixSuggestion | null {
   }
   return null
 }
+
+export function suggestSvelteFix(error: ParsedError): FixSuggestion | null {
+  return {
+    error,
+    explanation: `Svelte: Error during compilation — ${error.message}`,
+    suggestedFix: `Check Svelte specific syntax: unclosed {#if} blocks, invalid $: reactive statements, or unclosed HTML tags`,
+    beforeCode: error.context.join('\n'),
+    afterCode: `<!-- Fix Svelte template syntax -->`,
+    confidence: 0.6,
+  }
+}
+
+export function suggestVueFix(error: ParsedError): FixSuggestion | null {
+  return {
+    error,
+    explanation: `Vue: Error during compilation — ${error.message}`,
+    suggestedFix: `Check Vue specific syntax: unclosed <template> tags, invalid v-bind/v-on directives, or Setup script errors`,
+    beforeCode: error.context.join('\n'),
+    afterCode: `<!-- Fix Vue template syntax -->`,
+    confidence: 0.6,
+  }
+}
+
+export function suggestAstroFix(error: ParsedError): FixSuggestion | null {
+  return {
+    error,
+    explanation: `Astro: Error during compilation — ${error.message}`,
+    suggestedFix: `Check Astro specific syntax: unclosed frontmatter (---), invalid JSX within HTML, or missing component imports`,
+    beforeCode: error.context.join('\n'),
+    afterCode: `// Fix Astro component syntax`,
+    confidence: 0.6,
+  }
+}
+
+export function suggestReactFix(error: ParsedError): FixSuggestion | null {
+  return {
+    error,
+    explanation: `React/JSX: Error during compilation — ${error.message}`,
+    suggestedFix: `Check JSX specific syntax: unclosed tags, 'className' instead of 'class', or invalid inline styles`,
+    beforeCode: error.context.join('\n'),
+    afterCode: `{/* Fix JSX syntax */}`,
+    confidence: 0.6,
+  }
+}

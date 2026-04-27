@@ -6,7 +6,7 @@ import type { RetrievalContext } from '../../orchestration/knowledge-retriever.j
 import { llmInfer, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
-import { suggestTypeScriptFix, suggestRustFix, suggestGoFix, suggestCobolFix, suggestAssemblyFix } from './patterns-compiled.js'
+import { suggestTypeScriptFix, suggestRustFix, suggestGoFix, suggestCobolFix, suggestAssemblyFix, suggestSvelteFix, suggestVueFix, suggestAstroFix, suggestReactFix } from './patterns-compiled.js'
 import { suggestJavaFix, suggestPHPFix, suggestRubyFix, suggestRuntimeFix, suggestLinterFix } from './patterns-runtime.js'
 
 export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
@@ -298,5 +298,9 @@ function suggestCompilerFix(error: ParsedError): FixSuggestion | null {
   if (error.code === 'SyntaxError') return suggestRubyFix(error)
   if (error.code === 'COBOL_ERR') return suggestCobolFix(error)
   if (error.code === 'ASM_ERR') return suggestAssemblyFix(error)
+  if (error.code === 'SVELTE_ERR') return suggestSvelteFix(error)
+  if (error.code === 'VUE_ERR') return suggestVueFix(error)
+  if (error.code === 'ASTRO_ERR') return suggestAstroFix(error)
+  if (error.code === 'TSX_ERR' || error.code === 'JSX_ERR') return suggestReactFix(error)
   return null
 }

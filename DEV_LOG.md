@@ -415,6 +415,31 @@ chama uma função importada que recebe `this` tipado como `FixCtx` (interface e
 
 ---
 
+## Sessão — 2026-04-27 · AutoFix Universal Web: Svelte, Vue, Astro, React (v1.1.7)
+
+### Contexto
+Frameworks Web modernos como Svelte, Vue e Astro não emitem mensagens nativas no terminal durante o dev-server. Eles usam *Bundlers* como **Vite** ou **Webpack** (Next.js), o que fazia o Uneven perder o rastro do erro de sintaxe nos componentes e retornar um erro genérico pro LLM, sem a devida heurística.
+
+### Resoluções aplicadas:
+1. **O Parser de Bundlers (`parseWebBundlerErrors`):**
+   - Em vez de um parser frágil para cada framework (o que quebraria no futuro), construímos um "interceptador" dinâmico para os formatos do **Vite**, **ESBuild** e **Webpack/Turbopack** em `parsers-dynamic.ts`.
+   - O parser capta strings clássicas como `[vite] Internal server error`, `✘ [ERROR]` ou `Syntax error:`.
+   - O pulo do gato: Ele varre as linhas seguintes buscando ativamente por extensões modernas (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`). Encontrando, ele rotula o erro usando a extensão-alvo (`SVELTE_ERR`, `VUE_ERR`), mapeando precisamente o arquivo defeituoso.
+2. **Heurísticas Front-end sob Medida (`patterns-compiled.ts`):**
+   - Criamos funções consultivas injetadas diretamente na rotina de AutoFix para cada framework:
+     - `suggestSvelteFix`: de olho na sintaxe reativa (`$:`) e blocos HTML/JS (`{#if}`).
+     - `suggestVueFix`: focado no fechamento de `<template>` e reatividade do setup.
+     - `suggestAstroFix`: visando integridade do frontmatter (`---`).
+     - `suggestReactFix`: atento ao uso indevido de `class` vs `className` e chaves JSX `{/* */}`.
+3. **Roteamento Centralizado (`suggest.ts`):**
+   - O despachante `suggestCompilerFix` agora acolhe os códigos dinâmicos (ex: `VUE_ERR`) e repassa o controle para a heurística especializada correspondente.
+4. O AutoFix interativo já se aplica naturalmente, isolando a zona de falha do framework web, preparando a heurística sugerida e lançando o payload refinado para o fluxo do Git/LLM!
+
+### Commits
+*(Sendo commitado nesta sessão)*
+
+---
+
 ## Sessão — 2026-04-27 · Cobertura Total de Parsers de Runtime e Heurísticas Universais (v1.1.6)
 
 ### Contexto

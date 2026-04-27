@@ -260,3 +260,103 @@ export function parseNodeErrors(lines: string[]): ParsedError[] {
 
   return errors
 }
+
+export function parseWebBundlerErrors(lines: string[]): ParsedError[] {
+  const errors: ParsedError[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+
+    // Vite Plugin Error
+    if (line.includes('[vite]') && line.toLowerCase().includes('error:')) {
+      let file = 'unknown', lineNum = 0, colNum = 0
+      const messageMatch = line.match(/error:\s*(.*)/i)
+      const message = messageMatch ? messageMatch[1].trim() : line.trim()
+      
+      for (let j = 1; j <= 5 && (i + j) < lines.length; j++) {
+        const subLine = lines[i + j]
+        const fileMatch = subLine.match(/File:\s*([^:\n]+):(\d+):(\d+)/) || subLine.match(/([^:\n\s]+\.(?:svelte|vue|astro|tsx|jsx|js|ts)):(\d+):(\d+)/)
+        if (fileMatch) {
+          file = fileMatch[1].trim()
+          lineNum = parseInt(fileMatch[2])
+          colNum = parseInt(fileMatch[3])
+          break
+        }
+      }
+
+      if (file !== 'unknown') {
+        const ext = file.split('.').pop()?.toUpperCase() || 'WEB'
+        errors.push({
+          type: 'compiler',
+          severity: 'error',
+          file,
+          line: lineNum,
+          column: colNum,
+          message,
+          code: `${ext}_ERR`,
+          context: getContext(lines, i),
+          fullOutput: lines.slice(i, i + 6).join('\n')
+        })
+      }
+      continue
+    }
+
+    // Webpack / Turbopack / Next.js Syntax Error
+    const syntaxMatch = line.match(/Syntax error:\s*([^:\n\s]+?)(?:\s*\((\d+):(\d+)\)|:(\d+):(\d+))/)
+    if (syntaxMatch) {
+      const file = syntaxMatch[1].trim()
+      const lineNum = parseInt(syntaxMatch[2] || syntaxMatch[4])
+      const colNum = parseInt(syntaxMatch[3] || syntaxMatch[5])
+      const ext = file.split('.').pop()?.toUpperCase() || 'WEB'
+
+      errors.push({
+        type: 'compiler',
+        severity: 'error',
+        file,
+        line: lineNum,
+        column: colNum,
+        message: 'Syntax error during module build',
+        code: `${ext}_ERR`,
+        context: getContext(lines, i),
+        fullOutput: lines.slice(i, i + 8).join('\n')
+      })
+      continue
+    }
+
+    // Vite / Esbuild [ERROR] prefix
+    if (line.includes('[ERROR]') || line.includes('✘ [ERROR]')) {
+      let file = 'unknown', lineNum = 0, colNum = 0
+      const messageMatch = line.match(/\[ERROR\]\s*(.*)/)
+      const message = messageMatch ? messageMatch[1].trim() : line.trim()
+
+      for (let j = 1; j <= 6 && (i + j) < lines.length; j++) {
+        const subLine = lines[i + j]
+        const fileMatch = subLine.match(/([^:\n\s]+\.(?:svelte|vue|astro|tsx|jsx|ts|js)):(\d+):(\d+)/)
+        if (fileMatch) {
+          file = fileMatch[1].trim()
+          lineNum = parseInt(fileMatch[2])
+          colNum = parseInt(fileMatch[3])
+          break
+        }
+      }
+
+      if (file !== 'unknown') {
+        const ext = file.split('.').pop()?.toUpperCase() || 'WEB'
+        errors.push({
+          type: 'compiler',
+          severity: 'error',
+          file,
+          line: lineNum,
+          column: colNum,
+          message,
+          code: `${ext}_ERR`,
+          context: getContext(lines, i),
+          fullOutput: lines.slice(i, i + 6).join('\n')
+        })
+      }
+      continue
+    }
+  }
+
+  return errors
+}
