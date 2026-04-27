@@ -203,6 +203,22 @@ export class ProcessWatcher {
         // Check for errors in stdout
         const errors = ErrorParser.parse(text)
 
+        // Special trigger: detect "SAVE" or "SAVED" messages from build tools
+        if (/\bSAVE(D)?\b/i.test(text)) {
+          this.logger.info(`Process: detected SAVE trigger in output — initiating scan`)
+          errors.push({
+            type: 'proactive-scan' as any,
+            severity: 'info',
+            file: 'unknown',
+            line: 0,
+            column: 0,
+            message: 'AutoFix triggered by SAVE notification in terminal.',
+            code: 'SCAN',
+            context: [text],
+            fullOutput: text
+          } as any)
+        }
+
         if (errors.length > 0) {
           this.logger.warning(`Process: Detected ${errors.length} errors in output`)
           this.emitEvent('error', { errors })

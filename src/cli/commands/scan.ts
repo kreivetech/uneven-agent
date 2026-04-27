@@ -49,8 +49,9 @@ export interface ScanOptions {
 }
 
 export async function scanCommand(options: ScanOptions = {}): Promise<void> {
+  const { findProjectRoot } = await import('../../infrastructure/index.js')
+  const projectRoot = await findProjectRoot()
   const scanDir = options.dir ?? './src'
-  const projectRoot = process.cwd()
   const uneven_dir = path.join(projectRoot, '.uneven')
 
   await fs.mkdir(uneven_dir, { recursive: true })
@@ -131,7 +132,7 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     if (options.report !== undefined && options.report !== false) {
       const reportDir = path.join(projectRoot, 'uneven-reports', 'malware-scans')
       await fs.mkdir(reportDir, { recursive: true })
-      await generateMalwareReport(result, reportDir, scanDir)
+      await generateMalwareReport(result, reportDir, scanDir, projectRoot)
     }
 
     // Exit 1 when critical or high findings exist so CI fails correctly
@@ -220,9 +221,10 @@ function printDepAudit(result: DepAuditResult): void {
 async function generateMalwareReport(
   result: ScanResult,
   outputDir: string,
-  target: string
+  target: string,
+  projectRoot: string
 ): Promise<void> {
-  const projectName = path.basename(process.cwd())
+  const projectName = path.basename(projectRoot)
   const date = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
 
   // Convert to SecurityFinding format for SecurityReporter reuse

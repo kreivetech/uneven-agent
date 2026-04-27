@@ -19,7 +19,9 @@ const G = (s: string) => chalk.hex('#00ff8c')(s)
 
 export async function remoteShellCommand(): Promise<void> {
   try {
-    const config = await loadConfig()
+    const { findProjectRoot } = await import('../../infrastructure/index.js')
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, root)
 
     if (!config.remoteShell) {
       console.error(chalk.red('\n  ✗ remoteShell is not configured in uneven.config.ts\n'))

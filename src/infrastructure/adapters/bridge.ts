@@ -117,6 +117,7 @@ export function isNativeAvailable(): boolean {
  */
 function toNativeConfig(config: any): any {
   const native: any = {
+    project_root: config.projectRoot, // Added anchoring
     brain: {
       provider: config.brain?.provider,
       model: config.brain?.model,

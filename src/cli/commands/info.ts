@@ -6,7 +6,14 @@ import { Logger } from '../../infrastructure/index.js'
 export async function infoAction() {
   console.log(chalk.bold.cyan('\n🛰️  UNEVEN AI — SYSTEM DIAGNOSTICS\n'))
 
-  const logger = new Logger('./.uneven/info.md')
+  const { findProjectRoot } = await import('../../infrastructure/index.js')
+  const root = await findProjectRoot()
+  
+  let logPath = '.uneven/info.md'
+  const path = await import('path')
+  if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
+  
+  const logger = new Logger(logPath)
   const detector = new HardwareDetector(logger)
 
   // 1. Version Info

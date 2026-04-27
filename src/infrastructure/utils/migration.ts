@@ -10,8 +10,7 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 
-export async function migrateLegacyStructure() {
-  const root = process.cwd()
+export async function migrateLegacyStructure(root = process.cwd()) {
   
   // 1. Move root models/ to .uneven/models/
   const oldModels = path.join(root, 'models')

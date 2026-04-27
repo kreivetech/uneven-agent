@@ -93,14 +93,17 @@ export interface ReviewOptions {
 }
 
 export async function reviewCommand(options: ReviewOptions = {}): Promise<void> {
-  const { license } = await import('../../infrastructure/index.js')
+  const { license, findProjectRoot } = await import('../../infrastructure/index.js')
   await license.requirePro()
-
-  const config = await loadConfig()
+  const root = await findProjectRoot()
+  const config = await loadConfig(undefined, root)
   if (options.provider) config.brain.provider = options.provider as any
   if (options.model) config.brain.model = options.model
 
-  const logger = new Logger(path.join(process.cwd(), '.uneven', 'logs', 'review.log.md'))
+  let logPath = '.uneven/logs/review.log.md'
+  if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
+
+  const logger = new Logger(logPath)
   const git = new GitManager(logger)
 
   if (!git.isGitRepo()) {
@@ -156,7 +159,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   }
 
   // ── LLM review ──────────────────────────────────────────────────────────────
-  const uneven = new Uneven(config)
+  const uneven = new Uneven(config, root)
   try {
     await uneven.init()
   } catch (error) {

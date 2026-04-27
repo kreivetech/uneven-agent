@@ -15,7 +15,7 @@ import { scanHeaders } from './header-scanner.js'
 export class SecurityAnalyzer {
   private logger: Logger
 
-  constructor(logger: Logger) {
+  constructor(logger: Logger, private projectRoot: string = process.cwd()) {
     this.logger = logger
   }
 
@@ -34,9 +34,9 @@ export class SecurityAnalyzer {
       scanOWASP(dirs, collectFiles, this.logger),
       scanInjections(dirs, collectFiles, this.logger),
       scanConfigurations(dirs, collectFiles, this.logger),
-      scanDependencies(this.logger),
-      scanDependenciesExpanded(this.logger),
-      scanHeaders(dirs, collectFiles, this.logger),
+      scanDependencies(this.logger, this.projectRoot),
+      scanDependenciesExpanded(this.logger, this.projectRoot),
+      scanHeaders(dirs, collectFiles, this.logger, this.projectRoot),
     ])
 
     const all = dedup([
@@ -78,15 +78,15 @@ export class SecurityAnalyzer {
   }
 
   async scanDependencies(): Promise<SecurityFinding[]> {
-    return scanDependencies(this.logger)
+    return scanDependencies(this.logger, this.projectRoot)
   }
 
   async scanDependenciesExpanded(): Promise<SecurityFinding[]> {
-    return scanDependenciesExpanded(this.logger)
+    return scanDependenciesExpanded(this.logger, this.projectRoot)
   }
 
-  async scanHeaders(dirs: string[] = [process.cwd()]): Promise<SecurityFinding[]> {
-    return scanHeaders(dirs, this.collectFiles.bind(this), this.logger)
+  async scanHeaders(dirs: string[] = [this.projectRoot]): Promise<SecurityFinding[]> {
+    return scanHeaders(dirs, this.collectFiles.bind(this), this.logger, this.projectRoot)
   }
 
   /**

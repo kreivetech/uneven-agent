@@ -78,13 +78,14 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
   process.env.FORCE_COLOR = '0'
   process.env.CHALK_LEVEL = '0'
 
-  const { license } = await import('../../infrastructure/index.js')
+  const { license, findProjectRoot } = await import('../../infrastructure/index.js')
+  const root = await findProjectRoot()
 
-  const releaseLock = await acquireLock('ci')
+  const releaseLock = await acquireLock('ci', root)
   const startedAt = Date.now()
-  const projectName = path.basename(process.cwd())
+  const projectName = path.basename(root)
   const scanDir = options.dir ?? './src'
-  const uneven_dir = path.join(process.cwd(), '.uneven')
+  const uneven_dir = path.join(root, '.uneven')
   const failFast = options.failFast ?? true
 
   await fs.mkdir(uneven_dir, { recursive: true })
@@ -96,7 +97,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
 
   header(`Uneven CI — ${projectName}`)
   log(`  Timestamp : ${new Date().toISOString()}`)
-  log(`  Directory : ${process.cwd()}`)
+  log(`  Directory : ${root}`)
   log(`  Scan dir  : ${scanDir}`)
   log('')
 
@@ -109,13 +110,13 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
     let detail = ''
     let skipped = false
 
-    const hasTsConfig = await fileExists(path.join(process.cwd(), 'tsconfig.json'))
+    const hasTsConfig = await fileExists(path.join(root, 'tsconfig.json'))
     if (!hasTsConfig) {
       skipped = true
       detail = 'no tsconfig.json found — skipped'
     } else {
       try {
-        execSync('npx tsc --noEmit 2>&1', { stdio: 'pipe', cwd: process.cwd() })
+        execSync('npx tsc --noEmit 2>&1', { stdio: 'pipe', cwd: root })
         detail = 'no type errors'
       } catch (err: any) {
         passed = false
@@ -152,7 +153,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
       step('⊙', name, 'skipped')
     } else {
       try {
-        const config = await loadConfig()
+        const config = await loadConfig(undefined, root)
         config.knowledge = { ...config.knowledge, dirs: [scanDir] }
         config.pentester = {
           enabled: true,
@@ -161,7 +162,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
         }
         config.log = { path: path.join(uneven_dir, 'ci.log.md') }
 
-        const uneven = new Uneven(config)
+        const uneven = new Uneven(config, root)
         await uneven.init()
 
         const findings: any[] = []
@@ -233,7 +234,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
       steps.push({ name, passed: true, skipped: true, duration: 0, detail: 'skipped via --skip-tests' })
       step('⊙', name, 'skipped')
     } else {
-      const runner = new TestRunner(logger, process.cwd())
+      const runner = new TestRunner(logger, root)
       const detected = runner.detect()
 
       if (detected.framework === 'unknown') {

@@ -11,10 +11,41 @@
  */
 
 import * as fs from 'fs/promises'
+import * as path from 'path'
 import type { UnevenConfig } from '../../../types/index.js'
 
 const CONFIG_FILE    = '.uneven/config.json'
 const TS_CONFIG_FILE = 'uneven.config.ts'
+
+/**
+ * Ascending search for project root. 
+ * Looks for .uneven/ directory or uneven.config.ts.
+ * Falls back to process.cwd() if not found.
+ */
+export async function findProjectRoot(startDir: string = process.cwd()): Promise<string> {
+  let current = path.resolve(startDir)
+  const root = path.parse(current).root
+
+  while (current !== root) {
+    const indicators = [
+      path.join(current, '.uneven'),
+      path.join(current, TS_CONFIG_FILE)
+    ]
+    
+    for (const ind of indicators) {
+      try {
+        await fs.access(ind)
+        return current
+      } catch { /* continue */ }
+    }
+    
+    const parent = path.dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  
+  return process.cwd()
+}
 
 const DEFAULTS: UnevenConfig = {
   brain: { 
@@ -72,8 +103,8 @@ function extractSection(src: string, key: string): string | null {
 }
 
 function strVal(section: string, key: string): string | undefined {
-  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*['"\`]([^'"\`]+)['"\`]`))
-  return m?.[1]
+  const m = section.match(new RegExp(`\\b${key}\\s*:\\s*(['"\`])(.*?)\\1`))
+  return m?.[2]
 }
 
 function numVal(section: string, key: string): number | undefined {
@@ -99,10 +130,10 @@ function arrVal(section: string, key: string): string[] | undefined {
  * Only fields that are explicitly set in the TS file are included.
  * Returns null if the file is absent or yields nothing parseable.
  */
-async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
+async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig> | null> {
   let src: string
   try {
-    src = await fs.readFile(TS_CONFIG_FILE, 'utf-8')
+    src = await fs.readFile(path.join(projectRoot, TS_CONFIG_FILE), 'utf-8')
   } catch {
     return null
   }
@@ -146,11 +177,23 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
     const dirs  = arrVal(knowledgeSrc, 'dirs')
     const files = arrVal(knowledgeSrc, 'files')
     const urls  = arrVal(knowledgeSrc, 'urls')
-    if (dirs ?? files ?? urls) {
+    const dbSrc = extractSection(knowledgeSrc, 'db')
+    
+    if (dirs ?? files ?? urls ?? dbSrc) {
       result.knowledge = {}
       if (dirs)  result.knowledge.dirs  = dirs
       if (files) result.knowledge.files = files
       if (urls)  result.knowledge.urls  = urls
+      
+      if (dbSrc) {
+        const url    = strVal(dbSrc, 'url')
+        const tables = arrVal(dbSrc, 'tables')
+        if (url || tables) {
+          result.knowledge.db = {}
+          if (url)    result.knowledge.db.url = url
+          if (tables) result.knowledge.db.tables = tables
+        }
+      }
     }
   }
 
@@ -197,10 +240,22 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
   if (notificationsSrc) {
     const webhookUrl  = strVal(notificationsSrc, 'webhookUrl')
     const minSeverity = strVal(notificationsSrc, 'minSeverity') as 'error' | 'warning' | undefined
-    if (webhookUrl ?? minSeverity) {
-      result.notifications = {}
-      if (webhookUrl)  result.notifications.webhookUrl  = webhookUrl
-      if (minSeverity) result.notifications.minSeverity = minSeverity
+    if (webhookUrl || minSeverity) {
+      (result as any).notifications = {}
+      if (webhookUrl) (result as any).notifications.webhookUrl = webhookUrl
+      if (minSeverity) (result as any).notifications.minSeverity = minSeverity
+    }
+  }
+
+  // security
+  const securitySrc = extractSection(src, 'security')
+  if (securitySrc) {
+    const mask  = arrVal(securitySrc, 'mask')
+    const block = arrVal(securitySrc, 'block')
+    if (mask || block) {
+      result.security = {}
+      if (mask)  result.security.mask  = mask
+      if (block) result.security.block = block
     }
   }
 
@@ -220,6 +275,27 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
     }
   }
 
+  // remoteShell
+  const remoteShellSrc = extractSection(src, 'remoteShell')
+  if (remoteShellSrc) {
+    const port   = numVal(remoteShellSrc, 'port')
+    const secret = strVal(remoteShellSrc, 'secret')
+    if (port !== undefined || secret !== undefined) {
+      result.remoteShell = {} as any
+      if (port !== undefined)   result.remoteShell!.port = port
+      if (secret !== undefined) result.remoteShell!.secret = secret
+      
+      const httpsSrc = extractSection(remoteShellSrc, 'https')
+      if (httpsSrc) {
+        const cert = strVal(httpsSrc, 'cert')
+        const key  = strVal(httpsSrc, 'key')
+        if (cert && key) {
+          result.remoteShell!.https = { cert, key }
+        }
+      }
+    }
+  }
+
   return Object.keys(result).length > 0 ? result : null
 }
 
@@ -228,14 +304,15 @@ async function parseConfigTs(): Promise<Partial<UnevenConfig> | null> {
  * Called automatically at the top of loadConfig() — the user never has to
  * re-run `uneven init` just because they edited the TS config file.
  */
-async function syncConfigFromTs(): Promise<void> {
-  const overlay = await parseConfigTs()
+async function syncConfigFromTs(projectRoot: string): Promise<void> {
+  const overlay = await parseConfigTs(projectRoot)
   if (!overlay) return
 
+  const configFile = path.join(projectRoot, CONFIG_FILE)
   let current: Partial<UnevenConfig> = {}
   let currentJson = ''
   try {
-    currentJson = await fs.readFile(CONFIG_FILE, 'utf-8')
+    currentJson = await fs.readFile(configFile, 'utf-8')
     current = JSON.parse(currentJson) as Partial<UnevenConfig>
   } catch { /* config.json absent — will be created */ }
 
@@ -259,16 +336,20 @@ async function syncConfigFromTs(): Promise<void> {
     ...((overlay.notifications ?? current.notifications)
       ? { notifications: { ...current.notifications, ...overlay.notifications } }
       : {}),
+    ...((overlay.security ?? current.security)
+      ? { security: { ...current.security, ...overlay.security } }
+      : {}),
+    ...((overlay.remoteShell ?? current.remoteShell)
+      ? { remoteShell: { port: 4242, ...current.remoteShell, ...overlay.remoteShell } as any }
+      : {}),
   }
 
   const mergedJson = JSON.stringify(merged, null, 2)
   if (mergedJson !== currentJson) {
-    await fs.mkdir('.uneven', { recursive: true })
-    // Atomic write: write to tmp then rename so a SIGKILL mid-write never
-    // produces a partially-written config.json that wipes the user's settings.
-    const tmp = CONFIG_FILE + '.tmp'
+    await fs.mkdir(path.join(projectRoot, '.uneven'), { recursive: true })
+    const tmp = configFile + '.tmp'
     await fs.writeFile(tmp, mergedJson)
-    await fs.rename(tmp, CONFIG_FILE)
+    await fs.rename(tmp, configFile)
   }
 }
 
@@ -341,12 +422,14 @@ export function validateConfig(config: any): UnevenConfig {
  * to the TS file are reflected without re-running `uneven init`.
  * Falls back to defaults if neither file exists (e.g. before `uneven init`).
  */
-export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<UnevenConfig> {
-  await syncConfigFromTs()
+export async function loadConfig(overrides?: Partial<UnevenConfig>, projectRoot?: string): Promise<UnevenConfig> {
+  const root = projectRoot || await findProjectRoot()
+  await syncConfigFromTs(root)
 
   let config: UnevenConfig
+  const configFile = path.join(root, CONFIG_FILE)
   try {
-    const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
+    const raw = await fs.readFile(configFile, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<UnevenConfig>
     config = validateConfig(parsed)
   } catch {
@@ -372,11 +455,13 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>): Promise<Une
  * Persist config to .uneven/config.json.
  * Called by `uneven init` after the user selects a provider.
  */
-export async function saveConfig(config: UnevenConfig): Promise<void> {
-  await fs.mkdir('.uneven', { recursive: true })
-  const tmp = CONFIG_FILE + '.tmp'
+export async function saveConfig(config: UnevenConfig, projectRoot?: string): Promise<void> {
+  const root = projectRoot || await findProjectRoot()
+  const configFile = path.join(root, CONFIG_FILE)
+  await fs.mkdir(path.join(root, '.uneven'), { recursive: true })
+  const tmp = configFile + '.tmp'
   await fs.writeFile(tmp, JSON.stringify(config, null, 2))
-  await fs.rename(tmp, CONFIG_FILE)
+  await fs.rename(tmp, configFile)
 }
 
 /**

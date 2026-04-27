@@ -7,7 +7,9 @@ import * as path from 'path'
 import chalk from 'chalk'
 
 export async function logCommand(): Promise<void> {
-  const logPath = path.join(process.cwd(), '.uneven/log.md')
+  const { findProjectRoot } = await import('../../infrastructure/index.js')
+  const root = await findProjectRoot()
+  const logPath = path.join(root, '.uneven/log.md')
 
   try {
     if (!fs.existsSync(logPath)) {

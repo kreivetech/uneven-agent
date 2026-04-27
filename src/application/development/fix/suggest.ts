@@ -51,7 +51,67 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
     suggestion.explanation = ctx.safetyGuard.sanitizeResponse(suggestion.explanation)
   }
 
+  // General LLM fallback for unhandled errors or low-confidence heuristics
+  if (!suggestion || (suggestion.confidence < 0.6)) {
+    try {
+      const llmSuggestion = await suggestGeneralLLMFix(ctx, error)
+      if (llmSuggestion && (!suggestion || llmSuggestion.confidence > suggestion.confidence)) {
+        suggestion = llmSuggestion
+      }
+    } catch (err) {
+      ctx.logger.debug(`Fix: general LLM fallback failed: ${err}`)
+    }
+  }
+
   return suggestion
+}
+
+/**
+ * General LLM fix suggestion for any error type.
+ */
+async function suggestGeneralLLMFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
+  const content = error.file !== 'unknown' 
+    ? await fs.readFile(error.file, 'utf-8').catch(() => '') 
+    : ''
+  
+  const prompt = `You are an expert software engineer. Fix the following error.
+  
+### ERROR:
+Type    : ${error.type}
+Code    : ${error.code}
+Message : ${error.message}
+File    : ${error.file}:${error.line}
+
+### CONTEXT:
+\`\`\`
+${content.slice(Math.max(0, error.line - 1000), Math.min(content.length, error.line + 1000))}
+\`\`\`
+
+### INSTRUCTIONS:
+Respond in this exact format (no extra text):
+EXPLANATION: <one sentence explaining the fix>
+FIX: <specific change required>
+AFTER_CODE: <the corrected version of the code block>
+CONFIDENCE: <number between 0.0 and 1.0>`
+
+  const response = await llmInfer(prompt, 512)
+  const text = response.content.trim()
+
+  const explanation = extractField(text, 'EXPLANATION') ?? ''
+  const suggestedFix = extractField(text, 'FIX') ?? ''
+  const afterCode = extractField(text, 'AFTER_CODE') ?? ''
+  const confidence = parseFloat(extractField(text, 'CONFIDENCE') ?? '0.0')
+
+  if (!explanation || !suggestedFix) return null
+
+  return {
+    error,
+    explanation,
+    suggestedFix,
+    beforeCode: error.context.join('\n'),
+    afterCode,
+    confidence: isNaN(confidence) ? 0.8 : confidence,
+  }
 }
 
 /**

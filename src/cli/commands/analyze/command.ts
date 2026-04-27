@@ -18,9 +18,14 @@ import { promptTableSelection } from './prompts.js'
 import { runBatchDashboard } from './batch.js'
 
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
-  const { license } = await import('../../../infrastructure/index.js')
+  const { license, findProjectRoot } = await import('../../../infrastructure/index.js')
+  const root = await findProjectRoot()
   const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
-  const logger = new Logger(path.join(process.cwd(), '.uneven', 'logs', 'analyze.log.md'))
+  
+  let logPath = '.uneven/logs/analyze.log.md'
+  if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
+  
+  const logger = new Logger(logPath)
   await license.requirePro()
   const jobManager = new AnalystJobManager(logger)
 
@@ -47,7 +52,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const packager = new ReportPackager()
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   const sessionResults: Array<{ result: any; label: string }> = []
-  const releaseLock = await acquireLock('analyze')
+  const releaseLock = await acquireLock('analyze', root)
   let analystDisconnected = false
 
   try {

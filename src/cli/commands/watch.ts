@@ -9,7 +9,7 @@ import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel } from '../../infrastructure/index.js'
+import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/index.js'
 import { acquireLock } from '../../infrastructure/index.js'
 import type { WatchConfig } from '../../index.js'
 import { WebhookNotifier } from '../../application/index.js'
@@ -66,7 +66,8 @@ export async function watchCommand(
   commands: string[],
   options: { provider?: string; model?: string; ignorePatterns?: string[] } = {}
 ): Promise<void> {
-  const config = await loadConfig()
+  const root = await findProjectRoot()
+  const config = await loadConfig(undefined, root)
   if (options.provider) config.brain.provider = options.provider as any
   if (options.model) config.brain.model = options.model
 
@@ -104,7 +105,7 @@ export async function watchCommand(
 
   const spinner = ora(`Starting terminal watcher for: ${displayLabel}`).start()
 
-  const uneven = new Uneven(config)
+  const uneven = new Uneven(config, root)
 
   uneven.on('brain-ready', (event: UnevenEvent) => {
     const { provider, model } = event.data as { provider: string; model: string; mode: string }
@@ -179,7 +180,7 @@ export async function watchCommand(
     console.log(chalk.dim(`  ~ ${d.path}`))
   })
 
-  const releaseLock = await acquireLock('watch')
+  const releaseLock = await acquireLock('watch', root)
   try {
     await uneven.init()
     await uneven.watch()

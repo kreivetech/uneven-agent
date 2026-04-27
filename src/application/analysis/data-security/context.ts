@@ -16,10 +16,12 @@ export class DataSecurityContext {
       blockedColumns: [
         ...DEFAULT_POLICY.blockedColumns,
         ...(policy.blockedColumns ?? []),
+        ...(policy as any).mask ?? [],
       ],
       blockedTables: [
         ...DEFAULT_POLICY.blockedTables,
         ...(policy.blockedTables ?? []),
+        ...(policy as any).block ?? [],
       ],
       sensitiveValuePatterns: [
         ...DEFAULT_POLICY.sensitiveValuePatterns,

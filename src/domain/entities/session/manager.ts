@@ -23,7 +23,9 @@ export class SessionManager {
   private queue: Promise<any> = Promise.resolve()
 
   constructor(projectRoot: string = process.cwd()) {
+    console.log('  [DEBUG] SessionManager root:', projectRoot);
     this.sessionPath = path.join(projectRoot, SESSION_FILE)
+    console.log('  [DEBUG] SessionManager path:', this.sessionPath);
     this.lockManager = new SessionLockManager(
       () => this.read(),
       (updates) => this.patch(updates)
@@ -62,6 +64,7 @@ export class SessionManager {
   private async atomicWrite(session: UnevenSession): Promise<void> {
     const tmpPath = `${this.sessionPath}.tmp`
     try {
+      console.log('  [DEBUG] SessionManager writing to:', this.sessionPath);
       await fsp.mkdir(path.dirname(this.sessionPath), { recursive: true })
       await fsp.writeFile(tmpPath, JSON.stringify(session, null, 2), 'utf8')
       

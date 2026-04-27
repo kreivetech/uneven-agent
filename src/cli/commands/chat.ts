@@ -38,12 +38,19 @@ export function buildConversationContext(history: ConversationTurn[]): string {
 export async function chatCommand(
   options: { provider?: string; model?: string } = {}
 ): Promise<void> {
-  const config = await loadConfig()
+  const { findProjectRoot } = await import('../../infrastructure/index.js')
+  const root = await findProjectRoot()
+  const config = await loadConfig(undefined, root)
   if (options.provider) config.brain.provider = options.provider as any
   if (options.model) config.brain.model = options.model
 
-  const uneven = new Uneven(config)
-  const guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
+  const uneven = new Uneven(config, root)
+  
+  let guardianLogPath = '.uneven/logs/guardian.md'
+  const path = await import('path')
+  if (!path.isAbsolute(guardianLogPath)) guardianLogPath = path.resolve(root, guardianLogPath)
+  
+  const guardian = new ResourceGuardian(new Logger(guardianLogPath))
 
   try {
     await uneven.init()

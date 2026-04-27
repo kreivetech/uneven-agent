@@ -166,8 +166,11 @@ export async function runFixForError(
 
   const sessionData = ctx.session.read()
   const currentAutoFix = sessionData?.autoFix ?? ctx.config.watch?.autoFix ?? true
+  
+  // Require confirmation if either the global config says so OR this specific call requested it
+  const needsConfirmation = confirmBeforeFix || (ctx.config.watch?.confirmBeforeFix ?? false)
 
-  if (!currentAutoFix) {
+  if (!currentAutoFix || needsConfirmation) {
     const { randomUUID } = await import('crypto')
     const diff: PendingDiff = {
       id: randomUUID(),

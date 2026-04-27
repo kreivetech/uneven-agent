@@ -24,7 +24,7 @@ export class ActiveScanner implements ActiveCtx {
 
   async flushAuditLog(): Promise<void> {
     try {
-      const logPath = path.join(process.cwd(), '.uneven', 'pentest-audit.log')
+      const logPath = path.join(this.ctx.projectRoot, '.uneven', 'pentest-audit.log')
       await fs.mkdir(path.dirname(logPath), { recursive: true })
       await fs.appendFile(logPath, this.auditLog.join('\n') + '\n', 'utf-8')
       this.auditLog = []

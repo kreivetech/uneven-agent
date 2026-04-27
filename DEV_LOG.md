@@ -415,6 +415,29 @@ chama uma função importada que recebe `this` tipado como `FixCtx` (interface e
 
 ---
 
+## Sessão — 2026-04-27 · AutoFix Interativo, Gatilho de SAVE e Heurísticas Python (v1.1.5)
+
+### Contexto
+O fluxo de `AutoFix` proativo (que roda durante o comando `watch`) apresentava instabilidades: arquivos modificados geravam vazamento do diretório base (`.uneven` criados em subpastas), a flag `confirmBeforeFix` era ignorada pelo código de `runFixForError`, e os erros compilados via `py_compile` no Python passavam despercebidos pelo ErrorParser original.
+
+### Resoluções aplicadas:
+1. **Ghost Root Erradicado:** Ajuste no `engine/index.ts` garante que o `projectRoot` descoberto durante o CLI init seja estritamente repassado à configuração global (`ctx.config.projectRoot`), e usado forçadamente no `FileWatcher` e `ProcessWatcher`. Isso blinda o sistema contra o vazamento de metadados em diretórios aninhados.
+2. **Parsing do `uneven.config.ts`:** Resolvido o regex no `config-loader.ts` para suportar chaves que contenham strings aninhadas com aspas mistas (ex: `terminal: 'echo "SAVED"'`).
+3. **Gatilho de SCAN Proativo (SAVE):** O `ProcessWatcher` agora procura ativamente por `SAVE` ou `SAVED` na saída do stdout/stderr. Ao detectar o gatilho, ele simula um erro do tipo `SCAN`, o que força uma verificação proativa (`suggestProactiveScan`) daquele arquivo.
+4. **Parser Python Adaptado:** 
+   - Modificamos `parsePythonErrors` para aceitar não apenas o Traceback completo, mas também atalhos do `py_compile` no formato `(arquivo, linha X)`. 
+   - Ajustamos o loop de leitura da linha da exceção para iniciar em `j = 0` (mesma linha).
+   - Corrigimos a Regex `PYTHON_EXCEPTION_LINE` para tolerar lixo inicial, como `Sorry: IndentationError`.
+   - Atualizamos o porteiro (`hasPython`) no index do ErrorParser para liberar a passagem quando detectar `.py, line` ou `Sorry: `.
+5. **AutoFix e Confirmação Interativa:** 
+   - Restauramos a honra da flag `confirmBeforeFix: true`. O Uneven agora para o processo e exige confirmação no terminal `[A]pply / [S]kip` se a opção estiver setada globalmente ou se a verificação proativa requisitar.
+   - O fluxo `applyFix` respeitou brilhantemente a integridade do Git, abortando o apply de um fix falso quando os caminhos relativos não bateram.
+
+### Commits
+*(Sendo commitado nesta sessão)*
+
+---
+
 ## Backlog v1.1 — 2026-04-19
 
 ### Interface conversacional e inferência local — ciclo atual

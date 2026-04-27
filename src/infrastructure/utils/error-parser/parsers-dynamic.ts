@@ -1,22 +1,31 @@
 import type { ParsedError } from './types.js'
 import { getContext } from './helpers.js'
 
-const PYTHON_EXCEPTION_LINE = /^([A-Za-z][A-Za-z0-9_.]*(?:Error|Exception|Warning|KeyboardInterrupt|SystemExit|GeneratorExit|StopIteration))\s*(?::\s*(.+))?$/
+const PYTHON_EXCEPTION_LINE = /^(?:.*:\s*)?([A-Za-z][A-Za-z0-9_.]*(?:Error|Exception|Warning|KeyboardInterrupt|SystemExit|GeneratorExit|StopIteration))\s*(?::\s*(.+))?$/
 
 export function parsePythonErrors(lines: string[]): ParsedError[] {
   const errors: ParsedError[] = []
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+    let file: string | undefined
+    let lineNum: string | undefined
+
     const fileMatch = line.match(/File "(.+?)",\s*line\s+(\d+)/)
-    if (!fileMatch) continue
+    const pyCompileMatch = line.match(/\((.+?),\s*line\s+(\d+)\)/)
 
-    const [, file, lineNum] = fileMatch
-    const nextFrame = lines[i + 1]
-    const exceptionLine = lines[i + 2]
+    if (fileMatch) {
+      [, file, lineNum] = fileMatch
+    } else if (pyCompileMatch) {
+      [, file, lineNum] = pyCompileMatch
+    }
 
-    if (exceptionLine !== undefined) {
-      const excMatch = exceptionLine.match(PYTHON_EXCEPTION_LINE)
+    if (!file || !lineNum) continue
+    
+    // Search forward for the next exception line (up to 5 lines, including current line)
+    for (let j = 0; j <= 5 && (i + j) < lines.length; j++) {
+      const candidateLine = lines[i + j]
+      const excMatch = candidateLine.match(PYTHON_EXCEPTION_LINE)
       if (excMatch) {
         const [, exceptionType, exMessage] = excMatch
         errors.push({
@@ -28,8 +37,11 @@ export function parsePythonErrors(lines: string[]): ParsedError[] {
           message: exMessage?.trim() || exceptionType,
           code: exceptionType,
           context: getContext(lines, i),
-          fullOutput: `${line}\n${nextFrame ?? ''}\n${exceptionLine}`,
+          fullOutput: lines.slice(i, i + j + 1).join('\n'),
         })
+        // Skip ahead so we don't re-process the same traceback frame
+        i += j
+        break
       }
     }
   }

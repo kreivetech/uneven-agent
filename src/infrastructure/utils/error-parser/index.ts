@@ -18,7 +18,7 @@ export class ErrorParser {
 
     const hasTS       = output.includes('): error TS') || output.includes('): warning TS')
     const hasRust     = output.includes('\nerror[E') || output.includes('\nerror:') || output.includes(' --> ')
-    const hasPython   = output.includes('Traceback') || output.includes('File "')
+    const hasPython   = output.includes('Traceback') || output.includes('File "') || output.includes('.py, line') || output.includes('Sorry: ')
     const hasGo       = output.includes('.go:')
     const hasJava     = output.includes('.java:') || output.includes('Exception in thread')
     const hasPHP      = output.includes('\nPHP ') || output.startsWith('PHP ')

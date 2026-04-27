@@ -36,7 +36,19 @@ export class Uneven extends EventEmitter implements EngineCtx {
     super()
     this.config = config
     this.projectRoot = projectRoot
-    this.logger = new Logger(config.log?.path || path.join(projectRoot, '.uneven/logs/main.md'))
+    if (!this.config.projectRoot) {
+      this.config.projectRoot = projectRoot
+    }
+    if (!this.config.projectRoot) {
+      this.config.projectRoot = projectRoot
+    }
+    
+    let logPath = config.log?.path || '.uneven/logs/main.md'
+    if (!path.isAbsolute(logPath)) {
+      logPath = path.resolve(projectRoot, logPath)
+    }
+    
+    this.logger = new Logger(logPath)
     this.session = new SessionManager(projectRoot)
     this.incrementalIndex = new IncrementalIndex(projectRoot)
     this.safetyGuard = new SafetyGuard(this.logger)

@@ -27,6 +27,7 @@ pub struct WatchConfig {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct UnevenConfig {
+    pub project_root: String,
     pub brain: BrainConfig,
     pub knowledge: KnowledgeConfig,
     pub watch: WatchConfig,

@@ -5,7 +5,7 @@
 import chalk from 'chalk'
 import * as readline from 'readline/promises'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import {
   formatBytes,
   formatDuration,
@@ -25,25 +25,27 @@ export interface IndexOptions {
 }
 
 export async function indexCommand(options: IndexOptions = {}): Promise<void> {
+  const root = await findProjectRoot()
+  
   const maxFileBytes = options.maxFileSizeMb
     ? options.maxFileSizeMb * 1024 * 1024
     : DEFAULT_MAX_FILE_BYTES
 
   const dirs = options.dir ? [options.dir] : undefined
 
-  const config = await loadConfig()
+  const config = await loadConfig(undefined, root)
   if (dirs) config.knowledge = { ...config.knowledge, dirs }
 
   if (options.full) {
     const { IncrementalIndex } = await import('../../application/index.js')
-    new IncrementalIndex().clear()
+    new IncrementalIndex(root).clear()
     console.log(chalk.dim('  Full re-index: incremental state cleared\n'))
   }
 
-  const uneven = new Uneven(config)
+  const uneven = new Uneven(config, root)
   await uneven.init()
 
-  const releaseLock = await acquireLock('index')
+  const releaseLock = await acquireLock('index', root)
 
   try {
     // ── Pre-scan ───────────────────────────────────────────────────────────────

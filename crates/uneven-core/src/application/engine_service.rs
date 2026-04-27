@@ -10,6 +10,7 @@ pub struct UnevenEngine {
 
 impl UnevenEngine {
     pub fn new(config: UnevenConfig) -> Self {
+        let _ = crate::infrastructure::PROJECT_ROOT.set(config.project_root.clone());
         UnevenEngine {
             config: RwLock::new(config),
             initialized: AtomicBool::new(false),

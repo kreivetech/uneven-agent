@@ -143,11 +143,13 @@ export async function askfCommand(
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
 
   try {
-    const config = await loadConfig()
+    const { findProjectRoot } = await import('../../infrastructure/index.js')
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, root)
     if (options.provider) config.brain.provider = options.provider as any
     if (options.model) config.brain.model = options.model
 
-    const uneven = new Uneven(config)
+    const uneven = new Uneven(config, root)
     await uneven.init()
 
     let streamingStarted = false

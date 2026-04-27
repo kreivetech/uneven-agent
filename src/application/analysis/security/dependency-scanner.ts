@@ -84,11 +84,11 @@ const CVE_DB: CveEntry[] = [
 /**
  * Scans package.json for known vulnerabilities and runs npm audit.
  */
-export async function scanDependencies(logger: Logger): Promise<SecurityFinding[]> {
+export async function scanDependencies(logger: Logger, projectRoot: string = process.cwd()): Promise<SecurityFinding[]> {
   await logger.info('Dependencies: scanning package manifests')
   const findings: SecurityFinding[] = []
 
-  const packageJsonPath = path.join(process.cwd(), 'package.json')
+  const packageJsonPath = path.join(projectRoot, 'package.json')
   let installedDeps: Record<string, string> = {}
 
   try {
@@ -124,7 +124,7 @@ export async function scanDependencies(logger: Logger): Promise<SecurityFinding[
       const { execFile } = require('child_process')
       execFile(
         'npm', ['audit', '--json'],
-        { cwd: process.cwd(), timeout: 15000, encoding: 'utf-8' },
+        { cwd: projectRoot, timeout: 15000, encoding: 'utf-8' },
         (err: any, stdout: string) => {
           if (err && !stdout) { reject(err); return }
           resolve(stdout ?? '')
@@ -159,13 +159,13 @@ export async function scanDependencies(logger: Logger): Promise<SecurityFinding[
 /**
  * Scans Python (requirements.txt) and Rust (Cargo.toml) for known vulnerabilities.
  */
-export async function scanDependenciesExpanded(logger: Logger): Promise<SecurityFinding[]> {
+export async function scanDependenciesExpanded(logger: Logger, projectRoot: string = process.cwd()): Promise<SecurityFinding[]> {
   const findings: SecurityFinding[] = []
 
   // Python requirements.txt
   const reqFiles = ['requirements.txt', 'requirements-dev.txt', 'requirements/base.txt']
   for (const reqFile of reqFiles) {
-    const content = await readFileSafe(path.join(process.cwd(), reqFile))
+    const content = await readFileSafe(path.join(projectRoot, reqFile))
     if (!content) continue
 
     type PyCVE = { pkg: string; maxVer: string; cve: string; severity: SecurityFinding['severity']; cvss: number; msg: string; fix: string }
@@ -200,7 +200,7 @@ export async function scanDependenciesExpanded(logger: Logger): Promise<Security
   }
 
   // Rust Cargo.toml
-  const cargoContent = await readFileSafe(path.join(process.cwd(), 'Cargo.toml'))
+  const cargoContent = await readFileSafe(path.join(projectRoot, 'Cargo.toml'))
   if (cargoContent) {
     type RustCVE = { crate: string; maxVer: string; cve: string; severity: SecurityFinding['severity']; cvss: number; msg: string; fix: string }
     const RUST_CVE: RustCVE[] = [

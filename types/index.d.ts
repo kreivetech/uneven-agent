@@ -128,15 +128,24 @@ export interface RemoteShellConfig {
 }
 
 export interface DataSecurityConfig {
-  /** Column name patterns (case-insensitive) that are always blocked. */
+  /** Column name patterns (case-insensitive) that are masked with ***REDACTED*** in results. */
+  mask?: string[]
+  /** Table names (exact, case-insensitive) whose entire schema is hidden from the AI. */
+  block?: string[]
+  /** Legacy field for blocked columns. */
   blockedColumns?: string[]
-  /** Table names (exact, case-insensitive) whose entire schema is hidden. */
+  /** Legacy field for blocked tables. */
   blockedTables?: string[]
   /** Privacy masking for reports. */
   reportRedactions?: boolean
 }
 
 export interface UnevenConfig {
+  /**
+   * Root directory of the project.
+   * All relative paths (log.path, knowledge.dirs, etc.) are resolved relative to this root.
+   */
+  projectRoot?: string
   brain: BrainConfig
   knowledge?: KnowledgeConfig
   watch?: WatchConfig

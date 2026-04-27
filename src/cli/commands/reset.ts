@@ -6,6 +6,7 @@ import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
+import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import { SessionManager } from '../../domain/index.js'
 import { IncrementalIndex } from '../../application/index.js'
 
@@ -13,14 +14,15 @@ export async function resetCommand(): Promise<void> {
   const spinner = ora('Resetting Uneven...').start()
 
   try {
-    const timroDir = path.join(process.cwd(), '.uneven')
+    const root = await findProjectRoot()
+    const timroDir = path.join(root, '.uneven')
 
     // Emergency lock release (per UNEVEN_WRITE_LOCK_PROTOCOL.md)
-    const session = new SessionManager()
+    const session = new SessionManager(root)
     session.emergencyReleaseLock()
 
     // Clear incremental index state
-    new IncrementalIndex().clear()
+    new IncrementalIndex(root).clear()
 
     // Remove cache and vectors
     try {

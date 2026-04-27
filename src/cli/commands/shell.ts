@@ -22,7 +22,7 @@ import chalk               from 'chalk'
 import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
 import { classify, type BrainTurn }                from '../shell/brain-classifier.js'
 
-import { loadConfig, brainLabel } from '../../infrastructure/utils/config-loader.js'
+import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/utils/config-loader.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
@@ -290,7 +290,8 @@ function printWelcome(brain: string): void {
 // ─── Main shell loop ──────────────────────────────────────────────────────────
 
 export async function shellCommand(): Promise<void> {
-  const config = await loadConfig()
+  const root = await findProjectRoot()
+  const config = await loadConfig(undefined, root)
   const activeBrain = brainLabel(config.brain.provider, config.brain.model)
 
   // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.

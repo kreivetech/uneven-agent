@@ -46,13 +46,13 @@ pub static STORE: Lazy<RwLock<HnswStore>> = Lazy::new(|| {
 pub async fn init() -> Result<(), UnevenError> {
     tracing::info!("Vector store (HNSW backend): initializing");
 
-    std::fs::create_dir_all(STORE_DIR)
+    std::fs::create_dir_all(get_store_path(STORE_DIR))
         .map_err(|e| UnevenError::RetrievalError(format!("create_dir_all: {e}")))?;
 
     let mut store = STORE.write().await;
 
-    let usearch_exists = std::path::Path::new(STORE_USEARCH).exists();
-    let meta_exists    = std::path::Path::new(STORE_META_BIN).exists();
+    let usearch_exists = get_store_path(STORE_USEARCH).exists();
+    let meta_exists    = get_store_path(STORE_META_BIN).exists();
 
     if usearch_exists && meta_exists {
         match try_load_hnsw(&mut store).await {
@@ -65,9 +65,10 @@ pub async fn init() -> Result<(), UnevenError> {
     }
 
     // Migrate legacy JSON
-    if std::path::Path::new(STORE_JSON).exists() {
+    let json_path = get_store_path(STORE_JSON);
+    if json_path.exists() {
         tracing::info!("Migrating vector store from JSON to HNSW");
-        if let Ok(json) = tokio::fs::read_to_string(STORE_JSON).await {
+        if let Ok(json) = tokio::fs::read_to_string(&json_path).await {
             #[derive(Deserialize)]
             struct Legacy {
                 embeddings: HashMap<String, Vec<f32>>,
@@ -92,7 +93,7 @@ pub async fn init() -> Result<(), UnevenError> {
                 }
                 store.meta.documents = legacy.documents;
                 if write_hnsw(&store).await.is_ok() {
-                    let _ = tokio::fs::remove_file(STORE_JSON).await;
+                    let _ = tokio::fs::remove_file(&json_path).await;
                     tracing::info!("Migration complete — legacy JSON removed");
                 }
                 return Ok(());
@@ -101,9 +102,10 @@ pub async fn init() -> Result<(), UnevenError> {
     }
 
     // Migrate from bincode
-    if std::path::Path::new(STORE_BIN).exists() {
+    let bin_path = get_store_path(STORE_BIN);
+    if bin_path.exists() {
         tracing::info!("Migrating vector store from bincode to HNSW");
-        if let Ok(bytes) = tokio::fs::read(STORE_BIN).await {
+        if let Ok(bytes) = tokio::fs::read(&bin_path).await {
             #[derive(Deserialize)]
             struct BincodeStore {
                 embeddings: HashMap<String, Vec<f32>>,
@@ -128,7 +130,7 @@ pub async fn init() -> Result<(), UnevenError> {
                 }
                 store.meta.documents = old.documents;
                 if write_hnsw(&store).await.is_ok() {
-                    let _ = tokio::fs::remove_file(STORE_BIN).await;
+                    let _ = tokio::fs::remove_file(&bin_path).await;
                     tracing::info!("Migration complete — bincode removed");
                 }
                 return Ok(());
@@ -215,7 +217,7 @@ pub async fn clear() -> Result<(), UnevenError> {
         *idx = make_index()?;
     }
     for p in [STORE_USEARCH, STORE_USEARCH_TMP, STORE_META_BIN, STORE_JSON, STORE_BIN] {
-        let _ = tokio::fs::remove_file(p).await;
+        let _ = tokio::fs::remove_file(get_store_path(p)).await;
     }
     Ok(())
 }
@@ -228,13 +230,15 @@ pub async fn stats() -> (usize, usize) {
 }
 
 async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
-    let meta_bytes = tokio::fs::read(STORE_META_BIN).await
+    let meta_path = get_store_path(STORE_META_BIN);
+    let meta_bytes = tokio::fs::read(&meta_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("read meta: {e}")))?;
     let meta = bincode::deserialize::<StoreMeta>(&meta_bytes)
         .map_err(|e| UnevenError::RetrievalError(format!("deserialize meta: {e}")))?;
     let n = meta.documents.len();
 
-    let new_index = Index::load(STORE_USEARCH)
+    let usearch_path = get_store_path(STORE_USEARCH);
+    let new_index = Index::load(&usearch_path)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch load: {e}")))?;
 
     store.meta = meta;
@@ -243,18 +247,22 @@ async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
 }
 
 async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
+    let usearch_path = get_store_path(STORE_USEARCH);
+    let usearch_tmp  = get_store_path(STORE_USEARCH_TMP);
+    
     store.index.lock().unwrap_or_else(|e| e.into_inner())
-        .save(STORE_USEARCH_TMP)
+        .save(&usearch_tmp)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch save tmp: {e}")))?;
-    tokio::fs::rename(STORE_USEARCH_TMP, STORE_USEARCH).await
+    tokio::fs::rename(&usearch_tmp, &usearch_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("rename usearch: {e}")))?;
 
     let meta_bytes = bincode::serialize(&store.meta)
         .map_err(|e| UnevenError::RetrievalError(format!("bincode serialize meta: {e}")))?;
-    let tmp = format!("{STORE_META_BIN}.tmp");
+    let meta_path = get_store_path(STORE_META_BIN);
+    let tmp = format!("{}.tmp", meta_path.display());
     tokio::fs::write(&tmp, &meta_bytes).await
         .map_err(|e| UnevenError::RetrievalError(format!("write meta tmp: {e}")))?;
-    tokio::fs::rename(&tmp, STORE_META_BIN).await
+    tokio::fs::rename(&tmp, &meta_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("rename meta: {e}")))?;
 
     Ok(())

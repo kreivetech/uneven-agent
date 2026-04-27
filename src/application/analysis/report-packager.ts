@@ -48,8 +48,8 @@ export interface PackageResult {
 export class ReportPackager {
   private cacheDir: string
 
-  constructor(cacheDir: string = path.join(process.cwd(), '.uneven', 'cache')) {
-    this.cacheDir = cacheDir
+  constructor(projectRoot: string = process.cwd()) {
+    this.cacheDir = path.join(projectRoot, '.uneven', 'cache')
   }
 
   /**

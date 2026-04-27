@@ -166,8 +166,8 @@ export class ProcessLock {
  * If the lock is already held by a live process, prints a human-friendly
  * message and exits. Returns a `release()` function for the finally block.
  */
-export async function acquireLock(command: string): Promise<() => void> {
-  const lock = new ProcessLock()
+export async function acquireLock(command: string, projectRoot?: string): Promise<() => void> {
+  const lock = new ProcessLock(projectRoot)
   const owner = lock.acquire(command)
 
   if (owner) {

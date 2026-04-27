@@ -17,7 +17,10 @@ export async function doPlanIndex(ctx: EngineCtx, maxFileBytes = DEFAULT_MAX_FIL
   const allFiles: string[] = [...files]
 
   for (const dir of dirs) {
-    try { allFiles.push(...(await getFilesRecursive(dir))) } catch { /* ignore unreadable dirs */ }
+    try {
+      const absDir = path.resolve(ctx.projectRoot, dir)
+      allFiles.push(...(await getFilesRecursive(absDir)))
+    } catch { /* ignore unreadable dirs */ }
   }
 
   return new IndexPlanner(maxFileBytes).plan(allFiles, ctx.config.brain)
@@ -67,13 +70,14 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
 
     const filesToProcess = new Set<string>()
     for (const dir of dirs) {
-      if (!fs.existsSync(dir)) {
-        ctx.logger.debug(`Indexer: dir NOT FOUND: ${dir}`)
+      const absDir = path.resolve(ctx.projectRoot, dir)
+      if (!fs.existsSync(absDir)) {
+        ctx.logger.debug(`Indexer: dir NOT FOUND: ${absDir}`)
         continue
       }
       
-      const found = await getFilesRecursive(dir)
-      ctx.logger.debug(`Indexer: getFilesRecursive found ${found.length} files in ${dir}`)
+      const found = await getFilesRecursive(absDir)
+      ctx.logger.debug(`Indexer: getFilesRecursive found ${found.length} files in ${absDir}`)
       for (const f of found) {
         filesToProcess.add(path.resolve(f))
       }
@@ -113,7 +117,8 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
 
       for (const dir of dirs) {
         try {
-          const fileList = await getFilesRecursive(dir)
+          const absDir = path.resolve(ctx.projectRoot, dir)
+          const fileList = await getFilesRecursive(absDir)
           totalFiles += fileList.length
 
           const toIndex = await ctx.incrementalIndex.needsIndexing(fileList)
@@ -143,7 +148,8 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
 
     // Phase 2B: specific files
     if (files.length > 0) {
-      const toIndex = await ctx.incrementalIndex.needsIndexing(files)
+      const absFiles = files.map(f => path.resolve(ctx.projectRoot, f))
+      const toIndex = await ctx.incrementalIndex.needsIndexing(absFiles)
       ctx.logger.info(`Files: ${files.length} specific files — ${toIndex.length} to index, ${files.length - toIndex.length} unchanged`)
 
       await runWorkerPool(toIndex, async (filePath) => {
@@ -165,7 +171,7 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
     // Phase 2C: database
     if (dbConfig?.url) {
       ctx.logger.info(`Database: Connecting to ${dbConfig.url.split('://')[0].toUpperCase()}`)
-      const loader = new DatabaseLoader(dbConfig, ctx.logger)
+      const loader = new DatabaseLoader(dbConfig, ctx.logger, ctx.projectRoot)
 
       try {
         await loader.initialize()

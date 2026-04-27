@@ -20,14 +20,15 @@ pub static STORE: Lazy<RwLock<VectorStoreState>> =
 pub async fn init() -> Result<(), UnevenError> {
     tracing::info!("Vector store (HashMap backend): initializing");
 
-    std::fs::create_dir_all(STORE_DIR)
+    std::fs::create_dir_all(get_store_path(STORE_DIR))
         .map_err(|e| UnevenError::RetrievalError(format!("create_dir_all failed: {e}")))?;
 
     let mut store = STORE.write().await;
 
     // Try binary format first
-    if std::path::Path::new(STORE_BIN).exists() {
-        match tokio::fs::read(STORE_BIN).await {
+    let bin_path = get_store_path(STORE_BIN);
+    if bin_path.exists() {
+        match tokio::fs::read(&bin_path).await {
             Ok(bytes) => match bincode::deserialize::<VectorStoreState>(&bytes) {
                 Ok(loaded) => {
                     let n = loaded.documents.len();
@@ -42,9 +43,10 @@ pub async fn init() -> Result<(), UnevenError> {
     }
 
     // Migrate legacy JSON
-    if std::path::Path::new(STORE_JSON).exists() {
+    let json_path = get_store_path(STORE_JSON);
+    if json_path.exists() {
         tracing::info!("Migrating vector store from JSON to binary");
-        if let Ok(json) = tokio::fs::read_to_string(STORE_JSON).await {
+        if let Ok(json) = tokio::fs::read_to_string(&json_path).await {
             #[derive(Deserialize)]
             struct Legacy {
                 embeddings: HashMap<String, Vec<f32>>,
@@ -56,7 +58,7 @@ pub async fn init() -> Result<(), UnevenError> {
                 store.documents  = legacy.documents;
                 tracing::info!("Migrated {n} documents from JSON");
                 if write_binary(&store).await.is_ok() {
-                    let _ = tokio::fs::remove_file(STORE_JSON).await;
+                    let _ = tokio::fs::remove_file(&json_path).await;
                     tracing::info!("Migration complete — legacy JSON removed");
                 }
                 return Ok(());
@@ -139,7 +141,7 @@ pub async fn clear() -> Result<(), UnevenError> {
     store.embeddings.clear();
     store.documents.clear();
     for p in [STORE_BIN, STORE_JSON] {
-        let _ = tokio::fs::remove_file(p).await;
+        let _ = tokio::fs::remove_file(get_store_path(p)).await;
     }
     Ok(())
 }
@@ -152,10 +154,11 @@ pub async fn stats() -> (usize, usize) {
 async fn write_binary(store: &VectorStoreState) -> Result<(), UnevenError> {
     let bytes = bincode::serialize(store)
         .map_err(|e| UnevenError::RetrievalError(format!("Bincode serialize: {e}")))?;
-    let tmp = format!("{STORE_BIN}.tmp");
+    let bin_path = get_store_path(STORE_BIN);
+    let tmp = format!("{}.tmp", bin_path.display());
     tokio::fs::write(&tmp, &bytes).await
         .map_err(|e| UnevenError::RetrievalError(format!("Write tmp: {e}")))?;
-    tokio::fs::rename(&tmp, STORE_BIN).await
+    tokio::fs::rename(&tmp, &bin_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("Rename: {e}")))?;
     tracing::debug!("Vector store flushed ({} docs, {} bytes)",
         store.documents.len(), bytes.len());

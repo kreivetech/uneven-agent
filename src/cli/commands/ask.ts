@@ -4,8 +4,9 @@
 
 import chalk from 'chalk'
 import ora from 'ora'
+import * as path from 'path'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
 import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
@@ -18,13 +19,18 @@ export async function askCommand(
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
 
   try {
-    const config = await loadConfig()
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, root)
     if (options.provider) config.brain.provider = options.provider as any
     if (options.model) config.brain.model = options.model
-    const uneven = new Uneven(config)
+    const uneven = new Uneven(config, root)
     await uneven.init()
 
-    guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
+    let guardianLogPath = '.uneven/logs/guardian.md'
+    if (!path.isAbsolute(guardianLogPath)) {
+      guardianLogPath = path.resolve(root, guardianLogPath)
+    }
+    guardian = new ResourceGuardian(new Logger(guardianLogPath))
 
     // Start guardian with a callback to handle safety interrupts
     guardian.start((reason) => {

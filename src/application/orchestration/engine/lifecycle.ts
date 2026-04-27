@@ -12,7 +12,7 @@ export async function doInit(ctx: EngineCtx): Promise<void> {
   if (ctx.initialized) throw new Error('Uneven already initialized')
 
   try {
-    await migrateLegacyStructure()
+    await migrateLegacyStructure(ctx.projectRoot)
     ctx.logger.info('Initializing native engine...')
     const threads = ctx.config.brain?.local?.threads ?? 4
     await initNativeEngine(ctx.config, threads)

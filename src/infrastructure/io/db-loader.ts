@@ -20,12 +20,14 @@ const LOAD_LIMIT = 10_000
 export class DatabaseLoader {
   private dbConfig: DbConfig
   private logger: Logger
+  private projectRoot: string
   private connection: any = null
-  private dbType: 'postgresql' | 'mysql' | 'mongodb' | null = null
+  private dbType: 'postgresql' | 'mysql' | 'mongodb' | 'sqlite' | null = null
 
-  constructor(dbConfig: DbConfig, logger: Logger) {
+  constructor(dbConfig: DbConfig, logger: Logger, projectRoot: string = process.cwd()) {
     this.dbConfig = dbConfig
     this.logger = logger
+    this.projectRoot = projectRoot
   }
 
   /**
@@ -54,6 +56,22 @@ export class DatabaseLoader {
         this.connection = new MongoClient(url)
         await this.connection.connect()
         this.logger.debug('MongoDB connected')
+      } else if (protocol === 'sqlite' || protocol === 'sqlite3') {
+        this.dbType = 'sqlite'
+        const knex = await import('knex')
+        const path = await import('path')
+        // Extract path from sqlite://path/to/db or sqlite://./path
+        let dbPath = url.replace(/^sqlite3?:\/\//, '')
+        if (!path.isAbsolute(dbPath)) {
+          dbPath = path.resolve(this.projectRoot, dbPath)
+        }
+        this.connection = knex.default({
+          client: 'better-sqlite3',
+          connection: { filename: dbPath },
+          useNullAsDefault: true,
+        })
+        await this.connection.raw('SELECT 1')
+        this.logger.debug('SQLite connected')
       } else if (protocol === 'postgresql' || protocol === 'postgres') {
         this.dbType = 'postgresql'
         const knex = await import('knex')
@@ -125,7 +143,7 @@ export class DatabaseLoader {
             this.logger.warning(`MongoDB: Failed to load ${collection}: ${error}`)
           }
         }
-      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql') && tables && tables.length > 0) {
+      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql' || this.dbType === 'sqlite') && tables && tables.length > 0) {
         for (const table of tables) {
           this.logger.debug(`Querying ${this.dbType} table: ${table}`)
 
@@ -163,7 +181,10 @@ export class DatabaseLoader {
             discovered = cols.map((c: any) => c.name)
           } else {
             // Knex: list tables via INFORMATION_SCHEMA or sqlite_master
-            if (this.dbType === 'postgresql') {
+            if (this.dbType === 'sqlite') {
+              const rows = await this.connection.raw("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 50")
+              discovered = rows.map((r: any) => r.name)
+            } else if (this.dbType === 'postgresql') {
               const { rows } = await this.connection.raw(
                 `SELECT table_name FROM information_schema.tables
                  WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
@@ -207,7 +228,7 @@ export class DatabaseLoader {
     try {
       if (this.dbType === 'mongodb' && this.connection) {
         await this.connection.close()
-      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql') && this.connection) {
+      } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql' || this.dbType === 'sqlite') && this.connection) {
         await this.connection.destroy()
       }
     } catch (error) {
@@ -220,10 +241,11 @@ export class DatabaseLoader {
   }
 
   private sanitizeUrl(url: string): string {
+    if (url.startsWith('sqlite')) return url // sqlite doesn't usually have sensitive creds in URL
     try {
       const urlObj = new URL(url)
       if (urlObj.username) urlObj.username = '***'
-      urlObj.password = '***'
+      if (urlObj.password) urlObj.password = '***'
       return urlObj.toString()
     } catch {
       return 'database://...'

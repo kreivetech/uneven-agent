@@ -20,15 +20,21 @@ pub use utils::*;
 use crate::UnevenError;
 
 // ─── Storage paths ────────────────────────────────────────────────────────────
-pub const STORE_DIR:  &str = "./.uneven";
-pub const STORE_BIN:  &str = "./.uneven/vectors.bin";
-pub const STORE_JSON: &str = "./.uneven/vectors.json";
+pub const STORE_DIR:  &str = ".uneven";
+pub const STORE_BIN:  &str = ".uneven/vectors.bin";
+pub const STORE_JSON: &str = ".uneven/vectors.json";
 #[cfg(feature = "vector-store")]
-pub const STORE_USEARCH:     &str = "./.uneven/vectors.usearch";
+pub const STORE_USEARCH:     &str = ".uneven/vectors.usearch";
 #[cfg(feature = "vector-store")]
-pub const STORE_USEARCH_TMP: &str = "./.uneven/vectors.usearch.tmp";
+pub const STORE_USEARCH_TMP: &str = ".uneven/vectors.usearch.tmp";
 #[cfg(feature = "vector-store")]
-pub const STORE_META_BIN: &str = "./.uneven/vectors.meta.bin";
+pub const STORE_META_BIN: &str = ".uneven/vectors.meta.bin";
+
+pub fn get_store_path(relative: &str) -> std::path::PathBuf {
+    use crate::infrastructure::PROJECT_ROOT;
+    let root = PROJECT_ROOT.get().cloned().unwrap_or_else(|| ".".to_string());
+    std::path::Path::new(&root).join(relative)
+}
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 

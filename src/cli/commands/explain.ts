@@ -105,14 +105,19 @@ export async function explainCommand(
   // ── LLM explanation ────────────────────────────────────────────────────────
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
   try {
-    const config = await loadConfig()
+    const { findProjectRoot } = await import('../../infrastructure/index.js')
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, root)
     if (options.provider) config.brain.provider = options.provider as any
     if (options.model) config.brain.model = options.model
 
-    const uneven = new Uneven(config)
+    const uneven = new Uneven(config, root)
     await uneven.init()
 
-    guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
+    let guardianLogPath = '.uneven/logs/guardian.md'
+    if (!path.isAbsolute(guardianLogPath)) guardianLogPath = path.resolve(root, guardianLogPath)
+    
+    guardian = new ResourceGuardian(new Logger(guardianLogPath))
     guardian.start((reason) => {
       console.error(t.rust(`\n  Safety interrupt: ${reason}`))
     })
