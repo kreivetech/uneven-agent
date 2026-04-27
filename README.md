@@ -158,7 +158,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.1.1
+  ◈  Uneven AI  v1.1.8
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)
@@ -334,9 +334,9 @@ Interactive workflow:
 
 | Layer | What it does |
 |---|---|
-| Schema filter | Removes sensitive tables/columns before LLM sees the schema |
-| SQL audit | Blocks DML/DDL and references to sensitive tables |
-| Result masking | Redacts values matching sensitive patterns (bcrypt, JWT, AWS keys, etc.) |
+| **1. Schema Filter** | Automatically removes sensitive tables and columns from the schema before the AI analyzes it. |
+| **2. Semantic SQL Audit** | Actively blocks suspicious queries or attempts to access unauthorized data patterns. |
+| **3. Live Result Redaction** | Dynamically masks sensitive values (Passwords, JWTs, AWS keys) in real-time before they reach your screen. |
 
 ### Pentester [Pro]
 
@@ -445,12 +445,11 @@ Privacy is not a feature — it's the foundation.
 ✅ **Absolute sovereignty** — 100% local execution available  
 ✅ **Privacy Sanity** — Development environment paths automatically stripped from distribution binaries  
 ✅ **No telemetry** — zero usage tracking or analytics  
-✅ **No data sent anywhere** — your code stays on your machine  
-✅ **Scope-enforced pentester** — active mode blocked without explicit digital authorization  
-✅ **3-layer data protection** — sensitive schema and data never reach the LLM or output  
-✅ **Ethical safety guard** — built-in protection against generating malware or exploits  
-✅ **GPU acceleration** — automatic, transparent, no cloud involved  
-✅ **Auditable diffs** — every automated change is fully logged and reversible  
+✅ **Forensic Audit Logs** — Detailed activity history with secure timestamps and auditable code diffs  
+✅ **3-layer data protection** — Sensitive schema and results are dynamically filtered and redacted  
+✅ **Scope-enforced pentester** — Active mode requires explicit authorization and digital scope signing  
+✅ **Ethical safety guard** — Built-in protection against generating malicious payloads or exploits  
+✅ **GPU acceleration** — Automatic, transparent, and completely private hardware utilization  
 
 ---
 

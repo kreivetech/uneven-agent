@@ -5,6 +5,19 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.8] - 2026-04-27
+
+### Added
+- **3-Layer Privacy Protection**: Enhanced data safety suite for database analysis, featuring **Schema Filtering** (AI never sees blocked tables), **Semantic SQL Auditing** (blocks unauthorized access patterns), and **Live Result Redaction** (masks sensitive values in real-time).
+- **Forensic Audit Logs**: New `log.path` configuration that persists a detailed history of all AI actions, terminal errors, and applied fixes in a structured Markdown format for accountability.
+- **Autonomous Security Pentester**: Validated static analysis engine capable of detecting hardcoded secrets (Entropy-based), OS/SQL injections, and missing infrastructure security headers (HSTS, CSP).
+- **Universal Data Indexing**: Full support for `.csv` and `.xlsx` files, enabling seamless context delivery for automated data scripts.
+
+### Fixed
+- **Configuration Loading**: Resolved a critical issue where the `analyze` command would ignore the project's `uneven.config.ts`.
+- **Infrastructure Stability**: Fixed a build-breaking import error in the Pro feature gate (`gate.ts`).
+- **Provider Reliability**: Improved Gemini API error handling for rate-limit and overload scenarios.
+
 ## [1.1.5] - 2026-04-24
 
 ### Fixed

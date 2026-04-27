@@ -5,6 +5,37 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-27 · Privacy Scanner, Audit Logs & Security Pentest (v1.1.8)
+
+### Contexto
+Consolidação das camadas de segurança e auditoria do Uneven AI. O foco foi garantir que a IA possa analisar dados sem nunca "ver" informações sensíveis, persistir logs forenses detalhados e realizar auditorias de segurança (Pentest) proativas em infraestrutura e código.
+
+### Resoluções aplicadas:
+1. **Privacy Scanner (3-Layer Protection):**
+   - **Schema Filter:** Implementado no `analyze/command.ts` o carregamento dinâmico de `security.block`, removendo tabelas inteiras do conhecimento da IA.
+   - **SQL Audit:** O `SqlAuditor` foi validado para impedir que queries geradas pela IA tentem "adivinhar" nomes de colunas mascaradas.
+   - **Result Masking (L3):** Validação da redação ativa de valores sensíveis em resultados de query (ex: senhas, chaves de API) antes da exibição ao usuário.
+2. **Audit Logs Forenses (`log.path`):**
+   - Implementada a configuração `log.path` no `uneven.config.ts`.
+   - O `Logger` agora persiste eventos estruturados (Markdown) em tempo real: spawns de processo, erros detectados, sugestões de Fix (com diff IDs) e logs de orquestração do watcher.
+3. **Pentester Autônomo (Static Analysis):**
+   - Validado o comando `pentest -m static` para detecção de:
+     - **Segredos Hardcoded:** Stripe Keys, DB Passwords, AWS Keys (via entropia e padrões).
+     - **Injeções:** Detecção semântica de concatenação de strings em comandos de sistema e SQL.
+     - **Segurança de Infra:** Scanner de cabeçalhos ausentes (HSTS, CSP, X-Frame-Options) em servidores Node.js/Express.
+4. **Estabilidade e Bug Fixes:**
+   - **Config Loader:** Corrigido bug onde o comando `analyze` ignorava o arquivo de configuração do projeto.
+   - **Build Recovery:** Corrigido erro de importação em `gate.ts` (módulo `./local.js` inexistente).
+   - **Data Indexing:** Validada a indexação de arquivos `.csv` e `.xlsx`, garantindo contexto para scripts de automação gerados via `askf`.
+
+### Commits
+- `feat(security):` validated 3-layer privacy protection & SQL auditing
+- `feat(logging):` implemented persistent audit logs via log.path
+- `fix(cli):` resolve analyze command configuration loading
+- `fix(infra):` fix gate.ts build and import errors
+
+---
+
 ## Backlog de propostas — 2026-04-19
 
 Propostas levantadas após análise completa das funcionalidades, tier free/pro e estado real

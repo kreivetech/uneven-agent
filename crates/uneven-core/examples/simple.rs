@@ -9,6 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create configuration
     let config = uneven_core::UnevenConfig {
+        project_root: ".".to_string(),
         brain: uneven_core::BrainConfig {
             provider: "local".to_string(),
             model: "llama3.2".to_string(),

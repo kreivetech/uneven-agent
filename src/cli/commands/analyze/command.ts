@@ -11,7 +11,7 @@ import {
   ReportPackager, 
   AnalystJobManager 
 } from '../../../application/index.js'
-import { Logger, acquireLock } from '../../../infrastructure/index.js'
+import { Logger, acquireLock, loadConfig } from '../../../infrastructure/index.js'
 import { AnalyzeOptions } from './types.js'
 import { printHeader, printSchema, printSQLBox, printPreview } from './ui.js'
 import { promptTableSelection } from './prompts.js'
@@ -20,7 +20,8 @@ import { runBatchDashboard } from './batch.js'
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
   const { license, findProjectRoot } = await import('../../../infrastructure/index.js')
   const root = await findProjectRoot()
-  const dbUrl = options.db ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
+  const config = await loadConfig(undefined, root)
+  const dbUrl = options.db ?? config.knowledge?.db?.url ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
   
   let logPath = '.uneven/logs/analyze.log.md'
   if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
@@ -46,7 +47,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const reportDir = path.join(process.cwd(), 'uneven-reports', 'analysis', sessionId)
   await fs.mkdir(reportDir, { recursive: true })
 
-  const analyst = new DataAnalyst(logger)
+  const analyst = new DataAnalyst(logger, config.security)
   const exporter = new ExcelExporter()
   const dashGen = new DashboardGenerator()
   const packager = new ReportPackager()
