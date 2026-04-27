@@ -23,7 +23,7 @@ export interface ClassifiedIntent {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function hasAny(low: string, words: string[]): boolean {
-  return words.some(w => low.includes(w))
+  return words.some(w => new RegExp(`\\b${w}\\b`).test(low))
 }
 
 // ─── File-path extraction ─────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ export function classifyIntent(raw: string): ClassifiedIntent {
     }
   }
 
-  if (hasAny(low, ['askf']))
+  if (hasAny(low, ['askf', 'crie', 'cria', 'criação', 'escreva', 'faça', 'make', 'create']))
     return { action: 'askf', args: { task: input }, confidence: 'high' }
 
   const file = extractFilePath(input)

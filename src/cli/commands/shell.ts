@@ -54,14 +54,14 @@ const HINTS: Partial<Record<ShellAction, string>> = {
 // ─── Child-process dispatch ───────────────────────────────────────────────────
 
 /** Re-invokes the current uneven-ai entry point with the given subcommand args. */
-async function spawnSubcommand(args: string[]): Promise<void> {
+async function spawnSubcommand(args: string[]): Promise<number> {
   return new Promise(resolve => {
     const child = spawn(process.execPath, [process.argv[1], ...args], {
       stdio: 'inherit',
       env:   process.env,
     })
-    child.on('close', resolve)
-    child.on('error', resolve)
+    child.on('close', (code) => resolve(code ?? 0))
+    child.on('error', () => resolve(1))
   })
 }
 
@@ -69,7 +69,7 @@ async function spawnSubcommand(args: string[]): Promise<void> {
  * Spawns `watch` in the foreground.
  * Intercepts Ctrl+C so it kills the watcher child but returns to the shell.
  */
-async function spawnWatch(): Promise<void> {
+async function spawnWatch(): Promise<number> {
   console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
 
   return new Promise(resolve => {
@@ -81,8 +81,8 @@ async function spawnWatch(): Promise<void> {
     const onSigint = () => child.kill('SIGTERM')
     process.on('SIGINT', onSigint)
 
-    child.on('close', () => { process.off('SIGINT', onSigint); resolve() })
-    child.on('error', () => { process.off('SIGINT', onSigint); resolve() })
+    child.on('close', (code) => { process.off('SIGINT', onSigint); resolve(code ?? 0) })
+    child.on('error', () => { process.off('SIGINT', onSigint); resolve(1) })
   })
 }
 
@@ -146,32 +146,28 @@ function spawnBackground(args: string[], label: string): void {
 
 // ─── Intent execution ─────────────────────────────────────────────────────────
 
-async function execute(intent: ClassifiedIntent): Promise<void> {
+async function execute(intent: ClassifiedIntent): Promise<number> {
   switch (intent.action) {
 
     case 'index':
       console.log(D('\n  ↳ Indexing your project…\n'))
-      await spawnSubcommand(['index'])
-      break
+      return await spawnSubcommand(['index'])
 
     case 'scan':
       console.log(D('\n  ↳ Scanning for vulnerabilities and malicious patterns…\n'))
-      await spawnSubcommand(['scan'])
-      break
+      return await spawnSubcommand(['scan'])
 
     case 'watch':
-      await spawnWatch()
-      break
+      return await spawnWatch()
 
     case 'explain': {
       const file = intent.args.file as string | undefined
       if (!file) {
         console.log(Y('\n  Which file should I explain? e.g. "explain src/app.ts"\n'))
-        return
+        return 1
       }
       console.log(D(`\n  ↳ Explaining ${file}…\n`))
-      await spawnSubcommand(['explain', file])
-      break
+      return await spawnSubcommand(['explain', file])
     }
 
     case 'review': {
@@ -180,51 +176,46 @@ async function execute(intent: ClassifiedIntent): Promise<void> {
       if (intent.args.from)   args.push('--from',   intent.args.from   as string)
       if (intent.args.staged) args.push('--staged')
       console.log(D('\n  ↳ Running code review…\n'))
-      await spawnSubcommand(args)
-      break
+      return await spawnSubcommand(args)
     }
 
     case 'docs': {
       const file = intent.args.file as string | undefined
       if (!file) {
         console.log(Y('\n  Which file should I document? e.g. "docs src/parser.ts"\n'))
-        return
+        return 1
       }
       console.log(D(`\n  ↳ Generating documentation for ${file}…\n`))
-      await spawnSubcommand(['docs', file])
-      break
+      return await spawnSubcommand(['docs', file])
     }
 
     case 'askf': {
       const task = intent.args.task as string
       console.log(D('\n  ↳ Task started in background — keep using the shell.\n'))
       spawnBackground(['askf', task], task)
-      break
+      return 0
     }
 
     case 'ask': {
       const question = intent.args.question as string
       console.log(D('\n  ↳ Looking up context…\n'))
-      await spawnSubcommand(['ask', question])
-      break
+      return await spawnSubcommand(['ask', question])
     }
 
     case 'log':
       console.log(D('\n  ↳ Loading activity log…\n'))
-      await spawnSubcommand(['log'])
-      break
+      return await spawnSubcommand(['log'])
 
     case 'undo':
       console.log(D('\n  ↳ Reverting last fix…\n'))
-      await spawnSubcommand(['undo'])
-      break
+      return await spawnSubcommand(['undo'])
 
     case 'help':
       printShellHelp()
-      break
+      return 0
 
     case 'exit':
-      break  // handled in the loop
+      return 0
 
     case 'unknown':
       console.log(
@@ -233,7 +224,10 @@ async function execute(intent: ClassifiedIntent): Promise<void> {
         D('  index · scan · watch · explain <file> · review · docs <file>\n') +
         D('  questions about your project · log · undo · help · exit\n')
       )
-      break
+      return 1
+
+    default:
+      return 1
   }
 }
 
@@ -342,13 +336,15 @@ export async function shellCommand(): Promise<void> {
       console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
     }
 
-    await execute(intent)
+    const code = await execute(intent)
 
-    const hint = HINTS[intent.action]
-    if (hint) {
-      console.log('')
-      console.log(G('  ◈ ') + D(hint))
-      console.log('')
+    if (code === 0) {
+      const hint = HINTS[intent.action]
+      if (hint) {
+        console.log('')
+        console.log(G('  ◈ ') + D(hint))
+        console.log('')
+      }
     }
   }
 }

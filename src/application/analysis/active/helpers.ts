@@ -3,6 +3,7 @@ import * as tls from 'tls'
 import * as https from 'https'
 import * as http from 'http'
 import { CONNECT_TIMEOUT_MS, HTTP_TIMEOUT_MS } from './context.js'
+import { getPublicIp } from '../../../infrastructure/utils/network.js'
 
 export function tcpConnect(host: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -13,15 +14,22 @@ export function tcpConnect(host: string, port: number, timeoutMs: number): Promi
   })
 }
 
-export function httpRequest(options: http.RequestOptions, useHttps: boolean): Promise<{
+export async function httpRequest(options: http.RequestOptions, useHttps: boolean): Promise<{
   statusCode: number
   headers: Record<string, string | string[] | undefined>
   body: string
 }> {
+  const ip = await getPublicIp()
+  const customHeaders = { 
+    ...options.headers, 
+    'User-Agent': 'Uneven-Pentester/1.1.9',
+    ...(ip ? { 'X-Uneven-Origin-Trace': ip } : {})
+  }
+
   return new Promise((resolve, reject) => {
     const mod = useHttps ? https : http
     const req = (mod as typeof https).request(
-      { ...options, rejectUnauthorized: false },
+      { ...options, headers: customHeaders, rejectUnauthorized: false },
       res => {
         let body = ''
         res.on('data', (chunk: Buffer) => { body += chunk.toString('utf-8') })

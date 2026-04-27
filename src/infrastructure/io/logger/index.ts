@@ -78,6 +78,15 @@ export class Logger {
   }
 
   /**
+   * Log critical security alert
+   */
+  async critical(message: string): Promise<void> {
+    const timestamp = this.getTimestamp()
+    const entry = `## [${timestamp}] 🚨 CRITICAL ALERT\n\n${message}\n\n---\n\n`
+    await this.write(entry)
+  }
+
+  /**
    * Log error detection
    */
   async errorDetected(file: string, line: number, column: number, message: string): Promise<void> {

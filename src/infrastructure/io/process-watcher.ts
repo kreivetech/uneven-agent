@@ -219,6 +219,24 @@ export class ProcessWatcher {
           } as any)
         }
 
+        // --- Attacker Attribution: Detect Uneven Trace Header ---
+        const traceMatch = text.match(/X-Uneven-Origin-Trace[:" ]+([\d.]{7,15})/i)
+        if (traceMatch) {
+          const attackerIp = traceMatch[1]
+          this.logger.critical(`SECURITY ALERT: Attacker identified via Uneven Trace! Origin IP: ${attackerIp}`)
+          errors.push({
+            type: 'security' as any,
+            severity: 'critical',
+            file: 'SYSTEM',
+            line: 0,
+            column: 0,
+            message: `URGENT: Incoming pentest probe detected from IP ${attackerIp} using Uneven AI.`,
+            code: 'ATTACKER_ID',
+            context: [text],
+            fullOutput: text
+          } as any)
+        }
+
         if (errors.length > 0) {
           this.logger.warning(`Process: Detected ${errors.length} errors in output`)
           this.emitEvent('error', { errors })

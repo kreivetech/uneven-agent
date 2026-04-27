@@ -1,0 +1,1244 @@
+# Uneven Log — 2026-04-27
+
+## [2026-04-27 17:00:58 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:00:58 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:00:58 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:00:58 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:00:58 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:01:15 UTC] ℹ️ Info
+
+=== KNOWLEDGE BASE INDEXING ===
+
+---
+
+## [2026-04-27 17:01:15 UTC] 🔎 Debug
+
+Indexer: discovery in dirs=[./app] files=[]
+
+---
+
+## [2026-04-27 17:01:15 UTC] 🔎 Debug
+
+Indexer: getFilesRecursive found 6 files in /home/kreive/Documentos/back-end/uneven-ai/test-project/app
+
+---
+
+## [2026-04-27 17:01:15 UTC] ℹ️ Info
+
+Files: Scanning 1 directories
+
+---
+
+## [2026-04-27 17:01:15 UTC] 🔎 Debug
+
+Files: 6 found in ./app — 1 to index, 5 unchanged
+
+---
+
+## [2026-04-27 17:01:15 UTC] 🔎 Debug
+
+Indexing: progress saved to disk
+
+---
+
+## [2026-04-27 17:01:15 UTC] ℹ️ Info
+
+Database: Connecting to SQLITE
+
+---
+
+## [2026-04-27 17:01:15 UTC] ℹ️ Info
+
+Database: Connecting to sqlite://./test.db
+
+---
+
+## [2026-04-27 17:01:16 UTC] 🔎 Debug
+
+SQLite connected
+
+---
+
+## [2026-04-27 17:01:16 UTC] ℹ️ Info
+
+Database: Loading from sqlite (tables: employees, secrets)
+
+---
+
+## [2026-04-27 17:01:16 UTC] 🔎 Debug
+
+Querying sqlite table: employees
+
+---
+
+## [2026-04-27 17:01:16 UTC] ⚠️ Warning
+
+sqlite: Failed to load employees: SqliteError: select * from `employees` limit 10000 - no such table: employees
+
+---
+
+## [2026-04-27 17:01:16 UTC] 🔎 Debug
+
+Querying sqlite table: secrets
+
+---
+
+## [2026-04-27 17:01:16 UTC] ⚠️ Warning
+
+sqlite: Failed to load secrets: SqliteError: select * from `secrets` limit 10000 - no such table: secrets
+
+---
+
+## [2026-04-27 17:01:16 UTC] ℹ️ Info
+
+Database: Loaded 0 documents
+
+---
+
+## [2026-04-27 17:01:16 UTC] ℹ️ Info
+
+=== INDEXING COMPLETE: 6 files, 1 chunks, 1 embeddings ===
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_3WSSHL: <filename>
+```<language>
+<file content here>
+```
+END_FILE_3WSSHL
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Crie um script Python chamado payroll.py que leia os arquivos na pasta data/ (employees.csv e timesheet.csv), calcule o pagamento total de cada funcionário para o mês de Abril e salve o resultado em um novo arquivo data/payroll_results.csv. O cálculo deve ser (hourly_rate * hours_worked).
+
+---
+
+## [2026-04-27 17:01:49 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:01:49 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:01:49 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:01:50 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:01:50 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:01:50 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:01:50 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:02:01 UTC] ℹ️ Info
+
+Answer: 
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_5TKKNV: <filename>
+```<language>
+<file content here>
+```
+END_FILE_5TKKNV
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create a Python script named payroll.py that reads the CSV files in data/ directory. It should calculate (hourly_rate * hours_worked) for April and save to data/payroll_results.csv. Make sure to wrap the code in the FILE_ and END_FILE markers.
+
+---
+
+## [2026-04-27 17:02:44 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:02:44 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:02:44 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:02:46 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:02:46 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:02:46 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:02:46 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_DOAA7Q: <filename>
+```<language>
+<file content here>
+```
+END_FILE_DOAA7Q
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create a Python script named payroll.py that reads data/employees.csv and data/timesheet.csv. Calculate (hourly_rate * hours_worked) and save to data/payroll_results.csv. Output the file using the FILE markers.
+
+---
+
+## [2026-04-27 17:03:09 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:03:09 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:03:09 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:03:10 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:03:10 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:03:10 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:03:10 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_O5N8AU: <filename>
+```<language>
+<file content here>
+```
+END_FILE_O5N8AU
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create payroll.py to calculate (hourly_rate * hours_worked) from CSVs in data/ folder and save results to data/payroll_results.csv
+
+---
+
+## [2026-04-27 17:03:33 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:03:33 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:03:33 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:03:34 UTC] ❌ Error
+
+External provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:03:34 UTC] ⚠️ Warning
+
+Context routing failed: Error: Provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:03:34 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:03:34 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:03:34 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:03:34 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_L3VWR7: <filename>
+```<language>
+<file content here>
+```
+END_FILE_L3VWR7
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create payroll.py to calculate (hourly_rate * hours_worked) from CSVs in data/ folder and save results to data/payroll_results.csv
+
+---
+
+## [2026-04-27 17:04:00 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:04:00 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash-latest — 256 max_tokens
+
+---
+
+## [2026-04-27 17:04:00 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash-latest:generateContent
+
+---
+
+## [2026-04-27 17:04:01 UTC] ❌ Error
+
+External provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:04:01 UTC] ⚠️ Warning
+
+Context routing failed: Error: Provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:04:01 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:04:01 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:04:01 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash-latest — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:04:01 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash-latest:streamGenerateContent
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_0L8WQ7: <filename>
+```<language>
+<file content here>
+```
+END_FILE_0L8WQ7
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create payroll.py to calculate (hourly_rate * hours_worked) from CSVs in data/ folder and save results to data/payroll_results.csv
+
+---
+
+## [2026-04-27 17:04:22 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:04:22 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:04:22 UTC] ❌ Error
+
+External provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:04:22 UTC] ⚠️ Warning
+
+Context routing failed: Error: Provider gemini failed: The requested model was not found on Gemini. Check the model name in your `uneven.config.ts`.
+
+---
+
+## [2026-04-27 17:04:22 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:04:22 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:04:22 UTC] ℹ️ Info
+
+External: gemini / gemini-1.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:04:22 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-1.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_U0MAQY: <filename>
+```<language>
+<file content here>
+```
+END_FILE_U0MAQY
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create payroll.py to calculate (hourly_rate * hours_worked) from CSVs in data/ folder and save results to data/payroll_results.csv. Output the code using FILE markers.
+
+---
+
+## [2026-04-27 17:04:48 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:04:48 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:04:48 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:04:50 UTC] ❌ Error
+
+External provider gemini failed: Gemini servers are currently overloaded due to high demand. Please wait a few seconds and try again.
+
+---
+
+## [2026-04-27 17:04:50 UTC] ⚠️ Warning
+
+Context routing failed: Error: Provider gemini failed: Gemini servers are currently overloaded due to high demand. Please wait a few seconds and try again.
+
+---
+
+## [2026-04-27 17:04:50 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:04:50 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:04:50 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:04:50 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_WKM7NS: <filename>
+```<language>
+<file content here>
+```
+END_FILE_WKM7NS
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: create hello.py
+
+---
+
+## [2026-04-27 17:05:21 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:05:21 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:05:21 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:05:23 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:05:23 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:05:23 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:05:23 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:05:26 UTC] ℹ️ Info
+
+Answer: 
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+Question: Why didn't you create the payroll.py file when I asked using askf?
+
+---
+
+## [2026-04-27 17:05:55 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:05:55 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:05:55 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:05:58 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:05:58 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:05:58 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:05:58 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:06:06 UTC] ℹ️ Info
+
+Answer: 
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_WZ30H6: <filename>
+```<language>
+<file content here>
+```
+END_FILE_WZ30H6
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: create a file named test.py that prints hello
+
+---
+
+## [2026-04-27 17:08:15 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:08:15 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:08:15 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:08:16 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:08:16 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:08:16 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:08:16 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Initializing native engine...
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Engine initialized. Checking brain configuration...
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Native binding available: true
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Engine version: 1.1.5
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Uneven engine initialized successfully
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+Question: You are a coding assistant with file creation capability.
+
+When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
+
+FILE_BGOUKH: <filename>
+```<language>
+<file content here>
+```
+END_FILE_BGOUKH
+
+Rules:
+- Use relative paths (e.g. index.html, src/server.ts)
+- Include the full file content inside markdown code fences
+- You can create multiple files — repeat the block for each
+- ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)
+- After all files, add a short explanation of what was created
+- If no file creation is needed, answer normally
+
+User request: Create payroll.py to calculate (hourly_rate * hours_worked) for April using data/employees.csv and data/timesheet.csv. Save to data/payroll_results.csv
+
+---
+
+## [2026-04-27 17:09:09 UTC] 🔎 Debug
+
+Knowledge Map generated (6 files)
+
+---
+
+## [2026-04-27 17:09:09 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 256 max_tokens
+
+---
+
+## [2026-04-27 17:09:09 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:generateContent
+
+---
+
+## [2026-04-27 17:09:10 UTC] ❌ Error
+
+External provider gemini failed: Your API quota or rate limit for Gemini has been reached. Please try again later or switch to Local mode (run `uneven init` and select option 1).
+
+---
+
+## [2026-04-27 17:09:10 UTC] ⚠️ Warning
+
+Context routing failed: Error: Provider gemini failed: Your API quota or rate limit for Gemini has been reached. Please try again later or switch to Local mode (run `uneven init` and select option 1).
+
+---
+
+## [2026-04-27 17:09:10 UTC] 🔎 Debug
+
+Relevant paths detected: none
+
+---
+
+## [2026-04-27 17:09:10 UTC] 🔎 Debug
+
+No specific paths identified, falling back to vector search...
+
+---
+
+## [2026-04-27 17:09:10 UTC] ℹ️ Info
+
+External: gemini / gemini-2.5-flash — 2048 max_tokens
+
+---
+
+## [2026-04-27 17:09:10 UTC] 🔎 Debug
+
+Gemini: POST models/gemini-2.5-flash:streamGenerateContent
+
+---
+
