@@ -1,91 +1,25 @@
-/**
- * SBOM Generator — Phase 4
- *
- * Generates a Software Bill of Materials in CycloneDX 1.4 JSON format.
- * Industry standard used by GitHub, OWASP, NIST, and most CI/CD pipelines.
- *
- * Output: .uneven/sbom.json
- *
- * Includes:
- *   - All npm dependencies (direct + transitive) with name, version, purl, license
- *   - Python packages from requirements.txt
- *   - Rust crates from Cargo.toml
- *   - Linked vulnerabilities from SecurityFinding list
- *   - Metadata: project name, timestamp, Uneven version, component counts
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
-import * as crypto from 'crypto'
-import { Logger } from '../../infrastructure/index.js'
-import { type SecurityFinding } from './security/index.js'
+import { Logger, SecurityFinding } from '../../interfaces/index.js'
+import { 
+  CycloneDXBOM, 
+  CycloneDXComponent, 
+  CycloneDXVulnerability 
+} from '../../interfaces/sbom.js'
+import { 
+  urnUuid, 
+  normalizeLicense, 
+  mapIntegrityToCycloneHash,
+  parsePythonRequirements,
+  parseCargoDeps,
+  parseCargoLock,
+  parsePoetryLock
+} from '../../utils/sbom-helpers.js'
 
-// ─── CycloneDX types (subset) ─────────────────────────────────────────────────
-
-interface CycloneDXHash {
-  alg: 'SHA-1' | 'SHA-256' | 'SHA-512'
-  content: string
-}
-
-interface CycloneDXLicense {
-  license: { id?: string; name?: string }
-}
-
-interface CycloneDXComponent {
-  type: 'library' | 'application' | 'framework'
-  name: string
-  version: string
-  purl: string
-  description?: string
-  licenses?: CycloneDXLicense[]
-  hashes?: CycloneDXHash[]
-  supplier?: string
-  scope?: 'required' | 'optional' | 'excluded'
-  modified?: boolean
-}
-
-interface CycloneDXVulnerability {
-  id: string
-  source?: { name: string; url?: string }
-  ratings?: Array<{ score: number; severity: string; method: string }>
-  description: string
-  recommendation: string
-  affects: Array<{ ref: string }>
-}
-
-interface CycloneDXBOM {
-  bomFormat: 'CycloneDX'
-  specVersion: '1.4'
-  serialNumber: string
-  version: number
-  metadata: {
-    timestamp: string
-    tools: Array<{ vendor: string; name: string; version: string }>
-    component: { type: 'application'; name: string; version?: string }
-  }
-  components: CycloneDXComponent[]
-  vulnerabilities: CycloneDXVulnerability[]
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async function readJson(p: string): Promise<any | null> {
-  try { return JSON.parse(await fs.readFile(p, 'utf-8')) } catch { return null }
-}
-
-function normalizeLicense(spdx: string | undefined): CycloneDXLicense[] {
-  if (!spdx) return []
-  // Handle "MIT OR Apache-2.0" style
-  return spdx.split(/\s+OR\s+/i).map(id => ({ license: { id: id.trim() } }))
-}
-
-function urnUuid(): string {
-  const hex = crypto.randomBytes(16).toString('hex')
-  return `urn:uuid:${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13,16)}-${hex.slice(16,20)}-${hex.slice(20,32)}`
-}
-
-// ─── Main class ───────────────────────────────────────────────────────────────
-
+/**
+ * SBOMGenerator — generates a high-fidelity CycloneDX 1.4 bill of materials.
+ * Features: VEX, Dependency graph, multi-ecosystem lockfile analysis, and External References.
+ */
 export class SBOMGenerator {
   private logger: Logger
   private cwd: string
@@ -98,135 +32,32 @@ export class SBOMGenerator {
   }
 
   async generate(findings: SecurityFinding[]): Promise<string> {
-    await this.logger.info('SBOM: generating CycloneDX 1.4 bill of materials')
+    await this.logger.info('SBOM: generating high-fidelity CycloneDX 1.4 report...')
 
-    const packageJson = await readJson(path.join(this.cwd, 'package.json'))
-    const lockFile    = await readJson(path.join(this.cwd, 'package-lock.json'))
+    const packageJson = await this.readJson(path.join(this.cwd, 'package.json'))
+    const npmLock = await this.readJson(path.join(this.cwd, 'package-lock.json'))
 
-    const projectName    = packageJson?.name ?? path.basename(this.cwd)
+    const projectName = packageJson?.name ?? path.basename(this.cwd)
     const projectVersion = packageJson?.version
-
-    let unevenVersion = '1.1.0'
-    try {
-      const pkg = await readJson(new URL('../../../package.json', import.meta.url).pathname)
-      unevenVersion = pkg?.version ?? unevenVersion
-    } catch { /* use default */ }
+    const unevenVersion = await this.getUnevenVersion()
 
     const components: CycloneDXComponent[] = []
-    const componentRefs = new Map<string, string>()  // pkgName → bom-ref
+    const componentRefs = new Map<string, string>()
+    const dependencies: Array<{ ref: string; dependsOn: string[] }> = []
 
-    // ── npm packages ──────────────────────────────────────────────────────────
-    if (lockFile) {
-      const packages: Record<string, any> = lockFile.packages ?? lockFile.dependencies ?? {}
+    const rootRef = `pkg:npm/${encodeURIComponent(projectName)}@${projectVersion ?? '0.0.0'}`
+    const rootDeps: string[] = []
 
-      for (const [rawKey, meta] of Object.entries(packages)) {
-        if (!rawKey) continue  // root entry in v2/v3
-        const name = rawKey.replace(/^node_modules\//, '').split('/node_modules/').pop() ?? rawKey
-        const version: string = meta?.version ?? 'unknown'
-        const purl = `pkg:npm/${encodeURIComponent(name)}@${version}`
-        const bomRef = `npm-${name.replace(/[^a-zA-Z0-9-]/g, '-')}-${version}`
+    await this.processNpmEcosystem(packageJson, npmLock, components, componentRefs, dependencies, rootDeps)
+    await this.processPythonEcosystem(components, rootDeps)
+    await this.processRustEcosystem(components, dependencies, rootDeps)
 
-        componentRefs.set(name, bomRef)
-
-        const comp: CycloneDXComponent = {
-          type: 'library',
-          name,
-          version,
-          purl,
-          licenses: normalizeLicense(meta?.license),
-          scope: name in (packageJson?.devDependencies ?? {}) ? 'excluded' : 'required',
-        }
-
-        // Integrity hash from lockfile
-        if (meta?.integrity) {
-          const [alg, b64] = (meta.integrity as string).split('-')
-          if (alg && b64) {
-            const algMap: Record<string, CycloneDXHash['alg']> = {
-              sha1: 'SHA-1', sha256: 'SHA-256', sha512: 'SHA-512',
-            }
-            const cycloneAlg = algMap[alg.toLowerCase()]
-            if (cycloneAlg) {
-              comp.hashes = [{ alg: cycloneAlg, content: b64 }]
-            }
-          }
-        }
-
-        components.push(comp)
-      }
-    } else if (packageJson) {
-      // No lockfile — use package.json deps only
-      const allDeps = {
-        ...(packageJson.dependencies ?? {}),
-        ...(packageJson.devDependencies ?? {}),
-      }
-      for (const [name, vRange] of Object.entries(allDeps as Record<string, string>)) {
-        const version = vRange.replace(/^[^0-9]*/, '')
-        const purl = `pkg:npm/${encodeURIComponent(name)}@${version}`
-        components.push({ type: 'library', name, version, purl })
-      }
+    if (rootDeps.length > 0) {
+      dependencies.unshift({ ref: rootRef, dependsOn: rootDeps })
     }
 
-    // ── Python packages ───────────────────────────────────────────────────────
-    for (const reqFile of ['requirements.txt', 'requirements-dev.txt']) {
-      const content = await this.readFileSafe(path.join(this.cwd, reqFile))
-      if (!content) continue
+    const vulnerabilities = this.mapFindingsToVulns(findings, componentRefs)
 
-      for (const line of content.split('\n')) {
-        const m = /^([a-z][a-z0-9_-]*)\s*(?:==|<=|>=|~=|!=)\s*([\d.]+)/i.exec(line.trim())
-        if (!m) continue
-        const [, name, version] = m
-        components.push({
-          type: 'library',
-          name,
-          version,
-          purl: `pkg:pypi/${name.toLowerCase()}@${version}`,
-        })
-      }
-    }
-
-    // ── Rust crates ───────────────────────────────────────────────────────────
-    const cargoContent = await this.readFileSafe(path.join(this.cwd, 'Cargo.toml'))
-    if (cargoContent) {
-      let inDeps = false
-      for (const line of cargoContent.split('\n')) {
-        if (/^\[(?:dependencies|dev-dependencies)\]/.test(line)) { inDeps = true; continue }
-        if (/^\[/.test(line)) { inDeps = false; continue }
-        if (!inDeps) continue
-        const m = /^([a-z][a-z0-9_-]*)\s*=\s*"([^"]+)"/.exec(line)
-        if (!m) continue
-        const [, name, version] = m
-        components.push({
-          type: 'library',
-          name,
-          version: version.replace(/^[^0-9]*/, ''),
-          purl: `pkg:cargo/${name}@${version.replace(/^[^0-9]*/, '')}`,
-        })
-      }
-    }
-
-    // ── Map findings to vulnerabilities ───────────────────────────────────────
-    const vulnerabilities: CycloneDXVulnerability[] = findings
-      .filter(f => f.type.startsWith('CVE:') && f.cvss && f.cvss > 0)
-      .map(f => {
-        const cveId = /CVE-\d{4}-\d+/.exec(f.type)?.[0] ?? f.type
-        const pkgName = f.match ?? ''
-        const bomRef = componentRefs.get(pkgName) ?? pkgName
-
-        return {
-          id: cveId,
-          source: { name: 'NVD', url: `https://nvd.nist.gov/vuln/detail/${cveId}` },
-          ratings: f.cvss ? [{
-            score: f.cvss,
-            severity: f.severity,
-            method: 'CVSSv3',
-          }] : undefined,
-          description: f.message,
-          recommendation: f.recommendation,
-          affects: bomRef ? [{ ref: bomRef }] : [],
-        }
-      })
-
-    // ── Assemble BOM ──────────────────────────────────────────────────────────
     const bom: CycloneDXBOM = {
       bomFormat: 'CycloneDX',
       specVersion: '1.4',
@@ -235,34 +66,188 @@ export class SBOMGenerator {
       metadata: {
         timestamp: new Date().toISOString(),
         tools: [{ vendor: 'Uneven', name: 'uneven-ai', version: unevenVersion }],
-        component: { type: 'application', name: projectName, version: projectVersion },
+        component: { type: 'application', name: projectName, version: projectVersion, 'bom-ref': rootRef },
       },
       components,
       vulnerabilities,
+      dependencies,
     }
 
-    // ── Write output ──────────────────────────────────────────────────────────
     await fs.mkdir(this.outputDir, { recursive: true })
     const outputPath = path.join(this.outputDir, 'sbom.json')
     await fs.writeFile(outputPath, JSON.stringify(bom, null, 2), 'utf-8')
 
-    const summary = {
-      total: components.length,
-      npm: components.filter(c => c.purl.startsWith('pkg:npm')).length,
-      python: components.filter(c => c.purl.startsWith('pkg:pypi')).length,
-      rust: components.filter(c => c.purl.startsWith('pkg:cargo')).length,
-      vulnerabilities: vulnerabilities.length,
+    await this.logSummary(components, vulnerabilities, outputPath)
+    return outputPath
+  }
+
+  private async processNpmEcosystem(
+    packageJson: any,
+    lockFile: any,
+    components: CycloneDXComponent[],
+    refs: Map<string, string>,
+    graph: Array<{ ref: string; dependsOn: string[] }>,
+    rootDeps: string[]
+  ): Promise<void> {
+    if (!packageJson && !lockFile) return
+
+    const packages = lockFile?.packages ?? lockFile?.dependencies ?? {}
+    
+    for (const [rawKey, meta] of Object.entries(packages as Record<string, any>)) {
+      if (!rawKey) {
+        if (meta.dependencies) {
+          Object.keys(meta.dependencies).forEach(d => rootDeps.push(this.getNpmPurl(d, meta.dependencies[d])))
+        }
+        continue
+      }
+
+      const name = rawKey.replace(/^node_modules\//, '').split('/node_modules/').pop() ?? rawKey
+      const version = meta?.version ?? 'unknown'
+      const purl = this.getNpmPurl(name, version)
+      
+      refs.set(name, purl)
+
+      const comp: CycloneDXComponent = {
+        type: 'library',
+        name,
+        version,
+        purl,
+        'bom-ref': purl,
+        licenses: normalizeLicense(meta?.license),
+        scope: name in (packageJson?.devDependencies ?? {}) ? 'excluded' : 'required',
+        externalReferences: this.extractNpmRefs(name, meta)
+      }
+
+      const hash = mapIntegrityToCycloneHash(meta?.integrity)
+      if (hash) comp.hashes = [hash]
+
+      components.push(comp)
+
+      const deps = meta.dependencies ?? meta.requires
+      if (deps) {
+        graph.push({
+          ref: purl,
+          dependsOn: Object.keys(deps).map(d => this.getNpmPurl(d, deps[d]))
+        })
+      }
+    }
+  }
+
+  private async processPythonEcosystem(components: CycloneDXComponent[], rootDeps: string[]): Promise<void> {
+    const poetryLock = await this.readFileSafe(path.join(this.cwd, 'poetry.lock'))
+    if (poetryLock) {
+      const deps = parsePoetryLock(poetryLock)
+      for (const dep of deps) {
+        const purl = `pkg:pypi/${dep.name.toLowerCase()}@${dep.version}`
+        components.push({ 
+          type: 'library', name: dep.name, version: dep.version, purl, 'bom-ref': purl,
+          externalReferences: [{ type: 'website', url: `https://pypi.org/project/${dep.name.toLowerCase()}/` }]
+        })
+        rootDeps.push(purl)
+      }
+      return
     }
 
-    await this.logger.info(
-      `SBOM: ${summary.total} components (${summary.npm} npm, ${summary.python} python, ${summary.rust} rust), ` +
-      `${summary.vulnerabilities} CVEs — ${outputPath}`
-    )
+    for (const file of ['requirements.txt', 'requirements-dev.txt']) {
+      const content = await this.readFileSafe(path.join(this.cwd, file))
+      if (!content) continue
+      const pyDeps = parsePythonRequirements(content)
+      for (const dep of pyDeps) {
+        const purl = `pkg:pypi/${dep.name.toLowerCase()}@${dep.version}`
+        components.push({ 
+          type: 'library', name: dep.name, version: dep.version, purl, 'bom-ref': purl,
+          externalReferences: [{ type: 'website', url: `https://pypi.org/project/${dep.name.toLowerCase()}/` }]
+        })
+        rootDeps.push(purl)
+      }
+    }
+  }
 
-    return outputPath
+  private async processRustEcosystem(
+    components: CycloneDXComponent[],
+    graph: Array<{ ref: string; dependsOn: string[] }>,
+    rootDeps: string[]
+  ): Promise<void> {
+    const cargoLock = await this.readFileSafe(path.join(this.cwd, 'Cargo.lock'))
+    if (cargoLock) {
+      const deps = parseCargoLock(cargoLock)
+      for (const dep of deps) {
+        const purl = `pkg:cargo/${dep.name}@${dep.version}`
+        const comp: CycloneDXComponent = { 
+          type: 'library', name: dep.name, version: dep.version, purl, 'bom-ref': purl,
+          externalReferences: [{ type: 'website', url: `https://crates.io/crates/${dep.name}` }]
+        }
+        if (dep.hash) comp.hashes = [{ alg: 'SHA-256', content: dep.hash }]
+        components.push(comp)
+
+        if (dep.deps && dep.deps.length > 0) {
+          graph.push({ ref: purl, dependsOn: dep.deps.map(d => `pkg:cargo/${d}`) })
+        }
+      }
+      return
+    }
+  }
+
+  private mapFindingsToVulns(findings: SecurityFinding[], refs: Map<string, string>): CycloneDXVulnerability[] {
+    return findings
+      .filter(f => f.type.startsWith('CVE:') && f.cvss && f.cvss > 0)
+      .map(f => {
+        const cveId = /CVE-\d{4}-\d+/.exec(f.type)?.[0] ?? f.type
+        const pkgName = f.match ?? ''
+        const bomRef = refs.get(pkgName) ?? pkgName
+        const isFalsePositive = (f as any).llmVerdict === 'false_positive'
+
+        return {
+          id: cveId,
+          source: { name: 'NVD', url: `https://nvd.nist.gov/vuln/detail/${cveId}` },
+          ratings: [{ score: f.cvss!, severity: f.severity, method: 'CVSSv3' }],
+          description: f.message,
+          recommendation: f.recommendation,
+          affects: [{ ref: bomRef }],
+          analysis: {
+            state: isFalsePositive ? 'not_affected' : 'under_investigation',
+            justification: isFalsePositive ? 'code_not_reachable' : undefined,
+            detail: (f as any).llmNote ?? 'Analysis provided by Uneven AI Security Reviewer.'
+          }
+        }
+      })
+  }
+
+  private extractNpmRefs(name: string, meta: any): CycloneDXComponent['externalReferences'] {
+    const refs: CycloneDXComponent['externalReferences'] = []
+    if (meta.homepage) refs.push({ type: 'website', url: meta.homepage })
+    const repo = meta.repository?.url ?? meta.repository
+    if (typeof repo === 'string') {
+      const cleanRepo = repo.replace(/^git\+/, '').replace(/\.git$/, '')
+      if (cleanRepo.startsWith('http')) refs.push({ type: 'vcs', url: cleanRepo })
+    }
+    if (refs.length === 0) {
+      refs.push({ type: 'distribution', url: `https://www.npmjs.com/package/${name}` })
+    }
+    return refs
+  }
+
+  private getNpmPurl(name: string, version: string): string {
+    return `pkg:npm/${encodeURIComponent(name)}@${version.replace(/^[^0-9]*/, '')}`
+  }
+
+  private async getUnevenVersion(): Promise<string> {
+    try {
+      const pkg = await this.readJson(new URL('../../../package.json', import.meta.url).pathname)
+      return pkg?.version ?? '1.1.9'
+    } catch { return '1.1.9' }
+  }
+
+  private async readJson(p: string): Promise<any | null> {
+    try { return JSON.parse(await fs.readFile(p, 'utf-8')) } catch { return null }
   }
 
   private async readFileSafe(p: string): Promise<string | null> {
     try { return await fs.readFile(p, 'utf-8') } catch { return null }
+  }
+
+  private async logSummary(components: CycloneDXComponent[], vulns: CycloneDXVulnerability[], path: string): Promise<void> {
+    const stats = { total: components.length, vulnerabilities: vulns.length }
+    await this.logger.info(`SBOM: ${stats.total} components, ${stats.vulnerabilities} CVEs — ${path}`)
   }
 }
