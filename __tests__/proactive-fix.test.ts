@@ -12,7 +12,7 @@ describe('handleProactiveFix', () => {
       logger: {
         debug: jest.fn(),
         info: jest.fn(),
-        warning: jest.fn(),
+        warn: jest.fn(),
         error: jest.fn(),
       },
       activeFixes: new Set(),
@@ -51,9 +51,9 @@ describe('handleProactiveFix', () => {
     
     jest.runAllTimers()
 
-    // Should have attempted to analyze once
+    // Should have attempted to analyze once (FixDispatcher prefix)
     expect(ctx.logger.debug).toHaveBeenCalledWith(
-      expect.stringContaining(`Proactive: analyzing ${path.basename(filePath)}`)
+      expect.stringContaining(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}`)
     )
   })
 
@@ -67,7 +67,7 @@ describe('handleProactiveFix', () => {
     jest.runAllTimers()
 
     expect(ctx.logger.debug).toHaveBeenCalledWith(
-      expect.stringContaining('Proactive: skipping scan')
+      expect.stringContaining('FixDispatcher: Skipping proactive scan')
     )
     // Should NOT have started a proactive scan
     expect(ctx.activeFixes.has(`proactive:${filePath}`)).toBe(false)

@@ -1,10 +1,10 @@
 import * as fs from 'fs/promises'
 import * as fsSync from 'fs'
 import * as path from 'path'
-import { llmEmbed, retrievalSearch } from '../../../infrastructure/adapters/bridge.js'
-import { KnowledgeRetriever } from '../knowledge-retriever.js'
-import { FixEngine } from '../../development/fix/index.js'
-import type { EngineCtx } from './context.js'
+import { llmEmbed, retrievalSearch } from '../../../../infrastructure/adapters/bridge.js'
+import { KnowledgeRetriever } from '../../knowledge-retriever.js'
+import { FixEngine } from '../../../development/fix/index.js'
+import type { EngineCtx } from '../context.js'
 import { ROUTER_PROMPT } from './prompts.js'
 import type { EngineBrain } from './brain.js'
 
@@ -32,7 +32,7 @@ export class ContextAssembler {
     const isAuditRequest = /audit|scan|scanear|analis|bug|error|erro|corrig|fix/i.test(question)
 
     if (relevantPaths.length > 0) {
-      this.ctx.logger.debug(`ContextAssembler: Processing ${relevantPaths.length} identified paths`)
+      this.ctx.logger.debug?.(`ContextAssembler: Processing ${relevantPaths.length} identified paths`)
       for (const relPath of relevantPaths) {
         context += await this.processPath(relPath, filesMap, isAuditRequest)
       }
@@ -79,7 +79,7 @@ export class ContextAssembler {
   }
 
   private async fallbackToVectorSearch(question: string): Promise<string> {
-    this.ctx.logger.debug('ContextAssembler: Falling back to vector search...')
+    this.ctx.logger.debug?.('ContextAssembler: Falling back to vector search...')
     const embedding = await llmEmbed(question)
     const searchResults = await retrievalSearch(embedding, 3)
     

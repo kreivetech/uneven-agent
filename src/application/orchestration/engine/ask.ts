@@ -1,16 +1,15 @@
 /**
  * doAsk — Ask Engine Orchestrator
  * Coordinates context assembly, safety validation, and brain inference.
- * Phase 2 Refactor: Decoupled into specialized components (Brain, ContextAssembler).
  */
 
 import { isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
 import { resetUnloadTimer } from './lifecycle.js'
 import { FixEngine } from '../../development/fix/index.js'
 import type { EngineCtx } from './context.js'
-import { SYSTEM_INSTRUCTIONS_HEADER } from './prompts.js'
-import { EngineBrain } from './brain.js'
-import { ContextAssembler } from './context-assembler.js'
+import { SYSTEM_INSTRUCTIONS_HEADER } from './ask/prompts.js'
+import { EngineBrain } from './ask/brain.js'
+import { ContextAssembler } from './ask/context-assembler.js'
 
 /**
  * Executes the 'ask' command lifecycle.

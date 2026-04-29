@@ -160,6 +160,7 @@ describe('Uneven Engine', () => {
     mockModule('../src/application/analysis/supply-chain-auditor.js',     () => ({ SupplyChainAuditor:     jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/sbom-generator.js',           () => ({ SBOMGenerator:          jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/infrastructure/adapters/providers/index.js',       () => ({ ExternalProviders:      jest.fn().mockImplementation(() => ({})) }))
+    mockModule('../src/application/orchestration/engine/fix/user-prompter.js', () => ({ UserPrompter: { confirmFix: jest.fn(async () => false) } }))
 
     const mod = await import('../src/application/orchestration/engine/index.js')
     Uneven = mod.Uneven
@@ -307,7 +308,7 @@ describe('Uneven Engine', () => {
       const debugSpy = jest.spyOn((engine as any).logger, 'debug')
       handleErrorFix(engine, error, mockFixEngine, false)
 
-      expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('skipping duplicate'))
+      expect(debugSpy).toHaveBeenCalledWith(expect.stringMatching(/skipping duplicate/i))
     })
 
     it('marks fixKey as active immediately (before async fix resolves)', () => {
@@ -353,8 +354,10 @@ describe('Uneven Engine', () => {
         ;(engine as any).running = false
         return makeSuggestion()
       })
+      const debugSpy = jest.spyOn((engine as any).logger, 'debug')
       await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
+      expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopped during inference'))
     })
 
     it('does not apply fix when suggestFix returns null', async () => {

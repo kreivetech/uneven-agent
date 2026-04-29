@@ -124,6 +124,8 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(notifications):` modularized WebhookNotifier with provider-specific formatters (Slack, Discord)
 - `refactor(ask-engine):` strictly decoupled orchestration into EngineBrain and ContextAssembler
 - `refactor(context):` moved global file constants to infrastructure utils for cleaner orchestration
+- `refactor(error-handler):` decomposed into FixDispatcher, IntegrityGuard, and UserPrompter services
+- `style(engine):` reorganized all engine sub-components into semantic 'ask/' and 'fix/' directories
 - `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
 
 ---

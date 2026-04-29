@@ -1,9 +1,9 @@
 import {
   llmInfer,
   llmInferStream,
-} from '../../../infrastructure/adapters/bridge.js'
-import { ExternalProviders } from '../../../infrastructure/adapters/providers/index.js'
-import type { EngineCtx } from './context.js'
+} from '../../../../infrastructure/adapters/bridge.js'
+import { ExternalProviders } from '../../../../infrastructure/adapters/providers/index.js'
+import type { EngineCtx } from '../context.js'
 
 /**
  * EngineBrain — Encapsulates the inference logic for the engine.
