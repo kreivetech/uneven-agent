@@ -104,6 +104,19 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(malware):` modularized scanner, parallelized file/dep processing, and centralized rules
 - `perf(utils):` optimized security helpers and recursive file walker
 - `refactor(active):` removed redundant context and centralized network timeouts
+- `refactor(dashboard):` implemented modular Dashboard v3, extracted styles, scripts, and helpers
+- `refactor(dep-auditor):` decoupled parsing logic and centralized dependency interfaces
+- `refactor(excel-exporter):` implemented clean exporter with centralized formatting and interfaces
+- `refactor(llm-reviewer):` modularized AI prompts and extracted code context helpers
+- `refactor(pentest-context):` implemented modular scope guard with centralized rules and helpers
+- `refactor(report-packager):` decoupled viewer script and standardized packaging interfaces
+- `refactor(sbom):` upgraded to Enterprise-grade generator with dependency graph and multi-lockfile support
+- `fix(sbom):` corrected metadata component interface to allow bom-ref in project root
+- `feat(sbom):` implemented VEX (Vulnerability Exploitability eXchange) with AI-driven analysis
+- `feat(sbom):` added automated external reference extraction (VCS, Website, Distribution)
+- `refactor(security-reporter):` decoupled HTML/Markdown templates and centralized severity metadata
+- `refactor(supply-chain):` centralized security IOCs and similarity algorithms
+- `fix(malware):` standardized dep-scanner finding properties and centralized IOC imports
 
 ---
 
@@ -188,6 +201,8 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | ✅ implementado em 2026-04-19 |
 | P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | ✅ implementado em 2026-04-19 |
 | P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | ✅ implementado em 2026-04-19 |
+| P4 | Dashboard v4: Suporte a temas (Dark/Light) e paletas de cores customizáveis via `DashboardOptions` | Médio | ⏳ pendente |
+| P5 | SBOM v5: Adicionar `externalReferences` (VCS, Website) e Composição de Serviços (API Economy) | Médio | ⏳ pendente |
 
 ### Maior esforço / próximo ciclo
 
