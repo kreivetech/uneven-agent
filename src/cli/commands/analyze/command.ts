@@ -77,7 +77,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     if (selectedTables && selectedTables.length > 0) {
       const runAuto = (await rl.question(chalk.hex('#a8c8ff')('\n  Generate Auto-Dashboard for selected tables? [y/N] > '))).trim().toLowerCase()
       if (runAuto === 'y') {
-        await runBatchDashboard(rl, analyst, jobManager, selectedTables, reportDir, options, dbUrl)
+        await runBatchDashboard(analyst, jobManager, selectedTables, reportDir, options, dbUrl)
         analystDisconnected = true
         return
       }
