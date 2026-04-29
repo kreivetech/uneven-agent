@@ -10,3 +10,5 @@ export * from './pentest-security.js';
 export * from './report-packaging.js';
 export * from './sbom.js';
 export * from './reporting.js';
+export * from './fix-engine.js';
+export * from './testing.js';

@@ -17,12 +17,12 @@ export function handleErrorFix(
   if (typeof ctx.logger?.debug !== 'function') {
     const keys = ctx.logger ? Object.keys(ctx.logger) : 'null'
     const protoKeys = ctx.logger ? Object.keys(Object.getPrototypeOf(ctx.logger)) : 'null'
-    console.error(`[DEBUG] Logger integrity check FAILED: typeof debug = ${typeof ctx.logger?.debug}, warning = ${typeof ctx.logger?.warning}. Keys: [${keys}]. ProtoKeys: [${protoKeys}]`)
+    console.error(`[DEBUG] Logger integrity check FAILED: typeof debug = ${typeof ctx.logger?.debug}, warn = ${typeof ctx.logger?.warn}. Keys: [${keys}]. ProtoKeys: [${protoKeys}]`)
   }
 
   const attempts = ctx.sessionFixAttempts.get(fixKey) || 0
   if (attempts >= 5) {
-    ctx.logger.warning(`Fix Loop Protection: max attempts (5) reached for ${fixKey}. Suspending.`)
+    ctx.logger.warn(`Fix Loop Protection: max attempts (5) reached for ${fixKey}. Suspending.`)
     ctx.emitEvent('warning', { message: `Auto-fix suspended for ${fixKey} after 5 failed attempts.` })
     return
   }
@@ -39,7 +39,7 @@ export function handleErrorFix(
   const prev = ctx.fileFixQueue.get(fileKey) ?? Promise.resolve()
   const next = prev.then(() =>
     runFixForError(ctx, error, fixKey, fixEngine, confirmBeforeFix)
-      .catch(err => ctx.logger.warning(`Error during fix attempt: ${err}`))
+      .catch(err => ctx.logger.warn(`Error during fix attempt: ${err}`))
       .finally(() => ctx.activeFixes.delete(fixKey))
   )
   ctx.fileFixQueue.set(fileKey, next)
@@ -160,7 +160,7 @@ export async function runFixForError(
   const MIN_AUTO_CONFIDENCE = 0.8
 
   if (suggestion.confidence < MIN_RELIABLE_CONFIDENCE) {
-    ctx.logger.warning(`Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`)
+    ctx.logger.warn(`Fix: confidence too low (${pct}%) — not applying. Suggestion: ${suggestion.suggestedFix}`)
     return
   }
 
@@ -212,7 +212,7 @@ export async function runFixForError(
     ctx.logger.info(`Fix applied successfully to ${error.file}`)
     ctx.emitEvent('fix-applied', { suggestion, result })
   } else if (result.revertedDueToFailure) {
-    ctx.logger.warning(`Fix: applied but tests failed — reverted ${error.file}`)
+    ctx.logger.warn(`Fix: applied but tests failed — reverted ${error.file}`)
     ctx.emitEvent('fix-reverted', { suggestion, result })
   }
 }
@@ -249,10 +249,10 @@ export async function applyPendingDiff(ctx: EngineCtx, diff: PendingDiff, fixEng
     ctx.emitEvent('fix-applied', { suggestion, result, fromPendingDiff: true })
   } else if (result.revertedDueToFailure) {
     await ctx.session.resolveDiff(diff.id, 'rejected')
-    ctx.logger.warning(`Pending diff ${diff.id.slice(0, 8)}: applied but tests failed — reverted`)
+    ctx.logger.warn(`Pending diff ${diff.id.slice(0, 8)}: applied but tests failed — reverted`)
     ctx.emitEvent('fix-reverted', { suggestion, result, fromPendingDiff: true })
   } else {
-    ctx.logger.warning(
+    ctx.logger.warn(
       `Pending diff ${diff.id.slice(0, 8)}: could not apply — file may have changed. ` +
       `Run 'uneven-ai diff --reject ${diff.id.slice(0, 8)}' to clear it.`
     )

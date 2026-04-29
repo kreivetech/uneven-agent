@@ -50,10 +50,18 @@ export class Logger {
   /**
    * Log warning message
    */
-  async warning(message: string): Promise<void> {
+  async warn(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
     const entry = `## [${timestamp}] ⚠️ Warning\n\n${message}\n\n---\n\n`
     await this.write(entry)
+  }
+
+  /**
+   * Alias for warn()
+   * @deprecated Use warn() instead
+   */
+  async warning(message: string): Promise<void> {
+    return this.warn(message)
   }
 
   /**

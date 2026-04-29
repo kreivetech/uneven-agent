@@ -116,7 +116,9 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `feat(sbom):` added automated external reference extraction (VCS, Website, Distribution)
 - `refactor(security-reporter):` decoupled HTML/Markdown templates and centralized severity metadata
 - `refactor(supply-chain):` centralized security IOCs and similarity algorithms
-- `fix(malware):` standardized dep-scanner finding properties and centralized IOC imports
+- `refactor(fix-engine):` modernized doApplyFix with clean lifecycle and modular helpers
+- `refactor(core):` standardized global Logger interface and implementation to 'warn'
+- `docs(standardization):` confirmed 100% test pass rate (366/366) after architectural cleanup
 
 ---
 

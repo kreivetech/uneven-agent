@@ -8,42 +8,10 @@
  * Used by the fix engine to confirm fixes don't break existing tests.
  */
 
-import { execSync, spawn } from 'child_process'
+import { spawn } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import { Logger } from '../../infrastructure/index.js'
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export type TestFramework =
-  | 'jest'
-  | 'vitest'
-  | 'mocha'
-  | 'jasmine'
-  | 'pytest'
-  | 'cargo-test'
-  | 'go-test'
-  | 'phpunit'
-  | 'rspec'
-  | 'unknown'
-
-export interface TestResult {
-  framework: TestFramework
-  passed: boolean
-  total: number
-  passing: number
-  failing: number
-  skipped: number
-  duration: number      // ms
-  output: string
-  failedTests: string[] // names of failing tests
-}
-
-export interface TestRunnerConfig {
-  timeoutMs?: number     // default: 120_000 (2 min)
-  targetFile?: string    // run only tests related to this file (if framework supports)
-  env?: Record<string, string>
-}
+import { Logger, TestResult, TestFramework, TestRunnerConfig } from '../../interfaces/index.js'
 
 // ─── Framework Detection ──────────────────────────────────────────────────────
 
@@ -151,7 +119,7 @@ export class TestRunner {
   detect(): { framework: TestFramework; command: string } {
     for (const rule of DETECTION_RULES) {
       if (rule.check(this.projectRoot)) {
-        this.logger.debug(`TestRunner: Detected framework '${rule.framework}'`)
+        this.logger.debug?.(`TestRunner: Detected framework '${rule.framework}'`)
         return { framework: rule.framework, command: rule.command }
       }
     }
@@ -166,7 +134,7 @@ export class TestRunner {
     const timeoutMs = config.timeoutMs ?? 120_000
 
     if (framework === 'unknown' || !command) {
-      this.logger.warning('TestRunner: No test framework detected — skipping tests')
+      this.logger.warn?.('TestRunner: No test framework detected — skipping tests')
       return this.unknownResult()
     }
 
@@ -180,7 +148,7 @@ export class TestRunner {
     }
 
     this.logger.info(`TestRunner: Running ${framework} tests`)
-    this.logger.debug(`TestRunner: $ ${fullCommand}`)
+    this.logger.debug?.(`TestRunner: $ ${fullCommand}`)
 
     const start = Date.now()
 
@@ -206,9 +174,6 @@ export class TestRunner {
       const timer = setTimeout(() => {
         timedOut = true
         child.kill('SIGTERM')
-        // Give the process 5 s to exit gracefully, then SIGKILL.
-        // Track actual process exit (not child.killed which is set immediately on kill())
-        // to avoid sending SIGKILL to a recycled PID after the process already exited.
         const killTimer = setTimeout(() => {
           if (!processExited) child.kill('SIGKILL')
         }, 5_000)
@@ -236,17 +201,17 @@ export class TestRunner {
         }
 
         if (timedOut) {
-          this.logger.warning(`TestRunner: Timed out after ${timeoutMs}ms`)
+          this.logger.warn?.(`TestRunner: Timed out after ${timeoutMs}ms`)
         } else if (passed) {
           this.logger.info(
             `TestRunner: ✓ All tests passed (${parsed.passing}/${parsed.total}) in ${duration}ms`
           )
         } else {
-          this.logger.warning(
+          this.logger.warn?.(
             `TestRunner: ✗ ${parsed.failing} test(s) failed (${parsed.passing}/${parsed.total})`
           )
           for (const t of parsed.failedTests.slice(0, 5)) {
-            this.logger.warning(`  ✗ ${t}`)
+            this.logger.warn?.(`  ✗ ${t}`)
           }
         }
 
@@ -311,7 +276,7 @@ export class TestRunner {
           return this.parseGenericOutput(output)
       }
     } catch (err) {
-      this.logger.warning(
+      this.logger.warn?.(
         `TestRunner: Failed to parse ${framework} output: ${err instanceof Error ? err.message : String(err)}`
       )
       return defaults
