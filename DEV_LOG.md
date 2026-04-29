@@ -5,6 +5,46 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · Clean Architecture Sweep: Engine, CLI & Orchestration
+
+### Contexto
+Continuação da iniciativa de Clean Architecture — varredura sistemática de arquivos, removendo padrões obsoletos, tipando `any`, corrigindo uso da Logger interface e eliminando duplicações.
+
+### Arquivos refatorados
+
+| Arquivo | Principais mudanças |
+|---|---|
+| `engine/lifecycle.ts` | Extraiu `applyGpuConfig` e `bootstrapSession`; removeu 3 `as any`; DRY em `resetUnloadTimer`; `60_000`; `pentesterDone` em `finally` |
+| `engine/pentest.ts` | Removeu import não usado; `findings: any[]` → `SecurityFinding[]`; guard-clause de modo; `Promise.all` em scans; `warn` sobre `warning`; `pentesterDone` em `finally` |
+| `engine/watcher.ts` | Imports estáticos; `labelOf` no nível de módulo; `ParsedError` no loop; `warn?.`; `debug?.()` |
+| `orchestration/knowledge-retriever.ts` | Extraiu `buildErrorQuery` e `extractSource` para `retriever-utils.ts`; constructor shorthand; `debug?.()` e `warn?.()` |
+| `orchestration/retriever-utils.ts` | **Criado** — `buildErrorQuery`, `extractSource`, `LANG_HINT` como constante de módulo |
+| `remote-shell/server.ts` | Header trimado; `60_000`; `shift()` sobre `splice`; tipo inferido; comentário óbvio removido |
+| `cli/analyze/batch.ts` | Removeu param `rl` não usado e `const schema` não lido; `BatchResult` tipado; imports estáticos; `task` extraído por iteração; `err: unknown` |
+| `cli/analyze/command.ts` | `logPath` simplificado; `sessionResults` tipado com `QueryResult`; `err: unknown`; condição `exportAll` extraída |
+| `cli/init/command.ts` | Merge de imports; `version` com `.then().catch()`; `Promise.all` nos `mkdir`; `providerMap` derivado do array; removeu `as any` |
+| `cli/init/downloader.ts` | Extraiu `streamToFile` — eliminou loop de streaming duplicado em `downloadFile` e `swapToCudaBinary`; `60_000` |
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(lifecycle): extract applyGpuConfig and bootstrapSession helpers, remove as any casts, dry resetUnloadTimer`
+- `refactor(pentest): remove unused import, typed findings, guard-clause mode validation, Promise.all scans, warn over warning, pentesterDone in finally`
+- `refactor(watcher): static imports, labelOf at module level, ParsedError typing, warn over warning, debug?.() optional chaining`
+- `refactor(knowledge-retriever): extract buildErrorQuery and extractSource to retriever-utils, constructor shorthand, debug?.() and warn?.() optional chaining`
+- `refactor(remote-shell): trim header comment, 60_000 separator, shift over splice, infer server type, remove obvious comment`
+- `refactor(analyze/batch): remove unused rl param and schema call, typed results, static imports, extract task lookup, err unknown`
+- `refactor(analyze/command): simplify logPath, typed sessionResults, err unknown, extract exportAll condition`
+- `refactor(init/command): merge imports, flatten version read, Promise.all mkdir, derive providerMap from array, remove as any`
+- `refactor(init/downloader): extract streamToFile helper to eliminate duplicated streaming loop, 60_000 separator`
+
+---
+
 ## Sessão — 2026-04-29 · TypeScript Error Fix & Pentest Cleanup
 
 ### Contexto
