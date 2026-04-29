@@ -1,45 +1,25 @@
-/**
- * ExcelExporter — converts query results to formatted .xlsx files
- * using exceljs. Each query result becomes one sheet.
- * Multiple queries in a session become multiple sheets in one workbook.
- */
-
 import * as path from 'path'
 import type { QueryResult } from './data-analyst/index.js'
+import { ExportOptions, ExportResult } from '../../interfaces/excel-export.js'
+import { timestamp } from '../../utils/dashboard-helpers.js'
+import { sanitizeSheetName, formatValueForExcel } from '../../utils/excel-helpers.js'
 
-// exceljs is loaded dynamically so this file compiles even before npm install.
-
-export interface ExportOptions {
-  outputDir: string
-  fileName?: string
-  sheetName?: string
-  /** Freeze header row (default: true) */
-  freezeHeader?: boolean
-  /** Auto-fit column widths (default: true) */
-  autoFit?: boolean
-}
-
-export interface ExportResult {
-  filePath: string
-  sheets: number
-  rowsWritten: number
-}
-
+/**
+ * ExcelExporter — converts query results to formatted .xlsx files.
+ * Refactored for clean architecture and modularity.
+ */
 export class ExcelExporter {
   /**
    * Export a single query result to an xlsx file.
    */
   async exportSingle(result: QueryResult, options: ExportOptions): Promise<ExportResult> {
-    const { default: ExcelJS }: any = await import('exceljs').catch((err: any) => {
-      if (err.code === 'MODULE_NOT_FOUND') throw new Error('exceljs not installed. Run: npm install exceljs')
-      throw err
-    })
-    const wb: any = new ExcelJS.Workbook()
+    const ExcelJS = await this.loadExcelJS()
+    const wb = new ExcelJS.Workbook()
     wb.creator = 'Uneven Data Analyst'
     wb.created = new Date()
 
-    const sheetName = sanitizeSheetName(options.sheetName ?? 'Query Result')
-    const ws: any = wb.addWorksheet(sheetName)
+    const name = sanitizeSheetName(options.sheetName ?? 'Query Result')
+    const ws = wb.addWorksheet(name)
 
     this.applySheet(ws, result, options)
 
@@ -58,18 +38,15 @@ export class ExcelExporter {
     results: Array<{ result: QueryResult; sheetName: string }>,
     options: ExportOptions
   ): Promise<ExportResult> {
-    const { default: ExcelJS }: any = await import('exceljs').catch((err: any) => {
-      if (err.code === 'MODULE_NOT_FOUND') throw new Error('exceljs not installed. Run: npm install exceljs')
-      throw err
-    })
-    const wb: any = new ExcelJS.Workbook()
+    const ExcelJS = await this.loadExcelJS()
+    const wb = new ExcelJS.Workbook()
     wb.creator = 'Uneven Data Analyst'
     wb.created = new Date()
 
     let totalRows = 0
 
     for (const { result, sheetName } of results) {
-      const ws: any = wb.addWorksheet(sanitizeSheetName(sheetName))
+      const ws = wb.addWorksheet(sanitizeSheetName(sheetName))
       this.applySheet(ws, result, options)
       totalRows += result.rows.length
     }
@@ -82,42 +59,46 @@ export class ExcelExporter {
     return { filePath, sheets: results.length, rowsWritten: totalRows }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
+  private async loadExcelJS(): Promise<any> {
+    try {
+      const { default: ExcelJS } = await import('exceljs')
+      return ExcelJS
+    } catch (err: any) {
+      if (err.code === 'MODULE_NOT_FOUND') {
+        throw new Error('exceljs not installed. Run: npm install exceljs')
+      }
+      throw err
+    }
+  }
 
   private applySheet(ws: any, result: QueryResult, options: ExportOptions): void {
     if (result.columns.length === 0) return
 
-    // Header row
+    // Header row styling
     ws.addRow(result.columns)
     const headerRow = ws.getRow(1)
     headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } }
     headerRow.fill = {
       type: 'pattern',
       pattern: 'solid',
-      fgColor: { argb: 'FF1F4E79' }, // dark blue
+      fgColor: { argb: 'FF1F4E79' }, // Dark Blue
     }
     headerRow.alignment = { vertical: 'middle', horizontal: 'center' }
     headerRow.height = 20
 
     // Data rows
     for (const row of result.rows) {
-      const values = result.columns.map(col => {
-        const v = row[col]
-        if (v instanceof Date) return v
-        if (v === null || v === undefined) return ''
-        if (typeof v === 'object') return JSON.stringify(v)
-        return v
-      })
+      const values = result.columns.map(col => formatValueForExcel(row[col]))
       ws.addRow(values)
     }
 
-    // Alternating row colors
+    // Alternating row background (zebra stripes)
     for (let i = 2; i <= result.rows.length + 1; i++) {
       if (i % 2 === 0) {
         ws.getRow(i).fill = {
           type: 'pattern',
           pattern: 'solid',
-          fgColor: { argb: 'FFF0F4F8' }, // very light blue-grey
+          fgColor: { argb: 'FFF0F4F8' }, // Light Grey-Blue
         }
       }
     }
@@ -126,24 +107,17 @@ export class ExcelExporter {
     if (options.autoFit !== false) {
       ws.columns.forEach((col: any, idx: number) => {
         const header = result.columns[idx] ?? ''
-        const sampleValues = result.rows.slice(0, 50).map(r => {
-          const v = r[header]
-          return v == null ? '' : String(v)
-        })
-        const maxLen = Math.max(
-          header.length,
-          ...sampleValues.map(s => s.length)
-        )
+        const sampleValues = result.rows.slice(0, 50).map(r => String(r[header] ?? ''))
+        const maxLen = Math.max(header.length, ...sampleValues.map(s => s.length))
         col.width = Math.min(Math.max(maxLen + 2, 10), 60)
       })
     }
 
-    // Freeze header row
+    // Sheet layout options
     if (options.freezeHeader !== false) {
       ws.views = [{ state: 'frozen', ySplit: 1 }]
     }
 
-    // Auto-filter on header
     ws.autoFilter = {
       from: { row: 1, column: 1 },
       to: { row: result.rows.length + 1, column: result.columns.length },
@@ -156,15 +130,4 @@ export class ExcelExporter {
       }
     }
   }
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function sanitizeSheetName(name: string): string {
-  // Excel sheet names: max 31 chars, no special characters
-  return name.replace(/[\\/?*[\]:]/g, '-').slice(0, 31)
-}
-
-function timestamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 }
