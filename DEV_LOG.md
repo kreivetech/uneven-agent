@@ -120,7 +120,8 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(fix-engine):` implemented StrategyRegistry for polymorphic error handling
 - `refactor(interfaces):` centralized ParsedError, AnalystJob, and AnalystTask interfaces
 - `refactor(analyst):` modernized AnalystJobManager with better persistence logs and serialization
-- `docs(standardization):` confirmed 100% test pass rate (366/366) after cross-module refactoring
+- `refactor(test-runner):` decomposed into specialized Detector, Executor, and Parser modules
+- `docs(standardization):` confirmed 100% test pass rate (366/366) after full architectural cleanup
 
 ---
 
