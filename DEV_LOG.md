@@ -118,10 +118,11 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(supply-chain):` centralized security IOCs and similarity algorithms
 - `refactor(fix-engine):` decomposed monolithic heuristics into specialized FixStrategies (TS, Rust, Go, etc.)
 - `refactor(fix-engine):` implemented StrategyRegistry for polymorphic error handling
-- `refactor(interfaces):` centralized ParsedError, AnalystJob, and AnalystTask interfaces
+- `refactor(interfaces):` centralized ParsedError, AnalystJob, and Notification interfaces
 - `refactor(analyst):` modernized AnalystJobManager with better persistence logs and serialization
 - `refactor(test-runner):` decomposed into specialized Detector, Executor, and Parser modules
-- `docs(standardization):` confirmed 100% test pass rate (366/366) after full architectural cleanup
+- `refactor(notifications):` modularized WebhookNotifier with provider-specific formatters (Slack, Discord)
+- `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
 
 ---
 

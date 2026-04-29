@@ -14,3 +14,4 @@ export * from './fix-engine.js';
 export * from './testing.js';
 export * from './errors.js';
 export * from './analyst.js';
+export * from './notifications.js';
