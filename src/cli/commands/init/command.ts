@@ -3,9 +3,8 @@ import * as path from 'path'
 import * as readline from 'readline/promises'
 import chalk from 'chalk'
 import ora from 'ora'
-import { saveConfig } from '../../../infrastructure/index.js'
+import { saveConfig, Logger } from '../../../infrastructure/index.js'
 import { HardwareDetector } from '../../../domain/index.js'
-import { Logger } from '../../../infrastructure/index.js'
 import { 
   t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS 
 } from '../../theme.js'
@@ -14,11 +13,9 @@ import { defaultModelFor, makeConfig } from './config-builder.js'
 import { downloadFile, swapToCudaBinary, fileExists } from './downloader.js'
 
 export async function initCommand(): Promise<void> {
-  let version = ''
-  try {
-    const pkg = JSON.parse(await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8'))
-    version = pkg.version
-  } catch { /* silent */ }
+  const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
+    .then(s => (JSON.parse(s) as { version: string }).version)
+    .catch(() => '')
 
   box.header(version ? `v${version}` : '')
 
@@ -48,19 +45,22 @@ export async function initCommand(): Promise<void> {
   console.log()
 
   const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
-  await fs.mkdir('.uneven/cache', { recursive: true })
-  await fs.mkdir('.uneven/models', { recursive: true })
-  await fs.mkdir('.uneven/logs', { recursive: true })
-  await fs.mkdir('uneven-reports', { recursive: true })
+  await Promise.all([
+    fs.mkdir('.uneven/cache',   { recursive: true }),
+    fs.mkdir('.uneven/models',  { recursive: true }),
+    fs.mkdir('.uneven/logs',    { recursive: true }),
+    fs.mkdir('uneven-reports',  { recursive: true }),
+  ])
   spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
   section('Which brain should power Uneven?')
-  const providers = [
-    { key: '1', id: 'local',  label: 'Maria',        note: `${chalk.green('Recommended:')} 100% Private and Sovereign` },
-    { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
-    { key: '3', id: 'ollama', label: 'Ollama',       note: 'Customizable local — requires Ollama API' },
-    { key: '4', id: 'openai', label: 'OpenAI',       note: 'Paid alternative — requires API Key' },
-    { key: '5', id: 'claude', label: 'Claude',       note: 'High cost — requires API Key' },
+  type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
+  const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
+    { key: '1', id: 'local',  label: 'Maria',   note: `${chalk.green('Recommended:')} 100% Private and Sovereign` },
+    { key: '2', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
+    { key: '3', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
+    { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid alternative — requires API Key' },
+    { key: '5', id: 'claude', label: 'Claude',  note: 'High cost — requires API Key' },
   ]
   providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
   blank()
@@ -73,7 +73,7 @@ export async function initCommand(): Promise<void> {
     rl.close()
   }
 
-  const providerMap: Record<string, string> = { '1': 'local', '2': 'gemini', '3': 'ollama', '4': 'openai', '5': 'claude' }
+  const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
   const provider = providerMap[choice] ?? 'local'
   if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Local LLM`)
 
@@ -91,7 +91,7 @@ export async function initCommand(): Promise<void> {
 
   await saveConfig({
     brain: {
-      provider: provider as any,
+      provider,
       model: defaultModelFor(provider),
       temperature: 0.3,
       maxTokens: 2048,
