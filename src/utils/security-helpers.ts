@@ -3,6 +3,51 @@ import * as path from 'path';
 import type { Dirent } from 'fs';
 import { SKIP_DIRS, TEXT_EXTENSIONS } from './security-definitions.js';
 
+/* ── SECURITY MATHEMATICS ────────────────────────────────────────────────── */
+
+/**
+ * Shannon entropy calculation for a string.
+ * Used to detect high-randomness strings like API tokens and keys.
+ */
+export function shannonEntropy(s: string): number {
+  const freq: Record<string, number> = {};
+  for (const c of s) freq[c] = (freq[c] ?? 0) + 1;
+  let entropy = 0;
+  for (const count of Object.values(freq)) {
+    const p = count / s.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
+/**
+ * Checks if a string looks like a real high-entropy secret.
+ */
+export function isHighEntropy(value: string, threshold: number = 3.5): boolean {
+  if (value.length < 16) return false;
+  return shannonEntropy(value) > threshold;
+}
+
+/* ── VERSIONING ──────────────────────────────────────────────────────────── */
+
+/**
+ * Simple semver <= comparison (supports clean versions only).
+ * Useful for checking against vulnerable dependency ranges.
+ */
+export function semverLte(a: string, b: string): boolean {
+  const clean = (v: string) => v.replace(/[-+].*$/, '');
+  const pa = clean(a).split('.').map(Number);
+  const pb = clean(b).split('.').map(Number);
+  
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const na = pa[i] ?? 0;
+    const nb = pb[i] ?? 0;
+    if (na < nb) return true;
+    if (na > nb) return false;
+  }
+  return true;
+}
+
 /* ── SQL SECURITY ────────────────────────────────────────────────────────── */
 
 /**
@@ -83,15 +128,45 @@ export function findTyposquatCandidate(name: string, popular: string[]): string 
   return null;
 }
 
-/* ── FILE SYSTEM SECURITY ────────────────────────────────────────────────── */
+/**
+ * Deduplicates an array of items based on a generated key.
+ */
+export function dedup<T>(items: T[], keyGenerator: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = keyGenerator(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /**
- * Checks if a file path belongs to a test suite using regex patterns.
+ * Returns true if the file path suggests it is a test file.
  */
 export function isTestFile(filePath: string): boolean {
   const testPattern = /[/\\](__tests__|test|tests|spec)[/\\]|\.(test|spec)\./i;
   return testPattern.test(filePath);
 }
+
+/**
+ * Safely reads a file's content if it doesn't exceed a size limit.
+ * Used to prevent memory exhaustion when scanning large projects.
+ */
+export async function readFileSafe(
+  filePath: string,
+  maxSize: number = 512 * 1024 // 512KB default
+): Promise<string | null> {
+  try {
+    const stat = await fs.stat(filePath);
+    if (stat.size > maxSize) return null;
+    return await fs.readFile(filePath, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+/* ── FILE SYSTEM SECURITY ────────────────────────────────────────────────── */
 
 /**
  * Recursively collect files from directory, respecting security SKIP_DIRS.

@@ -14,8 +14,7 @@
  */
 
 import * as fs from 'fs/promises'
-import { type SecurityFinding } from './security/index.js'
-import { Logger } from '../../infrastructure/index.js'
+import { Logger, SecurityFinding } from '../../interfaces/index.js'
 
 export interface ReviewedFinding extends SecurityFinding {
   llmVerdict?: 'confirmed' | 'false_positive' | 'uncertain'

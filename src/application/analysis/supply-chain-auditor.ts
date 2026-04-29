@@ -13,8 +13,7 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as crypto from 'crypto'
-import { Logger } from '../../infrastructure/index.js'
-import { type SecurityFinding } from './security/index.js'
+import { Logger, SecurityFinding } from '../../interfaces/index.js'
 
 /**
  * Canonical list of popular packages used by both MalwareScanner and

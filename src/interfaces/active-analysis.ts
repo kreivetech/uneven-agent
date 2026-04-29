@@ -1,30 +1,41 @@
-import type { Logger } from '../infrastructure/index.js'
-import type { PentestSecurityContext } from '../application/analysis/pentest-security-context.js'
-import type { SecurityFinding } from '../application/analysis/security/index.js'
+import { Severity, Logger, SecurityContext } from './common.js'
 
+/**
+ * Definitions for network port security audits.
+ */
 export interface PortDef {
   port: number
   service: string
   dangerous: boolean
-  severity: SecurityFinding['severity']
+  severity: Severity
+  cvss: number
   message: string
   recommendation: string
-  cvss: number
 }
 
+/**
+ * Definitions for required security headers.
+ */
 export interface RequiredHeader {
   header: string
   key: string
-  severity: SecurityFinding['severity']
+  severity: Severity
   cvss: number
-  message: (host: string) => string
+  staticKeyword?: string
+  messageBuilder: (host: string) => string
   recommendation: string
 }
 
+/**
+ * Orchestration context for active security scanning.
+ * Decoupled from infrastructure and application implementation.
+ */
 export interface ActiveCtx {
   logger: Logger
-  ctx: PentestSecurityContext
+  ctx: SecurityContext
   auditLog: string[]
+  /** Record an audit event during scan */
   audit(msg: string): void
+  /** Persist the audit log to storage */
   flushAuditLog(): Promise<void>
 }

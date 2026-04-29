@@ -5,6 +5,58 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · Security Module Deep Clean & Resilient Orchestration (v1.2.1)
+
+### Contexto
+Refatoração final do módulo de segurança (`src/application/analysis/security/`) para alinhar com os padrões de Clean Architecture e resiliência operacional estabelecidos. O foco foi eliminar o acoplamento com classes concretas de infraestrutura, centralizar lógica matemática e de I/O, e garantir que falhas em scanners individuais não interrompam a auditoria global.
+
+### Resoluções aplicadas:
+1. **Orquestração Resiliente & Expandida (`SecurityAnalyzer`):**
+   - Substituição de `Promise.all` por `Promise.allSettled`.
+   - **Integração de Supply Chain**: Auditoria automática de Typosquatting, pacotes fantasma e scripts maliciosos integrada ao pipeline paralelo.
+   - **Verificação via IA (Fase 4)**: Integração opcional do `LLMSecurityReviewer` para confirmar achados críticos e reduzir falsos positivos.
+2. **Upgrade & Limpeza do Header Scanner (`header-scanner.ts`):**
+   - **Desacoplamento de Infra**: Migração de padrões de frameworks e identificação de arquivos para `security-definitions.ts`.
+   - **Auditoria de Helmet & CSP**: Lógica refinada para detectar desativações manuais e políticas fracas.
+   - **Suporte Multi-Infra**: Auditoria unificada para Nginx, Docker, Vercel e Netlify.
+3. **Refatoração do Config Scanner (`config-scanner.ts`):**
+   - **Arquitetura Rule-Driven**: Substituição de lógica procedural por um motor de regras modular.
+   - **Expansão de Formatos**: Agora audita também arquivos `.env`, `.json` e `.yaml`.
+   - **Regras Especializadas**: Novos validadores para Cookies, JWT (expiry/secret entropy), Session e CORS.
+5. **Refatoração do Dependency Scanner (`dependency-scanner.ts`):**
+   - **Ecosistema Poliglota**: Agora audita Node.js, Python (`requirements.txt`) e Rust (`Cargo.toml`) de forma unificada.
+   - **Centralização de CVEs**: Migração de todos os bancos de dados estáticos para `security-definitions.ts`.
+   - **Resiliência no Audit**: Melhoria no parsing do `npm audit` e tratamento de erros de CLI.
+7. **Refatoração do Secrets Scanner (`secrets-scanner.ts`):**
+   - **Centralização de Padrões**: Migração de todas as `SECRET_RULES` e `ENTROPY_PATTERNS` para `security-definitions.ts`.
+   - **Motor Agnostico**: O scanner agora foca puramente na execução e análise de contexto, consumindo definições externas.
+   - **Filtro de Falsos Positivos**: Melhoria na lógica de allowlist e detecção de placeholders.
+9. **Refatoração do OWASP & Injection Scanners (`owasp-scanner.ts`):**
+   - **Motor Genérico (`runRuleEngine`)**: Unificação da lógica de varredura para Top 10 e Injeções.
+   - **Centralização Massiva**: Migração de dezenas de padrões de detecção para `security-definitions.ts`.
+   - **Suporte Multilinguagem**: Filtragem inteligente por extensões e confirmação de contexto.
+10. **Consolidação de Helpers Globais (`security-helpers.ts`):**
+   - **Migração de Lógica Matemática**: `shannonEntropy` e `isHighEntropy` movidos para utils globais (reutilizáveis pelo scanner de malware).
+   - **I/O Seguro**: `readFileSafe` centralizado com limite de tamanho (512KB) para evitar OOM em arquivos binários ou gigantes durante o scan.
+   - **Versionamento**: `semverLte` migrado para utilitário global para suporte a múltiplas linguagens.
+   - **Deduplicação Genérica**: Criada função `dedup<T>` para filtragem de achados baseada em chaves dinâmicas.
+   - **Filtro de Testes**: Implementado `isTestFile` para excluir automaticamente arquivos de teste de auditorias de segurança.
+3. **Desacoplamento de Interfaces:**
+   - **`SecurityFinding`**: Movida para `src/interfaces/common.ts` e agora estende `BaseFinding`, garantindo hierarquia de tipos consistente.
+   - **Logger Interface**: Todos os scanners atualizados para consumir a interface `Logger` (de `src/interfaces/index.ts`), eliminando a dependência da classe concreta da infraestrutura.
+4. **Limpeza de Localidade:**
+   - **Remoção de `security/types.ts` e `security/utils.ts`**: Arquivos deletados após migração completa para as camadas globais de `interfaces` e `utils`.
+   - **Imports Unificados**: Todos os scanners agora utilizam o barrel file `src/interfaces/index.js`.
+
+### Commits
+- `refactor(security):` implemented resilient orchestration with Promise.allSettled
+- `refactor(security):` migrated entropy, semver, and file helpers to global utils
+- `refactor(security):` decoupled scanners from concrete Logger implementation
+- `refactor(interfaces):` centralized SecurityFinding and extended BaseFinding
+- `cleanup(security):` removed redundant local types and utils files
+
+---
+
 ## Sessão — 2026-04-29 · Modular Consolidation & Single Responsibility Refactoring
 
 ### Contexto
@@ -37,6 +89,12 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
    - **`security-helpers.ts`**: Refatoração profunda para performance. Implementado `isTestFile` via Regex e walker de arquivos (`collectFiles`) otimizado.
    - **Universal Utils Clean-up**: Documentação (JSDoc), padronização de SQL e organização por categorias em todos os arquivos de `src/utils/`.
    - **TypeScript Type Safety**: Correção de erros de iteração e atribuição de opcionais em `DataSecurityContext` e `SecurityPolicy`.
+
+7. **Consolidação da Camada de Interfaces:**
+   - **`src/interfaces/common.ts`**: Criação de repositório central para tipos básicos (`Severity`, `Logger`, `SecurityContext`).
+   - **Desacoplamento**: Interfaces de segurança ativa agora são puras e não dependem da camada de aplicação.
+   - **Type Safety**: Unificação de `Severity` e introdução de `RiskLevel` para resolver conflitos de atribuição em achados de segurança.
+   - **Barrel File**: Criado `src/interfaces/index.ts` para exportações unificadas.
 
 ### Commits
 - `refactor(utils):` established dedicated ports, db-queries, and ai-prompts utility layers

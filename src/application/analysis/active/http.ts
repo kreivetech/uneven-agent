@@ -43,7 +43,7 @@ export async function doAuditHeaders(ctx: ActiveCtx, target: string): Promise<Se
     .map(rule => ({
       severity: rule.severity,
       type: `ActiveScan: Missing ${rule.header}`,
-      message: rule.message(host),
+      message: rule.messageBuilder(host),
       recommendation: rule.recommendation,
       cvss: rule.cvss,
       match: host,

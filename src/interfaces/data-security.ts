@@ -1,7 +1,11 @@
 /**
- * Data Security types and interfaces
+ * Types and interfaces for the Data Security and Audit engine.
  */
 
+/**
+ * Security policy configuration for data analysis.
+ * Defines resource limits and sensitive information patterns.
+ */
 export interface SecurityPolicy {
   /**
    * Maximum number of rows allowed to be processed in a single analysis.
@@ -14,7 +18,7 @@ export interface SecurityPolicy {
   maxAnalysisDurationMs?: number
 
   /**
-   * Column name patterns (case-insensitive) that are always blocked.
+   * Column name patterns (case-insensitive fuzzy match) that are always blocked.
    * Supports exact match and simple wildcard (*) prefix/suffix.
    */
   blockedColumns?: string[]
@@ -25,19 +29,22 @@ export interface SecurityPolicy {
   blockedTables?: string[]
 
   /**
-   * Value patterns — if a result cell matches these regex patterns it is redacted.
+   * Value patterns (Regex) — if a result cell matches these patterns it is redacted.
    */
   sensitiveValuePatterns?: RegExp[]
 
   /**
-   * When true, the security report is appended to query output.
+   * When true, the security audit results are included in the final report.
    */
   reportRedactions?: boolean
 }
 
+/**
+ * Result of a security audit operation.
+ */
 export interface AuditResult {
-  /** True when the SQL or result was modified */
+  /** True when the SQL or result was modified due to security policy violations */
   wasBlocked: boolean
-  /** Human-readable list of what was blocked and why */
+  /** Human-readable explanations of what was blocked and why */
   reasons: string[]
 }
