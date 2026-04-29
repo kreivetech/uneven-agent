@@ -1,5 +1,8 @@
 import { SecurityPolicy } from '../interfaces/data-security.js'
 
+export const CONNECT_TIMEOUT_MS = 5000
+export const HTTP_TIMEOUT_MS = 10000
+
 /**
  * Default security policy used across the application to detect 
  * and redact sensitive information during analysis.
@@ -13,6 +16,8 @@ export const DEFAULT_POLICY: SecurityPolicy = {
     'password', 'passwd', 'secret', 'token', 'key', 'hash', 'salt',
     'credit_card', 'cc_number', 'cvv', 'ssn', 'social_security',
     'access_token', 'refresh_token', 'api_key', 'private_key',
+    'cpf', 'pin', 'ssn', 'cvv',
+    '*_password', '*_key', '*_secret', '*_token', '*_hash',
     '*_cpf', '*_ssn', '*_pin', '*_cvv',
   ],
 
