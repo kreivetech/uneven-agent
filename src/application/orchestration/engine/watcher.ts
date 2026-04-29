@@ -3,8 +3,19 @@ import { ProcessWatcher } from '../../../infrastructure/io/process-watcher.js'
 import { FileWatcher } from '../../../infrastructure/io/file-watcher.js'
 import { FixEngine } from '../../development/fix/index.js'
 import { KnowledgeRetriever } from '../knowledge-retriever.js'
-import { handleErrorFix } from './error-handler.js'
+import { handleErrorFix, handleProactiveFix } from './error-handler.js'
+import { SUPPORTED_EXTENSIONS } from './context.js'
 import type { EngineCtx } from './context.js'
+import type { ParsedError } from '../../../interfaces/index.js'
+
+function labelOf(cmd: string): string {
+  const parts = cmd.trim().split(/\s+/)
+  if (parts.length >= 3 && parts[0] === 'npm'  && parts[1] === 'run') return parts[2]
+  if (parts.length >= 3 && parts[0] === 'pnpm' && parts[1] === 'run') return parts[2]
+  if (parts.length >= 2 && parts[0] === 'yarn' &&
+      !['add', 'install', 'remove', 'upgrade', 'dlx'].includes(parts[1])) return parts[1]
+  return path.basename(parts[parts.length - 1])
+}
 
 export async function doWatch(ctx: EngineCtx): Promise<void> {
   if (!ctx.initialized) throw new Error('Uneven not initialized')
@@ -12,28 +23,18 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
 
   try {
     ctx.running = true
-    const autoFix = ctx.config.watch?.autoFix ?? true
+    const autoFix          = ctx.config.watch?.autoFix          ?? true
     const confirmBeforeFix = ctx.config.watch?.confirmBeforeFix ?? false
 
     const rawTerminals = ctx.config.watch?.terminals
-    const rawTerminal  = ctx.config.watch?.terminal || 'npm run dev'
+    const rawTerminal  = ctx.config.watch?.terminal  ?? 'npm run dev'
     const commands: string[] = rawTerminals?.length ? rawTerminals : [rawTerminal]
 
-    const labelOf = (cmd: string): string => {
-      const parts = cmd.trim().split(/\s+/)
-      if (parts.length >= 3 && parts[0] === 'npm'  && parts[1] === 'run') return parts[2]
-      if (parts.length >= 3 && parts[0] === 'pnpm' && parts[1] === 'run') return parts[2]
-      if (parts.length >= 2 && parts[0] === 'yarn' &&
-          !['add', 'install', 'remove', 'upgrade', 'dlx'].includes(parts[1])) return parts[1]
-      return path.basename(parts[parts.length - 1])
-    }
-
-    const rawIgnore = ctx.config.watch?.ignorePatterns ?? []
-    const ignorePatterns = rawIgnore.map(p => p.toLowerCase())
-    const isIgnored = (error: any): boolean => {
+    const ignorePatterns = (ctx.config.watch?.ignorePatterns ?? []).map(p => p.toLowerCase())
+    const isIgnored = (error: ParsedError): boolean => {
       if (ignorePatterns.length === 0) return false
       const msg  = (error.message ?? '').toLowerCase()
-      const file = (error.file ?? '').toLowerCase()
+      const file = (error.file    ?? '').toLowerCase()
       return ignorePatterns.some(p => msg.includes(p) || file.includes(p))
     }
 
@@ -46,62 +47,52 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     await ctx.session.watcherStarted(commands.join(' | '), process.pid)
 
     const watchers = commands.map(cmd => ({
-      label: labelOf(cmd),
+      label:   labelOf(cmd),
       watcher: new ProcessWatcher({ command: cmd, autoRestart: true, maxRestarts: 3 }, ctx.logger),
     }))
 
     const watchDirs = ctx.config.knowledge?.dirs?.length ? ctx.config.knowledge.dirs : [process.cwd()]
-    const { SUPPORTED_EXTENSIONS } = await import('./context.js')
-    
+
     const fileWatcher = new FileWatcher(
-      { 
-        paths: watchDirs, 
-        extensions: Array.from(SUPPORTED_EXTENSIONS) 
-      },
+      { paths: watchDirs, extensions: Array.from(SUPPORTED_EXTENSIONS) },
       ctx.logger,
     )
 
     const retriever = new KnowledgeRetriever(ctx.logger)
     const fixEngine = new FixEngine(ctx.logger, ctx.projectRoot, retriever, {
-      acquire: (name: string) => ctx.session.acquireLock(name),
+      acquire: (name: string)   => ctx.session.acquireLock(name),
       release: (lockId: string) => ctx.session.releaseLock(lockId),
     })
-
-    const { handleProactiveFix } = await import('./error-handler.js')
 
     fileWatcher.on('change', (filePath: string) => {
       ctx.logger.info(`FileWatcher: change detected — ${filePath}`)
       ctx.emitEvent('file-changed', { path: filePath })
-      
-      if (autoFix) {
-        // Trigger proactive analysis on save
-        handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
-      }
+      if (autoFix) handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
     })
     fileWatcher.on('add', (filePath: string) => {
-      ctx.logger.debug(`FileWatcher: new file — ${filePath}`)
+      ctx.logger.debug?.(`FileWatcher: new file — ${filePath}`)
       ctx.emitEvent('file-added', { path: filePath })
     })
     fileWatcher.on('unlink', (filePath: string) => {
-      ctx.logger.debug(`FileWatcher: removed — ${filePath}`)
+      ctx.logger.debug?.(`FileWatcher: removed — ${filePath}`)
       ctx.emitEvent('file-removed', { path: filePath })
     })
 
     await fileWatcher.start()
 
-    let errorCount = 0
+    let errorCount   = 0
     let stoppedCount = 0
 
     for (const { label, watcher } of watchers) {
       watcher.on('error', (event: any) => {
         if (event.data.errors && Array.isArray(event.data.errors)) {
-          for (const error of event.data.errors) {
+          for (const error of event.data.errors as ParsedError[]) {
             if (isIgnored(error)) {
-              ctx.logger.debug(`[${label}] Suppressed (matches ignore pattern): ${error.message}`)
+              ctx.logger.debug?.(`[${label}] Suppressed (matches ignore pattern): ${error.message}`)
               continue
             }
             errorCount++
-            ctx.logger.warning(`[${label}] Error #${errorCount}: ${error.file}:${error.line} - ${error.message}`)
+            ctx.logger.warn?.(`[${label}] Error #${errorCount}: ${error.file}:${error.line} - ${error.message}`)
             ctx.emitEvent('error-detected', { ...error, process: label })
 
             if (error.file && error.line) {
@@ -128,10 +119,10 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
 
       watcher.on('stopped', (_event: any) => {
         stoppedCount++
-        ctx.logger.warning(`[${label}] Watch: process stopped after max restarts`)
+        ctx.logger.warn?.(`[${label}] Watch: process stopped after max restarts`)
         ctx.emitEvent('warning', { message: `[${label}] Watch process stopped after max restarts` })
         if (stoppedCount >= watchers.length) {
-          ctx.logger.warning('All watch processes stopped — ending watch session')
+          ctx.logger.warn?.('All watch processes stopped — ending watch session')
           ctx.stopSignal?.()
           ctx.stopSignal = null
           ctx.running = false
@@ -141,7 +132,7 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
       watcher.on('exit', (event: any) => {
         ctx.logger.info(`[${label}] Process exited with code: ${event.data.code}`)
         if (event.data.code !== 0 && autoFix) {
-          ctx.logger.warning(`[${label}] Process failed. Error count: ${errorCount}`)
+          ctx.logger.warn?.(`[${label}] Process failed. Error count: ${errorCount}`)
         }
       })
     }
