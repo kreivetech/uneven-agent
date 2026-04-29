@@ -116,9 +116,10 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `feat(sbom):` added automated external reference extraction (VCS, Website, Distribution)
 - `refactor(security-reporter):` decoupled HTML/Markdown templates and centralized severity metadata
 - `refactor(supply-chain):` centralized security IOCs and similarity algorithms
-- `refactor(fix-engine):` modernized doApplyFix with clean lifecycle and modular helpers
-- `refactor(core):` standardized global Logger interface and implementation to 'warn'
-- `docs(standardization):` confirmed 100% test pass rate (366/366) after architectural cleanup
+- `refactor(fix-engine):` decomposed monolithic heuristics into specialized FixStrategies (TS, Rust, Go, etc.)
+- `refactor(fix-engine):` implemented StrategyRegistry for polymorphic error handling
+- `refactor(interfaces):` centralized ParsedError interface to src/interfaces/errors.ts
+- `docs(standardization):` confirmed 100% test pass rate (366/366) after strategy modularization
 
 ---
 

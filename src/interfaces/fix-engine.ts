@@ -49,3 +49,12 @@ export interface FixCtx {
   MAX_RETRIES: number
   projectRoot: string
 }
+
+/**
+ * Heuristic fix strategy for a specific ecosystem or error type.
+ */
+export interface FixStrategy {
+  name: string
+  canHandle(error: ParsedError): boolean
+  suggest(error: ParsedError): FixSuggestion | null
+}
