@@ -5,6 +5,51 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · Indexer Decomposition: Specialized Processors & Shared Utilities
+
+### Contexto
+Continuação da iniciativa de Clean Architecture no motor de orquestração. O `indexer.ts` concentrava as quatro fases de indexação (Arquivos/Dirs, Arquivos Específicos, Banco de Dados e Web) em uma única função monolítica de ~270 linhas com lógica de concorrência, progresso e mascaramento de dados misturadas. O objetivo foi decompor o `doIndex` num maestro enxuto que delega cada fase para um processor especializado.
+
+### Resoluções aplicadas
+
+1. **`index/utils.ts` — Centralização de utilitários compartilhados:**
+   - Adicionado `chunkAndStore`: helper puro que encapsula o pipeline chunk → embed → store, eliminando a duplicação que existia inline nas fases de BD e Web.
+   - `ProgressTracker` e `WorkerPool` (já existentes) passam a ser reutilizados pelos três processors.
+
+2. **`index/processors/database-processor.ts` — `DatabaseProcessor` (Fase 2C):**
+   - Responsabilidade única: conectar ao BD via `DatabaseLoader`, carregar documentos, aplicar mascaramento via `DataSecurityContext.maskResult` e indexar via `chunkAndStore`.
+   - Lógica de mascaramento isolada em `maskContent` — método privado coeso, sem vazamento para o orquestrador.
+
+3. **`index/processors/web-processor.ts` — `WebProcessor` (Fase 2D):**
+   - Responsabilidade única: fazer scraping via `WebScraper.fetchMultiple` e indexar os documentos usando `WorkerPool` e `chunkAndStore`.
+
+4. **`indexer.ts` — `doIndex` como maestro (270 ln → 66 ln):**
+   - Instancia `ProgressTracker` + três processors e os executa em sequência.
+   - Zero lógica de fase inline: `doPlanIndex` mantido intacto; `doIndex` reduzido a ~20 linhas de orquestração pura.
+
+### Estrutura final
+
+```
+engine/index/
+  utils.ts                    — ProgressTracker · WorkerPool · chunkAndStore
+  processors/
+    file-processor.ts         — Fase 2A (dirs) + 2B (files específicos)
+    database-processor.ts     — Fase 2C (BD + masking)
+    web-processor.ts          — Fase 2D (web scraping)
+```
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` (arquivos novos) | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(indexer):` decomposed monolithic doIndex into specialized FileProcessor, DatabaseProcessor, and WebProcessor
+
+---
+
 ## Sessão — 2026-04-29 · Security Module Deep Clean & Resilient Orchestration (v1.2.1)
 
 ### Contexto
