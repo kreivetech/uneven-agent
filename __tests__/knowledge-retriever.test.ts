@@ -1,4 +1,5 @@
 import { KnowledgeRetriever } from '../src/application/index.js'
+import { buildErrorQuery } from '../src/application/orchestration/retriever-utils.js'
 import { Logger, ParsedError } from '../src/infrastructure/index.js'
 
 // Bridge is mocked via jest.config.js moduleNameMapper
@@ -18,13 +19,13 @@ describe('KnowledgeRetriever', () => {
   describe('buildErrorQuery()', () => {
     it('includes error code as first token', () => {
       const error = makeError({ code: 'TS2339', message: "Property 'foo' does not exist" })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query.startsWith('TS2339')).toBe(true)
     })
 
     it('includes cleaned message', () => {
       const error = makeError({ code: 'TS2322', message: "Type 'string' is not assignable to type 'number'" })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('string')
       expect(query).toContain('number')
     })
@@ -35,44 +36,44 @@ describe('KnowledgeRetriever', () => {
         message: 'undefined: myFunc in main.go on line 10',
         file: 'main.go',
       })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       // Should not contain raw "on line 10" or "in main.go" fragments
       expect(query).not.toMatch(/\bin\s+\S+\.go\s+on\s+line\s+\d+/)
     })
 
     it('appends language hint for TypeScript files', () => {
       const error = makeError({ file: 'src/index.ts' })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('typescript')
     })
 
     it('appends language hint for Go files', () => {
       const error = makeError({ file: 'main.go' })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('golang')
     })
 
     it('appends language hint for Java files', () => {
       const error = makeError({ file: 'Main.java' })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('java')
     })
 
     it('always appends "fix example"', () => {
       const error = makeError({})
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('fix example')
     })
 
     it('includes first non-empty context line', () => {
       const error = makeError({ context: ['', '  const x: number = count'] })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toContain('const x: number = count')
     })
 
     it('handles error with no code gracefully', () => {
       const error = makeError({ code: 'unknown' })
-      const query = retriever.buildErrorQuery(error)
+      const query = buildErrorQuery(error)
       expect(query).toBeTruthy()
       expect(query).not.toContain('unknown') // 'unknown' code should not be added
     })
