@@ -5,6 +5,44 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · Lifecycle Cleanup: Extracted Helpers & Removed `as any` Casts
+
+### Contexto
+`lifecycle.ts` concentrava três responsabilidades distintas em `doInit`: inicialização do engine, configuração de GPU e bootstrap de sessão. Além disso, `resetUnloadTimer` duplicava o corpo inteiro de `stopUnloadTimer`, e três `as any` casts forçavam campos já tipados em `WatchConfig`.
+
+### Resoluções aplicadas
+
+1. **Removidos 3 `as any` casts (`alertOnly`, `confirmBeforeFix`):**
+   - `(ctx.config.watch as any)?.alertOnly` → `watch?.alertOnly` (variável local)
+   - `(ctx.config.watch as any)?.confirmBeforeFix` → `watch?.confirmBeforeFix`
+   - Campos já estavam em `WatchConfig` — o cast era desnecessário.
+
+2. **Extraído `applyGpuConfig(ctx)`:**
+   - Guard clause no topo: retorna imediatamente se `provider !== 'local'`.
+   - Elimina double-nesting (`if (isNativeAvailable()) { if (provider === 'local') { ... } }`).
+
+3. **Extraído `bootstrapSession(ctx, provider, model)`:**
+   - Encapsula `session.create`, `session.brainReady` e os dois `emitEvent`.
+   - `doInit` reduzido a orquestração linear sem lógica inline.
+
+4. **DRY em `resetUnloadTimer`:**
+   - Passou a abrir com `stopUnloadTimer(ctx)`, eliminando as 4 linhas duplicadas.
+
+5. **`60 * 1000` → `60_000` e guard clause no callback do timer:**
+   - `if (!isNativeAvailable()) return` no início do `setTimeout` handler.
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` (lifecycle.ts) | ✅ 0 novos erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(lifecycle): extracted applyGpuConfig and bootstrapSession helpers, removed as any casts, dried resetUnloadTimer`
+
+---
+
 ## Sessão — 2026-04-29 · Indexer Decomposition: Specialized Processors & Shared Utilities
 
 ### Contexto
