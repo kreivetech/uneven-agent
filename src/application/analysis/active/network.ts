@@ -1,65 +1,76 @@
 import type { SecurityFinding } from '../security/index.js'
-import type { ActiveCtx } from './context.js'
-import { PORTS, CONNECT_TIMEOUT_MS } from './context.js'
+import type { ActiveCtx } from '../../../interfaces/active-analysis.js'
+import { CONNECT_TIMEOUT_MS } from '../../../utils/security-definitions.js'
+import { PORTS } from '../../../utils/ports.js'
 import { tcpConnect, parseTlsInfo, resolveHostPort } from './helpers.js'
 
+/**
+ * Ensures target is allowed and logs the operation
+ */
+async function ensureTargetAllowed(ctx: ActiveCtx, target: string, op: string): Promise<boolean> {
+  const { host, port } = resolveHostPort(target)
+  await ctx.logger.info(`ActiveScan: ${op} → ${host}${port ? `:${port}` : ''}`)
+
+  const check = await ctx.ctx.checkTarget(target)
+  if (check.blocked) {
+    ctx.audit(`BLOCKED ${op} ${target} — ${check.reason}`)
+    return false
+  }
+  return true
+}
+
+/**
+ * Performs a stealthy port scan and generates security findings
+ */
 export async function doScanPorts(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
   const { host } = resolveHostPort(target)
-  await ctx.logger.info(`ActiveScan: port scan → ${host}`)
-  const findings: SecurityFinding[] = []
-  const openPorts: number[] = []
+  if (!await ensureTargetAllowed(ctx, host, 'Port Scan')) return []
 
-  await Promise.all(PORTS.map(async def => {
+  const scanResults = await Promise.all(PORTS.map(async def => {
+    // Check if individual port is blocked (granularity)
     const check = await ctx.ctx.checkTarget(`${host}:${def.port}`)
-    if (check.blocked) {
-      ctx.audit(`BLOCKED port scan ${host}:${def.port} — ${check.reason}`)
-      return
-    }
+    if (check.blocked) return null
 
-    const open = await tcpConnect(host, def.port, CONNECT_TIMEOUT_MS)
-    ctx.audit(`port ${host}:${def.port} (${def.service}) — ${open ? 'OPEN' : 'closed'}`)
+    const isOpen = await tcpConnect(host, def.port, CONNECT_TIMEOUT_MS)
+    ctx.audit(`Port ${host}:${def.port} (${def.service}) — ${isOpen ? 'OPEN' : 'closed'}`)
 
-    if (!open) return
-    openPorts.push(def.port)
+    if (!isOpen) return null
 
-    if (def.dangerous) {
-      findings.push({
-        severity: def.severity,
-        type: `ActiveScan: Exposed Port (${def.service})`,
-        message: def.message,
-        recommendation: def.recommendation,
-        cvss: def.cvss,
-        match: `${host}:${def.port}`,
-      })
-    } else if (def.severity !== 'info') {
-      findings.push({
-        severity: def.severity,
-        type: `ActiveScan: Open Port (${def.service})`,
-        message: def.message,
-        recommendation: def.recommendation,
-        cvss: def.cvss,
-        match: `${host}:${def.port}`,
-      })
+    return {
+      severity: def.dangerous ? def.severity : (def.severity !== 'info' ? def.severity : null),
+      type: `ActiveScan: ${def.dangerous ? 'Exposed' : 'Open'} Port (${def.service})`,
+      message: def.message,
+      recommendation: def.recommendation,
+      cvss: def.cvss,
+      match: `${host}:${def.port}`,
     }
   }))
 
-  await ctx.logger.info(`ActiveScan: ${openPorts.length} open ports on ${host}`)
+  const findings = scanResults.filter((f): f is any => f !== null && f.severity !== null) as SecurityFinding[]
+  const openCount = scanResults.filter(r => r !== null).length
+
+  await ctx.logger.info(`ActiveScan: ${openCount} open ports found on ${host}`)
   return findings
 }
 
+/**
+ * Audits TLS certificate and protocol version
+ */
 export async function doAuditTLS(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
+  if (!await ensureTargetAllowed(ctx, target, 'TLS Audit')) return []
+
   const { host, port } = resolveHostPort(target)
-  await ctx.logger.info(`ActiveScan: TLS audit → ${host}:${port}`)
+  const info = await parseTlsInfo(host, port)
+
+  if (!info) {
+    ctx.audit(`TLS Audit ${host}:${port} — No TLS or unreachable`)
+    return []
+  }
+
+  ctx.audit(`TLS ${host}:${port} — protocol=${info.protocol} expired=${info.expired} selfSigned=${info.selfSigned}`)
   const findings: SecurityFinding[] = []
 
-  const check = await ctx.ctx.checkTarget(target)
-  if (check.blocked) { ctx.audit(`BLOCKED TLS audit ${target} — ${check.reason}`); return [] }
-
-  const info = await parseTlsInfo(host, port)
-  if (!info) { ctx.audit(`TLS audit ${host}:${port} — no TLS or unreachable`); return [] }
-
-  ctx.audit(`TLS ${host}:${port} — protocol=${info.protocol} expired=${info.expired} selfSigned=${info.selfSigned} daysLeft=${info.daysToExpiry}`)
-
+  // 1. Expiration check
   if (info.expired) {
     findings.push({
       severity: 'critical', cvss: 9.8,
@@ -78,6 +89,7 @@ export async function doAuditTLS(ctx: ActiveCtx, target: string): Promise<Securi
     })
   }
 
+  // 2. Trust check
   if (info.selfSigned) {
     findings.push({
       severity: 'high', cvss: 7.4,
@@ -88,7 +100,9 @@ export async function doAuditTLS(ctx: ActiveCtx, target: string): Promise<Securi
     })
   }
 
-  if (info.protocol === 'TLSv1' || info.protocol === 'TLSv1.1') {
+  // 3. Protocol strength check
+  const isLegacy = ['TLSv1', 'TLSv1.1'].includes(info.protocol)
+  if (isLegacy) {
     findings.push({
       severity: 'high', cvss: 7.4,
       type: `ActiveScan: Deprecated TLS (${info.protocol})`,
@@ -110,3 +124,4 @@ export async function doAuditTLS(ctx: ActiveCtx, target: string): Promise<Securi
 
   return findings
 }
+

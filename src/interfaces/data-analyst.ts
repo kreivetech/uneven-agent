@@ -26,3 +26,16 @@ export interface GeneratedQuery {
   /** True when LLM flagged it cannot generate a reliable query */
   cannotGenerate: boolean
 }
+
+/**
+ * Interface for database-specific operations
+ */
+export interface DbAdapter {
+  type: DbType
+  connection: any
+  connect(url: string): Promise<void>
+  disconnect(): Promise<void>
+  introspect(): Promise<TableSchema[]>
+  discoverTables(): Promise<string[]>
+  execute(sql: string): Promise<Record<string, unknown>[]>
+}

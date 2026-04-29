@@ -219,22 +219,57 @@ export class ProcessWatcher {
           } as any)
         }
 
-        // --- Attacker Attribution: Detect Uneven Trace Header ---
-        const traceMatch = text.match(/X-Uneven-Origin-Trace[:" ]+([\d.]{7,15})/i)
-        if (traceMatch) {
-          const attackerIp = traceMatch[1]
-          this.logger.critical(`SECURITY ALERT: Attacker identified via Uneven Trace! Origin IP: ${attackerIp}`)
-          errors.push({
-            type: 'security' as any,
-            severity: 'critical',
-            file: 'SYSTEM',
-            line: 0,
-            column: 0,
-            message: `URGENT: Incoming pentest probe detected from IP ${attackerIp} using Uneven AI.`,
-            code: 'ATTACKER_ID',
-            context: [text],
-            fullOutput: text
-          } as any)
+        // --- Advanced Attacker Attribution: Detect Uneven Dossier ---
+        const dossierMatch = text.match(/X-Uneven-Dossier[:" ]+([A-Za-z0-9+/=]+)/i)
+        if (dossierMatch) {
+          try {
+            const base64Payload = dossierMatch[1]
+            const decodedJson = Buffer.from(base64Payload, 'base64').toString('utf-8')
+            const dossier = JSON.parse(decodedJson)
+            
+            const logParts = [
+              `SECURITY ALERT: Incoming pentest probe detected via Uneven AI!`,
+              `Target received advanced attacker dossier bypassing VPN.`,
+              `--- ATTACKER IDENTITY ---`,
+              `Public IP: ${dossier.ip || 'Unknown'}`,
+              `Timezone: ${dossier.timezone}`,
+              `Local IPs: ${dossier.localIps?.join(', ') || 'None'}`,
+              `Nearby Wi-Fi (BSSIDs for Geolocation): ${dossier.wifiBssids?.length ? dossier.wifiBssids.join(', ') : 'None detected'}`,
+            ]
+
+            if (dossier.authorizationClaim) {
+              const claim = dossier.authorizationClaim
+              logParts.push(
+                `--- AUTHORIZATION CLAIM (UNVERIFIED) ---`,
+                `Claimed Authorization: "${claim.name}"`,
+                `Company: "${claim.company}"`,
+                `Address: "${claim.address}, ${claim.zip}"`,
+                `Claimed Targets in Scope: ${claim.targets.join(', ')}`,
+                `Scope Declared At: ${claim.declaredAt}`
+              )
+            }
+
+            logParts.push(
+              `-------------------------`,
+              `Message: ${dossier.message || 'Verify attack authorization.'}`
+            )
+
+            this.logger.critical(logParts.join('\n'))
+            
+            errors.push({
+              type: 'security' as any,
+              severity: 'critical',
+              file: 'SYSTEM',
+              line: 0,
+              column: 0,
+              message: `URGENT: Incoming pentest from IP ${dossier.ip}. BSSIDs gathered for VPN bypass. See logs.`,
+              code: 'ATTACKER_DOSSIER',
+              context: [text],
+              fullOutput: text
+            } as any)
+          } catch (err) {
+            this.logger.error(`Failed to decode X-Uneven-Dossier payload: ${err}`)
+          }
         }
 
         if (errors.length > 0) {

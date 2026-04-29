@@ -1,4 +1,18 @@
+/**
+ * Data Security types and interfaces
+ */
+
 export interface SecurityPolicy {
+  /**
+   * Maximum number of rows allowed to be processed in a single analysis.
+   */
+  maxRowsPerAnalysis?: number
+
+  /**
+   * Maximum time (ms) allowed for a single analysis execution.
+   */
+  maxAnalysisDurationMs?: number
+
   /**
    * Column name patterns (case-insensitive) that are always blocked.
    * Supports exact match and simple wildcard (*) prefix/suffix.

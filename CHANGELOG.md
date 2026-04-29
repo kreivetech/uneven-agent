@@ -5,6 +5,23 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-04-29
+
+### Added
+- **Global Strategy Architecture**: Introduced `src/utils` and `src/interfaces` to centralize shared constants and contracts, significantly reducing circular dependencies and improving modularity.
+- **Data Analyst Strategy Pattern**: Refactored the monolithic `analyzer.ts` into a decoupled architecture using a Strategy pattern. Database-specific logic is now isolated in `KnexAdapter` and `MongoAdapter`.
+- **Centralized Security Definitions**: Created `src/utils/security-definitions.ts` to host all security constants (`PORTS`, `REQUIRED_HEADERS`) used by the analysis engines.
+- **Legal Compliance Flow (Frontend)**: Implemented `LegalGateModal` with dynamic localized links (BRL/PT vs USD/EN) and mandatory consent interceptor in the pricing flow.
+
+### Changed
+- **Pentester Modernization**: Deep refactoring of the `active` analysis module. Procedural logic in `helpers.ts`, `http.ts`, and `network.ts` replaced with modern asynchronous patterns and functional programming (Map/Filter).
+- **Interface Segregation**: Moved all domain-specific interfaces to `src/interfaces/data-analyst.ts` and `src/interfaces/active-analysis.ts`.
+- **Infrastructure Cleanup**: Streamlined core context files (`context.ts`) by removing heavy data definitions and focusing on runtime configuration.
+
+### Fixed
+- **Mobile UX (Frontend)**: Resolved horizontal overflow issues hiding the mobile menu; fixed logo font-size and spacing constraints for small screens.
+- **CSS Syntax Error**: Corrected invalid `items-center` property in the Legal Modal to proper `align-items: center`.
+
 ## [1.1.9] - 2026-04-27
 
 ### Added

@@ -1,23 +1,12 @@
-import { TableSchema } from './types.js'
-import { buildTableSchema } from './utils.js'
+import { TableSchema } from '../../../interfaces/data-analyst.js'
+import { 
+  POSTGRES_INTROSPECTION_QUERY, 
+  MYSQL_INTROSPECTION_QUERY, 
+  SQLITE_TABLES_QUERY
+} from '../../../utils/db-queries.js'
 
 export async function introspectPostgres(connection: any): Promise<TableSchema[]> {
-  const { rows } = await connection.raw(`
-    SELECT
-      t.table_name,
-      c.column_name,
-      c.data_type,
-      c.is_nullable,
-      s.n_live_tup AS row_count
-    FROM information_schema.tables t
-    JOIN information_schema.columns c
-      ON t.table_name = c.table_name AND t.table_schema = c.table_schema
-    LEFT JOIN pg_stat_user_tables s
-      ON s.relname = t.table_name
-    WHERE t.table_schema = 'public'
-      AND t.table_type = 'BASE TABLE'
-    ORDER BY t.table_name, c.ordinal_position
-  `)
+  const { rows } = await connection.raw(POSTGRES_INTROSPECTION_QUERY)
 
   return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 }
@@ -26,29 +15,13 @@ export async function introspectMySQL(connection: any): Promise<TableSchema[]> {
   const dbName = await connection.raw('SELECT DATABASE() AS db')
   const db = dbName[0][0].db
 
-  const [rows] = await connection.raw(`
-    SELECT
-      c.TABLE_NAME AS table_name,
-      c.COLUMN_NAME AS column_name,
-      c.DATA_TYPE AS data_type,
-      c.IS_NULLABLE AS is_nullable,
-      t.TABLE_ROWS AS row_count
-    FROM information_schema.COLUMNS c
-    JOIN information_schema.TABLES t
-      ON c.TABLE_NAME = t.TABLE_NAME AND c.TABLE_SCHEMA = t.TABLE_SCHEMA
-    WHERE c.TABLE_SCHEMA = ?
-    ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION
-  `, [db])
+  const [rows] = await connection.raw(MYSQL_INTROSPECTION_QUERY, [db])
 
   return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 }
 
 export async function introspectSQLite(connection: any): Promise<TableSchema[]> {
-  const tables: { name: string }[] = await connection
-    .select('name')
-    .from('sqlite_master')
-    .where({ type: 'table' })
-    .whereNot('name', 'like', 'sqlite_%')
+  const tables: { name: string }[] = await connection.raw(SQLITE_TABLES_QUERY)
 
   const result: TableSchema[] = []
 
@@ -100,4 +73,36 @@ export async function introspectMongo(connection: any): Promise<TableSchema[]> {
   }
 
   return result
+}
+
+/**
+ * Helper to build TableSchema array from raw query rows
+ */
+function buildTableSchema(
+  rows: any[],
+  tableKey: string,
+  colKey: string,
+  typeKey: string,
+  nullableKey: string,
+  countKey: string
+): TableSchema[] {
+  const map = new Map<string, TableSchema>()
+
+  for (const row of rows) {
+    const table = row[tableKey]
+    if (!map.has(table)) {
+      map.set(table, {
+        name: table,
+        columns: [],
+        rowCount: row[countKey] != null ? Number(row[countKey]) : undefined,
+      })
+    }
+    map.get(table)!.columns.push({
+      name: row[colKey],
+      type: row[typeKey],
+      nullable: row[nullableKey] === 'YES' || row[nullableKey] === 1 || row[nullableKey] === true,
+    })
+  }
+
+  return [...map.values()]
 }

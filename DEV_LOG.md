@@ -5,6 +5,79 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · Modular Consolidation & Single Responsibility Refactoring
+
+### Contexto
+Continuação da modernização da arquitetura, focando na eliminação de arquivos "utils" genéricos dentro de módulos de aplicação e centralização de interfaces e definições de segurança em camadas globais (`src/interfaces` e `src/utils`). O objetivo foi atingir o nível máximo de desacoplamento e responsabilidade única.
+
+### Resoluções aplicadas:
+1. **Consolidação de Utils Globais:**
+   - **`src/utils/ports.ts`**: Isolamento da lista de portas de rede e definições de severidade.
+   - **`src/utils/db-queries.ts`**: Centralização de todas as queries SQL de introspecção (Postgres, MySQL, SQLite) e descoberta de tabelas.
+   - **`src/utils/ai-prompts.ts`**: Repositório de templates de prompts para o motor de IA, desacoplando a "literatura" dos prompts da lógica de execução.
+   - **`src/utils/security-helpers.ts`**: Centralização de funções de validação de segurança (`isSafeQuery`, `sanitizeUrl`, `escapeRegex`).
+2. **Centralização de Interfaces:**
+   - **`src/interfaces/data-security.ts`**: Criado para definir contratos de políticas de segurança (`SecurityPolicy`, `AuditResult`).
+   - **`src/interfaces/data-analyst.ts`**: Atualizado para incluir todos os tipos de retorno e contratos de adaptadores.
+3. **Refatoração do Data Analyst:**
+   - **`introspection.ts`**: Agora puramente focado em processamento, consumindo queries do `db-queries.ts`.
+   - **`query-gen.ts`**: Desacoplado de strings de prompt, utilizando o `ai-prompts.ts`. Adicionados helpers de formatação e parsing.
+   - **`analyzer.ts`**: Adaptadores agora utilizam o `isSafeQuery` global. `parseMongoWhereClause` movido para localidade de uso.
+   - **Remoção de `data-analyst/utils.ts`**: Arquivo eliminado após redistribuição de funções.
+4. **Refatoração do Data Security:**
+   - **`DataSecurityContext`**: Eliminada a duplicidade de código no `auditSQL`, que agora consome o validador global `isSafeQuery`.
+   - **Remoção de `types.ts`, `defaults.ts` e `utils.ts`**: Arquivos locais deletados em favor das camadas globais (`interfaces` e `definitions`).
+5. **Refatoração do Módulo de Malware:**
+   - **`src/interfaces/malware-analysis.ts`**: Criação de contrato global para achados maliciosos e resultados de scan.
+   - **`src/utils/malware-definitions.ts`**: Migração de todas as regras estáticas (Regex) de detecção para configuração global.
+   - **Performance Paralela**: Implementação de batching (lotes) no `file-scanner.ts` e `dep-scanner.ts` para varredura concorrente de arquivos e dependências.
+   - **Risk Scoring**: Novo sistema de pontuação ponderada (severity * confidence) para determinar o nível de risco global.
+   - **Remoção de local `types.ts` e `utils.ts`**: Módulo agora totalmente desacoplado.
+6. **Polimento e Padronização Global:**
+   - **`security-helpers.ts`**: Refatoração profunda para performance. Implementado `isTestFile` via Regex e walker de arquivos (`collectFiles`) otimizado.
+   - **Universal Utils Clean-up**: Documentação (JSDoc), padronização de SQL e organização por categorias em todos os arquivos de `src/utils/`.
+   - **TypeScript Type Safety**: Correção de erros de iteração e atribuição de opcionais em `DataSecurityContext` e `SecurityPolicy`.
+
+### Commits
+- `refactor(utils):` established dedicated ports, db-queries, and ai-prompts utility layers
+- `refactor(interfaces):` centralized data security and analyst contracts
+- `refactor(data-analyst):` decoupled prompts and SQL queries, eliminated local utils
+- `refactor(data-security):` unified SQL auditing logic and moved policies to global storage
+- `refactor(malware):` modularized scanner, parallelized file/dep processing, and centralized rules
+- `perf(utils):` optimized security helpers and recursive file walker
+- `refactor(active):` removed redundant context and centralized network timeouts
+
+---
+
+## Sessão — 2026-04-29 · Global Strategy Architecture & Analysis Engine Overhaul (v1.2.0)
+
+### Contexto
+Início da iniciativa "Clean Code & Modular Architecture". O objetivo foi transformar os motores de análise (Pentester e Data Analyst), que eram procedurais e centralizados, em sistemas modulares baseados em padrões de projeto (Strategy/Adapter). Também estabelecemos camadas globais de infraestrutura para contratos e utilitários.
+
+### Resoluções aplicadas:
+1. **Global Strategy Folders (`src/utils` & `src/interfaces`):**
+   - Criada a pasta `src/utils` para constantes e funções utilitárias puras.
+   - Criada a pasta `src/interfaces` para centralizar contratos de domínio, eliminando dependências circulares entre módulos de análise e segurança.
+2. **Modernização do Motor Active (Pentester):**
+   - **`network.ts` & `http.ts`:** Refatoração completa para uso de programação funcional (`map/filter`). O escaneamento de portas e auditoria de TLS agora são modulares e imutáveis.
+   - **`helpers.ts`:** Substituição de manipulação manual de strings pela API nativa `URL` do Node.js e modernização do gerenciamento de sockets.
+   - **`security-definitions.ts`:** Centralização de `PORTS` e `REQUIRED_HEADERS` no `src/utils`, desacoplando dados de execução.
+3. **Data Analyst Strategy Pattern:**
+   - **`analyzer.ts`:** A classe `DataAnalyst` foi refatorada de um monolito `if/else` para um padrão Strategy.
+   - **Database Adapters:** Implementados `KnexAdapter` (PostgreSQL, MySQL, SQLite) e `MongoAdapter`, isolando a lógica de conexão e execução de cada banco.
+4. **Frontend (Uneven-dev) — Compliance & UX:**
+   - **Legal Gate:** Implementação do `LegalGateModal` com links dinâmicos para BRL/PT e USD/EN, integrado obrigatoriamente no fluxo de checkout.
+   - **Mobile Fixes:** Correção de vazamento horizontal no layout, ajuste de z-index do cursor customizado e correção de sintaxe CSS (`items-center`).
+
+### Commits
+- `refactor(arch):` established global utils and interfaces layers
+- `refactor(active):` modernized active analysis motor with functional patterns
+- `refactor(data):` implemented Strategy pattern for database adapters in DataAnalyst
+- `feat(legal):` integrated mandatory legal gate modal in pricing flow
+- `fix(ui):` resolved mobile menu visibility and layout overflow issues
+
+---
+
 ## Sessão — 2026-04-27 · Privacy Scanner, Audit Logs & Security Pentest (v1.1.8)
 
 ### Contexto

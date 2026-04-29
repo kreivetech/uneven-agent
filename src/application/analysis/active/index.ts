@@ -3,7 +3,7 @@ import * as path from 'path'
 import type { Logger } from '../../../infrastructure/index.js'
 import type { PentestSecurityContext } from '../pentest-security-context.js'
 import type { SecurityFinding } from '../security/index.js'
-import type { ActiveCtx } from './context.js'
+import type { ActiveCtx } from '../../../interfaces/active-analysis.js'
 import { doScanPorts, doAuditTLS } from './network.js'
 import { doAuditHeaders, doTestCORS, doTestDangerousMethods } from './http.js'
 
