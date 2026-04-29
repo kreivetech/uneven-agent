@@ -127,7 +127,7 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(error-handler):` decomposed into FixDispatcher, IntegrityGuard, and UserPrompter services
 - `style(engine):` reorganized all engine sub-components into semantic 'ask/' and 'fix/' directories
 - `refactor(file-reader):` modularized ingestion into FileScanner and ContentExtractor services
-- `refactor(format-readers):` standardized Logger interfaces and improved error resilience
+- `refactor(format-readers):` decomposed into specialized CSV, Excel, Word, and PDF readers
 - `refactor(checkpoint):` unified Git and Snapshot logic into a single lifecycle-aware CheckpointService
 - `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
 
