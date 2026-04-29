@@ -12,6 +12,7 @@ import {
   AnalystJobManager 
 } from '../../../application/index.js'
 import { Logger, acquireLock, loadConfig } from '../../../infrastructure/index.js'
+import type { QueryResult } from '../../../interfaces/index.js'
 import { AnalyzeOptions } from './types.js'
 import { printHeader, printSchema, printSQLBox, printPreview } from './ui.js'
 import { promptTableSelection } from './prompts.js'
@@ -23,8 +24,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const config = await loadConfig(undefined, root)
   const dbUrl = options.db ?? config.knowledge?.db?.url ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
   
-  let logPath = '.uneven/logs/analyze.log.md'
-  if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
+  const logPath = path.resolve(root, '.uneven/logs/analyze.log.md')
   
   const logger = new Logger(logPath)
   await license.requirePro()
@@ -52,7 +52,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const dashGen = new DashboardGenerator()
   const packager = new ReportPackager()
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  const sessionResults: Array<{ result: any; label: string }> = []
+  const sessionResults: Array<{ result: QueryResult; label: string }> = []
   const releaseLock = await acquireLock('analyze', root)
   let analystDisconnected = false
 
@@ -169,17 +169,19 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
             try {
               const pkg = await packager.package(dash.filePath, { outputDir: reportDir, title: effectiveRequest })
               pkgSpinner.succeed(chalk.green(`  📦 Windows exe: ${path.relative(process.cwd(), pkg.exePath)} (${pkg.sizeMb}MB)`))
-            } catch (err: any) {
-              pkgSpinner.fail(chalk.red(`  ✗ exe build failed: ${err.message}`))
+            } catch (err: unknown) {
+              pkgSpinner.fail(chalk.red(`  ✗ exe build failed: ${err instanceof Error ? err.message : String(err)}`))
             }
           }
         }
-      } catch (err: any) {
-        console.log(chalk.red(`\n  ✗ Query error: ${err.message}\n`))
+      } catch (err: unknown) {
+        console.log(chalk.red(`\n  ✗ Query error: ${err instanceof Error ? err.message : String(err)}\n`))
       }
     }
 
-    if (sessionResults.length > 0 && (await rl.question(chalk.cyan(`\n  Export all into one Excel workbook? [Y/n] > `))).trim().toLowerCase() !== 'n') {
+    const exportAll = sessionResults.length > 0
+      && (await rl.question(chalk.cyan('\n  Export all into one Excel workbook? [Y/n] > '))).trim().toLowerCase() !== 'n'
+    if (exportAll) {
       const wb = await exporter.exportMultiple(sessionResults.map(s => ({ result: s.result, sheetName: s.label })), { outputDir: reportDir, fileName: `analysis-session-${sessionId}.xlsx` })
       console.log(chalk.green(`\n  📦 Combined workbook: ${path.relative(process.cwd(), wb.filePath)}`))
     }
