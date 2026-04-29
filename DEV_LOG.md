@@ -126,6 +126,8 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(context):` moved global file constants to infrastructure utils for cleaner orchestration
 - `refactor(error-handler):` decomposed into FixDispatcher, IntegrityGuard, and UserPrompter services
 - `style(engine):` reorganized all engine sub-components into semantic 'ask/' and 'fix/' directories
+- `refactor(file-reader):` modularized ingestion into FileScanner and ContentExtractor services
+- `refactor(format-readers):` standardized Logger interfaces and improved error resilience
 - `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
 
 ---

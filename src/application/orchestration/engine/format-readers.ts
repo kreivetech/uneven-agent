@@ -1,8 +1,11 @@
 import * as path from 'path'
 import * as fs from 'fs/promises'
-import type { Logger } from '../../../infrastructure/io/logger/index.js'
+import type { Logger } from '../../../interfaces/index.js'
 import type { DataSecurityContext } from '../../analysis/data-security/context.js'
 
+/**
+ * readExcelFile — Extracts structured data from Excel (.xlsx) and CSV files.
+ */
 export async function readExcelFile(
   logger: Logger, 
   filePath: string, 
@@ -18,6 +21,7 @@ export async function readExcelFile(
     return val
   }
 
+  // 1. CSV Processing
   if (ext === 'csv') {
     const raw = rawBuffer ? rawBuffer.toString('utf-8') : await fs.readFile(filePath, 'utf-8')
     const lines = raw.split(/\r?\n/).filter(l => l.trim())
@@ -52,16 +56,18 @@ export async function readExcelFile(
     ].join('\n')
   }
 
+  // 2. Legacy Excel Check
   if (ext === 'xls') {
-    logger.warning(`Excel: .xls (legacy binary format) is not supported — skipping ${filePath}`)
+    logger.warn(`Excel: .xls (legacy binary format) is not supported — skipping ${filePath}`)
     return ''
   }
 
+  // 3. Modern Excel (.xlsx) Processing
   try {
     // @ts-ignore
     const ExcelJS: any = await import('exceljs').then(m => m.default ?? m).catch(() => null)
     if (!ExcelJS) {
-      logger.warning(`Excel: exceljs not available — skipping ${filePath}`)
+      logger.warn(`Excel: exceljs not available — skipping ${filePath}`)
       return ''
     }
 
@@ -109,17 +115,20 @@ export async function readExcelFile(
 
     return sections.join('\n\n')
   } catch (err) {
-    logger.warning(`Excel: Failed to read ${filePath}: ${err}`)
+    logger.warn(`Excel: Failed to read ${filePath}: ${err}`)
     return ''
   }
 }
 
+/**
+ * readDocxFile — Extracts text from Word documents.
+ */
 export async function readDocxFile(logger: Logger, filePath: string, rawBuffer?: Buffer): Promise<string> {
   try {
     // @ts-ignore
     const mammoth: any = await import('mammoth').catch(() => null)
     if (!mammoth) {
-      logger.warning(`Word: mammoth dependency not found — skipping ${filePath}`)
+      logger.warn(`Word: mammoth dependency not found — skipping ${filePath}`)
       return ''
     }
 
@@ -128,17 +137,20 @@ export async function readDocxFile(logger: Logger, filePath: string, rawBuffer?:
 
     return [`## Word Document: ${path.basename(filePath)}`, '', result.value].join('\n')
   } catch (err) {
-    logger.warning(`Word: Failed to read ${filePath}: ${err}`)
+    logger.warn(`Word: Failed to read ${filePath}: ${err}`)
     return ''
   }
 }
 
+/**
+ * readPdfFile — Extracts text from PDF documents.
+ */
 export async function readPdfFile(logger: Logger, filePath: string, rawBuffer?: Buffer): Promise<string> {
   try {
     // @ts-ignore
     const pdf: any = await import('pdf-parse/lib/pdf-parse.js').catch(() => null)
     if (!pdf) {
-      logger.warning(`PDF: pdf-parse dependency not found — skipping ${filePath}`)
+      logger.warn(`PDF: pdf-parse dependency not found — skipping ${filePath}`)
       return ''
     }
 
@@ -147,7 +159,7 @@ export async function readPdfFile(logger: Logger, filePath: string, rawBuffer?: 
 
     return [`## PDF Document: ${path.basename(filePath)}`, '', data.text].join('\n')
   } catch (err) {
-    logger.warning(`PDF: Failed to read ${filePath}: ${err}`)
+    logger.warn(`PDF: Failed to read ${filePath}: ${err}`)
     return ''
   }
 }
