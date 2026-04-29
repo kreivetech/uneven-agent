@@ -29,6 +29,7 @@ import type { TestResult } from './testing.js'
 
 export interface FixApplyResult {
   applied: boolean
+  checkpoint?: any
   snapshotId: string | null
   branch: string | null
   commitHash: string | null
@@ -39,6 +40,7 @@ export interface FixApplyResult {
 
 export interface FixCtx {
   logger: Logger
+  checkpoints: any
   snapshots: any
   git: any
   testRunner: any

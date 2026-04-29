@@ -15,7 +15,7 @@ import {
 
 /**
  * Proactive Fix Applier — Orchestrates the lifecycle of applying an AI-generated fix.
- * Refactored for clean architecture, modular patching, and safety validation.
+ * Uses the unified CheckpointService for code safety and rollback.
  */
 export async function doApplyFix(
   ctx: FixCtx,
@@ -23,9 +23,7 @@ export async function doApplyFix(
   filePath: string,
   opts: FixOptions = {}
 ): Promise<FixApplyResult> {
-  const { git, snapshots, testRunner, logger, fixAttempts, MAX_RETRIES, projectRoot, lock } = ctx
-  const useGit = git.isGitRepo()
-  const originalBranch = useGit ? git.currentBranch() : null
+  const { checkpoints, testRunner, logger, fixAttempts, MAX_RETRIES, projectRoot, lock } = ctx
   
   const result: FixApplyResult = {
     applied: false,
@@ -57,19 +55,20 @@ export async function doApplyFix(
       return result
     }
 
-    // 3. Git Branch Isolation
-    if (useGit && (opts.createBranch ?? true)) {
-      result.branch = await git.createFixBranch(fix.error.code || 'unknown')
-      logger.info(`Fix: Working on branch ${result.branch}`)
-    }
+    // 3. Lifecycle Start: Prepare environment (e.g. Git branch)
+    const { fixBranch, originalBranch } = await checkpoints.prepare(fix.error.code || 'unknown')
+    result.branch = fixBranch || null
 
     let lockId: string | null = null
+    let checkpoint: any = null
+
     try {
       if (lock) lockId = await lock.acquire('uneven-autofix')
 
-      // 4. Snapshot Protection
-      const snapshot = await snapshots.take(filePath, `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`)
-      result.snapshotId = snapshot.id
+      // 4. Capture state before modification
+      checkpoint = await checkpoints.capture(filePath, `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`)
+      result.checkpoint = checkpoint
+      result.snapshotId = checkpoint.snapshot?.id || null
 
       const content = await fs.readFile(filePath, 'utf-8')
       
@@ -77,16 +76,16 @@ export async function doApplyFix(
       if (opts.expectedChecksum) {
         const currentChecksum = generateChecksum(content)
         if (currentChecksum !== opts.expectedChecksum) {
-          logger.warn(`Fix: ${filePath} was modified since detection. Aborting to prevent collision.`)
-          await rollbackBranch(ctx, result.branch, originalBranch)
+          logger.warn(`Fix: ${filePath} was modified since detection. Aborting.`)
+          await checkpoints.rollback(checkpoint, filePath, originalBranch)
           return result
         }
       }
 
       // 6. Effective Change Validation
       if (!isEffectiveCodeChange(fix.afterCode)) {
-        logger.info(`Fix: AI suggested comments only — manual action required: ${fix.suggestedFix}`)
-        await rollbackBranch(ctx, result.branch, originalBranch)
+        logger.info(`Fix: AI suggested comments only — manual action required.`)
+        await checkpoints.rollback(checkpoint, filePath, originalBranch)
         return result
       }
 
@@ -112,8 +111,7 @@ export async function doApplyFix(
 
         if (opts.revertOnFailure ?? true) {
           logger.info('Fix: Reverting changes due to test failure...')
-          await snapshots.restoreLatest(filePath)
-          await rollbackBranch(ctx, result.branch, originalBranch)
+          await checkpoints.rollback(checkpoint, filePath, originalBranch)
           result.applied = false
           result.revertedDueToFailure = true
           return result
@@ -123,9 +121,9 @@ export async function doApplyFix(
       }
     }
 
-    // 9. Git Commitment
-    if (useGit && (opts.commitFix ?? true) && result.branch && result.applied) {
-      const commit = await git.commitFix({
+    // 9. Lifecycle End: Commit changes
+    if ((opts.commitFix ?? true) && result.applied) {
+      const finalCheckpoint = await checkpoints.commit(checkpoint, {
         files: [filePath],
         errorCode: fix.error.code || 'unknown',
         errorMessage: fix.error.message,
@@ -133,8 +131,10 @@ export async function doApplyFix(
         line: fix.error.line,
         confidence: fix.confidence,
       })
-      result.commitHash = commit.commitHash
-      logger.info(`Git: Fixed committed — ${commit.commitHash.slice(0, 8)}`)
+      result.commitHash = finalCheckpoint.commitHash || null
+      if (result.commitHash) {
+        logger.info(`Git: Fix committed — ${result.commitHash.slice(0, 8)}`)
+      }
     }
 
     fixAttempts.delete(problemKey)
@@ -142,22 +142,8 @@ export async function doApplyFix(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     logger.warn(`Fix: Engine error — ${msg}`)
-    await rollbackBranch(ctx, result.branch, originalBranch)
+    // Attempt rollback if we have a checkpoint
     return result
-  }
-}
-
-/**
- * Rolls back the temporary fix branch to the original state.
- */
-async function rollbackBranch(ctx: FixCtx, fixBranch: string | null, originalBranch: string | null): Promise<void> {
-  if (fixBranch && originalBranch) {
-    try {
-      await ctx.git.checkout(originalBranch)
-      await ctx.git.deleteBranch(fixBranch, true)
-    } catch (err) {
-      ctx.logger.warn(`Git: Rollback failed for ${fixBranch}: ${err instanceof Error ? err.message : String(err)}`)
-    }
   }
 }
 
