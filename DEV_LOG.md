@@ -123,6 +123,7 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(test-runner):` decomposed into specialized Detector, Executor, and Parser modules
 - `refactor(notifications):` modularized WebhookNotifier with provider-specific formatters (Slack, Discord)
 - `refactor(ask-engine):` strictly decoupled orchestration into EngineBrain and ContextAssembler
+- `refactor(context):` moved global file constants to infrastructure utils for cleaner orchestration
 - `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
 
 ---
