@@ -5,6 +5,48 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-29 · TypeScript Error Fix & Pentest Cleanup
+
+### Contexto
+Correção de todos os erros TypeScript pré-existentes no projeto + refatoração do `pentest.ts` para alinhar com os padrões de Clean Architecture estabelecidos.
+
+### Resoluções aplicadas
+
+**TypeScript fixes (20 erros → 0):**
+
+1. **`active/http.ts`, `active/index.ts`, `active/network.ts`** — `SecurityFinding` importado de `../security/index.js` onde não era exportado. Corrigido para `../../../interfaces/index.js`.
+2. **`interfaces/malware-analysis.ts` + `malware/file-scanner.ts` + `cli/scan.ts`** — `file-scanner.ts` usava `explanation`/`remediation` onde `BaseFinding` já define `message`/`recommendation`. Normalizado para os campos da base em todos os producers e consumers.
+3. **`malware/analyzer.ts`** — `confidence` é `optional` mas era usado sem null-check em sort e scoring. Adicionado `?? 0`.
+4. **`security/analyzer.ts`** — Adicionado método `scanDependenciesExpanded()` (a função standalone existia em `dependency-scanner.ts` mas faltava o wrapper na classe).
+5. **`development/test-runner.ts`** — Adicionado método público `detect()` delegando para `FrameworkDetector.detect`. CLI (`ci.ts`, `test-cmd.ts`) já chamava `runner.detect()`.
+6. **`cli/pentest.ts`** — `ReportFormat` e `AuthorizedTarget` importados de `application/index.js` onde não eram expostos. Corrigido para `interfaces/index.js`.
+7. **`cli/scan.ts`** — `RISK_COLOR` como `Record<RiskLevel, ChalkFn>` faltava a chave `info` (parte de `Severity`). Adicionado `info: chalk.gray`.
+
+**`pentest.ts` cleanup:**
+1. `MalwareScanner` importado mas nunca usado — removido.
+2. `findings: any[]` → `SecurityFinding[]`.
+3. `runScans` + `SCAN_CONCURRENCY` (re-implementação ad-hoc de concorrência) substituídos por `Promise.all`.
+4. `buildScanTasks()` chamado identicamente nos dois branches — extraído antes do if/else.
+5. `ctx.config.pentester.mode ?? 'static'` com guard clause que valida o modo e elimina o `as 'static' | 'active'`.
+6. `ctx.config.pentester.static` extraído em `const st` — elimina repetição do acesso encadeado nas 8 scan tasks.
+7. `logger.warning` → `logger.warn?.` em todas as ocorrências.
+8. `ctx.session.pentesterDone()` duplicado (sucesso + catch) movido para `finally`.
+9. `ExternalProviders` instanciado fora do closure `inferFn`.
+10. `||` → `??` para leituras de config.
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `fix(types): resolve all TypeScript errors across active, malware, security and CLI modules`
+- `refactor(pentest): remove unused import, typed findings, guard-clause mode validation, Promise.all scans, warn over warning, pentesterDone in finally`
+
+---
+
 ## Sessão — 2026-04-29 · Lifecycle Cleanup: Extracted Helpers & Removed `as any` Casts
 
 ### Contexto
