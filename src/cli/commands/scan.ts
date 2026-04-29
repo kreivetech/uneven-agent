@@ -35,6 +35,7 @@ const CATEGORY_ICON: Record<MaliciousFinding['category'], string> = {
 
 const RISK_COLOR: Record<ScanResult['riskLevel'], ChalkFn> = {
   none:     (s: string) => chalk.green(s),
+  info:     (s: string) => chalk.gray(s),
   low:      (s: string) => chalk.blue(s),
   medium:   (s: string) => chalk.yellow(s),
   high:     (s: string) => chalk.red(s),
@@ -115,12 +116,12 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
         const sev = SEVERITY_COLOR[finding.severity](`[${finding.severity.toUpperCase()}]`)
         const loc = finding.line ? chalk.dim(`:${finding.line}`) : ''
         const verified = finding.llmVerified ? chalk.cyan(' ✦ LLM verified') : ''
-        const conf = chalk.dim(`(${(finding.confidence * 100).toFixed(0)}% confidence)`)
+        const conf = chalk.dim(`(${((finding.confidence ?? 0) * 100).toFixed(0)}% confidence)`)
 
         console.log(`    ${sev} ${chalk.underline(finding.file)}${loc} ${conf}${verified}`)
-        console.log(`       ${chalk.white(finding.explanation)}`)
+        console.log(`       ${chalk.white(finding.message)}`)
         console.log(chalk.dim(`       Snippet: ${finding.snippet.slice(0, 80).replace(/\n/g, ' ')}…`))
-        console.log(chalk.yellow(`       Fix: ${finding.remediation}`))
+        console.log(chalk.yellow(`       Fix: ${finding.recommendation}`))
         console.log('')
       }
     }
@@ -236,8 +237,8 @@ async function generateMalwareReport(
     type: `${formatCategory(f.category)} — ${f.category}`,
     file: f.file,
     line: f.line,
-    message: f.explanation,
-    recommendation: f.remediation,
+    message: f.message,
+    recommendation: f.recommendation,
     cvss: severityToCvss(f.severity),
   }))
 

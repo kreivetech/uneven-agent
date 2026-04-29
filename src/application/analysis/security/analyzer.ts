@@ -102,6 +102,10 @@ export class SecurityAnalyzer {
     return scanDependencies(this.logger, this.projectRoot)
   }
 
+  async scanDependenciesExpanded(): Promise<SecurityFinding[]> {
+    return scanDependenciesExpanded(this.logger, this.projectRoot)
+  }
+
   async scanHeaders(dirs: string[] = [this.projectRoot]): Promise<SecurityFinding[]> {
     return scanHeaders(dirs, collectFiles, this.logger, this.projectRoot)
   }

@@ -1,4 +1,4 @@
-import type { SecurityFinding } from '../security/index.js'
+import type { SecurityFinding } from '../../../interfaces/index.js'
 import type { ActiveCtx } from '../../../interfaces/active-analysis.js'
 import { REQUIRED_HEADERS } from '../../../utils/security-definitions.js'
 import { httpRequest, resolveHostPort } from './helpers.js'

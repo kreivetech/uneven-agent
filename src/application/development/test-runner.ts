@@ -20,6 +20,10 @@ export class TestRunner {
     this.projectRoot = projectRoot
   }
 
+  detect() {
+    return FrameworkDetector.detect(this.projectRoot, this.logger)
+  }
+
   /**
    * Run tests and return a standardized result.
    */

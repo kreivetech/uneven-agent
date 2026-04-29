@@ -1,4 +1,4 @@
-import type { SecurityFinding } from '../security/index.js'
+import type { SecurityFinding } from '../../../interfaces/index.js'
 import type { ActiveCtx } from '../../../interfaces/active-analysis.js'
 import { CONNECT_TIMEOUT_MS } from '../../../utils/security-definitions.js'
 import { PORTS } from '../../../utils/ports.js'
