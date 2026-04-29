@@ -118,8 +118,9 @@ Continuação da modernização da arquitetura, focando na eliminação de arqui
 - `refactor(supply-chain):` centralized security IOCs and similarity algorithms
 - `refactor(fix-engine):` decomposed monolithic heuristics into specialized FixStrategies (TS, Rust, Go, etc.)
 - `refactor(fix-engine):` implemented StrategyRegistry for polymorphic error handling
-- `refactor(interfaces):` centralized ParsedError interface to src/interfaces/errors.ts
-- `docs(standardization):` confirmed 100% test pass rate (366/366) after strategy modularization
+- `refactor(interfaces):` centralized ParsedError, AnalystJob, and AnalystTask interfaces
+- `refactor(analyst):` modernized AnalystJobManager with better persistence logs and serialization
+- `docs(standardization):` confirmed 100% test pass rate (366/366) after cross-module refactoring
 
 ---
 

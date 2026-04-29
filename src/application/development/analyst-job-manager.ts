@@ -1,24 +1,11 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { Logger } from '../../infrastructure/index.js';
+import type { Logger, AnalystJob, AnalystTask } from '../../interfaces/index.js';
 
-export interface AnalystTask {
-  id: string;
-  tableName: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed';
-  resultPath?: string;
-  error?: string;
-  attempts: number;
-}
-
-export interface AnalystJob {
-  id: string;
-  startTime: number;
-  goal: string;
-  dbUrl: string;
-  tasks: AnalystTask[];
-}
-
+/**
+ * AnalystJobManager — Manages persistence and state for Data Analyst jobs.
+ * Handles job lifecycle, task results caching, and write serialization.
+ */
 export class AnalystJobManager {
   private cacheDir: string;
   private logger: Logger;
@@ -65,9 +52,9 @@ export class AnalystJobManager {
     try {
       serialized = JSON.stringify(result, null, 2);
     } catch (err) {
-      throw new Error(
-        `saveTaskResult: result for '${tableName}' is not JSON-serializable: ${err instanceof Error ? err.message : String(err)}`
-      );
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`AnalystJobManager: result for '${tableName}' is not JSON-serializable: ${msg}`);
+      throw new Error(`saveTaskResult: serialization failed for ${tableName}`);
     }
 
     await fs.writeFile(filePath, serialized, 'utf-8');
@@ -82,7 +69,9 @@ export class AnalystJobManager {
     try {
       const content = await fs.readFile(filePath, 'utf-8');
       return JSON.parse(content);
-    } catch {
+    } catch (err) {
+      // If file doesn't exist, it's not necessarily an error to log at high level
+      this.logger.debug?.(`AnalystJobManager: could not load job ${jobId}: ${err}`);
       return null;
     }
   }
@@ -94,9 +83,16 @@ export class AnalystJobManager {
   async saveJobState(job: AnalystJob): Promise<void> {
     const filePath = path.join(this.cacheDir, `job_${job.id}.json`);
     const previous = this._writeLocks.get(job.id) ?? Promise.resolve();
-    const next = previous.then(() =>
-      fs.writeFile(filePath, JSON.stringify(job, null, 2), 'utf-8')
-    );
+    
+    const next = previous.then(async () => {
+      try {
+        await fs.writeFile(filePath, JSON.stringify(job, null, 2), 'utf-8');
+      } catch (err) {
+        this.logger.error(`AnalystJobManager: failed to save job state ${job.id}: ${err}`);
+        throw err;
+      }
+    });
+
     // Store without the rejection so the chain doesn't break on next call
     this._writeLocks.set(job.id, next.catch(() => {}));
     return next;
@@ -112,7 +108,8 @@ export class AnalystJobManager {
       return files
         .filter(f => f.startsWith('job_') && f.endsWith('.json'))
         .map(f => f.replace('job_', '').replace('.json', ''));
-    } catch {
+    } catch (err) {
+      this.logger.warn(`AnalystJobManager: failed to list incomplete jobs: ${err}`);
       return [];
     }
   }
@@ -128,11 +125,14 @@ export class AnalystJobManager {
         try {
           await fs.unlink(path.join(this.cacheDir, file));
           count++;
-        } catch { /* skip files that cannot be deleted (permissions, locks) */ }
+        } catch (err) {
+          this.logger.debug?.(`AnalystJobManager: could not delete ${file}: ${err}`);
+        }
       }
       this.logger.info(`AnalystJobManager: Cleared ${count} cache files`);
       return count;
-    } catch {
+    } catch (err) {
+      this.logger.error(`AnalystJobManager: failed to clear cache: ${err}`);
       return 0;
     }
   }

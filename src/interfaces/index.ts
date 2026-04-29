@@ -13,3 +13,4 @@ export * from './reporting.js';
 export * from './fix-engine.js';
 export * from './testing.js';
 export * from './errors.js';
+export * from './analyst.js';
