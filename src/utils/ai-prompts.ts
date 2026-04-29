@@ -85,3 +85,38 @@ Answer with exactly one word:
 - MALICIOUS  — if the snippet is clearly malicious or highly suspicious
 - BENIGN     — if the snippet is a false positive (e.g., test code, documentation, legitimate pattern)
 - UNCERTAIN  — if you cannot determine without more context`.trim();
+
+/* ── SECURITY REVIEW PROMPTS ─────────────────────────────────────────────── */
+
+/**
+ * Prompt for reviewing ambiguous security findings with code context.
+ */
+export const buildSecurityReviewPrompt = (
+  type: string,
+  severity: string,
+  message: string,
+  match: string,
+  safeContext: string
+): string => `
+You are a security code reviewer. Analyze the following security finding and determine if it is a real vulnerability or a false positive.
+
+FINDING:
+Type: ${type}
+Severity: ${severity}
+Message: ${message}
+Match: ${match}
+
+CODE CONTEXT (surrounding lines):
+\`\`\`
+${safeContext}
+\`\`\`
+
+Respond with EXACTLY this format (no other text):
+VERDICT: confirmed | false_positive | uncertain
+NOTE: <one sentence explanation>
+
+Rules:
+- confirmed: this is clearly a real vulnerability in this context
+- false_positive: the code is safe (e.g. the value is hardcoded as a test, the function is safe in context, etc.)
+- uncertain: cannot determine without more context
+`.trim();

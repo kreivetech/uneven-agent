@@ -520,3 +520,122 @@ export const INJECTION_RULES: OwaspRule[] = [
     recommendation: 'Sanitize or escape user data before logging.',
   },
 ]
+
+/**
+ * Findings that are deterministic and do not require LLM review.
+ */
+export const SKIP_LLM_REVIEW_TYPES = new Set([
+  'Secret: AWS Access Key',
+  'Secret: Private Key (PEM)',
+  'Secret: Anthropic API Key',
+  'Secret: OpenAI API Key',
+  'Secret: GitHub Token',
+  'Secret: Stripe Secret Key',
+  'Secret: JWT Token (hardcoded)',
+])
+
+/* ── PENTEST SECURITY DEFINITIONS ────────────────────────────────────────── */
+
+export interface CommandRule {
+  pattern: RegExp
+  reason: string
+  category: 'dos' | 'mass-scan' | 'destruction' | 'exfiltration' | 'credential-spray'
+}
+
+/**
+ * Command patterns that are strictly forbidden in automated pentesting.
+ */
+export const BLOCKED_COMMANDS: CommandRule[] = [
+  {
+    pattern: /--rate\s+\d{4,}|--min-rate\s+\d{4,}/i,
+    reason: 'Mass packet rate — potential DoS (rate > 999 pps blocked)',
+    category: 'dos',
+  },
+  {
+    pattern: /hping3.*--flood|ab\s+-n\s+\d{6,}|wrk.*-t\s*\d{3,}/i,
+    reason: 'Recognized DoS/load-flooding tool pattern',
+    category: 'dos',
+  },
+  {
+    pattern: /slowloris|slowhttptest|torshammer|loic|hoic/i,
+    reason: 'Known DoS attack tool',
+    category: 'dos',
+  },
+  {
+    pattern: /nmap\s+.*\/(?:8|16)\b/,
+    reason: 'Scanning a /8 or /16 subnet — exceeds authorized scope',
+    category: 'mass-scan',
+  },
+  {
+    pattern: /masscan\s+.*0\.0\.0\.0|masscan\s+.*255\.255\.255\.255/i,
+    reason: 'Internet-wide masscan — not permitted',
+    category: 'mass-scan',
+  },
+  {
+    pattern: /zmap.*--bandwidth\s+[1-9]\d{2,}[MG]/i,
+    reason: 'High-bandwidth ZMap scan — potential DoS / mass scan',
+    category: 'mass-scan',
+  },
+  {
+    pattern: /sqlmap.*--dump-all|sqlmap.*--drop-table/i,
+    reason: 'sqlmap with destructive flags (--dump-all, --drop-table)',
+    category: 'destruction',
+  },
+  {
+    pattern: /rm\s+-rf?\s+\/(?:etc|var|usr|home|root)|DROP\s+DATABASE|TRUNCATE\s+TABLE/i,
+    reason: 'Destructive filesystem or database operation',
+    category: 'destruction',
+  },
+  {
+    pattern: /metasploit.*exploit\/multi\/handler.*-j.*-z/i,
+    reason: 'Metasploit mass-handler pattern — not permitted in automated mode',
+    category: 'mass-scan',
+  },
+  {
+    pattern: /hydra.*-t\s*(?:[5-9]\d|\d{3,})|medusa.*-t\s*(?:[5-9]\d|\d{3,})|crackmapexec.*--no-bruteforce/i,
+    reason: 'Credential spraying with high thread count (>=50 threads)',
+    category: 'credential-spray',
+  },
+  {
+    pattern: /curl\s+.*-T\s+.*https?:\/\/(?!127\.|localhost|10\.|172\.1[6-9]\.|172\.2[0-9]\.|172\.3[0-1]\.|192\.168\.)/i,
+    reason: 'Uploading data to external host via curl',
+    category: 'exfiltration',
+  },
+];
+
+/**
+ * Private IP ranges (RFC 1918 + loopback + link-local).
+ */
+export const PRIVATE_IP_RANGES = [
+  /^127\./,           // loopback
+  /^10\./,            // RFC 1918
+  /^172\.(1[6-9]|2[0-9]|3[01])\./,  // RFC 1918
+  /^192\.168\./,      // RFC 1918
+  /^::1$/,            // IPv6 loopback
+  /^fd[0-9a-f]{2}:/i, // IPv6 ULA
+  /^localhost$/i,
+];
+
+/**
+ * Canonical list of popular packages used for typosquatting detection.
+ * Includes frameworks, backend, build tools, testing, and cloud SDKs.
+ */
+export const POPULAR_PACKAGES = [
+  'react', 'react-dom', 'vue', 'angular', 'svelte', 'next', 'nuxt',
+  'express', 'fastify', 'koa', 'hapi', 'nest', 'nestjs',
+  'lodash', 'underscore', 'ramda', 'axios', 'got', 'node-fetch', 'fetch',
+  'moment', 'dayjs', 'date-fns', 'chalk', 'colors', 'ora',
+  'webpack', 'vite', 'rollup', 'esbuild', 'parcel',
+  'jest', 'vitest', 'mocha', 'jasmine', 'chai', 'sinon',
+  'typescript', 'ts-node', 'eslint', 'prettier', 'babel',
+  'commander', 'yargs', 'minimist', 'dotenv', 'zod', 'joi', 'yup',
+  'mongoose', 'sequelize', 'prisma', 'typeorm', 'knex',
+  'socket.io', 'ws', 'ioredis', 'bull', 'amqplib',
+  'uuid', 'bcrypt', 'jsonwebtoken', 'passport', 'helmet',
+  'aws-sdk', 'stripe', 'twilio', 'nodemailer',
+];
+
+/**
+ * NPM lifecycle hooks considered dangerous when present in third-party packages.
+ */
+export const DANGEROUS_HOOKS = ['preinstall', 'install', 'postinstall', 'preuninstall', 'postuninstall'];
