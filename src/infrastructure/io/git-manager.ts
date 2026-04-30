@@ -1,13 +1,3 @@
-/**
- * Git Manager
- *
- * Handles Git operations for Uneven's auto-fix workflow:
- * - Creates branches per fix (uneven-fix-{code}-{hash})
- * - Commits with descriptive messages
- * - Supports undo via revert
- * - Detects if project is a Git repository
- */
-
 import { execFileSync, execFile } from 'child_process'
 import * as path from 'path'
 import * as crypto from 'crypto'
@@ -39,11 +29,6 @@ export class GitManager {
     this.projectRoot = projectRoot
   }
 
-  // ── Detection ───────────────────────────────────────────────────────────────
-
-  /**
-   * Returns true if the project root is inside a Git repository.
-   */
   isGitRepo(): boolean {
     try {
       execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
@@ -56,9 +41,6 @@ export class GitManager {
     }
   }
 
-  /**
-   * Returns the current branch name.
-   */
   currentBranch(): string {
     try {
       return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
@@ -70,9 +52,6 @@ export class GitManager {
     }
   }
 
-  /**
-   * Returns true if the working tree is clean.
-   */
   isClean(): boolean {
     try {
       const output = execFileSync('git', ['status', '--porcelain'], {
@@ -85,12 +64,7 @@ export class GitManager {
     }
   }
 
-  // ── Branch Management ───────────────────────────────────────────────────────
-
-  /**
-   * Create and switch to a new fix branch.
-   * Branch name: uneven-fix-{errorCode}-{shortHash}
-   */
+  // Branch name: uneven-fix-{errorCode}-{shortHash}
   async createFixBranch(errorCode: string): Promise<string> {
     const shortHash = crypto.randomBytes(3).toString('hex')
     const safeName = errorCode
@@ -106,28 +80,17 @@ export class GitManager {
     return branchName
   }
 
-  /**
-   * Switch back to a branch.
-   */
   async checkout(branch: string): Promise<void> {
     await this.git('checkout', branch)
     this.logger.debug(`Git: Switched to ${branch}`)
   }
 
-  /**
-   * Delete a branch (after merge or abandon).
-   */
   async deleteBranch(branch: string, force = false): Promise<void> {
     const flag = force ? '-D' : '-d'
     await this.git('branch', flag, branch)
     this.logger.debug(`Git: Deleted branch ${branch}`)
   }
 
-  // ── Commit ──────────────────────────────────────────────────────────────────
-
-  /**
-   * Stage specific files and commit with a descriptive message.
-   */
   async commitFix(opts: {
     files: string[]
     errorCode: string
@@ -143,7 +106,6 @@ export class GitManager {
       await this.git('add', file)
     }
 
-    // Build commit message
     const relPath = path.relative(this.projectRoot, filePath)
     const location = line ? `${relPath}:${line}` : relPath
     const confidenceLine = confidence !== undefined
@@ -176,12 +138,7 @@ export class GitManager {
     return { branch, commitHash, message, filesChanged: files }
   }
 
-  // ── Undo / Revert ───────────────────────────────────────────────────────────
-
-  /**
-   * Revert the last Uneven commit on the current branch.
-   * Creates a revert commit (non-destructive).
-   */
+  // Non-destructive revert commit.
   async undoLastFix(): Promise<GitUndoResult> {
     const lastHash = await this.getLastCommitHash()
     const lastMessage = await this.getCommitMessage(lastHash)
@@ -202,9 +159,6 @@ export class GitManager {
     return { revertedCommit: lastHash, revertCommit: revertHash, branch }
   }
 
-  /**
-   * Revert a specific commit by hash.
-   */
   async revertCommit(commitHash: string): Promise<GitUndoResult> {
     const branch = this.currentBranch()
     await this.git('revert', '--no-edit', commitHash)
@@ -215,11 +169,6 @@ export class GitManager {
     return { revertedCommit: commitHash, revertCommit: revertHash, branch }
   }
 
-  // ── Log ─────────────────────────────────────────────────────────────────────
-
-  /**
-   * List recent Uneven commits on the current branch.
-   */
   async listFixCommits(limit = 10): Promise<Array<{ hash: string; date: string; message: string }>> {
     try {
       const { stdout } = await this.git(
@@ -238,16 +187,7 @@ export class GitManager {
     }
   }
 
-  // ── Diff / Review ───────────────────────────────────────────────────────────
-
-  /**
-   * Returns a unified diff suitable for code review.
-   *
-   * Default (no options): staged + unstaged changes vs HEAD (`git diff HEAD`).
-   * `from`: range diff from <ref> to HEAD (`git diff <ref>..HEAD`).
-   * `commit`: single-commit diff (`git show --format='' <hash>`).
-   * `staged`: only staged changes (`git diff --staged`).
-   */
+  // Default: staged + unstaged vs HEAD; from: range diff <ref>..HEAD; commit: single-commit show; staged: only staged.
   async getDiff(options: {
     from?: string
     commit?: string
@@ -267,9 +207,6 @@ export class GitManager {
     return stdout
   }
 
-  /**
-   * Returns metadata for a commit (default: HEAD).
-   */
   async getCommitInfo(ref = 'HEAD'): Promise<{
     hash: string
     author: string
@@ -280,8 +217,6 @@ export class GitManager {
     const [hash, author, date, ...rest] = stdout.trim().split('|')
     return { hash: hash.trim(), author: author.trim(), date: date.trim(), subject: rest.join('|').trim() }
   }
-
-  // ── Internal ─────────────────────────────────────────────────────────────────
 
   // Arguments are passed as an OS-level array via execFile — no shell expansion,
   // no injection risk from caller-supplied branch names or commit hashes.

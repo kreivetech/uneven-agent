@@ -1,35 +1,19 @@
-/**
- * FileWatcher — chokidar-based file system watcher.
- *
- * Replaces the inotify npm package (Linux-only, unmaintained, broken on Node 25+).
- * chokidar 5 is cross-platform, pure TypeScript, and uses no native addons.
- *
- * Usage:
- *   const watcher = new FileWatcher(['./src'], logger)
- *   watcher.on('change', (path) => { ... })
- *   await watcher.start()
- *   await watcher.stop()
- */
-
+// Replaces inotify (Linux-only, unmaintained) — chokidar 5 is cross-platform and uses no native addons.
 import { watch as chokidarWatch, FSWatcher } from 'chokidar'
 import { Logger } from './logger/index.js'
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export type FileEvent = 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir' | 'ready' | 'error'
 
 export interface FileWatcherOptions {
-  /** Glob patterns or directories to watch */
+  // Glob patterns or directories to watch
   paths: string[]
-  /** Glob patterns to ignore (e.g. node_modules, .git) */
+  // Glob patterns to ignore (e.g. node_modules, .git)
   ignored?: string | string[] | RegExp
-  /** Wait ms after last change before firing event (default: 100) */
+  // Wait ms after last change before firing event (default: 100)
   stabilityThreshold?: number
-  /** Only watch files matching these extensions (e.g. ['.ts', '.js']) */
+  // Only watch files matching these extensions (e.g. ['.ts', '.js'])
   extensions?: string[]
 }
-
-// ─── FileWatcher ─────────────────────────────────────────────────────────────
 
 export class FileWatcher {
   private watcher: FSWatcher | null = null
@@ -43,7 +27,7 @@ export class FileWatcher {
     this.logger = logger
   }
 
-  /** Start watching. Resolves when the initial scan is complete. */
+  // Resolves when the initial scan is complete.
   async start(): Promise<void> {
     if (this.running) {
       throw new Error('FileWatcher already running')
@@ -123,7 +107,6 @@ export class FileWatcher {
     this.logger.info(`FileWatcher: started (${this.options.paths.length} path(s))`)
   }
 
-  /** Stop watching and release all resources. */
   async stop(): Promise<void> {
     if (!this.running || !this.watcher) return
     await this.watcher.close()
@@ -132,7 +115,6 @@ export class FileWatcher {
     this.logger.info('FileWatcher: stopped')
   }
 
-  /** Register a listener for a file event. */
   on(event: FileEvent, listener: (path: string, err?: Error) => void): void {
     if (!this.listeners.has(event)) {
       this.listeners.set(event, new Set())
@@ -140,17 +122,14 @@ export class FileWatcher {
     this.listeners.get(event)!.add(listener)
   }
 
-  /** Remove a previously registered listener. */
   off(event: FileEvent, listener: (path: string, err?: Error) => void): void {
     this.listeners.get(event)?.delete(listener)
   }
 
-  /** Add more paths to an already-running watcher. */
   add(paths: string | string[]): void {
     this.watcher?.add(paths)
   }
 
-  /** Remove paths from an already-running watcher. */
   unwatch(paths: string | string[]): void {
     this.watcher?.unwatch(paths)
   }
@@ -158,8 +137,6 @@ export class FileWatcher {
   isRunning(): boolean {
     return this.running
   }
-
-  // ── Private ──────────────────────────────────────────────────────────────────
 
   private handleEvent(event: FileEvent, path: string, err?: Error): void {
     if (event === 'change' || event === 'add' || event === 'unlink') {
@@ -178,7 +155,7 @@ export class FileWatcher {
       try {
         listener(path, err)
       } catch (listenerErr) {
-        this.logger.warning(`FileWatcher: error in '${event}' listener: ${listenerErr}`)
+        this.logger.warn(`FileWatcher: error in '${event}' listener: ${listenerErr}`)
       }
     }
   }

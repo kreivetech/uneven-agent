@@ -1,9 +1,3 @@
-/**
- * Database loader for Uneven - Phase 2
- *
- * Supports: PostgreSQL, MySQL, MongoDB
- */
-
 import type { DbConfig } from '../../../types/index.js'
 import { Logger } from './logger/index.js'
 
@@ -30,9 +24,6 @@ export class DatabaseLoader {
     this.projectRoot = projectRoot
   }
 
-  /**
-   * Initialize database connection
-   */
   async initialize(): Promise<void> {
     const url = this.dbConfig.url || process.env.DATABASE_URL
 
@@ -99,9 +90,6 @@ export class DatabaseLoader {
     }
   }
 
-  /**
-   * Load documents from database
-   */
   async loadDocuments(tables?: string[]): Promise<DatabaseDocument[]> {
     if (!this.connection) {
       throw new Error('Database not initialized')
@@ -140,7 +128,7 @@ export class DatabaseLoader {
 
             this.logger.debug(`MongoDB: Loaded ${docs.length} documents from ${collection}`)
           } catch (error) {
-            this.logger.warning(`MongoDB: Failed to load ${collection}: ${error}`)
+            this.logger.warn(`MongoDB: Failed to load ${collection}: ${error}`)
           }
         }
       } else if ((this.dbType === 'postgresql' || this.dbType === 'mysql' || this.dbType === 'sqlite') && tables && tables.length > 0) {
@@ -168,7 +156,7 @@ export class DatabaseLoader {
 
             this.logger.debug(`${this.dbType}: Loaded ${rows.length} rows from ${table}`)
           } catch (error) {
-            this.logger.warning(`${this.dbType}: Failed to load ${table}: ${error}`)
+            this.logger.warn(`${this.dbType}: Failed to load ${table}: ${error}`)
           }
         }
       } else if (!tables || tables.length === 0) {
@@ -207,7 +195,7 @@ export class DatabaseLoader {
           ? `Available tables: ${discovered.join(', ')}`
           : 'Could not auto-discover tables.'
 
-        this.logger.warning(
+        this.logger.warn(
           `Database: No tables configured in db.tables — zero documents indexed. ` +
           `Add table names to your config to index database content. ${hint}`
         )
@@ -221,9 +209,6 @@ export class DatabaseLoader {
     }
   }
 
-  /**
-   * Close connection
-   */
   async close(): Promise<void> {
     try {
       if (this.dbType === 'mongodb' && this.connection) {
@@ -232,7 +217,7 @@ export class DatabaseLoader {
         await this.connection.destroy()
       }
     } catch (error) {
-      this.logger.warning(`Database: Error closing connection: ${error}`)
+      this.logger.warn(`Database: Error closing connection: ${error}`)
     } finally {
       // Null the reference so subsequent loadDocuments() calls fail fast with
       // "Database not initialized" instead of operating on a dead connection.

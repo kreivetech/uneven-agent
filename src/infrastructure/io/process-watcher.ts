@@ -1,9 +1,3 @@
-/**
- * Process watcher for Uneven - Phase 3
- *
- * Spawns terminal processes and captures output for error detection
- */
-
 import { spawn, ChildProcess } from 'child_process'
 import { Logger, ErrorParser, ParsedError } from '../index.js'
 
@@ -45,9 +39,6 @@ export class ProcessWatcher {
     this.logger = logger
   }
 
-  /**
-   * Start watching the process
-   */
   async start(): Promise<void> {
     this.logger.info(`Process: Starting watcher for "${this.options.command}"`)
 
@@ -59,9 +50,6 @@ export class ProcessWatcher {
     this.startProcess()
   }
 
-  /**
-   * Stop watching the process
-   */
   async stop(): Promise<void> {
     this.logger.info('Process: Stopping watcher')
 
@@ -108,9 +96,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Register event listener
-   */
   on(eventType: string, listener: (event: WatcherEvent) => void): void {
     if (!this.listeners.has(eventType)) {
       this.listeners.set(eventType, new Set())
@@ -119,16 +104,10 @@ export class ProcessWatcher {
     this.listeners.get(eventType)!.add(listener)
   }
 
-  /**
-   * Remove a previously registered listener.
-   */
   off(eventType: string, listener: (event: WatcherEvent) => void): void {
     this.listeners.get(eventType)?.delete(listener)
   }
 
-  /**
-   * Emit event to listeners
-   */
   private emitEvent(type: string, data: any): void {
     const event: WatcherEvent = {
       type: type as any,
@@ -145,15 +124,12 @@ export class ProcessWatcher {
         } catch (error) {
           // .catch() suppresses the unhandled-rejection warning — logger failure
           // must never surface as an uncaught exception inside an event handler.
-          this.logger.warning(`Process: Error in event listener: ${error}`).catch(() => {})
+          this.logger.warn(`Process: Error in event listener: ${error}`).catch(() => {})
         }
       })
     }
   }
 
-  /**
-   * Start the actual process
-   */
   private startProcess(): void {
     try {
       // Split the command string respecting single and double quoted segments
@@ -189,7 +165,6 @@ export class ProcessWatcher {
       let stdoutBuffer = ''
       let stderrBuffer = ''
 
-      // Handle stdout
       this.process.stdout?.on('data', (data: Buffer) => {
         const text = data.toString()
         stdoutBuffer += text
@@ -200,7 +175,6 @@ export class ProcessWatcher {
         this.logger.debug(`Process stdout: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stdout', data: text })
 
-        // Check for errors in stdout
         const errors = ErrorParser.parse(text)
 
         // Special trigger: detect "SAVE" or "SAVED" messages from build tools
@@ -219,7 +193,6 @@ export class ProcessWatcher {
           } as any)
         }
 
-        // --- Advanced Attacker Attribution: Detect Uneven Dossier ---
         const dossierMatch = text.match(/X-Uneven-Dossier[:" ]+([A-Za-z0-9+/=]+)/i)
         if (dossierMatch) {
           try {
@@ -273,12 +246,11 @@ export class ProcessWatcher {
         }
 
         if (errors.length > 0) {
-          this.logger.warning(`Process: Detected ${errors.length} errors in output`)
+          this.logger.warn(`Process: Detected ${errors.length} errors in output`)
           this.emitEvent('error', { errors })
         }
       })
 
-      // Handle stderr
       this.process.stderr?.on('data', (data: Buffer) => {
         const text = data.toString()
         stderrBuffer += text
@@ -289,16 +261,14 @@ export class ProcessWatcher {
         this.logger.debug(`Process stderr: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stderr', data: text })
 
-        // Check for errors in stderr
         const errors = ErrorParser.parse(text)
 
         if (errors.length > 0) {
-          this.logger.warning(`Process: Detected ${errors.length} errors`)
+          this.logger.warn(`Process: Detected ${errors.length} errors`)
           this.emitEvent('error', { errors })
         }
       })
 
-      // Handle process exit
       this.process.on('exit', (code: number | null) => {
         this.logger.info(`Process: Exited with code ${code}`)
         this.emitEvent('exit', { code, stdout: stdoutBuffer, stderr: stderrBuffer })
@@ -311,7 +281,6 @@ export class ProcessWatcher {
         }
       })
 
-      // Handle process errors
       this.process.on('error', (error: Error) => {
         this.logger.error(`Process: Error: ${error.message}`)
         this.emitEvent('error', { message: error.message })
@@ -323,9 +292,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Attempt to restart the process
-   */
   private attemptRestart(): void {
     // Process crashed before stabilizing — cancel the stability timer so it
     // does not reset restartCount while we are mid-restart sequence.
@@ -352,7 +318,7 @@ export class ProcessWatcher {
         }
       }, 2000)
     } else {
-      this.logger.warning(`Process: Max restarts exceeded`)
+      this.logger.warn(`Process: Max restarts exceeded`)
       this.isRunning = false
       // Emit 'stopped' so the engine can resolve its keep-alive promise.
       // Without this event, watch() blocks on stopSignal forever after the
@@ -361,9 +327,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Check if watcher is running
-   */
   getIsRunning(): boolean {
     return this.isRunning
   }
