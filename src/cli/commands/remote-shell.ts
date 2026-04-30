@@ -1,17 +1,6 @@
-/**
- * Remote Shell command
- *
- * Starts the local HTTP/HTTPS server that accepts natural-language messages
- * from external tools (Discord bots, Slack bots, custom scripts) and executes
- * them through the same pipeline as the interactive shell.
- *
- * Usage:  uneven-ai remote-shell
- * Config: remoteShell: { port, secret?, https?: { cert, key } }
- */
-
 import chalk from 'chalk'
-import { loadConfig }              from '../../infrastructure/index.js'
-import { startRemoteShellServer }  from '../../application/remote-shell/server.js'
+import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
+import { startRemoteShellServer }      from '../../application/remote-shell/server.js'
 
 const A = (s: string) => chalk.hex('#a8c8ff')(s)
 const D = (s: string) => chalk.hex('#6b7a96')(s)
@@ -19,7 +8,6 @@ const G = (s: string) => chalk.hex('#00ff8c')(s)
 
 export async function remoteShellCommand(): Promise<void> {
   try {
-    const { findProjectRoot } = await import('../../infrastructure/index.js')
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
 
@@ -74,7 +62,6 @@ export async function remoteShellCommand(): Promise<void> {
       process.exit(0)
     })
 
-    // Keep the process alive — the HTTP server's event loop does the rest.
     await new Promise(() => {})
 
   } catch (error) {
