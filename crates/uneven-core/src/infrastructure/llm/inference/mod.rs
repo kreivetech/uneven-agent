@@ -58,6 +58,24 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
     Ok(())
 }
 
+#[cfg(feature = "llm")]
+async fn cpu_fallback<F>(run: F) -> Result<(String, usize), UnevenError>
+where
+    F: FnOnce(&mut LlamaState) -> anyhow::Result<(String, usize)>,
+{
+    let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+    tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");
+
+    let mut cpu_state = loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
+        .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
+
+    let retry = tokio::task::block_in_place(|| run(&mut cpu_state));
+
+    let mut guard = LLAMA.lock().await;
+    *guard = Some(cpu_state);
+    retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback failed: {e}")))
+}
+
 pub async fn run_inference(
     prompt: &str,
     max_tokens: usize,
@@ -81,21 +99,9 @@ pub async fn run_inference(
         match result {
             Ok(r) => Ok(r),
             Err(e) if device::is_oom(&e) => {
-                // Drop current state to free GPU memory for CPU fallback
                 *guard = None;
                 drop(guard);
-                
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");
-                
-                let mut cpu_state = loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
-                    .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
-                
-                let retry = tokio::task::block_in_place(|| engine::generate(&mut cpu_state, prompt, &params));
-                
-                let mut guard = LLAMA.lock().await;
-                *guard = Some(cpu_state);
-                retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback failed: {e}")))
+                cpu_fallback(|s| engine::generate(s, prompt, &params)).await
             }
             Err(e) => Err(UnevenError::LlmError(format!("Generation failed: {e}"))),
         }
@@ -132,18 +138,7 @@ pub async fn run_inference_streaming(
             Err(e) if device::is_oom(&e) => {
                 *guard = None;
                 drop(guard);
-                
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                let mut cpu_state = loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
-                    .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
-                
-                let retry = tokio::task::block_in_place(|| {
-                    engine::generate_streaming(&mut cpu_state, prompt, &params, &on_token, &INTERRUPT)
-                });
-                
-                let mut guard = LLAMA.lock().await;
-                *guard = Some(cpu_state);
-                retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback streaming failed: {e}")))
+                cpu_fallback(|s| engine::generate_streaming(s, prompt, &params, &on_token, &INTERRUPT)).await
             }
             Err(_e) if INTERRUPT.load(Ordering::SeqCst) => Err(UnevenError::Interrupted),
             Err(e) => Err(UnevenError::LlmError(format!("Streaming failed: {e}"))),

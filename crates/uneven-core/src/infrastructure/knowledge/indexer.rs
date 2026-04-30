@@ -52,7 +52,6 @@ impl KnowledgeIndexer {
 
         let mut stats = IndexStats {
             total_documents: 0,
-            total_chunks: 0,
             disk_size: 0,
         };
 

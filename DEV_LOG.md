@@ -5,6 +5,103 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Plano — 2026-04-30 · Rust Core: Bug Fixes + Clean Architecture Refactor
+
+### Contexto
+
+Varredura completa de `crates/uneven-core/src/` revelou dois bugs críticos que quebram o suporte a múltiplos modelos e uma série de oportunidades de Clean Architecture: duplicação de lógica de geração, OOM fallback duplicado, e campos mortos. O plano é executado em duas fases: primeiro os bugs (sem refactor para manter diffs cirúrgicos), depois o refactor camada por camada.
+
+---
+
+### Fase 1 — Bug Fixes (2 bugs críticos)
+
+#### Bug 1 — Model name hardcoded em `api/napi/llm.rs` (linhas 38 e 62)
+```rust
+// Atual — hardcoded E nome errado (falta -q8):
+model: "llama-3.2-1b".to_string()
+
+// Correto — ler do config via ENGINE:
+model: ENGINE.get()
+    .and_then(|e| e.config().map(|c| c.brain.model.clone()))
+    .unwrap_or_else(|| "llama-3.2-1b-q8".to_string())
+```
+Impacto: `llm_infer` e `llm_infer_stream` sempre tentam carregar `./models/llama-3.2-1b.gguf` (arquivo inexistente — falta `-q8`), ignorando o modelo escolhido no `init`.
+
+#### Bug 2 — `llm::init()` hardcoded em `infrastructure/llm/mod.rs` (linha 48)
+```rust
+// Atual:
+inference::load_model("llama-3.2-1b-q8", threads).await
+
+// Correto — receber model como parâmetro:
+pub async fn init(provider: &str, model: &str, threads: u32)
+inference::load_model(model, threads).await
+```
+Chamador (`api/napi/engine.rs:44`) passa model do config:
+```rust
+llm::init(&provider, &config.brain.model, threads).await
+```
+
+**Arquivos alterados na Fase 1:**
+- `api/napi/llm.rs` — ler model do ENGINE em `llm_infer` e `llm_infer_stream`
+- `infrastructure/llm/mod.rs` — adicionar `model: &str` em `init()`
+- `api/napi/engine.rs` — passar `config.brain.model` para `llm::init()`
+
+---
+
+### Fase 2 — Clean Architecture Refactor (4 etapas)
+
+#### Etapa 2.1 — `infrastructure/llm/inference/engine.rs` — eliminar duplicação ~95%
+
+`generate()` e `generate_streaming()` compartilham ~80 linhas de lógica idêntica de tokenização, truncamento e loop de geração. Extrair helper privado:
+
+```rust
+fn setup_generation(state: &mut LlamaState, prompt: &str, p: &GenerateParams)
+    -> anyhow::Result<(Vec<u32>, LogitsProcessor)>
+```
+
+`generate()` e `generate_streaming()` chamam `setup_generation()` e divergem apenas na parte de emissão de tokens. Reduz `engine.rs` de ~150 → ~90 linhas.
+
+#### Etapa 2.2 — `infrastructure/llm/inference/mod.rs` — extrair OOM fallback duplicado
+
+`run_inference` (linhas 83–99) e `run_inference_streaming` (linhas 132–146) têm lógica de OOM fallback idêntica. Extrair:
+
+```rust
+async fn run_with_cpu_fallback<F, Fut>(model_name: &str, f: F) -> Result<(String, usize), UnevenError>
+where F: Fn(&mut LlamaState) -> anyhow::Result<(String, usize)>
+```
+
+#### Etapa 2.3 — `infrastructure/llm/embeddings/mod.rs` — substituir `unwrap_or_else(|e| e.into_inner())`
+
+Trocar por `map_err(|e| { tracing::error!(...); e.into_inner() })` — mantém comportamento de poison recovery mas loga o evento em vez de silenciar.
+
+#### Etapa 2.4 — `infrastructure/knowledge/indexer.rs` — remover campo morto
+
+`IndexStats.total_chunks` nunca é calculado. Remover o campo.
+
+---
+
+### Arquivos alterados no total
+
+| Arquivo | Fase | Natureza |
+|---|---|---|
+| `api/napi/llm.rs` | 1 | Bug fix — model do ENGINE |
+| `infrastructure/llm/mod.rs` | 1 | Bug fix — `init()` com model param |
+| `api/napi/engine.rs` | 1 | Bug fix — passa model para llm::init |
+| `infrastructure/llm/inference/engine.rs` | 2.1 | Refactor — extrair setup_generation |
+| `infrastructure/llm/inference/mod.rs` | 2.2 | Refactor — extrair OOM fallback |
+| `infrastructure/llm/embeddings/mod.rs` | 2.3 | Refactor — lock poison handling |
+| `infrastructure/knowledge/indexer.rs` | 2.4 | Cleanup — remover campo morto |
+
+### Status
+
+- [x] Fase 1 — Bug fixes (llm.rs, mod.rs, engine.rs)
+- [x] Fase 2.1 — engine.rs deduplicação
+- [x] Fase 2.2 — OOM fallback extraído
+- [x] Fase 2.3 — lock poison handling
+- [x] Fase 2.4 — campo morto removido
+
+---
+
 ## Plano — 2026-04-30 · Multi-Model Local Support (init model selector)
 
 ### Contexto
@@ -4727,3 +4824,4 @@ Reversão da lógica destrutiva de limpeza no comando `init` para evitar conflit
 | :--- | :--- | :--- |
 | `fix` | `init` | Restauração de setup não-destrutivo e seguro |
 | `feat` | `release` | Hotfix v1.1.5 |
+

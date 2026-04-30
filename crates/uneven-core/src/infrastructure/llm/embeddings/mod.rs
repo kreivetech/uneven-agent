@@ -18,6 +18,22 @@ static BERT: Lazy<std::sync::RwLock<Option<candle::BertState>>> =
 static MODEL_INIT_DONE: Lazy<AtomicBool> =
     Lazy::new(|| AtomicBool::new(false));
 
+#[cfg(feature = "llm")]
+fn read_bert() -> std::sync::RwLockReadGuard<'static, Option<candle::BertState>> {
+    BERT.read().unwrap_or_else(|e| {
+        tracing::warn!("Embeddings: BERT read-lock poisoned — recovering");
+        e.into_inner()
+    })
+}
+
+#[cfg(feature = "llm")]
+fn write_bert() -> std::sync::RwLockWriteGuard<'static, Option<candle::BertState>> {
+    BERT.write().unwrap_or_else(|e| {
+        tracing::warn!("Embeddings: BERT write-lock poisoned — recovering");
+        e.into_inner()
+    })
+}
+
 pub async fn init_embeddings() -> Result<(), UnevenError> {
     if MODEL_INIT_DONE
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -36,7 +52,7 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
             tracing::info!("Embeddings: loading Candle BERT");
             match candle::try_load(MODEL_PATH, TOKENIZER_PATH, CONFIG_PATH) {
                 Ok(state) => {
-                    let mut guard = BERT.write().unwrap_or_else(|e| e.into_inner());
+                    let mut guard = write_bert();
                     *guard = Some(state);
                     tracing::info!("Embeddings: BERT model loaded");
                 }
@@ -53,7 +69,7 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
     #[cfg(feature = "llm")]
     {
         let result = tokio::task::block_in_place(|| {
-            let guard = BERT.read().unwrap_or_else(|e| e.into_inner());
+            let guard = read_bert();
             guard.as_ref().map(|state| candle::embed_text(text, state))
         });
         if let Some(embed_result) = result {
@@ -74,7 +90,7 @@ fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
     if text.is_empty() { return Err(UnevenError::LlmError("Empty text".into())); }
     #[cfg(feature = "llm")]
     {
-        let guard = BERT.read().unwrap_or_else(|e| e.into_inner());
+        let guard = read_bert();
         if let Some(state) = guard.as_ref() {
             return candle::embed_text(text, state).map_err(|e| UnevenError::LlmError(format!("BERT failed: {e}")));
         }
@@ -84,7 +100,7 @@ fn embed_sync(text: &str) -> Result<Vec<f32>, UnevenError> {
 
 pub fn is_real_model_loaded() -> bool {
     #[cfg(feature = "llm")]
-    { BERT.read().map(|g| g.is_some()).unwrap_or(false) }
+    { read_bert().is_some() }
     #[cfg(not(feature = "llm"))]
     false
 }

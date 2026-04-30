@@ -194,7 +194,6 @@ export interface SecurityFinding {
 
 export interface IndexStats {
   totalDocuments: number
-  totalChunks: number
   diskSize: number
 }
 

@@ -29,7 +29,6 @@ pub struct IndexedDocument {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct IndexStats {
     pub total_documents: usize,
-    pub total_chunks: usize,
     pub disk_size: u64,
 }
 
@@ -45,7 +44,6 @@ pub async fn index_all(dirs: Vec<&str>) -> Result<IndexStats, UnevenError> {
     let ki = indexer::KnowledgeIndexer::new();
     let mut total_stats = IndexStats {
         total_documents: 0,
-        total_chunks: 0,
         disk_size: 0,
     };
 
