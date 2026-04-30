@@ -1,21 +1,11 @@
-/**
- * Review command (Pro)
- *
- * AI-powered code review over git diffs. Supports current working-tree
- * changes, commit ranges, single commits, and staged-only diffs.
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig, brainLabel } from '../../infrastructure/index.js'
-import { GitManager } from '../../infrastructure/index.js'
-import { Logger } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, brainLabel, GitManager, Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
-/** Maximum diff length sent to the LLM (characters). Larger diffs are truncated. */
 export const MAX_DIFF_CHARS = 12_000
 
 export interface DiffStats {
@@ -24,10 +14,6 @@ export interface DiffStats {
   linesRemoved: number
 }
 
-/**
- * Parses a unified diff string and returns file/line-change counts.
- * Pure function — suitable for unit testing without git.
- */
 export function parseDiffStats(diff: string): DiffStats {
   const files = new Set<string>()
   let linesAdded = 0
@@ -42,10 +28,6 @@ export function parseDiffStats(diff: string): DiffStats {
   return { filesChanged: files.size, linesAdded, linesRemoved }
 }
 
-/**
- * Builds the LLM prompt for code review.
- * Pure function — suitable for unit testing without LLM.
- */
 export function buildReviewPrompt(diff: string, context: string): string {
   const truncated = diff.length > MAX_DIFF_CHARS
     ? diff.slice(0, MAX_DIFF_CHARS) + '\n\n[diff truncated — showing first ' + MAX_DIFF_CHARS + ' chars]'
@@ -93,15 +75,14 @@ export interface ReviewOptions {
 }
 
 export async function reviewCommand(options: ReviewOptions = {}): Promise<void> {
-  const { license, findProjectRoot } = await import('../../infrastructure/index.js')
+  const { license } = await import('../../infrastructure/index.js')
   await license.requirePro()
   const root = await findProjectRoot()
   const config = await loadConfig(undefined, root)
-  if (options.provider) config.brain.provider = options.provider as any
+  if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
   if (options.model) config.brain.model = options.model
 
-  let logPath = '.uneven/logs/review.log.md'
-  if (!path.isAbsolute(logPath)) logPath = path.resolve(root, logPath)
+  const logPath = path.resolve(root, '.uneven/logs/review.log.md')
 
   const logger = new Logger(logPath)
   const git = new GitManager(logger)
@@ -111,7 +92,6 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
     process.exit(1)
   }
 
-  // ── Fetch diff ──────────────────────────────────────────────────────────────
   const spinner = ora('Reading diff…').start()
   let diff: string
   let diffLabel: string
@@ -158,7 +138,6 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
     console.log(chalk.yellow(`  ⚠ Diff exceeds ${MAX_DIFF_CHARS.toLocaleString()} chars — truncated for review`))
   }
 
-  // ── LLM review ──────────────────────────────────────────────────────────────
   const uneven = new Uneven(config, root)
   try {
     await uneven.init()
@@ -197,7 +176,6 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   console.log(t.dim('  └─ Done'))
   blank()
 
-  // ── Optional report ─────────────────────────────────────────────────────────
   if (options.report) {
     const reportDir = path.join(process.cwd(), 'uneven-reports', 'reviews')
     await fs.mkdir(reportDir, { recursive: true })
