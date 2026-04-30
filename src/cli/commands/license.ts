@@ -1,11 +1,3 @@
-/**
- * License command
- *
- * uneven-ai license activate <key>  — activate a Pro/Team license on this machine
- * uneven-ai license status           — show current license status
- * uneven-ai license deactivate       — remove this machine from the license
- */
-
 import ora from 'ora'
 import { license } from '../../infrastructure/index.js'
 const { LicenseManager } = license

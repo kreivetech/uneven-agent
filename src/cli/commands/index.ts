@@ -1,11 +1,7 @@
-/**
- * Index command — with pre-scan preview and cost/time estimate
- */
-
 import chalk from 'chalk'
 import * as readline from 'readline/promises'
 import { Uneven } from '../../index.js'
-import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, acquireLock } from '../../infrastructure/index.js'
 import {
   formatBytes,
   formatDuration,
@@ -14,7 +10,6 @@ import {
   HARD_SKIP_BYTES,
   type IndexPlan,
 } from '../../domain/index.js'
-import { acquireLock } from '../../infrastructure/index.js'
 
 export interface IndexOptions {
   dir?:         string
@@ -26,7 +21,7 @@ export interface IndexOptions {
 
 export async function indexCommand(options: IndexOptions = {}): Promise<void> {
   const root = await findProjectRoot()
-  
+
   const maxFileBytes = options.maxFileSizeMb
     ? options.maxFileSizeMb * 1024 * 1024
     : DEFAULT_MAX_FILE_BYTES
@@ -48,29 +43,24 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
   const releaseLock = await acquireLock('index', root)
 
   try {
-    // ── Pre-scan ───────────────────────────────────────────────────────────────
     process.stdout.write(chalk.dim('  Scanning files…'))
     const plan = await uneven.planIndex(maxFileBytes)
     process.stdout.write('\n\n')
 
     printPlan(plan, maxFileBytes)
 
-    // ── Dry-run: stop here ──────────────────────────────────────────────────────
     if (options.dryRun) {
       console.log(chalk.hex('#a8c8ff')('  Dry run — nothing indexed.\n'))
       return
     }
 
-    // ── If no files to index, bail early ───────────────────────────────────────
     if (plan.totalFiles === 0 && plan.hardSkipFiles.length === 0) {
       console.log(chalk.dim('  Nothing to index.\n'))
       return
     }
 
-    // ── Prompt user ─────────────────────────────────────────────────────────────
     const skipPaths = new Set<string>()
 
-    // Hard-skip files are always excluded — inform the user
     for (const f of plan.hardSkipFiles) {
       skipPaths.add(f.filePath)
     }
@@ -80,7 +70,6 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
     if (process.stdin.isTTY) {
       const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
       try {
-        // If API provider with non-trivial cost, always ask
         const needsConfirm = !plan.isFree || plan.largeFiles.length > 0
 
         if (needsConfirm) {
@@ -107,17 +96,14 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
         rl.close()
       }
     } else if (options.skipLarge) {
-      // Non-interactive CI: --skip-large flag auto-skips
       for (const f of plan.largeFiles) skipPaths.add(f.filePath)
     }
 
     if (!proceed) return
 
-    // ── Index ───────────────────────────────────────────────────────────────────
     console.log(chalk.dim('  Indexing…'))
 
     let warnings = 0
-
     uneven.on('warning', () => { warnings++ })
 
     try {
@@ -137,10 +123,7 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
   }
 }
 
-// ─── Preview printer ──────────────────────────────────────────────────────────
-
 function printPlan(plan: IndexPlan, maxFileBytes: number): void {
-  // Header
   console.log(chalk.hex('#a8c8ff')('  ┌─────────────────────────────────────────────┐'))
   console.log(
     chalk.hex('#a8c8ff')('  │') +
@@ -150,7 +133,6 @@ function printPlan(plan: IndexPlan, maxFileBytes: number): void {
   console.log(chalk.hex('#a8c8ff')('  └─────────────────────────────────────────────┘'))
   console.log('')
 
-  // Brain info
   const providerLabel: Record<string, string> = {
     local: 'Local (Candle)',
     ollama: 'Ollama',
@@ -165,13 +147,9 @@ function printPlan(plan: IndexPlan, maxFileBytes: number): void {
   )
   console.log('')
 
-  // Stats
   console.log(chalk.dim('  Files to index  : ') + chalk.white(String(plan.totalFiles)))
   console.log(chalk.dim('  Estimated chunks: ') + chalk.white(plan.totalChunks.toLocaleString()))
-  console.log(
-    chalk.dim('  Estimated time  : ') +
-    chalk.white(formatDuration(plan.estimatedSecs))
-  )
+  console.log(chalk.dim('  Estimated time  : ') + chalk.white(formatDuration(plan.estimatedSecs)))
 
   if (plan.isFree) {
     console.log(chalk.dim('  Estimated cost  : ') + chalk.hex('#00ff8c')('free  (local/Ollama)'))
@@ -188,7 +166,6 @@ function printPlan(plan: IndexPlan, maxFileBytes: number): void {
     )
   }
 
-  // Hard-skip warning
   if (plan.hardSkipFiles.length > 0) {
     console.log('')
     console.log(chalk.red(`  ✗ ${plan.hardSkipFiles.length} file(s) exceed ${formatBytes(HARD_SKIP_BYTES)} — always skipped:`))
@@ -200,12 +177,9 @@ function printPlan(plan: IndexPlan, maxFileBytes: number): void {
     }
   }
 
-  // Large file warning
   if (plan.largeFiles.length > 0) {
     console.log('')
-    console.log(
-      chalk.yellow(`  ⚠  ${plan.largeFiles.length} large file(s) above ${formatBytes(maxFileBytes)}:`)
-    )
+    console.log(chalk.yellow(`  ⚠  ${plan.largeFiles.length} large file(s) above ${formatBytes(maxFileBytes)}:`))
     for (const f of plan.largeFiles.slice(0, 8)) {
       console.log(
         chalk.dim(`      ${formatBytes(f.sizeBytes).padStart(8)}  ~${f.estimatedChunks} chunks  `) +
