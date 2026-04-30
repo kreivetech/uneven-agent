@@ -1,14 +1,3 @@
-/**
- * Diff command
- *
- * Lists and manages pending fix suggestions in autoFix=false mode.
- * In this mode, Uneven posts the fix to session.json but does not apply it,
- * allowing the user to review and apply it manually.
- *
- * The human user can use this command to inspect pending diffs,
- * apply them (--apply), or reject them (--reject).
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import * as crypto from 'crypto'
@@ -25,7 +14,6 @@ export async function diffCommand(options: {
 }): Promise<void> {
   const session = new SessionManager()
 
-  // ── Apply ──────────────────────────────────────────────────────────────────
   if (options.apply) {
     const diff = findDiff(session.getPendingDiffs(), options.apply)
     if (!diff) {
@@ -44,7 +32,6 @@ export async function diffCommand(options: {
     return
   }
 
-  // ── Reject ─────────────────────────────────────────────────────────────────
   if (options.reject) {
     const diff = findDiff(session.getPendingDiffs(), options.reject)
     if (!diff) {
@@ -56,14 +43,12 @@ export async function diffCommand(options: {
     return
   }
 
-  // ── Clear ──────────────────────────────────────────────────────────────────
   if (options.clear) {
     session.clearResolvedDiffs()
     console.log(chalk.dim('Resolved diffs cleared.'))
     return
   }
 
-  // ── List (default) ─────────────────────────────────────────────────────────
   const diffs = session.getPendingDiffs()
 
   if (diffs.length === 0) {
@@ -115,8 +100,6 @@ export async function diffCommand(options: {
   console.log('')
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
 export function findDiff(diffs: PendingDiff[], idPrefix: string): PendingDiff | undefined {
   return diffs.find(d => d.id.startsWith(idPrefix) && d.status === 'pending')
 }
@@ -130,15 +113,6 @@ function statusLabel(status: PendingDiff['status']): string {
   }
 }
 
-/**
- * Lightweight diff apply — does NOT require the LLM engine to be loaded.
- *
- * Steps:
- *   1. Verify file checksum matches detection-time snapshot
- *   2. Take a file snapshot (for `uneven-ai restore` support)
- *   3. Replace beforeCode with afterCode in the file
- *   4. Mark the diff as 'applied' in session.json
- */
 export async function applyDiff(diff: PendingDiff, session: SessionManager): Promise<void> {
   if (!diff.file) throw new Error('Diff has no file path')
 
@@ -161,7 +135,6 @@ export async function applyDiff(diff: PendingDiff, session: SessionManager): Pro
     }
   }
 
-  // Verify beforeCode exists in the file
   if (diff.beforeCode && !content.includes(diff.beforeCode)) {
     throw new Error(
       `Could not locate the original code block in ${diff.file}.\n` +
@@ -173,12 +146,10 @@ export async function applyDiff(diff: PendingDiff, session: SessionManager): Pro
   const snapshots = new SnapshotManager()
   await snapshots.take(absPath, `pending diff ${diff.id.slice(0, 8)} — ${diff.errorCode}`)
 
-  // Apply: replace beforeCode with afterCode
   const updated = diff.beforeCode
     ? content.replace(diff.beforeCode, diff.afterCode)
     : content  // no beforeCode stored — should not happen in practice
 
   await fs.writeFile(absPath, updated, 'utf-8')
-
   session.resolveDiff(diff.id, 'applied')
 }
