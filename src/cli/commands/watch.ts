@@ -1,30 +1,11 @@
-/**
- * Watch command
- *
- * Spawns one or more dev commands and monitors stdout/stderr for errors in
- * real-time. Applies autonomous fixes when autoFix is enabled.
- */
-
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/index.js'
-import { acquireLock } from '../../infrastructure/index.js'
+import { loadConfig, brainLabel, findProjectRoot, acquireLock } from '../../infrastructure/index.js'
 import type { WatchConfig } from '../../index.js'
 import { WebhookNotifier } from '../../application/index.js'
 
-/**
- * Derives a short human-readable label from a shell command string.
- * Used to prefix log output when watching multiple processes simultaneously.
- *
- * Examples:
- *   "npm run dev"        → "dev"
- *   "pnpm run worker"    → "worker"
- *   "yarn start"         → "start"
- *   "python server.py"   → "server.py"
- *   "./scripts/start.sh" → "start.sh"
- */
 export function labelFromCommand(cmd: string): string {
   const parts = cmd.trim().split(/\s+/)
   if (parts.length >= 3 && parts[0] === 'npm' && parts[1] === 'run') return parts[2]
@@ -34,10 +15,6 @@ export function labelFromCommand(cmd: string): string {
   return path.basename(parts[parts.length - 1])
 }
 
-/**
- * Resolves the final list of commands to watch, applying the following
- * priority: CLI args > config.terminals > config.terminal > default.
- */
 export function resolveWatchCommands(cliArgs: string[], config?: WatchConfig): string[] {
   if (cliArgs.length > 0) return cliArgs
   if (config?.terminals && config.terminals.length > 0) return config.terminals
@@ -45,10 +22,6 @@ export function resolveWatchCommands(cliArgs: string[], config?: WatchConfig): s
   return ['npm run dev']
 }
 
-/**
- * Returns true if the error should be suppressed based on the ignore patterns.
- * Matching is case-insensitive substring against error.message and error.file.
- */
 export function shouldIgnoreError(
   error: { message?: string; file?: string },
   patterns: string[]
@@ -68,7 +41,7 @@ export async function watchCommand(
 ): Promise<void> {
   const root = await findProjectRoot()
   const config = await loadConfig(undefined, root)
-  if (options.provider) config.brain.provider = options.provider as any
+  if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
   if (options.model) config.brain.model = options.model
 
   const resolved = resolveWatchCommands(commands, config.watch)
@@ -89,7 +62,6 @@ export async function watchCommand(
     ? resolved.map(labelFromCommand).join(', ')
     : resolved[0]
 
-  // ── Webhook notifications (Pro) ──────────────────────────────────────────────
   let notifier: WebhookNotifier | null = null
   const webhookUrl = config.notifications?.webhookUrl
   if (webhookUrl) {
@@ -147,7 +119,6 @@ export async function watchCommand(
     console.log(chalk.yellow(`  ↩ Fix reverted — tests failed, file restored`))
   })
 
-  // ── Webhook listeners ───────────────────────────────────────────────────────
   if (notifier) {
     uneven.on('error-detected', (event: UnevenEvent) => {
       const e = event.data as any
