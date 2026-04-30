@@ -1,28 +1,16 @@
-/**
- * Snapshot Manager
- *
- * Creates and restores file backups before any Uneven fix is applied.
- * Stored at .uneven/snapshots/{timestamp}-{hash}-{filename}
- *
- * Each snapshot is self-contained: the restore path is embedded in the
- * snapshot manifest so `uneven restore` can work without any external state.
- */
-
 import * as fs from 'fs/promises'
 import { mkdirSync } from 'fs'
 import * as path from 'path'
 import * as crypto from 'crypto'
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 export interface Snapshot {
-  id: string              // UUID
-  createdAt: string       // ISO 8601
-  originalPath: string    // Absolute path of the original file
-  backupPath: string      // Absolute path of the backup file
-  reason: string          // Why the snapshot was taken (e.g. "autofix TS2339")
-  size: number            // File size in bytes
-  checksum: string        // SHA-256 of original content
+  id: string
+  createdAt: string
+  originalPath: string
+  backupPath: string
+  reason: string
+  size: number
+  checksum: string
 }
 
 export interface SnapshotManifest {
@@ -30,13 +18,9 @@ export interface SnapshotManifest {
   maxSnapshots: number
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
 const SNAPSHOTS_DIR = '.uneven/snapshots'
 const MANIFEST_FILE = '.uneven/snapshots/manifest.json'
-const MAX_SNAPSHOTS = 50   // Keep last 50 snapshots before pruning oldest
-
-// ─── SnapshotManager ─────────────────────────────────────────────────────────
+const MAX_SNAPSHOTS = 50
 
 export class SnapshotManager {
   private snapshotsDir: string
@@ -49,12 +33,6 @@ export class SnapshotManager {
     mkdirSync(this.snapshotsDir, { recursive: true })
   }
 
-  // ── Core Operations ─────────────────────────────────────────────────────────
-
-  /**
-   * Take a snapshot of a file before modifying it.
-   * Returns the snapshot record.
-   */
   async take(filePath: string, reason: string): Promise<Snapshot> {
     const absolutePath = path.resolve(filePath)
 
@@ -90,10 +68,6 @@ export class SnapshotManager {
     return snapshot
   }
 
-  /**
-   * Restore a file from snapshot by snapshot ID.
-   * Returns the restored snapshot.
-   */
   async restore(snapshotId: string): Promise<Snapshot> {
     const manifest = await this.readManifest()
     const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
@@ -112,7 +86,6 @@ export class SnapshotManager {
     const backup = await fs.readFile(snapshot.backupPath)
       .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
-    // Verify checksum before restoring
     const checksum = crypto.createHash('sha256').update(backup).digest('hex')
     if (checksum !== snapshot.checksum) {
       throw new Error(`Snapshot ${snapshotId} checksum mismatch — backup may be corrupted`)
@@ -124,9 +97,6 @@ export class SnapshotManager {
     return snapshot
   }
 
-  /**
-   * Restore the most recent snapshot for a specific file.
-   */
   async restoreLatest(filePath: string): Promise<Snapshot> {
     const absolutePath = path.resolve(filePath)
     const manifest = await this.readManifest()
@@ -142,9 +112,6 @@ export class SnapshotManager {
     return this.restore(matching[0].id)
   }
 
-  /**
-   * List all snapshots, optionally filtered by file path.
-   */
   async list(filePath?: string): Promise<Snapshot[]> {
     const manifest = await this.readManifest()
 
@@ -158,9 +125,6 @@ export class SnapshotManager {
       .reverse()
   }
 
-  /**
-   * Delete a specific snapshot by ID.
-   */
   async delete(snapshotId: string): Promise<void> {
     const manifest = await this.readManifest()
     const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
@@ -173,9 +137,6 @@ export class SnapshotManager {
     await this.writeManifest(manifest)
   }
 
-  /**
-   * Delete all snapshots, optionally for a specific file only.
-   */
   async deleteAll(filePath?: string): Promise<void> {
     const manifest = await this.readManifest()
 
@@ -192,15 +153,10 @@ export class SnapshotManager {
     await this.writeManifest(manifest)
   }
 
-  /**
-   * Returns disk usage of all snapshots in bytes.
-   */
   async diskUsage(): Promise<number> {
     const manifest = await this.readManifest()
     return manifest.snapshots.reduce((sum, s) => sum + s.size, 0)
   }
-
-  // ── Internal ─────────────────────────────────────────────────────────────────
 
   private async readManifest(): Promise<SnapshotManifest> {
     try {
@@ -215,10 +171,6 @@ export class SnapshotManager {
     await fs.writeFile(this.manifestPath, JSON.stringify(manifest, null, 2), 'utf8')
   }
 
-  /**
-   * Remove oldest snapshots when limit is exceeded, deleting their backup files.
-   * Synchronous — called from take() before writeManifest.
-   */
   private pruneOld(manifest: SnapshotManifest): void {
     const max = manifest.maxSnapshots ?? MAX_SNAPSHOTS
 
