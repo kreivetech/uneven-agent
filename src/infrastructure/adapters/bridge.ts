@@ -1,21 +1,9 @@
-/**
- * Native bridge to Rust core via napi-rs
- *
- * ESM-compatible: uses createRequire to load the .node binary
- * (Node.js native addons are CommonJS by nature and cannot be dynamic import()'d).
- *
- * Binary resolution order:
- *   1. prebuilds/{platform}-{arch}/uneven_core.node  ← npm install (no Rust needed)
- *   2. build/Release/uneven_core.node                ← local build (napi build)
- *   3. build/Debug/uneven_core.node                  ← local debug build
- */
-
+// ESM-compatible: uses createRequire — native addons are CommonJS and can't be dynamic import()'d.
 import { createRequire } from 'module'
 import { resolve, dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import { withTimeout, TimeoutError } from '../utils/timeout.js'
 
-// ─── Timeout budgets ──────────────────────────────────────────────────────────
 // Embedding: fast pass through the model — 2 min covers cold-start on CPU
 const LLM_EMBED_TIMEOUT_MS  = 120_000
 // Inference: generating 300-500 tokens on CPU — 3 min
@@ -28,33 +16,25 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 
 let nativeBinding: any = null
 
-const platform: string = process.platform  // 'linux' | 'darwin' | 'win32'
-const arch: string = process.arch          // 'x64' | 'arm64'
+const platform: string = process.platform
+const arch: string = process.arch
 const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 
-// Attempt to resolve project root from multiple possible depths 
-// (handles different build structures and refactors)
+// Try multiple depths — build output can be 2-4 levels from the package root.
 const possibleRoots = [
   resolve(__dirname, '../../'),    // 2 levels up (dist/core/)
   resolve(__dirname, '../../../'), // 3 levels up (dist/infrastructure/adapters/)
   resolve(__dirname, '../../../../'), // 4 levels up
 ]
 
-const devBinary = platform === 'win32' 
-  ? 'target/release/uneven_core.dll' 
-  : platform === 'darwin' 
-    ? 'target/release/libuneven_core.dylib' 
-    : 'target/release/libuneven_core.so'
-
 let loadedFrom: string | null = null
-let loadError: any = null
+let loadError: unknown = null
 
-// Try all possible roots until we find the binary
 for (const root of possibleRoots) {
   const bindingPaths = [
     join(root, `prebuilds/${platformKey}/uneven_core.node`),
     join(root, 'build/Release/uneven_core.node'),
-    join(root, devBinary),
+    join(root, 'build/Debug/uneven_core.node'),
   ]
 
   for (const bindingPath of bindingPaths) {
@@ -79,6 +59,7 @@ if (nativeBinding) {
 } else {
   console.warn(
     `[uneven-ai] Native binding not found for ${platformKey}. ` +
+    `Last error: ${loadError instanceof Error ? loadError.message : loadError}. ` +
     `Run 'cargo build --release -p uneven-core' to build locally, ` +
     `or check https://github.com/kreivesler/uneven/releases for prebuilds.`
   )
@@ -111,19 +92,16 @@ export function isNativeAvailable(): boolean {
   return nativeBinding !== null
 }
 
-/**
- * Converts camelCase TypeScript config to snake_case Rust config.
- * Rust's UnevenConfig expects snake_case for several fields.
- */
+// Converts camelCase TS config to the snake_case format expected by Rust UnevenConfig.
 function toNativeConfig(config: any): any {
   const native: any = {
-    project_root: config.projectRoot, // Added anchoring
+    project_root: config.projectRoot,
     brain: {
       provider: config.brain?.provider,
       model: config.brain?.model,
       api_key: config.brain?.apiKey,
       temperature: config.brain?.temperature,
-      max_tokens: config.brain?.maxTokens || config.brain?.max_tokens, // fallback
+      max_tokens: config.brain?.maxTokens || config.brain?.max_tokens,
       local: config.brain?.local ? {
         threads: config.brain.local.threads,
         gpu_layers: config.brain.local.gpuLayers,
@@ -166,7 +144,7 @@ export function getNativeEngineInfo(): object {
   return nativeBinding.getEngineInfo()
 }
 
-/** Returns the active inference device: "CPU", "CUDA:0", "Metal:0", or "none". */
+// Returns "CPU", "CUDA:0", "Metal:0", or "none".
 export function getDeviceInfo(): string {
   if (!nativeBinding) return 'none'
   return nativeBinding.getDeviceInfo()
@@ -245,9 +223,6 @@ export async function storeDocumentsBatch(
   }
 }
 
-/**
- * Helper to safely parse JSON from native core with descriptive error context.
- */
 function safeParseNativeJson(raw: string, context: string): any {
   try {
     const parsed = JSON.parse(raw)
