@@ -1,14 +1,3 @@
-/**
- * Intent classifier — keyword fallback
- *
- * Used only when the configured brain is unavailable (local provider or
- * network failure). Matches exact command names and a small set of aliases.
- * Natural language handling is the brain's responsibility.
- *
- * Priority: exit → help → log → undo → docs → index → scan → watch → review
- *         → explain (file present) → ask (question mark) → unknown
- */
-
 export type ShellAction =
   | 'index' | 'scan'  | 'watch'   | 'ask'  | 'askf'
   | 'explain' | 'review' | 'docs'
@@ -20,13 +9,9 @@ export interface ClassifiedIntent {
   confidence: 'high' | 'low'
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
 function hasAny(low: string, words: string[]): boolean {
   return words.some(w => new RegExp(`\\b${w}\\b`).test(low))
 }
-
-// ─── File-path extraction ─────────────────────────────────────────────────────
 
 export function extractFilePath(input: string): string | undefined {
   const m = input.match(
@@ -34,8 +19,6 @@ export function extractFilePath(input: string): string | undefined {
   )
   return m?.[1]
 }
-
-// ─── Main classifier ──────────────────────────────────────────────────────────
 
 export function classifyIntent(raw: string): ClassifiedIntent {
   const input = raw.trim()
