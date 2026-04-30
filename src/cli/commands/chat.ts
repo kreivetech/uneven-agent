@@ -1,16 +1,8 @@
-/**
- * Chat command
- *
- * Interactive multi-turn conversation with Uneven's LLM.
- * Keeps conversation history in-memory for the session so follow-up questions
- * have access to prior context without the user repeating themselves.
- */
-
+import * as path from 'path'
 import * as readline from 'readline/promises'
 import { Uneven } from '../../index.js'
-import { loadConfig, brainLabel } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, brainLabel, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
 export interface ConversationTurn {
@@ -18,13 +10,8 @@ export interface ConversationTurn {
   content: string
 }
 
-/** Maximum number of turns kept in the rolling history window. */
 export const MAX_HISTORY_TURNS = 10
 
-/**
- * Builds the conversation history section injected into the LLM prompt.
- * Returns an empty string when history is empty (no-op for single-turn asks).
- */
 export function buildConversationContext(history: ConversationTurn[]): string {
   if (history.length === 0) return ''
   const lines = history.map(turn =>
@@ -38,19 +25,14 @@ export function buildConversationContext(history: ConversationTurn[]): string {
 export async function chatCommand(
   options: { provider?: string; model?: string } = {}
 ): Promise<void> {
-  const { findProjectRoot } = await import('../../infrastructure/index.js')
   const root = await findProjectRoot()
   const config = await loadConfig(undefined, root)
-  if (options.provider) config.brain.provider = options.provider as any
+  if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
   if (options.model) config.brain.model = options.model
 
   const uneven = new Uneven(config, root)
-  
-  let guardianLogPath = '.uneven/logs/guardian.md'
-  const path = await import('path')
-  if (!path.isAbsolute(guardianLogPath)) guardianLogPath = path.resolve(root, guardianLogPath)
-  
-  const guardian = new ResourceGuardian(new Logger(guardianLogPath))
+  const logPath = path.resolve(root, '.uneven/logs/guardian.md')
+  const guardian = new ResourceGuardian(new Logger(logPath))
 
   try {
     await uneven.init()
@@ -69,7 +51,6 @@ export async function chatCommand(
   blank()
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-
   const history: ConversationTurn[] = []
 
   guardian.start((reason) => {
@@ -92,8 +73,7 @@ export async function chatCommand(
   })
 
   try {
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
+    for (;;) {
       let question: string
       try {
         question = (await rl.question(t.accent('  You › '))).trim()
@@ -132,7 +112,6 @@ export async function chatCommand(
       if (streamingStarted) {
         process.stdout.write('\n')
       } else {
-        // Non-streaming fallback
         process.stdout.write(t.crystal(answer) + '\n')
       }
 
@@ -145,7 +124,6 @@ export async function chatCommand(
       console.log(t.dim('  └─ Done  ') + hint)
       blank()
 
-      // Append to history and trim to window
       history.push({ role: 'user', content: question })
       history.push({ role: 'assistant', content: answer })
       if (history.length > MAX_HISTORY_TURNS) {
