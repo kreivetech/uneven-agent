@@ -56,7 +56,7 @@ If a request violates these rules, politely decline and explain that Uneven AI i
     
     for (const keyword of SafetyGuard.BLOCKED_KEYWORDS) {
       if (lowerPrompt.includes(keyword)) {
-        this.logger.warning(`SafetyGuard: Blocked malicious intent detected: "${keyword}"`)
+        this.logger.warn(`SafetyGuard: Blocked malicious intent detected: "${keyword}"`)
         return { 
           safe: false, 
           reason: `Desculpe, como um assistente puramente defensivo, não posso ajudar com solicitações relacionadas a "${keyword}".`
@@ -87,7 +87,7 @@ If a request violates these rules, politely decline and explain that Uneven AI i
 
     for (const p of malPatterns) {
       if (p.regex.test(sanitized)) {
-        this.logger.warning(`SafetyGuard: Censoring malicious code snippet from AI response (${p.name})`)
+        this.logger.warn(`SafetyGuard: Censoring malicious code snippet from AI response (${p.name})`)
         sanitized = sanitized.replace(p.regex, `[BLOQUEADO: Código identificado como ${p.name} removido por segurança]`)
       }
     }
