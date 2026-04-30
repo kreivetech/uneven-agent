@@ -35,7 +35,7 @@ export async function inferOllama(
     const decoder = new TextDecoder()
     let fullContent = '', buffer = ''
     try {
-      while (true) {
+      for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })

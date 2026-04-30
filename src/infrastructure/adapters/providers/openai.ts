@@ -38,7 +38,7 @@ export async function inferOpenAI(
     const decoder = new TextDecoder()
     let fullContent = '', buffer = ''
     try {
-      while (true) {
+      outer: for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
@@ -47,7 +47,7 @@ export async function inferOpenAI(
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue
           const dataStr = line.slice(6).trim()
-          if (dataStr === '[DONE]') break
+          if (dataStr === '[DONE]') break outer
           try {
             const data = JSON.parse(dataStr)
             const token = data.choices[0]?.delta?.content ?? ''
