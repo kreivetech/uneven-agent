@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from 'child_process'
-import { Logger, ErrorParser, ParsedError } from '../index.js'
+import { Logger } from './logger/index.js'
+import { ErrorParser, ParsedError } from '../utils/error-parser/index.js'
 
 export interface WatcherOptions {
   command: string
