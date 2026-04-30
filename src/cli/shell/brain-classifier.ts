@@ -1,21 +1,7 @@
-/**
- * Brain-based shell classifier
- *
- * Sends the user's free-form input to the configured external brain and asks
- * it to decide which Uneven command to run. Falls back to the keyword
- * classifier when the brain is not configured, is a local model (requires
- * engine init that is too expensive for the interactive shell), or fails.
- *
- * The brain responds with a small JSON object — no native tool-use API needed,
- * so it works identically across OpenAI, Claude, Gemini, and Ollama.
- */
-
 import { ExternalProviders }                          from '../../infrastructure/adapters/providers/index.js'
 import { Logger }                                     from '../../infrastructure/io/logger/index.js'
 import { loadConfig }                                 from '../../infrastructure/utils/config-loader.js'
 import { classifyIntent, type ClassifiedIntent }      from './intent-classifier.js'
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface BrainTurn {
   role: 'user' | 'assistant'
@@ -26,8 +12,6 @@ export interface BrainClassification {
   intent:  ClassifiedIntent
   message: string           // conversational reply to show the user before execution
 }
-
-// ─── System prompt ────────────────────────────────────────────────────────────
 
 const SYSTEM = `You are the interactive shell assistant for Uneven AI, a developer tool.
 The user types free-form messages (any language). You must:
@@ -65,8 +49,6 @@ Rules:
 - For ask: args[0] is the user's question verbatim.
 - For none: args is [].
 - Never invent file paths or commit hashes — only use what the user provided.`
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function buildPrompt(history: BrainTurn[], input: string): string {
   const lines: string[] = [SYSTEM, '']
@@ -113,7 +95,6 @@ function jsonToIntent(parsed: Record<string, unknown>): ClassifiedIntent {
   }
 }
 
-// ─── Config cache ─────────────────────────────────────────────────────────────
 // Loaded once per shell session — avoids 2-3 fs syscalls on every keystroke.
 // Cleared by resetConfigCache() in tests or when the user changes provider.
 
@@ -123,13 +104,6 @@ let _configCache: UnevenConfig | null = null
 
 export function resetConfigCache(): void { _configCache = null }
 
-// ─── Main export ──────────────────────────────────────────────────────────────
-
-/**
- * Classifies `input` using the configured external brain.
- * Returns null when the brain is unavailable or fails — caller should fall back
- * to the keyword classifier.
- */
 export async function classifyWithBrain(
   input:   string,
   history: BrainTurn[],
@@ -163,10 +137,6 @@ export async function classifyWithBrain(
   }
 }
 
-/**
- * Classifies `input`, trying the brain first and falling back to keywords.
- * Always returns a valid ClassifiedIntent.
- */
 export async function classify(
   input:   string,
   history: BrainTurn[],
