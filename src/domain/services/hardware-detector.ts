@@ -24,9 +24,6 @@ export interface HardwareInfo {
   recommendation: string
 }
 
-/**
- * Utility to detect system hardware capabilities (GPU/VRAM/CPU/RAM)
- */
 export class HardwareDetector {
   private logger: Logger
 
@@ -34,9 +31,6 @@ export class HardwareDetector {
     this.logger = logger
   }
 
-  /**
-   * Complete system diagnostic
-   */
   async detectSystem(): Promise<HardwareInfo> {
     const gpu = await this.detectGPU()
     const cpuCores = os.cpus().length
@@ -59,12 +53,8 @@ export class HardwareDetector {
     }
   }
 
-  /**
-   * Detects available NVIDIA GPUs and their VRAM status
-   */
   async detectGPU(): Promise<GPUInfo> {
     try {
-      // 1. Try NVIDIA-SMI (Primary source for CUDA)
       const { stdout } = await execAsync('nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits')
       
       const lines = stdout.trim().split('\n')
@@ -89,16 +79,14 @@ export class HardwareDetector {
         }
       }
     } catch (err) {
-      // 2. Fallback: Check for any GPU via platform-specific tools
+      // Fallback: check GPU presence via platform tools when nvidia-smi unavailable
       try {
         if (process.platform === 'win32') {
-          // Windows: use wmic or powershell
           const { stdout: wmicOut } = await execAsync('wmic path win32_VideoController get name')
           if (wmicOut.toLowerCase().includes('nvidia')) {
             this.logger.debug('HardwareDetector: NVIDIA card seen via wmic, but drivers might be missing.')
           }
         } else {
-          // Linux: use lspci
           const { stdout: lspciOut } = await execAsync('lspci 2>/dev/null | grep -i vga || true')
           if (lspciOut.toLowerCase().includes('nvidia')) {
              this.logger.debug('HardwareDetector: NVIDIA card seen via lspci, but drivers might be missing.')

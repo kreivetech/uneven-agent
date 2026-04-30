@@ -1,21 +1,7 @@
-/**
- * IndexPlanner — pre-scan before indexing
- *
- * Before any file is read or embedded the planner:
- *   1. Stats every file (size)
- *   2. Estimates chunks and tokens
- *   3. Estimates wall-clock time and API cost per brain provider
- *   4. Flags oversized files so the user can skip them
- *
- * Cost rates are kept here so they can be updated as providers change pricing.
- * All rates are USD per 1 000 tokens (input/embedding).
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import type { BrainConfig } from '../../../types/index.js'
 
-// ─── Token cost table ─────────────────────────────────────────────────────────
 // Keys: "<provider>/<model-prefix>" (longest match wins) or "<provider>/*"
 // Values: USD / 1 000 tokens
 
@@ -36,7 +22,6 @@ const COST_TABLE: Array<{ provider: string; modelPrefix: string; usdPer1k: numbe
   { provider: 'claude', modelPrefix: 'claude-opus',             usdPer1k: 0.015    },
   { provider: 'claude', modelPrefix: '*',                       usdPer1k: 0.003    },
 
-  // Gemini (Google)
   { provider: 'gemini', modelPrefix: 'text-embedding-004',      usdPer1k: 0.000025 },
   { provider: 'gemini', modelPrefix: 'gemini-2.5-flash',        usdPer1k: 0.000075 },
   { provider: 'gemini', modelPrefix: 'gemini-2.0-flash',        usdPer1k: 0.000075 },
@@ -45,7 +30,6 @@ const COST_TABLE: Array<{ provider: string; modelPrefix: string; usdPer1k: numbe
   { provider: 'gemini', modelPrefix: 'gemini-1.0-pro',          usdPer1k: 0.0005   },
   { provider: 'gemini', modelPrefix: '*',                       usdPer1k: 0.0001   },
 
-  // Ollama & Local — always free
   { provider: 'ollama', modelPrefix: '*',                       usdPer1k: 0        },
   { provider: 'local',  modelPrefix: '*',                       usdPer1k: 0        },
 ]
@@ -59,20 +43,15 @@ const API_CHUNKS_PER_SEC   = 8
 const CHARS_PER_CHUNK = 4096
 const TOKENS_PER_CHUNK = 1024
 
-// Default per-file size limit (bytes). Files above this are flagged as "large".
 export const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024   // 2 MB
 export const HARD_SKIP_BYTES        = 50 * 1024 * 1024  // 50 MB — always skip
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface FilePlan {
   filePath:      string
   sizeBytes:     number
   estimatedChunks: number
   estimatedTokens: number
-  /** true when file is above the large-file threshold */
   isLarge:       boolean
-  /** true when file exceeds the hard skip limit (always excluded) */
   isHardSkip:    boolean
 }
 
@@ -83,16 +62,12 @@ export interface IndexPlan {
   hardSkipFiles:  FilePlan[]
   totalChunks:    number
   totalTokens:    number
-  /** Estimated wall-clock time in seconds */
   estimatedSecs:  number
-  /** Estimated API cost in USD (0 for local/Ollama) */
   estimatedUsd:   number
   provider:       string
   model:          string
   isFree:         boolean
 }
-
-// ─── Main class ───────────────────────────────────────────────────────────────
 
 export class IndexPlanner {
   private maxFileBytes: number
@@ -101,10 +76,6 @@ export class IndexPlanner {
     this.maxFileBytes = maxFileBytes
   }
 
-  /**
-   * Pre-scan a list of file paths and produce an IndexPlan.
-   * Does NOT read file contents — only stats.
-   */
   async plan(filePaths: string[], brain: BrainConfig): Promise<IndexPlan> {
     const rate = this.resolveRate(brain)
     const isLocal = brain.provider === 'local' || brain.provider === 'ollama'
@@ -158,7 +129,6 @@ export class IndexPlanner {
     const model = (brain.model ?? '').toLowerCase()
     const provider = brain.provider
 
-    // Find the longest matching model prefix
     const candidates = COST_TABLE.filter(r => r.provider === provider)
     if (candidates.length === 0) return 0
 
@@ -170,8 +140,6 @@ export class IndexPlanner {
     return candidates.find(r => r.modelPrefix === '*')?.usdPer1k ?? 0
   }
 }
-
-// ─── Formatting helpers ───────────────────────────────────────────────────────
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024)             return `${bytes}B`
