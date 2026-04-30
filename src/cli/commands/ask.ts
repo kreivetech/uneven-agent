@@ -1,14 +1,9 @@
-/**
- * Ask command
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
 import { Uneven } from '../../index.js'
-import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
 export async function askCommand(
@@ -21,31 +16,26 @@ export async function askCommand(
   try {
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
-    if (options.provider) config.brain.provider = options.provider as any
+    if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
     const uneven = new Uneven(config, root)
     await uneven.init()
 
-    let guardianLogPath = '.uneven/logs/guardian.md'
-    if (!path.isAbsolute(guardianLogPath)) {
-      guardianLogPath = path.resolve(root, guardianLogPath)
-    }
-    guardian = new ResourceGuardian(new Logger(guardianLogPath))
+    const logPath = path.resolve(root, '.uneven/logs/guardian.md')
+    guardian = new ResourceGuardian(new Logger(logPath))
 
-    // Start guardian with a callback to handle safety interrupts
     guardian.start((reason) => {
-      if (spinner.isSpinning) {
-        const isLocal = config.brain.provider === 'local'
-        spinner.warn(t.rust(`Safety interrupt: ${reason}`))
-        blank()
-        if (isLocal) {
-          console.log(t.dim('  Action stopped to prevent system freeze during local inference.'))
-        } else {
-          console.log(t.dim(`  System is under heavy external load (${config.brain.provider} mode).`))
-          console.log(t.dim('  Action stopped to keep your machine responsive.'))
-        }
-        blank()
+      if (!spinner.isSpinning) return
+      const isLocal = config.brain.provider === 'local'
+      spinner.warn(t.rust(`Safety interrupt: ${reason}`))
+      blank()
+      if (isLocal) {
+        console.log(t.dim('  Action stopped to prevent system freeze during local inference.'))
+      } else {
+        console.log(t.dim(`  System is under heavy external load (${config.brain.provider} mode).`))
+        console.log(t.dim('  Action stopped to keep your machine responsive.'))
       }
+      blank()
     })
 
     let streamingStarted = false
@@ -57,7 +47,6 @@ export async function askCommand(
         process.stdout.write(t.dim('  │  '))
         streamingStarted = true
       }
-      // Tokens flow inline; handle embedded newlines by repeating the border prefix
       const parts = token.split('\n')
       for (let i = 0; i < parts.length; i++) {
         if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
@@ -69,7 +58,7 @@ export async function askCommand(
       process.stdout.write('\n')
       console.log(t.dim('  └─ Done'))
     } else {
-      if (spinner.isSpinning) spinner.stop()
+      spinner.stop()
       blank()
       console.log(t.dim('  ┌─ Question'))
       console.log(t.dim('  │  ') + t.accent(question))
