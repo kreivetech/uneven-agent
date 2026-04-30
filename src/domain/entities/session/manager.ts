@@ -23,30 +23,19 @@ export class SessionManager {
   private queue: Promise<any> = Promise.resolve()
 
   constructor(projectRoot: string = process.cwd()) {
-    console.log('  [DEBUG] SessionManager root:', projectRoot);
     this.sessionPath = path.join(projectRoot, SESSION_FILE)
-    console.log('  [DEBUG] SessionManager path:', this.sessionPath);
     this.lockManager = new SessionLockManager(
       () => this.read(),
       (updates) => this.patch(updates)
     )
   }
 
-  /**
-   * Serializes a task to ensure atomic state updates.
-   */
   private async enqueue<T>(task: () => Promise<T>): Promise<T> {
     const next = this.queue.then(task)
     this.queue = next.catch(() => {}) // Prevent queue stall on error
     return next
   }
 
-  // ── Read / Write ────────────────────────────────────────────────────────────
-
-  /**
-   * Reads the current session. Still synchronous for simple read-only access
-   * but uses try/catch to handle corruption during reading.
-   */
   read(): UnevenSession | null {
     try {
       if (!fs.existsSync(this.sessionPath)) return null
@@ -57,21 +46,16 @@ export class SessionManager {
     }
   }
 
-  /**
-   * Asynchronous, atomic write using tmp-file and rename.
-   * Ensures that if the process dies mid-write, the original file is preserved.
-   */
   private async atomicWrite(session: UnevenSession): Promise<void> {
     const tmpPath = `${this.sessionPath}.tmp`
     try {
-      console.log('  [DEBUG] SessionManager writing to:', this.sessionPath);
       await fsp.mkdir(path.dirname(this.sessionPath), { recursive: true })
       await fsp.writeFile(tmpPath, JSON.stringify(session, null, 2), 'utf8')
       
       try {
         await fsp.rename(tmpPath, this.sessionPath)
-      } catch (err: any) {
-        if (err.code === 'EXDEV') {
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code === 'EXDEV') {
           // Cross-device link: rename fails across different mount points or /tmp
           await fsp.copyFile(tmpPath, this.sessionPath)
           await fsp.unlink(tmpPath)
@@ -80,15 +64,11 @@ export class SessionManager {
         }
       }
     } catch (error) {
-      // Cleanup tmp file if something failed
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
       throw error
     }
   }
 
-  /**
-   * Synchronous fallback for critical shutdown paths
-   */
   writeSync(session: UnevenSession): void {
     const tmpPath = `${this.sessionPath}.tmp`
     try {
@@ -109,8 +89,6 @@ export class SessionManager {
       return merged
     })
   }
-
-  // ── Lifecycle ───────────────────────────────────────────────────────────────
 
   async create(config: {
     mode?: 'development' | 'production'
@@ -156,8 +134,6 @@ export class SessionManager {
     }
   }
 
-  // ── Updates ─────────────────────────────────────────────────────────────────
-
   async markIndexed(opts: {
     dirs?: string[]; files?: string[]; urls?: string[]; dbConnected?: boolean
   }): Promise<void> {
@@ -200,8 +176,6 @@ export class SessionManager {
     await this.patch({ brain: { provider, model, ready: true } })
   }
 
-  // ── Pending Diffs ───────────────────────────────────────────────────────────
-
   async addPendingDiff(diff: PendingDiff): Promise<void> {
     await this.enqueue(async () => {
       const session = this.read() ?? this.defaultSession()
@@ -237,8 +211,6 @@ export class SessionManager {
     })
   }
 
-  // ── Write Lock (Delegated) ──────────────────────────────────────────────────
-
   async acquireLock(agentName: string): Promise<string> {
     return this.lockManager.acquireLock(agentName)
   }
@@ -254,8 +226,6 @@ export class SessionManager {
   async withLock<T>(agentName: string, fn: () => Promise<T>): Promise<T> {
     return this.lockManager.withLock(agentName, fn)
   }
-
-  // ── Helpers ─────────────────────────────────────────────────────────────────
 
   private defaultSession(): UnevenSession {
     return {
