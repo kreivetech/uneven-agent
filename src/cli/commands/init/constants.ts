@@ -21,7 +21,7 @@ export const EMBEDDING_FILES = [
 
 export const LOCAL_MODEL_CATALOG: LocalModelEntry[] = [
   {
-    id: 'maria-standard',
+    id: 'llama-3.2-1b-q8',
     label: 'Llama 3.2 1B Q8',
     ram: '~2.5 GB',
     storage: '~1.4 GB',

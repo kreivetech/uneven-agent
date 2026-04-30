@@ -1,7 +1,7 @@
 export function defaultModelFor(provider: string, localModelId?: string): string {
   if (provider === 'local' && localModelId) return localModelId
   const MAP: Record<string, string> = {
-    local:  'maria-standard',
+    local:  'llama-3.2-1b-q8',
     ollama: 'llama3.2',
     claude: 'claude-sonnet-4-6',
     openai: 'gpt-4o-mini',
