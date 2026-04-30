@@ -5,6 +5,90 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-04-30 · Clean Architecture Sweep: CLI Commands, Shell, Domain Entities & Services
+
+### Contexto
+Varredura sistemática de Clean Architecture cobrindo todos os arquivos de `src/cli/commands/`, `src/cli/shell/`, `src/cli/registry/`, `src/domain/entities/session/` e `src/domain/services/`. Padrões aplicados consistentemente: merge de imports duplicados do mesmo módulo, dynamic imports desnecessários → estáticos, `as any` → casts tipados, `while (true)` → `for (;;)`, `err: any` → `err: unknown`, remoção de docblocks óbvios e section separators, manutenção de comentários WHY não-óbvios.
+
+### Arquivos refatorados
+
+| Arquivo | Principais mudanças |
+|---|---|
+| `cli/commands/ask.ts` | Merge imports; `as any` → `as typeof config.brain.provider`; logPath simplificado |
+| `cli/commands/askf.ts` | Imports estáticos; `as any` removido; dead spinner block removido |
+| `cli/commands/chat.ts` | Merge imports; `as any` removido; logPath simplificado; `while(true)` → `for(;;)` |
+| `cli/commands/ci.ts` | Merge 3 imports; `err: unknown`; `findings: SecurityFinding[]`; `unevenDir` camelCase |
+| `cli/commands/diff.ts` | Docblocks removidos; 3 WHY comments mantidos |
+| `cli/commands/docs.ts` | Merge imports; `as any` removido; docblocks removidos |
+| `cli/commands/explain.ts` | Imports estáticos; `as any` removido; logPath simplificado |
+| `cli/commands/info.ts` | Merge imports; logPath simplificado |
+| `cli/commands/license.ts` | Docblock header removido |
+| `cli/commands/index.ts` | Merge imports; docblocks e section comments removidos |
+| `cli/commands/log.ts` | `findProjectRoot` estático; docblock removido |
+| `cli/commands/pentest.ts` | Merge 3+2 imports; `findings: ReviewedFinding[]` (corrigido `llmVerdict` inexistente em `SecurityFinding`); `for(;;)`; section comments removidos |
+| `cli/commands/remote-shell.ts` | `findProjectRoot` estático; docblock removido |
+| `cli/commands/reset.ts` | `loadConfig` não usado removido; docblock removido |
+| `cli/commands/restore.ts` | Docblock e section separators removidos |
+| `cli/commands/review.ts` | Merge imports; `findProjectRoot` estático; `as any` removido; logPath simplificado |
+| `cli/commands/scan.ts` | `findProjectRoot` estático; `unevenDir` camelCase; section comments removidos |
+| `cli/commands/shell.ts` | Docblocks de função removidos; section separators removidos; `while(true)` → `for(;;)` |
+| `cli/commands/start.ts` | Docblock e comentários óbvios removidos |
+| `cli/commands/test-cmd.ts` | Docblock removido |
+| `cli/commands/undo.ts` | Merge imports; docblock e section separators removidos |
+| `cli/commands/watch.ts` | Merge imports; `as any` removido; docblocks e section separators removidos |
+| `cli/registry/setup.ts` | `options: any` explícito removido |
+| `cli/shell/brain-classifier.ts` | Docblocks e section separators removidos; WHY comments mantidos |
+| `cli/shell/intent-classifier.ts` | Docblock e section separators removidos |
+| `cli/help.ts` | Texto em português traduzido para inglês |
+| `domain/entities/session/lock-manager.ts` | Comentário "New:" removido; typo em comentário corrigido |
+| `domain/entities/session/manager.ts` | **3 `[DEBUG]` console.logs removidos**; `err: unknown`; docblocks e section separators removidos |
+| `domain/entities/snapshot.ts` | Docblocks de método, section separators e field comments da interface removidos |
+| `domain/services/chunker.ts` | Docblocks de função e comentários óbvios removidos |
+| `domain/services/hardware-detector.ts` | Docblocks removidos; comentários de step numerados simplificados |
+| `domain/services/index-planner.ts` | Docblock header, section separators, JSDoc de interface removidos |
+
+### Achados notáveis
+
+- **`pentest.ts`**: `findings: SecurityFinding[]` filtrava `llmVerdict` que só existe em `ReviewedFinding` — tipo corrigido
+- **`session/manager.ts`**: 3 `console.log('[DEBUG]')` em código de produção — removidos
+- **`reset.ts`**: `loadConfig` importado e nunca usado — import removido
+- **`help.ts`**: linha de dica em português (`Dica: rode uneven-ai...`) — traduzida
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros (verificado após cada commit) |
+
+### Commits
+- `refactor(ask): merge imports, remove as-any cast, simplify guardian log path`
+- `refactor(askf): static imports, remove as-any cast, drop dead spinner block and comments`
+- `refactor(chat): static imports, remove as-any cast, simplify log path, for(;;) over while(true)`
+- `refactor(ci): merge imports, err unknown, type findings, rename unevenDir, drop section comments`
+- `refactor(diff,docs): remove docblocks, merge imports, remove as-any cast, drop section comments`
+- `refactor(explain): static imports, remove as-any cast, simplify guardian log path, drop docblocks`
+- `refactor(info,license,index): static imports, merge imports, simplify log path, drop section comments`
+- `refactor(log,pentest): static imports, type findings as ReviewedFinding, for(;;), drop section comments`
+- `refactor(remote-shell): static findProjectRoot, drop header docblock`
+- `refactor(reset,restore): remove unused loadConfig, drop docblocks and section comments`
+- `refactor(review): merge imports, static findProjectRoot, remove as any, simplify logPath, drop docblocks`
+- `refactor(scan): static findProjectRoot, unevenDir camelCase, drop section comments`
+- `refactor(shell): drop header/function docblocks, section separators, while(true) → for(;;)`
+- `refactor(start): drop header docblock and obvious inline comments`
+- `refactor(test-cmd,undo): drop docblocks, merge imports, remove section separators`
+- `refactor(watch): merge imports, remove as any, drop docblocks and section separators`
+- `refactor(registry/setup): remove explicit options: any on index action`
+- `refactor(brain-classifier): drop header/function docblocks, section separators`
+- `refactor(intent-classifier): drop header docblock and section separators`
+- `fix(help): translate tip line from Portuguese to English`
+- `refactor(lock-manager): remove task-ref comment, fix typo in signal-0 comment`
+- `refactor(session/manager): remove debug logs, err unknown, drop docblocks and section separators`
+- `refactor(snapshot): drop header/method docblocks, section separators, interface field comments`
+- `refactor(chunker): drop header/function docblocks and obvious inline comments`
+- `refactor(hardware-detector,index-planner): drop docblocks, section separators, obvious comments`
+
+---
+
 ## Sessão — 2026-04-29 · Clean Architecture Sweep: Engine, CLI & Orchestration
 
 ### Contexto
