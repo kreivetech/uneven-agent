@@ -8,9 +8,11 @@ import { HardwareDetector } from '../../../domain/index.js'
 import { 
   t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS 
 } from '../../theme.js'
-import { EMBEDDING_FILES, LLAMA_FILES } from './constants.js'
+import { EMBEDDING_FILES } from './constants.js'
 import { defaultModelFor, makeConfig } from './config-builder.js'
 import { downloadFile, swapToCudaBinary, fileExists } from './downloader.js'
+import { promptLocalModel } from './model-selector.js'
+import type { LocalModelEntry } from './types.js'
 
 export async function initCommand(): Promise<void> {
   const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
@@ -56,7 +58,7 @@ export async function initCommand(): Promise<void> {
   section('Which brain should power Uneven?')
   type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
   const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
-    { key: '1', id: 'local',  label: 'Maria',   note: `${chalk.green('Recommended:')} 100% Private and Sovereign` },
+    { key: '1', id: 'local',  label: 'Maria',   note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
     { key: '2', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
     { key: '3', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
     { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid alternative — requires API Key' },
@@ -80,10 +82,19 @@ export async function initCommand(): Promise<void> {
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
 
+  let selectedLocalModel: LocalModelEntry | undefined
+  if (provider === 'local') {
+    blank()
+    section('Choose your local model')
+    selectedLocalModel = await promptLocalModel()
+    blank()
+    ok(`Model set to ${t.bright(selectedLocalModel.label)}`)
+  }
+
   const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
-  
+
   if (!(await fileExists(newConfigPath))) {
-    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers))
+    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers, selectedLocalModel?.id))
     ok('uneven.config.ts created')
   } else {
     info('uneven.config.ts already exists — skipping creation')
@@ -92,7 +103,7 @@ export async function initCommand(): Promise<void> {
   await saveConfig({
     brain: {
       provider,
-      model: defaultModelFor(provider),
+      model: defaultModelFor(provider, selectedLocalModel?.id),
       temperature: 0.3,
       maxTokens: 2048,
       local: { threads: recommendedThreads, gpuLayers: recommendedGpuLayers, unloadTimeout: 10 },
@@ -126,11 +137,11 @@ export async function initCommand(): Promise<void> {
     await downloadFile(f.url, f.dest, path.basename(f.dest), version)
   }
 
-  if (provider === 'local') {
-    section('Maria Local Engine  (Llama 3.2 — ~1.4 GB)')
+  if (provider === 'local' && selectedLocalModel) {
+    section(`Maria Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
     info('Runs 100% on your machine, totally offline.')
     blank()
-    for (const f of LLAMA_FILES) {
+    for (const f of selectedLocalModel.files) {
       if (await fileExists(f.dest)) {
         info(`${path.basename(f.dest)} already present — skipping`)
         continue

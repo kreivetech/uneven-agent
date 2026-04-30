@@ -5,6 +5,65 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Plano — 2026-04-30 · Multi-Model Local Support (init model selector)
+
+### Contexto
+
+O `uneven init` hoje baixa exclusivamente o Llama 3.2 1B hardcoded em `LLAMA_FILES`. O objetivo é dar suporte a múltiplos modelos locais leves e open source, permitindo que o usuário escolha o modelo durante o `init` sem quebrar a lógica existente. A opção 1 (Maria) deixa de exibir o nome do modelo no menu e passa a apresentar um sub-menu de seleção após a escolha do provider.
+
+### Decisão de UX
+
+- Menu principal: opção 1 passa de `Maria — Llama 3.2 (~1.4 GB)` para `Maria — Local & Offline`  
+- Após selecionar a opção 1, exibe sub-menu: `Choose your local model [1-N]:`  
+- Default = Llama 3.2 1B (Enter mantém comportamento atual)  
+- As opções 2–5 (Gemini, Ollama, OpenAI, Claude) não mudam
+
+### Modelos suportados no catálogo
+
+| ID | Label | RAM | Armazenamento |
+|---|---|---|---|
+| `llama-3.2-1b` | Llama 3.2 1B Q8 *(default)* | ~2.5 GB | ~1.4 GB |
+| `qwen-2.5-1.5b` | Qwen 2.5 1.5B Q8 | ~3 GB | ~1.6 GB |
+| `deepseek-r1-1.5b` | DeepSeek-R1 Distill 1.5B Q8 | ~3 GB | ~1.6 GB |
+| `gemma-3-1b` | Gemma 3 1B Q8 | ~3.5 GB | ~1.1 GB |
+| `smollm2-1.7b` | SmolLM2 1.7B Q8 | ~3 GB | ~1.8 GB |
+| `phi-4-mini` | Phi-4 Mini 3.8B Q4 | ~3.8 GB | ~2.4 GB |
+| `qwen-2.5-3b` | Qwen 2.5 3B Q4 | ~3.5 GB | ~1.9 GB |
+
+### Etapas de implementação
+
+**Etapa 1 — `constants.ts`**  
+Substituir `LLAMA_FILES` por `LOCAL_MODEL_CATALOG: LocalModelEntry[]`. Cada entrada possui `id`, `label`, `ram`, `storage` e `files: { url, dest, size }[]`. Primeiro item do catálogo é o Llama 3.2 1B (default).
+
+**Etapa 2 — `config-builder.ts`**  
+Adicionar parâmetro `localModelId?: string` em `defaultModelFor`. Para `provider === 'local'`, retorna o `id` do modelo selecionado em vez de `'maria-standard'` fixo.
+
+**Etapa 3 — `command.ts`**  
+- Remover referência a `Llama` do label da opção 1  
+- Quando `provider === 'local'`, exibir sub-menu com os modelos do catálogo antes do download  
+- Passar o `id` do modelo selecionado para `saveConfig` e `makeConfig`  
+- Download itera `selectedModel.files` (em vez do `LLAMA_FILES` hardcoded)
+
+**Etapa 4 — Testes e validação**  
+`tsc --noEmit` + `npm test` após cada etapa.
+
+### Arquivos alterados
+
+| Arquivo | Natureza |
+|---|---|
+| `cli/commands/init/constants.ts` | Refactor + adição de catálogo |
+| `cli/commands/init/config-builder.ts` | Extensão do `defaultModelFor` |
+| `cli/commands/init/command.ts` | UX + lógica de seleção e download |
+
+### Status
+
+- [ ] Etapa 1 — constants.ts
+- [ ] Etapa 2 — config-builder.ts
+- [ ] Etapa 3 — command.ts
+- [ ] Etapa 4 — validação
+
+---
+
 ## Sessão — 2026-04-30 · Clean Architecture Sweep: CLI Commands, Shell, Domain Entities & Services
 
 ### Contexto
