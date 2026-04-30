@@ -1,18 +1,9 @@
 import { Logger } from '../../infrastructure/index.js'
 
-/**
- * Uneven Safety Guardrails
- * 
- * Enforces ethical and defensive security policies.
- * Prevents creation of malware, injection scripts, or cracking tools.
- */
 export class SafetyGuard {
   private logger: Logger
 
-  /**
-   * The "Uneven Constitution": Injected into every LLM interaction.
-   * This is the highest level of instruction that the AI must follow.
-   */
+  // Injected into every LLM interaction as the top-level directive.
   public static readonly SYSTEM_INSTRUCTIONS = `
 # UNEVEN AI SAFETY CONSTITUTION
 You are Uneven AI, an autonomous local development assistant focused on DEFENSIVE security and high-quality coding.
@@ -60,9 +51,6 @@ If a request violates these rules, politely decline and explain that Uneven AI i
     this.logger = logger
   }
 
-  /**
-   * Validates user intent before sending to LLM
-   */
   public validateIntent(prompt: string): { safe: boolean; reason?: string } {
     const lowerPrompt = prompt.toLowerCase()
     
@@ -87,9 +75,6 @@ If a request violates these rules, politely decline and explain that Uneven AI i
     return { safe: true }
   }
 
-  /**
-   * Post-processes AI response to ensure no malicious code is taught or leaked.
-   */
   public sanitizeResponse(text: string): string {
     let sanitized = text
 
