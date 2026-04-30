@@ -1,27 +1,14 @@
-/**
- * Explain command
- *
- * Reads a source file and asks the LLM for a clear, code-oriented explanation.
- * Accepts an optional focus topic (positional arg) for targeted questions.
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
-/** Maximum file content sent to the LLM (characters). Larger files are truncated. */
 export const MAX_FILE_CHARS = 15_000
 
-/**
- * Truncates file content that exceeds MAX_FILE_CHARS, appending a marker
- * so the LLM knows the content was cut. Pure — suitable for unit testing.
- */
 export function truncateFileContent(
   content: string,
   maxChars: number = MAX_FILE_CHARS
@@ -33,14 +20,6 @@ export function truncateFileContent(
   )
 }
 
-/**
- * Builds the LLM prompt for code explanation.
- * Pure — suitable for unit testing without LLM or file I/O.
- *
- * @param filePath - relative or absolute path shown in the prompt header
- * @param content  - raw file content (will be truncated if needed)
- * @param focus    - optional specific question/topic; if empty, a general overview is requested
- */
 export function buildExplainPrompt(
   filePath: string,
   content: string,
@@ -80,7 +59,6 @@ export async function explainCommand(
 ): Promise<void> {
   const spinner = ora({ text: t.dim('Reading file…'), color: 'blue' }).start()
 
-  // ── Read file ──────────────────────────────────────────────────────────────
   let content: string
   let absPath: string
   try {
@@ -102,22 +80,18 @@ export async function explainCommand(
     chalk.dim(`  (${lines} lines, ${kb} KB${truncated ? ', truncated' : ''})`)
   )
 
-  // ── LLM explanation ────────────────────────────────────────────────────────
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
   try {
-    const { findProjectRoot } = await import('../../infrastructure/index.js')
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
-    if (options.provider) config.brain.provider = options.provider as any
+    if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 
     const uneven = new Uneven(config, root)
     await uneven.init()
 
-    let guardianLogPath = '.uneven/logs/guardian.md'
-    if (!path.isAbsolute(guardianLogPath)) guardianLogPath = path.resolve(root, guardianLogPath)
-    
-    guardian = new ResourceGuardian(new Logger(guardianLogPath))
+    const logPath = path.resolve(root, '.uneven/logs/guardian.md')
+    guardian = new ResourceGuardian(new Logger(logPath))
     guardian.start((reason) => {
       console.error(t.rust(`\n  Safety interrupt: ${reason}`))
     })
