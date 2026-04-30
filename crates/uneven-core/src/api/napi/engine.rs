@@ -41,11 +41,18 @@ pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
 #[napi]
 pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
     tracing::info!("Initializing LLM engine from napi (provider={}, threads={})", provider, threads);
-    llm::init(&provider, threads).await
+
+    let model = if let Some(engine) = ENGINE.get() {
+        engine.get_config().await.brain.model
+    } else {
+        "llama-3.2-1b-q8".to_string()
+    };
+
+    llm::init(&provider, &model, threads).await
         .map_err(|e| Error::new(Status::GenericFailure, format!("LLM init failed: {}", e)))?;
     retrieval::init_store().await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Vector store init failed: {}", e)))?;
-    Ok(format!("LLM engine initialized (provider={})", provider))
+    Ok(format!("LLM engine initialized (provider={}, model={})", provider, model))
 }
 
 #[napi]
