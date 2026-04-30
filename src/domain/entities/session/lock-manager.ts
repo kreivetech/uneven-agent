@@ -24,7 +24,6 @@ export class SessionLockManager {
       const session = this.readFn()
       if (!session?.writeLock.active) break
 
-      // New: Check if the lock owner is still alive
       if (session.writeLock.pid && !this.isProcessAlive(session.writeLock.pid)) {
         await this.forceReleaseLock()
         break
@@ -119,7 +118,7 @@ export class SessionLockManager {
 
   private isProcessAlive(pid: number): boolean {
     try {
-      // Signal 0 is used to check if research process exists without killing it
+      // Signal 0 checks whether a process exists without killing it
       process.kill(pid, 0)
       return true
     } catch {
