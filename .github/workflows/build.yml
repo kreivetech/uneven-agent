@@ -84,6 +84,10 @@ jobs:
         shell: bash
         run: echo "CUDA_COMPUTE_CAP=80" >> $GITHUB_ENV
 
+      - name: Set up MSVC environment (nvcc host compiler on Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
