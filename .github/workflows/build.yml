@@ -88,6 +88,11 @@ jobs:
         if: matrix.cuda == true && runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Remove Git link.exe (shadows MSVC link.exe on Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        shell: pwsh
+        run: Remove-Item "C:\Program Files\Git\usr\bin\link.exe" -Force
+
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
