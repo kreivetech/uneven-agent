@@ -78,14 +78,21 @@ jobs:
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
 
-      - name: Set up CUDA toolkit
-        if: matrix.cuda == true
+      - name: Set up CUDA toolkit (Linux)
+        if: matrix.cuda == true && runner.os == 'Linux'
         uses: Jimver/cuda-toolkit@v0.2.21
-        id: cuda-toolkit
         with:
           cuda: '12.6.0'
           method: network
           sub-packages: '["nvcc", "libraries-dev"]'
+
+      - name: Set up CUDA toolkit (Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '12.6.0'
+          method: network
+          sub-packages: '["nvcc", "cudart"]'
 
       - name: Configure CUDA environment
         if: matrix.cuda == true
