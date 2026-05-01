@@ -5004,3 +5004,20 @@ Removido pre-check `Path::exists()` antes de `loader::try_load()`. O loader já 
 - [x] Intent classifier — fallback binário sem keywords, multilíngue
 - [x] Brain classifier — fast path para comandos explícitos
 - [x] Total: 60 Rust + 370 TS testes passando
+
+---
+
+## Sessão — 2026-05-01 · CUDA setup + limpeza de CI
+
+### CUDA
+
+- `CUDA_COMPUTE_CAP=80` adicionado ao step de CUDA no `release.yml` e `build.yml` — candle precisa dessa variável para compilar sem GPU física no runner; sem ela o build CUDA pode abortar ao tentar detectar compute capability via nvcc.
+- `copy-prebuild.cjs` atualizado com flag `--cuda` — binário CUDA agora vai para `prebuilds/linux-x64-cuda/` em vez de sobrescrever `linux-x64/`.
+- Scripts adicionados ao `package.json`: `build:cuda`, `build:rust:cuda`, `build:prebuild:cuda`.
+- `candle.rs` — embeddings agora usam `select_device()` (CUDA → Metal → CPU) e F16 em GPU, F32 em CPU. F16 tem suporte nativo em CUDA e Metal; CPU usa F32 para evitar emulação.
+- Mac ARM64 não precisou de mudanças: Metal compila sem toolkit externo e não tem conceito de compute capability em build time.
+
+### Limpeza
+
+- `azure-pipelines.yml` removido — GitHub Actions está disponível novamente, DevOps não será mais usado.
+- `test-project/` adicionado ao `.gitignore` — era artefato de sessões de teste local.

@@ -24,6 +24,7 @@ Thumbs.db
 .env
 .tmp
 *.tmp
+test-project/
 # Ensure binaries in prebuilds are tracked
 !prebuilds/**/*.node
 !prebuilds/index.js
