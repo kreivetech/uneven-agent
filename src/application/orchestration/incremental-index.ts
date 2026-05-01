@@ -73,6 +73,7 @@ export class IncrementalIndex {
     if (!record) return 'new'
 
     const currentHash = await this.hashFileAsync(abs)
+    if (!currentHash) return 'deleted'  // file disappeared between access and readFile
     return currentHash === record.hash ? 'unchanged' : 'modified'
   }
 

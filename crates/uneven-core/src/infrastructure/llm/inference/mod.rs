@@ -32,11 +32,6 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
         }
     }
 
-    let model_path = format!("./models/{model_name}.gguf");
-    if !std::path::Path::new(&model_path).exists() {
-        return Err(UnevenError::LlmError(format!("Model not found: {model_path}")));
-    }
-
     #[cfg(feature = "llm")]
     {
         match loader::try_load(model_name) {

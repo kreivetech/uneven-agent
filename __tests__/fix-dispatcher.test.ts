@@ -143,15 +143,37 @@ describe('FixDispatcher', () => {
       expect(runFixForErrorMock).toHaveBeenCalledTimes(1)
     })
 
-    it('skips when fileKey is already in activeFixes', async () => {
+    it('skips when proactive key is already in activeFixes (duplicate guard)', async () => {
       const ctx = makeCtx()
-      ctx.activeFixes.add('/busy.ts')
+      ctx.activeFixes.add('proactive:/busy.ts')
       const d = new FixDispatcher(ctx, makeFixEngine())
       d.dispatchProactiveFix('/busy.ts', false)
       jest.advanceTimersByTime(1600)
       await Promise.resolve()
       await Promise.resolve()
+      await Promise.resolve()
       expect(runFixForErrorMock).not.toHaveBeenCalled()
+    })
+
+    it('runs after a queued terminal fix on the same file completes (fileFixQueue serialization)', async () => {
+      const ctx = makeCtx()
+      const d = new FixDispatcher(ctx, makeFixEngine())
+
+      let resolveTerminal!: () => void
+      const terminalPromise = new Promise<void>(res => { resolveTerminal = res })
+      ctx.fileFixQueue.set('/serial.ts', terminalPromise)
+
+      d.dispatchProactiveFix('/serial.ts', false)
+      jest.advanceTimersByTime(1600)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(runFixForErrorMock).not.toHaveBeenCalled()
+
+      resolveTerminal()
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(runFixForErrorMock).toHaveBeenCalledTimes(1)
     })
 
     it('catches error from runFixForError and logs warn instead of unhandled rejection', async () => {

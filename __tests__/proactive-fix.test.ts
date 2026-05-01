@@ -39,38 +39,53 @@ describe('handleProactiveFix', () => {
     jest.useRealTimers()
   })
 
-  it('should debounce multiple changes to the same file', () => {
+  it('should debounce multiple changes to the same file', async () => {
     const filePath = '/path/to/file.ts'
-    
+
     handleProactiveFix(ctx, filePath, fixEngine, true)
     handleProactiveFix(ctx, filePath, fixEngine, true)
     handleProactiveFix(ctx, filePath, fixEngine, true)
 
     // Should only have one timer active
     expect(ctx.debounceTimers.size).toBe(1)
-    
-    jest.runAllTimers()
 
-    // Should have attempted to analyze once (FixDispatcher prefix)
+    jest.runAllTimers()
+    // The debug log fires inside the fileFixQueue .then() microtask
+    await Promise.resolve()
+    await Promise.resolve()
+
     expect(ctx.logger.debug).toHaveBeenCalledWith(
       expect.stringContaining(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}`)
     )
   })
 
-  it('should skip proactive scan if a terminal fix is already active for the file', () => {
+  it('should run proactive fix after a queued terminal fix on the same file', async () => {
     const filePath = '/path/to/file.ts'
-    
-    // Simulate an active terminal fix
-    ctx.activeFixes.add(filePath)
-    
+
+    // Simulate a terminal fix already in progress via fileFixQueue
+    let resolveTerminal!: () => void
+    const terminalPromise = new Promise<void>(res => { resolveTerminal = res })
+    ctx.fileFixQueue.set(filePath, terminalPromise)
+
     handleProactiveFix(ctx, filePath, fixEngine, true)
     jest.runAllTimers()
+    await Promise.resolve()
+    await Promise.resolve()
 
-    expect(ctx.logger.debug).toHaveBeenCalledWith(
-      expect.stringContaining('FixDispatcher: Skipping proactive scan')
+    // Proactive has not run yet — still waiting for the terminal fix
+    expect(ctx.logger.debug).not.toHaveBeenCalledWith(
+      expect.stringContaining('FixDispatcher: Proactive analysis')
     )
-    // Should NOT have started a proactive scan
-    expect(ctx.activeFixes.has(`proactive:${filePath}`)).toBe(false)
+
+    resolveTerminal()
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // Now proactive should have run (debug log fires before runFixForError I/O)
+    expect(ctx.logger.debug).toHaveBeenCalledWith(
+      expect.stringContaining(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}`)
+    )
   })
 
   it('should prevent concurrent proactive scans for the same file', () => {

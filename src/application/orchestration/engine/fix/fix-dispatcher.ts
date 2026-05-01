@@ -67,16 +67,16 @@ export class FixDispatcher {
     const existingTimer = this.ctx.debounceTimers.get(fixKey)
     if (existingTimer) clearTimeout(existingTimer)
 
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => {
       this.ctx.debounceTimers.delete(fixKey)
-      
-      if (this.ctx.activeFixes.has(fileKey)) {
-        this.ctx.logger.debug?.(`FixDispatcher: Skipping proactive scan for ${filePath} (active terminal fix).`)
-        return
-      }
 
-      this.ctx.activeFixes.add(fixKey)
-      try {
+      // Enqueue behind any running terminal fix for the same file so they
+      // never run concurrently and cannot produce conflicting writes.
+      const prev = this.ctx.fileFixQueue.get(fileKey) ?? Promise.resolve()
+      const next = prev.then(async () => {
+        if (this.ctx.activeFixes.has(fixKey)) return
+
+        this.ctx.activeFixes.add(fixKey)
         const virtualError: ParsedError = {
           type: 'proactive-scan',
           severity: 'info',
@@ -88,16 +88,22 @@ export class FixDispatcher {
           context: [],
           fullOutput: 'PROACTIVE_SCAN_TRIGGERED'
         }
-
         this.ctx.logger.debug?.(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}...`)
         try {
           await runFixForError(this.ctx, virtualError, fixKey, this.fixEngine, true)
         } catch (err) {
           this.ctx.logger.warn?.(`FixDispatcher: Error during proactive fix for ${path.basename(filePath)}: ${err}`)
+        } finally {
+          this.ctx.activeFixes.delete(fixKey)
         }
-      } finally {
-        this.ctx.activeFixes.delete(fixKey)
-      }
+      })
+
+      this.ctx.fileFixQueue.set(fileKey, next)
+      next.finally(() => {
+        if (this.ctx.fileFixQueue.get(fileKey) === next) {
+          this.ctx.fileFixQueue.delete(fileKey)
+        }
+      })
     }, 1500)
 
     this.ctx.debounceTimers.set(fixKey, timer)
