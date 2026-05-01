@@ -254,7 +254,13 @@ export class IncrementalIndex {
       .sort()
 
     if (paths.length === 0) return '(No files indexed in knowledge base)'
-    
+
+    // Cap the map so a large project cannot overflow the LLM context window.
+    const MAX_FILES = 800
+    if (paths.length > MAX_FILES) {
+      return paths.slice(0, MAX_FILES).join('\n') +
+        `\n... (${paths.length - MAX_FILES} more files — re-index or narrow dirs)`
+    }
     return paths.join('\n')
   }
 

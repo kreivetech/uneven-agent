@@ -67,11 +67,22 @@ export class ContextAssembler {
     const routerPrompt = ROUTER_PROMPT(filesMap, question)
     try {
       const result = await brain.infer(routerPrompt)
-      const match = result.match(/\[\s*".*?"\s*(?:,\s*".*?"\s*)*\]/)
-      if (match) return JSON.parse(match[0])
-      
+
+      // Use [\s\S] so the match works on both compact and pretty-printed arrays.
+      const jsonMatch = result.match(/\[[\s\S]*?\]/)
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0])
+          if (Array.isArray(parsed)) {
+            return (parsed as unknown[])
+              .filter((p): p is string => typeof p === 'string')
+              .slice(0, 5)
+          }
+        } catch { /* fall through to line-by-line */ }
+      }
+
       return result.split('\n')
-        .map(l => l.trim().replace(/^["']|["']$/g, ''))
+        .map(l => l.trim().replace(/^["']|["']$/g, '').replace(/[,;]+$/, ''))
         .filter(l => (l.includes('/') || l.includes('.')) && !l.includes(' '))
         .slice(0, 5)
     } catch (e) {
@@ -118,7 +129,9 @@ export class ContextAssembler {
     let absPath = path.resolve(this.ctx.projectRoot, relPath)
     if (fsSync.existsSync(absPath)) return absPath
 
-    const found = filesMap.split('\n').find(p => p.endsWith(relPath) || p.endsWith('/' + relPath))
+    // Use `=== relPath` for exact match and `'/' + relPath` as boundary guard so
+    // that searching "user.ts" does not accidentally match "power-user.ts".
+    const found = filesMap.split('\n').find(p => p === relPath || p.endsWith('/' + relPath))
     return found ? path.resolve(this.ctx.projectRoot, found) : null
   }
 }

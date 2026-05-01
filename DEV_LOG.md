@@ -5046,3 +5046,55 @@ Removido pre-check `Path::exists()` antes de `loader::try_load()`. O loader já 
 
 - `azure-pipelines.yml` removido — GitHub Actions está disponível novamente, DevOps não será mais usado.
 - `test-project/` adicionado ao `.gitignore` — era artefato de sessões de teste local.
+
+---
+
+## Sessão — 2026-05-01 · Bug sweep completo (TS + Rust) + hardening do mapeamento de arquivos
+
+### Contexto
+
+Auditoria criteriosa em três rodadas cobrindo infraestrutura TS, Rust, fluxos visíveis ao usuário e o sistema de mapeamento inteligente de arquivos. Objetivo: zero falsos positivos — apenas bugs com impacto real.
+
+### Rodada 1 — Infraestrutura TypeScript
+
+- `session/constants.ts` — `UNEVEN_VERSION` desatualizado (`1.1.0` → `1.2.0`)
+- `session/lock-manager.ts` — `setTimeout(async () => ...)` engolia exceções do `forceReleaseLock` silenciosamente; corrigido com `.catch()` explícito
+- `engine/watcher.ts` — `handleProactiveFix` chamado sem `try/catch`; erro derrubava o watcher inteiro
+- `orchestration/incremental-index.ts` — `markIndexed()` gravava hash vazio quando leitura do arquivo falhava; adicionado guard `if (!hash) return`
+- `remote-shell/server.ts` — sem limite de tamanho no body POST (vetor DoS); comparação de token Bearer com `===` vulnerável a timing attack; corrigido com `MAX_REQUEST_BODY = 64 KB` e `timingSafeEqual`
+
+### Rodada 1 — Rust
+
+- `napi/retrieval.rs` — `zip()` em cadeia truncava silenciosamente vetores de tamanhos diferentes; adicionada validação explícita de comprimento antes do zip
+- `knowledge/indexer.rs` — BFS seguia symlinks de diretório sem checagem → loop infinito com symlinks circulares; corrigido com `!file_type.is_symlink() && file_type.is_dir()`
+- `llm/inference/mod.rs` (RS-03) — `cpu_fallback()` chamava código bloqueante dentro de função async, travando o executor Tokio; migrado para `tokio::task::block_in_place`
+- `llm/inference/mod.rs` (RS-04) — TOCTOU em `load_model()`: check fora do lock, escrita dentro → corrida de dados; corrigido com double-checked locking usando `LLAMA mutex` como primitiva de serialização
+- `retrieval/hnsw.rs` — `.expect()` em `Lazy::new()` derrubava o processo Node.js inteiro em falha de init do índice usearch
+- `napi/engine.rs` — fallback hardcoded `"llama-3.2-1b-q8"` quando engine não inicializada; substituído por `Err` explícito
+
+### Rodada 2 — Fluxos visíveis ao usuário
+
+- `fix/apply.ts` — bloco `catch` tinha comentário "attempt rollback" mas **nenhum código de rollback**; `checkpoint` e `originalBranch` inacessíveis por escopo; variáveis içadas antes do `try` e rollback de emergência implementado
+- `fix/user-prompter.ts` — `Promise.race` com timeout deixava `rl.question()` pendente ao perder a corrida → rejeição não tratada (crash Node ≥ v15); corrigido com `.catch(() => 'S')` na promise da question
+- `fix/suggest.ts` — `error.line` usado como byte offset em `content.slice()` em vez de número de linha → janela de contexto completamente errada para o LLM; substituído por split de linhas com janela de ±40
+- `fix/suggest.ts` — `CONFIDENCE` retornado pelo LLM sem clamping; valores como `2.5` ou `-0.3` passavam direto; adicionado `Math.max(0, Math.min(1, confidence))` em `suggestGeneralLLMFix` e `suggestProactiveScan`
+- `context-assembler.ts` — sem limite de tamanho ao ler arquivo para contexto do LLM; adicionado cap de 8 000 chars com aviso de truncamento
+- `context-assembler.ts` — label desatualizado "MARIA AUDIT FINDING" → "SNATCHY AUDIT FINDING"
+- `cli/commands/shell.ts` — `removeAllListeners('SIGINT')` removia listeners globais sem restauração; corrigido com save/restore em todos os caminhos de saída (exit e EOF/Ctrl+D)
+- `cli/commands/init/command.ts` — mensagem de erro de escolha inválida dizia "Local LLM" em vez de "Snatchy"
+
+### Rodada 3 — Sistema de mapeamento inteligente de arquivos
+
+- `context-assembler.ts` — `resolvePath()`: `p.endsWith(relPath)` sem separador de caminho → `user.ts` casava falso positivo com `power-user.ts`; corrigido para `p === relPath || p.endsWith('/' + relPath)`
+- `context-assembler.ts` — `detectRelevantPaths()`: regex `/\[\s*".*?"\s*...\]/` não cruzava newlines → arrays JSON multi-linha do LLM nunca eram parseados; trocado por `[\s\S]*?` com `JSON.parse` próprio
+- `context-assembler.ts` — parser fallback não removia vírgula final → caminho `src/utils.ts,` nunca resolvia; adicionado `.replace(/[,;]+$/, '')`
+- `incremental-index.ts` — `getFilesMap()` sem limite superior de entradas → projetos grandes transbordavam o contexto do LLM; cap de 800 arquivos com aviso de truncamento
+
+### Testes
+
+- `__tests__/agent-autonomy.test.ts` — assertion atualizada de `"MARIA AUDIT FINDING"` → `"SNATCHY AUDIT FINDING"` para refletir o rename da rodada 2
+- **380/380 testes passando** (34 suites)
+
+### Outros
+
+- `CONTRIBUTING.md` removido — Uneven AI é produto proprietário, não open-source

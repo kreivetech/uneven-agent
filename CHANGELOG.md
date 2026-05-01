@@ -5,6 +5,28 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-05-01
+
+### Fixed
+
+- **Auto-fix rollback** — In certain error scenarios the engine would skip the rollback step, leaving partially applied changes on disk. Rollback is now reliably triggered on every failure path.
+- **Shell crash on fix confirmation timeout** — When the auto-fix confirmation prompt timed out, Node.js could throw an unhandled rejection and exit. The prompt now degrades gracefully.
+- **Fix engine context accuracy** — The code context sent to the AI for generating fixes was occasionally pulled from the wrong region of the file. The engine now uses an accurate line-based extraction window.
+- **AI confidence out of range** — The fix engine could accept confidence scores outside the valid 0–1 range, skewing fix prioritization. Scores are now clamped correctly.
+- **Knowledge Map file routing** — Files were occasionally matched incorrectly when two files share a similar suffix (e.g. `user.ts` and `power-user.ts`). Path boundary matching is now enforced.
+- **Knowledge Map multi-line response parsing** — When the AI returned a formatted (multi-line) file list, the parser silently dropped all entries. Both compact and formatted responses are now handled correctly.
+- **Knowledge Map path corruption** — A stray trailing comma in the fallback parser produced unresolvable paths, causing context retrieval to fail silently.
+- **Knowledge Map context overflow** — On large projects with many indexed files, the full file list could overflow the AI context window. The map is now capped at 800 entries with a clear truncation notice.
+- **Watcher stability** — An uncaught error during a proactive scan could bring down the file watcher. Errors are now isolated and logged without interrupting the watch loop.
+- **Index integrity** — A failed file read during indexing could record an empty hash, causing the file to be treated as unchanged on the next run. Affected files are now skipped until readable.
+- **Remote shell hardening** — Improved robustness of the built-in remote shell endpoint.
+- **Session lock reliability** — A lock-timeout error could be silently swallowed under concurrent load. Errors are now surfaced to the logger.
+- **Local model loader stability** — Under concurrent usage, the local model could be loaded more than once simultaneously. Loader now serializes concurrent requests correctly.
+- **Symlink loop protection** — Directory indexing could enter an infinite loop when the project contained circular symbolic links. Symlinked directories are now skipped during traversal.
+- **Large file context cap** — Files without a size cap could saturate the AI context window when used as reference material. Content is now capped at 8 000 characters with a truncation notice.
+
+---
+
 ## [1.2.0] - 2026-04-29
 
 ### Added
