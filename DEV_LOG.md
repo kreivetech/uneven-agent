@@ -5007,6 +5007,31 @@ Removido pre-check `Path::exists()` antes de `loader::try_load()`. O loader já 
 
 ---
 
+## Próxima release — v1.2.0
+
+**Tag planejada:** `v1.2.0`
+
+**Justificativa semver:** múltiplas novas features sem breaking changes → MINOR bump.
+
+### Destaques desde v1.1.9
+
+| Categoria | Mudança |
+|---|---|
+| feat | Seletor multi-modelo local (7 modelos offline no `init`) |
+| feat | CUDA habilitado no CI (`CUDA_COMPUTE_CAP=80`); GPU para embeddings |
+| perf | Embeddings em F16 em GPU (CUDA/Metal), F32 em CPU |
+| feat | SBOM enterprise CycloneDX 1.4 com VEX e auditoria de supply chain |
+| feat | Tabela de preços 2026 (GPT-5.x, Claude 4.x, Gemini 3.x) |
+| feat | Classificador de intent language-agnostic; fast path no brain-classifier |
+| ux  | Rename agente Maria → Snatchy |
+| ux  | Providers reordenados por preço no `init` |
+| fix | Race conditions críticas: fix-dispatcher, incremental-index, inference loader |
+| fix | Bug sweep Rust: Ordering::Acquire, OnceLock reset, float NaN comparison |
+| refactor | Clean architecture sweep: 40+ módulos modularizados |
+| chore | Azure DevOps removido; GitHub Actions como único CI |
+
+---
+
 ## Sessão — 2026-05-01 · CUDA setup + limpeza de CI
 
 ### CUDA
