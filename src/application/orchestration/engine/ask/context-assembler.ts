@@ -48,7 +48,9 @@ export class ContextAssembler {
       const absPath = this.resolvePath(relPath, filesMap)
       if (!absPath) return ''
 
-      const content = await fs.readFile(absPath, 'utf8')
+      const raw = await fs.readFile(absPath, 'utf8')
+      // Cap at 8 000 chars to avoid filling the entire LLM context window with one file.
+      const content = raw.length > 8_000 ? raw.slice(0, 8_000) + '\n// ... (truncated)' : raw
       let block = `**File: ${relPath}**\n\`\`\`\n${content}\n\`\`\`\n\n`
 
       if (audit) {
@@ -104,7 +106,7 @@ export class ContextAssembler {
     } as any)
 
     if (suggestion && suggestion.confidence > 0.6) {
-      return `**[MARIA AUDIT FINDING for ${path.basename(absPath)}]**\n` +
+      return `**[SNATCHY AUDIT FINDING for ${path.basename(absPath)}]**\n` +
              `ISSUE: ${suggestion.explanation}\n` +
              `PROPOSED_FIX: ${suggestion.suggestedFix}\n` +
              `CODE_CHANGE:\n${suggestion.afterCode}\n\n`

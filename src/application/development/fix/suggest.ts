@@ -68,12 +68,21 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
  * General LLM fix suggestion for any error type.
  */
 async function suggestGeneralLLMFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
-  const content = error.file !== 'unknown' 
-    ? await fs.readFile(error.file, 'utf-8').catch(() => '') 
+  const content = error.file !== 'unknown'
+    ? await fs.readFile(error.file, 'utf-8').catch(() => '')
     : ''
-  
+
+  // Build a window of ±40 lines around the error line (line-number based, not byte-offset).
+  const contextWindow = (() => {
+    if (!content || !error.line) return content.slice(0, 2000)
+    const lines = content.split('\n')
+    const start = Math.max(0, error.line - 40)
+    const end   = Math.min(lines.length, error.line + 40)
+    return lines.slice(start, end).join('\n')
+  })()
+
   const prompt = `You are an expert software engineer. Fix the following error.
-  
+
 ### ERROR:
 Type    : ${error.type}
 Code    : ${error.code}
@@ -82,7 +91,7 @@ File    : ${error.file}:${error.line}
 
 ### CONTEXT:
 \`\`\`
-${content.slice(Math.max(0, error.line - 1000), Math.min(content.length, error.line + 1000))}
+${contextWindow}
 \`\`\`
 
 ### INSTRUCTIONS:
@@ -108,7 +117,7 @@ CONFIDENCE: <number between 0.0 and 1.0>`
     suggestedFix,
     beforeCode: error.context.join('\n'),
     afterCode,
-    confidence: isNaN(confidence) ? 0.8 : confidence,
+    confidence: isNaN(confidence) ? 0.8 : Math.max(0, Math.min(1, confidence)),
   }
 }
 
@@ -160,9 +169,9 @@ CONFIDENCE: <number between 0.0 and 1.0>`
       error,
       explanation,
       suggestedFix,
-      beforeCode: '', 
+      beforeCode: '',
       afterCode,
-      confidence: isNaN(confidence) ? 0.7 : confidence,
+      confidence: isNaN(confidence) ? 0.7 : Math.max(0, Math.min(1, confidence)),
     }
   } catch (err) {
     ctx.logger.debug?.(`Proactive: LLM analysis failed: ${err}`)

@@ -16,17 +16,23 @@ export class UserPrompter {
 
     const rl = createInterface({ input: process.stdin, output: process.stdout })
 
+    let timeoutHandle: NodeJS.Timeout | undefined
     try {
       this.renderUI(suggestion)
 
       const answer = await Promise.race([
-        rl.question(chalk.cyan('  [A]pply fix / [S]kip > ')),
-        new Promise<string>(resolve => setTimeout(() => resolve('S'), this.PROMPT_TIMEOUT_MS)),
+        // Add .catch so that rl.close() in finally doesn't produce an unhandled
+        // rejection when the timeout wins and Node destroys the pending question.
+        rl.question(chalk.cyan('  [A]pply fix / [S]kip > ')).catch(() => 'S'),
+        new Promise<string>(resolve => {
+          timeoutHandle = setTimeout(() => resolve('S'), this.PROMPT_TIMEOUT_MS)
+        }),
       ])
 
       const ans = answer.trim().toUpperCase()
       return ['A', 'APPLY', 'Y', 'YES'].includes(ans)
     } finally {
+      clearTimeout(timeoutHandle)
       rl.close()
     }
   }

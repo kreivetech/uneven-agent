@@ -77,7 +77,7 @@ export async function initCommand(): Promise<void> {
 
   const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
   const provider = providerMap[choice] ?? 'local'
-  if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Local LLM`)
+  if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Snatchy (Local & Offline)`)
 
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)

@@ -44,6 +44,10 @@ export async function doApplyFix(
   }
   fixAttempts.set(problemKey, attempts + 1)
 
+  // Hoisted so the catch block can perform rollback if an error occurs after capture.
+  let checkpoint: any = null
+  let originalBranch: string | undefined
+
   try {
     logger.info(`Fix: Applying fix to ${filePath}`)
 
@@ -56,11 +60,12 @@ export async function doApplyFix(
     }
 
     // 3. Lifecycle Start: Prepare environment (e.g. Git branch)
-    const { fixBranch, originalBranch } = await checkpoints.prepare(fix.error.code || 'unknown')
+    const prepared = await checkpoints.prepare(fix.error.code || 'unknown')
+    const fixBranch = prepared.fixBranch
+    originalBranch  = prepared.originalBranch
     result.branch = fixBranch || null
 
     let lockId: string | null = null
-    let checkpoint: any = null
 
     try {
       if (lock) lockId = await lock.acquire('uneven-autofix')
@@ -142,7 +147,14 @@ export async function doApplyFix(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     logger.warn(`Fix: Engine error — ${msg}`)
-    // Attempt rollback if we have a checkpoint
+    if (checkpoint) {
+      try {
+        await checkpoints.rollback(checkpoint, filePath, originalBranch)
+        logger.info('Fix: Emergency rollback applied after unexpected error.')
+      } catch (rollbackErr) {
+        logger.warn(`Fix: Emergency rollback also failed: ${rollbackErr}`)
+      }
+    }
     return result
   }
 }
