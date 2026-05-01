@@ -12,8 +12,11 @@ import { spawn }         from 'child_process'
 import { readFileSync }  from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { timingSafeEqual } from 'crypto'
 import { classify, type BrainTurn } from '../../cli/shell/brain-classifier.js'
 import type { RemoteShellConfig }   from '../../../types/index.js'
+
+const MAX_REQUEST_BODY = 64 * 1024  // 64 KB
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg       = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
@@ -199,9 +202,16 @@ async function handle(
   secret: string | undefined,
 ): Promise<void> {
   // ─── Auth ──────────────────────────────────────────────────────────────────
-  if (secret && req.headers['authorization'] !== `Bearer ${secret}`) {
-    writeJson(res, 401, { error: 'Unauthorized' })
-    return
+  if (secret) {
+    const expected = `Bearer ${secret}`
+    const provided = req.headers['authorization'] ?? ''
+    const a = Buffer.from(expected)
+    const b = Buffer.from(provided.padEnd(expected.length))
+    const match = provided.length === expected.length && timingSafeEqual(a, b)
+    if (!match) {
+      writeJson(res, 401, { error: 'Unauthorized' })
+      return
+    }
   }
 
   // ─── Health ────────────────────────────────────────────────────────────────
@@ -215,7 +225,14 @@ async function handle(
     const sessionId = (req.headers['x-session-id'] as string | undefined) ?? 'default'
 
     let body = ''
-    for await (const chunk of req) body += chunk
+    for await (const chunk of req) {
+      body += chunk
+      if (body.length > MAX_REQUEST_BODY) {
+        writeJson(res, 413, { error: 'Request body too large' })
+        req.destroy()
+        return
+      }
+    }
 
     let text: string
     try {

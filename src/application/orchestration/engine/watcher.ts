@@ -67,7 +67,13 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     fileWatcher.on('change', (filePath: string) => {
       ctx.logger.info(`FileWatcher: change detected — ${filePath}`)
       ctx.emitEvent('file-changed', { path: filePath })
-      if (autoFix) handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
+      if (autoFix) {
+        try {
+          handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
+        } catch (err) {
+          ctx.logger.error(`[Watcher] Proactive fix dispatch error: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
     })
     fileWatcher.on('add', (filePath: string) => {
       ctx.logger.debug?.(`FileWatcher: new file — ${filePath}`)

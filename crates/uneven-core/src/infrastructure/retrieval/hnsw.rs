@@ -43,7 +43,18 @@ fn make_index() -> Result<Index, UnevenError> {
 }
 
 pub static STORE: Lazy<RwLock<HnswStore>> = Lazy::new(|| {
-    let index = make_index().expect("usearch index construction must not fail at startup");
+    let index = match make_index() {
+        Ok(idx) => idx,
+        Err(e) => {
+            tracing::error!("HNSW index construction failed at startup: {e}");
+            // Retry with bare-minimum options before giving up.
+            let mut opts = IndexOptions::default();
+            opts.dimensions   = DIMS;
+            opts.metric       = MetricKind::Cos;
+            opts.quantization = ScalarKind::F32;
+            Index::new(&opts).expect("fallback usearch Index::new also failed — cannot continue")
+        }
+    };
     RwLock::new(HnswStore {
         index: StdMutex::new(index),
         meta:  StoreMeta::default(),

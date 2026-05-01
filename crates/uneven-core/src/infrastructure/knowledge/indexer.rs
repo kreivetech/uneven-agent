@@ -70,7 +70,10 @@ impl KnowledgeIndexer {
                 })?;
                 
                 let path = entry.path();
-                if file_type.is_dir() {
+                // Use symlink_metadata so symlinks to directories are NOT followed,
+                // preventing infinite loops on circular symlink structures.
+                let is_real_dir = !file_type.is_symlink() && file_type.is_dir();
+                if is_real_dir {
                     queue.push_back(path);
                 } else if file_type.is_file() && loader.is_supported(&path) {
                     if let Some(path_str) = path.to_str() {

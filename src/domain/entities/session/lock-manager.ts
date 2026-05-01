@@ -67,9 +67,13 @@ export class SessionLockManager {
       throw new Error('Could not acquire Uneven write lock — another agent won the race.')
     }
 
-    this.lockTimeoutHandle = setTimeout(async () => {
+    this.lockTimeoutHandle = setTimeout(() => {
       this.lockTimeoutHandle = null
-      await this.forceReleaseLock()
+      this.forceReleaseLock().catch(err => {
+        // Timeout-based emergency release — log and continue; stale-lock detector
+        // will clean up on the next acquire() if this fails.
+        console.error(`[SessionLockManager] timeout release failed: ${err}`)
+      })
     }, LOCK_TIMEOUT_MS)
 
     return lockId

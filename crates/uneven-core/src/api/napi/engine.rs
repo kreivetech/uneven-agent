@@ -45,7 +45,10 @@ pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
     let model = if let Some(engine) = ENGINE.get() {
         engine.get_config().await.brain.model
     } else {
-        "llama-3.2-1b-q8".to_string()
+        return Err(Error::new(
+            Status::GenericFailure,
+            "init_llm_engine: engine not initialized — call init_engine first",
+        ));
     };
 
     llm::init(&provider, &model, threads).await

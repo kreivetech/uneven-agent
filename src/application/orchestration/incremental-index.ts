@@ -137,6 +137,7 @@ export class IncrementalIndex {
     }
 
     const hash = await this.hashFileAsync(abs)
+    if (!hash) return  // file disappeared or became unreadable — skip to avoid empty-hash record
 
     this.state.files[abs] = {
       path: abs,

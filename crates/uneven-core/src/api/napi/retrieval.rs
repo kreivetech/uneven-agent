@@ -38,6 +38,15 @@ pub async fn store_documents_batch(
 ) -> Result<()> {
     let n = doc_ids.len();
     if n == 0 { return Ok(()); }
+    if doc_paths.len() != n || doc_contents.len() != n || doc_types.len() != n || embeddings.len() != n {
+        return Err(Error::new(
+            Status::InvalidArg,
+            format!(
+                "store_documents_batch: mismatched vector lengths (ids={}, paths={}, contents={}, types={}, embeddings={})",
+                n, doc_paths.len(), doc_contents.len(), doc_types.len(), embeddings.len()
+            ),
+        ));
+    }
     let docs: Vec<(retrieval::StoredDocument, Vec<f32>)> = doc_ids
         .into_iter()
         .zip(doc_paths)
