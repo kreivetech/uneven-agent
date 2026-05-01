@@ -17,8 +17,24 @@ pub struct BertState {
 }
 
 #[cfg(feature = "llm")]
+fn select_device() -> Device {
+    #[cfg(feature = "cuda")]
+    if let Ok(d) = Device::new_cuda(0) {
+        tracing::info!("Embeddings: selected CUDA device 0");
+        return d;
+    }
+    #[cfg(feature = "metal")]
+    if let Ok(d) = Device::new_metal(0) {
+        tracing::info!("Embeddings: selected Metal device 0");
+        return d;
+    }
+    tracing::info!("Embeddings: selected CPU");
+    Device::Cpu
+}
+
+#[cfg(feature = "llm")]
 pub fn try_load(model_path: &str, tokenizer_path: &str, config_path: &str) -> anyhow::Result<BertState> {
-    let device = Device::Cpu;
+    let device = select_device();
     let tokenizer = Tokenizer::from_file(tokenizer_path)
         .map_err(|e| anyhow::anyhow!("Tokenizer load failed: {e}"))?;
 

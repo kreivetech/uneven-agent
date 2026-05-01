@@ -89,6 +89,7 @@ jobs:
             echo "CUDA not found in /usr/local — attempting apt install"
             sudo apt-get install -y cuda-toolkit-12-3 || sudo apt-get install -y nvidia-cuda-toolkit
           fi
+          echo "CUDA_COMPUTE_CAP=80" >> $GITHUB_ENV
 
       - name: Set up CUDA toolkit (Windows)
         if: matrix.cuda == true && runner.os == 'Windows'
