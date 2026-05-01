@@ -92,7 +92,6 @@ jobs:
         with:
           cuda: '12.6.0'
           method: network
-          sub-packages: '["nvcc", "cudart"]'
 
       - name: Configure CUDA environment
         if: matrix.cuda == true
