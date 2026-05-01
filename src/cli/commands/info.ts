@@ -16,8 +16,12 @@ export async function infoAction() {
 
   process.stdout.write(chalk.white('  Hardware Scan  : ') + chalk.dim('Scanning...'))
   const gpu = await detector.detectGPU()
-  process.stdout.clearLine(0)
-  process.stdout.cursorTo(0)
+  if (process.stdout.isTTY) {
+    process.stdout.clearLine(0)
+    process.stdout.cursorTo(0)
+  } else {
+    process.stdout.write('\n')
+  }
 
   if (gpu.detected) {
     console.log(`${chalk.white('  GPU Detected   :')} ${chalk.hex('#FFD700')(gpu.name)}`)

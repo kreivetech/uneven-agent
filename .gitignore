@@ -18,6 +18,7 @@ snapshots/
 # OS
 .DS_Store
 Thumbs.db
+.claude
 
 # Misc
 .env

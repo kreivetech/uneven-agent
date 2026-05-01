@@ -4936,3 +4936,71 @@ Módulos prioritários sem cobertura ou com cobertura fraca:
   - `llm/embeddings/mod.rs`: +9 testes (hash_embed dim/determinism/diversity/normalization, normalize_l2 zero/unit, is_real_model_loaded, generate_embedding empty/dim)
   - `knowledge/indexer.rs`: +5 testes (empty dir, unsupported ext, disk_size accuracy, on_doc error propagation, nonexistent dir)
   - Total: 60 Rust + 369 TS testes passando
+
+---
+
+## Sessão — 2026-05-01 · Race conditions + Intent Classifier redesign
+
+### Contexto
+
+Continuação da varredura de bugs: aplicação das 3 race conditions pendentes + refactor completo do classificador de intenções do shell interativo.
+
+---
+
+### Correções aplicadas
+
+#### TS-BUG-2 (revisitado) — `fix-dispatcher.ts` — serialização proactive vs terminal
+
+`dispatchProactiveFix` usava `activeFixes.has(fileKey)` onde `fileKey` era o path simples, mas fixes terminais registram chave `file:line`. Guard nunca disparava. Além disso, proactive bypassava `fileFixQueue` completamente — podia sobrescrever um fix terminal em andamento.
+
+Correção: proactive agora encadeia via `fileFixQueue.get(fileKey)` com `prev.then(async () => { ... })`, usando chave `proactive:<file>` em `activeFixes`. Os testes foram reescritos para cobrir o novo comportamento de serialização.
+
+#### RS-RACE-1 — `llm/inference/mod.rs` — TOCTOU no load de modelo
+
+Removido pre-check `Path::exists()` antes de `loader::try_load()`. O loader já trata ENOENT internamente com mensagem clara — a janela de race foi eliminada removendo as 3 linhas de verificação antecipada.
+
+#### TS-INFO — `src/cli/commands/info.ts:19` — clearLine em non-TTY
+
+`process.stdout.clearLine(0)` não existe quando stdout é pipe/redirect — crash com `clearLine is not a function`. Corrigido com guard `isTTY`.
+
+---
+
+### Refactor — Intent Classifier (shell interativo)
+
+**Problema:** `classifyIntent` usava listas de keywords em PT/EN para detectar comandos (`crie`, `faça`, `create`, `make`, etc.). Qualquer idioma ou variação fora da lista ia para `unknown`, e a própria função era usada como fallback global — limitava a cobertura de qualquer lingua.
+
+**Solução em duas camadas:**
+
+1. `intent-classifier.ts` — fallback binário sem keywords:
+   - Comandos explícitos (exit/help/log/undo/index/scan/watch/review/docs/explain) tratados por exact match
+   - Todo o resto: `looksLikeQuestion()` (termina com `?` ou começa com interrogativa EN/PT/ES) → `ask`; caso contrário → `askf`
+   - Nenhuma lista de keywords para imperativos — qualquer frase cai em `askf` naturalmente
+
+2. `brain-classifier.ts` — fast path + LLM só para ambíguos:
+   - `classify()` agora roda `classifyIntent` primeiro; se retornar comando explícito (≠ ask/askf), retorna imediato **sem chamada LLM**
+   - Só input ambíguo (ask vs askf) vai para `classifyWithBrain` — LLM decide com contexto do histórico
+   - Se LLM indisponível (provider local/sem config), usa heurística do `classifyIntent` como fallback
+
+**Resultado:** comandos explícitos nunca geram chamada LLM (latência zero), input ambíguo é resolvido pela LLM com precisão em qualquer idioma.
+
+---
+
+### Testes atualizados
+
+- `__tests__/intent-classifier.test.ts` — reescrito completamente (37 testes):
+  - Removido bloco `unknown` (não existe mais)
+  - Adicionado bloco `askf fallback` com 8 casos: EN/PT imperativo, gibberish
+  - Adicionado casos `ask` multilíngue (como/o que/qual)
+- `__tests__/fix-dispatcher.test.ts` — 2 testes substituídos:
+  - `skips when proactive key in activeFixes (duplicate guard)` — valida chave `proactive:<file>`
+  - `runs after queued terminal fix completes (fileFixQueue serialization)` — valida encadeamento via Promise
+- `__tests__/proactive-fix.test.ts` — 2 testes adaptados ao novo comportamento de microtask
+
+### Status
+
+- [x] RS-RACE-1 — TOCTOU em model load corrigido
+- [x] TS-BUG-2 (revisitado) — serialização proactive/terminal via fileFixQueue
+- [x] TS-INFO — clearLine guard para non-TTY
+- [x] Intent classifier — fallback binário sem keywords, multilíngue
+- [x] Brain classifier — fast path para comandos explícitos
+- [x] Total: 60 Rust + 370 TS testes passando

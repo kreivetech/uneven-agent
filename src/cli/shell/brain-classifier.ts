@@ -141,7 +141,16 @@ export async function classify(
   input:   string,
   history: BrainTurn[],
 ): Promise<BrainClassification> {
+  // Fast path: explicit commands are unambiguous — no LLM call needed.
+  const quick = classifyIntent(input)
+  if (quick.action !== 'ask' && quick.action !== 'askf') {
+    return { intent: quick, message: '' }
+  }
+
+  // Ambiguous input: let the LLM decide ask vs askf with full context.
   const brain = await classifyWithBrain(input, history)
   if (brain) return brain
-  return { intent: classifyIntent(input), message: '' }
+
+  // Brain unavailable: heuristic fallback.
+  return { intent: quick, message: '' }
 }
