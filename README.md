@@ -3,20 +3,19 @@
 ![npm version](https://img.shields.io/npm/v/uneven-ai)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![node](https://img.shields.io/node/v/uneven-ai)
-![typescript](https://img.shields.io/badge/TypeScript-ready-blue)
 
 > **Autonomous local development agent for Node.js.**
 >
-> Runs on your machine. Meets **Maria**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
+> Runs on your machine. Meets **Snatchy**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
 >
-> Use your own API key or run 100% offline with **Maria** (Standard or Pro). No telemetry. No cloud lock-in.
+> Use your own API key or run 100% offline with **Snatchy**. No telemetry. No cloud lock-in.
 
 ---
 
 ## Features
 
-- **💬 Maria Shell** — Run `uneven-ai` to talk with **Maria**, your local senior agent. She understands your intent and dispatches commands automatically.
-- **🧠 Local Sovereignty** — Powered by **Maria**, our built-in offline brain. Choose between **Maria Standard** (Llama 3.2 — fast & light) or **Maria Pro** (Llama 4 Scout — high performance).
+- **💬 Snatchy Shell** — Run `uneven-ai` to talk with **Snatchy**, your local senior agent. She understands your intent in any language and dispatches commands automatically.
+- **🧠 Local Sovereignty** — Powered by **Snatchy**, our built-in offline brain. Runs entirely on your machine — no API key, no cloud, no data leaving your environment.
 - **⚡ Selective Knowledge Retrieval** — New **Knowledge Map Strategy** for massive projects. The AI identifies relevant files from a compact project map before reading content, reducing token costs by up to 90% and eliminating "context noise".
 - **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.1.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
@@ -75,13 +74,13 @@ Requirements vary depending on the **brain provider** you choose.
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
 | OS | Linux, macOS, Windows 11 | |
 
-### Local brain (LLaMA — no API, no cloud)
+### Local brain (Snatchy — no API, no cloud)
 
 | Item | Minimum | Recommended |
 |---|---|---|
 | Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
-| Disk | 200 MB (embeddings) | 2 GB+ (local LLM) |
+| Disk | 200 MB (embeddings) | 2 GB+ (local model) |
 | OS | Linux, macOS, Windows 11 | Linux / macOS |
 
 ---
@@ -142,7 +141,7 @@ uneven-ai ci
 
 `uneven-ai init` walks you through selecting a provider and downloading required models:
 
-- **Maria (Local)** — Downloads an optimized offline model. Detects GPU automatically. Choose **Maria Standard** (Llama 3.2) for speed or **Maria Pro** (Llama 4) for advanced reasoning.
+- **Snatchy (Local)** — Downloads an optimized offline model. Detects your hardware automatically and installs the accelerated binary. Just run `init` and Snatchy handles the rest.
 - **Ollama** — Connects to your existing Ollama infrastructure.
 - **Cloud providers** — Requires environment API keys:
   ```bash
@@ -158,7 +157,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.1.9
+  ◈  Uneven AI  v1.2.0
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)
@@ -204,8 +203,8 @@ import { UnevenConfig } from 'uneven-ai'
 
 const config: UnevenConfig = {
   brain: {
-    provider: 'local',          // 'local' (Maria) | 'openai' | 'claude' | 'gemini' | 'ollama'
-    model: 'maria-standard',    // 'maria-standard' (Llama 3.2) | 'maria-pro' (Llama 4)
+    provider: 'local',          // 'local' (Snatchy) | 'ollama' | 'gemini' | 'openai' | 'claude'
+    model: '',                  // set automatically by 'uneven-ai init'
     apiKey: process.env.AI_KEY, // cloud providers only
     temperature: 0.3,
     maxTokens: 2048,
@@ -373,7 +372,7 @@ uneven-ai ci --github               # Write GitHub Actions step summary
 uneven-ai ci --output ./ci-out.json # Custom output path
 ```
 
-Pipeline steps: TypeScript typecheck → malware scan → test suite. Exit code 0 = pass.
+Pipeline steps: type check → malware scan → test suite. Exit code 0 = pass.
 
 ---
 
@@ -383,7 +382,7 @@ Pipeline steps: TypeScript typecheck → malware scan → test suite. Exit code 
 import { Uneven } from 'uneven-ai'
 
 const ai = new Uneven({
-  brain: { provider: 'local', model: 'llama-3.2-1b-q8' },
+  brain: { provider: 'local' },  // model set by 'uneven-ai init'
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'npm run dev', autoFix: true },
 })
@@ -553,7 +552,7 @@ New to Uneven AI? Follow the step-by-step guide to verify each feature works cor
 
 ---
 
-**© 2025 KR Riley Soluções. All rights reserved.**
+**© 2026 KR Riley Soluções. All rights reserved.**
 
 Uneven AI is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil.
 
