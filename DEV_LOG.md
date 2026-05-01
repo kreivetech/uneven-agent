@@ -4825,3 +4825,107 @@ Reversão da lógica destrutiva de limpeza no comando `init` para evitar conflit
 | `fix` | `init` | Restauração de setup não-destrutivo e seguro |
 | `feat` | `release` | Hotfix v1.1.5 |
 
+
+---
+
+## Plano — 2026-04-30 · Bug Sweep + Aggressive Test Coverage
+
+### Contexto
+
+Varredura completa de TypeScript e Rust via análise estática automatizada. Cobertura atual: ~26% TS (33 test files, 57 módulos sem cobertura) e ~20% Rust (8/41 arquivos). Encontrados bugs críticos de lógica, race conditions, atomic ordering incorreto, e ausência de backoff em loops de retry.
+
+---
+
+### Etapa 1 — Correção de bugs críticos
+
+#### TS-BUG-1 — `engine/error-handler.ts:46` — Condição lógica invertida (HIGH)
+```ts
+// Atual — requer AMBOS false (permite fix rodar após stop):
+if (!ctx.running && !ctx.initialized)
+
+// Correto — pula se QUALQUER um for false:
+if (!ctx.running || !ctx.initialized)
+```
+
+#### TS-BUG-2 — `engine/fix/fix-dispatcher.ts:70-97` — async sem await (HIGH)
+`runFixForError()` é chamado dentro de `setTimeout` sem `await`. Erros async ficam sem handler.
+
+#### TS-BUG-3 — `infrastructure/adapters/bridge.ts:261` — JSON parse sem type guard (HIGH)
+`safeParseNativeJson()` não valida que `parsed` é objeto antes de acessar campos. Crash silencioso se Rust retornar JSON malformado.
+
+#### TS-BUG-4 — `domain/entities/session/manager.ts:191` — null dereference (MEDIUM)
+`pendingDiffs.find()` pode retornar `undefined`; acesso a `.status` sem guard logo na linha seguinte.
+
+#### TS-BUG-5 — `infrastructure/io/process-watcher.ts:128` — erro engolido (MEDIUM)
+`.catch(() => {})` descarta falha do logger — erro completamente perdido.
+
+#### TS-BUG-6 — `infrastructure/utils/process-lock.ts:109` — signal handler sem await (MEDIUM)
+SIGINT/SIGTERM chama `release()` sem await — lock file não é liberado antes do exit.
+
+#### RS-BUG-1 — `llm/embeddings/mod.rs:37-42` — OnceLock não resetado em falha (HIGH)
+`MODEL_INIT_DONE` é setado `true` mesmo quando o load de modelos falha. Qualquer chamada subsequente a `init_embeddings()` retorna `Ok(())` sem tentar carregar — impossível fazer retry.
+
+#### RS-BUG-2 — `llm/inference/engine.rs:119` — Ordering::Relaxed incorreto (HIGH)
+`cancelled.load(Ordering::Relaxed)` no loop de geração não garante visibilidade entre threads. Deve ser `Ordering::Acquire` para garantir que a escrita de outra thread seja visível.
+
+#### RS-BUG-3 — `retrieval/hnsw.rs:80,117,149` — lock poison sem log (MEDIUM)
+`unwrap_or_else(|e| e.into_inner())` em múltiplos lugares sem `tracing::warn` — estado corrompido propagado silenciosamente.
+
+#### RS-BUG-4 — `retrieval/hashmap.rs:113` — comparação float por bits (MEDIUM)
+`score.to_bits() > worst.0.0` — comparação bit-a-bit de `f32` é incorreta para NaN e `-0.0`. Se embedding contém NaN, resultado do ranking é indefinido.
+
+#### RS-RACE-1 — `llm/inference/mod.rs:27-58` — TOCTOU em model load (MEDIUM)
+`Path::exists()` seguido de `loader::try_load()` — arquivo pode ser deletado entre as duas operações. Deve tratar `ENOENT` no loader diretamente.
+
+---
+
+### Etapa 2 — Novos testes agressivos TypeScript
+
+Módulos prioritários sem cobertura ou com cobertura fraca:
+
+| Módulo | Cenários a cobrir |
+|---|---|
+| `engine/error-handler.ts` | Fix após stop(), condição `\|\|`, máximo de retries, LLM timeout |
+| `adapters/bridge.ts` | JSON malformado, campos ausentes, timeout, batch embed vazio |
+| `domain/entities/session/manager.ts` | patch() concorrente, find() sem resultado, queue overflow |
+| `orchestration/incremental-index.ts` | diff() com arquivo deletado durante Promise.all, hash collision |
+| `infrastructure/io/process-watcher.ts` | restart storm, backoff exponencial, SIGTERM sem await |
+| `domain/entities/session/lock-manager.ts` | TOCTOU acquireLock, polling sem deadlock |
+| `infrastructure/utils/process-lock.ts` | stale lock cleanup, EEXIST recovery |
+
+---
+
+### Etapa 3 — Novos testes agressivos Rust
+
+| Módulo | Cenários a cobrir |
+|---|---|
+| `llm/embeddings/mod.rs` | init failure não bloqueia retry, read_bert() com lock envenenado |
+| `llm/inference/engine.rs` | interrupt via INTERRUPT flag, prompt truncation, EOS token |
+| `retrieval/hashmap.rs` | NaN em embedding, cosine_sim identidade e ortogonalidade, flush atomicidade |
+| `retrieval/hnsw.rs` | migração JSON→HNSW, lock poison recovery com log |
+| `knowledge/indexer.rs` | cálculo correto de disk_size, árvore profunda, filtro de extensão |
+| `llm/inference/mod.rs` | idempotência de load_model, TOCTOU tratado no loader |
+
+---
+
+### Arquivos a modificar — Etapa 1
+
+| Arquivo | Bug |
+|---|---|
+| `src/application/orchestration/engine/error-handler.ts` | TS-BUG-1 |
+| `src/application/orchestration/engine/fix/fix-dispatcher.ts` | TS-BUG-2 |
+| `src/infrastructure/adapters/bridge.ts` | TS-BUG-3 |
+| `src/domain/entities/session/manager.ts` | TS-BUG-4 |
+| `src/infrastructure/io/process-watcher.ts` | TS-BUG-5 |
+| `src/infrastructure/utils/process-lock.ts` | TS-BUG-6 |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | RS-BUG-1 |
+| `crates/uneven-core/src/infrastructure/llm/inference/engine.rs` | RS-BUG-2 |
+| `crates/uneven-core/src/infrastructure/retrieval/hnsw.rs` | RS-BUG-3 |
+| `crates/uneven-core/src/infrastructure/retrieval/hashmap.rs` | RS-BUG-4 |
+| `crates/uneven-core/src/infrastructure/llm/inference/mod.rs` | RS-RACE-1 |
+
+### Status
+
+- [ ] Etapa 1 — Bug fixes críticos (TS + Rust)
+- [ ] Etapa 2 — Novos testes agressivos TypeScript
+- [ ] Etapa 3 — Novos testes agressivos Rust

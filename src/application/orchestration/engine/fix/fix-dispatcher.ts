@@ -90,7 +90,11 @@ export class FixDispatcher {
         }
 
         this.ctx.logger.debug?.(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}...`)
-        await runFixForError(this.ctx, virtualError, fixKey, this.fixEngine, true)
+        try {
+          await runFixForError(this.ctx, virtualError, fixKey, this.fixEngine, true)
+        } catch (err) {
+          this.ctx.logger.warn?.(`FixDispatcher: Error during proactive fix for ${path.basename(filePath)}: ${err}`)
+        }
       } finally {
         this.ctx.activeFixes.delete(fixKey)
       }

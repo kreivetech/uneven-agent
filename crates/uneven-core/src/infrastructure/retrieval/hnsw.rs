@@ -22,6 +22,13 @@ pub struct HnswStore {
     pub meta:  StoreMeta,
 }
 
+fn lock_index(store: &HnswStore) -> std::sync::MutexGuard<'_, Index> {
+    store.index.lock().unwrap_or_else(|e| {
+        tracing::warn!("Retrieval: HNSW index lock poisoned — recovering");
+        e.into_inner()
+    })
+}
+
 const DIMS: usize = 384;
 
 fn make_index() -> Result<Index, UnevenError> {
@@ -77,7 +84,7 @@ pub async fn init() -> Result<(), UnevenError> {
             if let Ok(legacy) = serde_json::from_str::<Legacy>(&json) {
                 let n = legacy.documents.len();
                 {
-                    let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut idx = lock_index(store);
                     *idx = make_index()?;
                     idx.reserve(n.max(1024))
                         .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
@@ -114,7 +121,7 @@ pub async fn init() -> Result<(), UnevenError> {
             if let Ok(old) = bincode::deserialize::<BincodeStore>(&bytes) {
                 let n = old.embeddings.len();
                 {
-                    let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut idx = lock_index(store);
                     *idx = make_index()?;
                     idx.reserve(n.max(1024))
                         .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
@@ -146,7 +153,7 @@ pub async fn add(docs: Vec<(StoredDocument, Vec<f32>)>) -> Result<(), UnevenErro
     if docs.is_empty() { return Ok(()); }
     let mut store = STORE.write().await;
     {
-        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        let mut idx = lock_index(store);
         let needed = store.meta.next_key as usize + docs.len();
         idx.reserve(needed)
             .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
@@ -188,7 +195,7 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
     }
 
     let results = {
-        let idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        let idx = lock_index(store);
         idx.search(&query, top_k)
             .map_err(|e| UnevenError::RetrievalError(format!("HNSW search: {e}")))?
     };
@@ -213,7 +220,7 @@ pub async fn clear() -> Result<(), UnevenError> {
     let mut store = STORE.write().await;
     store.meta = StoreMeta::default();
     {
-        let mut idx = store.index.lock().unwrap_or_else(|e| e.into_inner());
+        let mut idx = lock_index(store);
         *idx = make_index()?;
     }
     for p in [STORE_USEARCH, STORE_USEARCH_TMP, STORE_META_BIN, STORE_JSON, STORE_BIN] {
@@ -225,7 +232,7 @@ pub async fn clear() -> Result<(), UnevenError> {
 pub async fn stats() -> (usize, usize) {
     let s = STORE.read().await;
     let n = s.meta.documents.len();
-    let indexed = s.index.lock().unwrap_or_else(|e| e.into_inner()).size();
+    let indexed = lock_index(s).size();
     (n, indexed)
 }
 
@@ -242,7 +249,7 @@ async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
         .map_err(|e| UnevenError::RetrievalError(format!("usearch load: {e}")))?;
 
     store.meta = meta;
-    *store.index.lock().unwrap_or_else(|e| e.into_inner()) = new_index;
+    *lock_index(store) = new_index;
     Ok(n)
 }
 
@@ -250,7 +257,7 @@ async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
     let usearch_path = get_store_path(STORE_USEARCH);
     let usearch_tmp  = get_store_path(STORE_USEARCH_TMP);
     
-    store.index.lock().unwrap_or_else(|e| e.into_inner())
+    lock_index(store)
         .save(&usearch_tmp)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch save tmp: {e}")))?;
     tokio::fs::rename(&usearch_tmp, &usearch_path).await

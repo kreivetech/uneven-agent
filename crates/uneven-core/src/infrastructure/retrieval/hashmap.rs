@@ -96,11 +96,12 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
         return Ok(RetrievalResult { documents: vec![], scores: vec![] });
     }
 
-    // O(n log k) min-heap
-    #[derive(Eq, PartialEq)]
-    struct Entry(u32, String);
+    // O(n log k) min-heap keyed by f32::total_cmp — safe for NaN and -0.0
+    #[derive(PartialEq)]
+    struct Entry(f32, String);
+    impl Eq for Entry {}
     impl Ord for Entry {
-        fn cmp(&self, o: &Self) -> std::cmp::Ordering { self.0.cmp(&o.0) }
+        fn cmp(&self, o: &Self) -> std::cmp::Ordering { self.0.total_cmp(&o.0) }
     }
     impl PartialOrd for Entry {
         fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) }
@@ -111,11 +112,11 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
 
     for (id, emb) in &store.embeddings {
         let score = cosine_sim(&query, emb).max(0.0);
-        let entry = std::cmp::Reverse(Entry(score.to_bits(), id.clone()));
+        let entry = std::cmp::Reverse(Entry(score, id.clone()));
         if heap.len() < top_k {
             heap.push(entry);
         } else if let Some(worst) = heap.peek() {
-            if score.to_bits() > worst.0.0 {
+            if score.total_cmp(&worst.0.0) == std::cmp::Ordering::Greater {
                 heap.pop();
                 heap.push(entry);
             }
@@ -123,14 +124,14 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
     }
 
     let mut top: Vec<Entry> = heap.into_iter().map(|r| r.0).collect();
-    top.sort_unstable_by_key(|b| std::cmp::Reverse(b.0));
+    top.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
 
     let mut documents = Vec::with_capacity(top.len());
     let mut scores    = Vec::with_capacity(top.len());
-    for Entry(bits, id) in top {
+    for Entry(score, id) in top {
         if let Some(doc) = store.documents.get(&id) {
             documents.push(doc.content.clone());
-            scores.push(f32::from_bits(bits));
+            scores.push(score);
         }
     }
     Ok(RetrievalResult { documents, scores })

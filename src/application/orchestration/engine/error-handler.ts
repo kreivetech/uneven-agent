@@ -43,7 +43,7 @@ export async function runFixForError(
   fixEngine: FixEngine,
   confirmBeforeFix: boolean,
 ): Promise<void> {
-  if (!ctx.running && !ctx.initialized) {
+  if (!ctx.running || !ctx.initialized) {
     ctx.logger.debug?.(`FixEngine: Inactive — discarding fix for ${fixKey}`)
     return
   }
@@ -55,7 +55,7 @@ export async function runFixForError(
   const suggestion = await fixEngine.suggestFix(error)
 
   // Safety check: verify if engine was stopped during inference
-  if (!ctx.running && !ctx.initialized) {
+  if (!ctx.running || !ctx.initialized) {
     ctx.logger.debug?.(`FixEngine: Stopped during inference — discarding suggestion for ${fixKey}`)
     return
   }

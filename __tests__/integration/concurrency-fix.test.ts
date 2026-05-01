@@ -101,6 +101,7 @@ describe('Integration: Concurrency & Logic Preservation', () => {
     engine.logger = new Logger(path.join(helper.workspace, '.uneven/logs/main.md'))
     
     await engine.init()
+    ;(engine as any).running = true
     const fixEngine = new FixEngine(engine.logger, helper.workspace, { retrieveForError: jest.fn(async () => ({ hasRelevantDocs: true, avgScore: 0.9, chunks: [{content: 'fix', source: 'kb', score: 0.9}], sources: ['kb'] })) } as any)
 
     // 2. Simulate 2 concurrent errors on DIFFERENT files

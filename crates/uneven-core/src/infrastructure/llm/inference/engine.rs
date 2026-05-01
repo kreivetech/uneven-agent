@@ -116,7 +116,7 @@ pub fn generate_streaming(
             if full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
                 let piece = full[prev_text_len..].to_string();
                 prev_text_len = full.len();
-                if !piece.is_empty() && !cancelled.load(Ordering::Relaxed) {
+                if !piece.is_empty() && !cancelled.load(Ordering::Acquire) {
                     on_token(piece);
                 }
             }

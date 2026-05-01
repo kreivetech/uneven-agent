@@ -341,6 +341,7 @@ describe('Uneven Engine', () => {
         applyFix:   jest.fn(async () => ({ applied: true, revertedDueToFailure: false })),
       }
       ;(engine as any).running = true
+      ;(engine as any).initialized = true
     })
 
     it('returns immediately without calling suggestFix if engine is stopped', async () => {

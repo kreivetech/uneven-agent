@@ -35,6 +35,13 @@ fn write_bert() -> std::sync::RwLockWriteGuard<'static, Option<candle::BertState
 }
 
 pub async fn init_embeddings() -> Result<(), UnevenError> {
+    // Skip entirely if BERT is already loaded — handles re-init calls cleanly.
+    #[cfg(feature = "llm")]
+    if read_bert().is_some() {
+        return Ok(());
+    }
+
+    // Gate concurrent inits; reset on failure so retry is possible after model download.
     if MODEL_INIT_DONE
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -52,14 +59,22 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
             tracing::info!("Embeddings: loading Candle BERT");
             match candle::try_load(MODEL_PATH, TOKENIZER_PATH, CONFIG_PATH) {
                 Ok(state) => {
-                    let mut guard = write_bert();
-                    *guard = Some(state);
+                    *write_bert() = Some(state);
                     tracing::info!("Embeddings: BERT model loaded");
                 }
-                Err(e) => tracing::warn!("Embeddings: BERT load failed — using fallback ({e})"),
+                Err(e) => {
+                    MODEL_INIT_DONE.store(false, Ordering::Release);
+                    tracing::warn!("Embeddings: BERT load failed — using fallback ({e})");
+                }
             }
+        } else {
+            // Files not yet downloaded; reset so next init call retries after download.
+            MODEL_INIT_DONE.store(false, Ordering::Release);
         }
     }
+    #[cfg(not(feature = "llm"))]
+    MODEL_INIT_DONE.store(false, Ordering::Release);
+
     Ok(())
 }
 
