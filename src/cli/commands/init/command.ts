@@ -58,11 +58,11 @@ export async function initCommand(): Promise<void> {
   section('Which brain should power Uneven?')
   type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
   const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
-    { key: '1', id: 'local',  label: 'Maria',   note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
-    { key: '2', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
-    { key: '3', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
-    { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid alternative — requires API Key' },
-    { key: '5', id: 'claude', label: 'Claude',  note: 'High cost — requires API Key' },
+    { key: '1', id: 'local',  label: 'Snatchy', note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
+    { key: '2', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
+    { key: '3', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cheapest cloud:')} Google AI — API Key required` },
+    { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid cloud — requires API Key' },
+    { key: '5', id: 'claude', label: 'Claude',  note: 'Premium cloud — requires API Key' },
   ]
   providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
   blank()
@@ -138,7 +138,7 @@ export async function initCommand(): Promise<void> {
   }
 
   if (provider === 'local' && selectedLocalModel) {
-    section(`Maria Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
+    section(`Snatchy Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
     info('Runs 100% on your machine, totally offline.')
     blank()
     for (const f of selectedLocalModel.files) {

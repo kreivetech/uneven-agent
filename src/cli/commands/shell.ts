@@ -222,7 +222,7 @@ function printShellHelp(): void {
 function printWelcome(brain: string): void {
   const W = 52
   const line1 = `◈  U N E V E N   A I   v${pkg.version}`
-  const line2 = `Agent: Maria (Senior Engineer)`
+  const line2 = `Agent: Snatchy (Senior Engineer)`
   const line3 = `Brain: ${brain}`
   
   console.log('')

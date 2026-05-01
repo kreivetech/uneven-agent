@@ -475,11 +475,11 @@ const LOCAL_MODEL_LABELS: Record<string, string> = {
   'qwen-2.5-3b-q4':         'Qwen 2.5 3B Q4',
 }
 
-// Examples: "Claude (claude-sonnet-4-6) — API", "Maria (Llama 3.2 1B Q8) — offline"
+// Examples: "Claude (claude-sonnet-4-6) — API", "Snatchy (Llama 3.2 1B Q8) — offline"
 export function brainLabel(provider: string, model: string): string {
   if (provider === 'local') {
     const modelLabel = LOCAL_MODEL_LABELS[model] ?? model
-    return `Maria (${modelLabel}) — offline`
+    return `Snatchy (${modelLabel}) — offline`
   }
   const providerLabel = provider.charAt(0).toUpperCase() + provider.slice(1)
   return `${providerLabel} (${model}) — API`

@@ -20,7 +20,7 @@ ${question}
 `.trim()
 
 export const SYSTEM_INSTRUCTIONS_HEADER = `
-You are Uneven AI (Maria), a senior software engineer assistant.
+You are Uneven AI (Snatchy), a senior software engineer assistant.
 Base your answers on the provided project context and conversation history.
 Be precise, technical, and helpful.
 `.trim()
