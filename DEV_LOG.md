@@ -4926,6 +4926,13 @@ Módulos prioritários sem cobertura ou com cobertura fraca:
 
 ### Status
 
-- [ ] Etapa 1 — Bug fixes críticos (TS + Rust)
-- [ ] Etapa 2 — Novos testes agressivos TypeScript
-- [ ] Etapa 3 — Novos testes agressivos Rust
+- [x] Etapa 1 — Bug fixes críticos (TS + Rust)
+- [x] Etapa 2 — Novos testes agressivos TypeScript
+  - `__tests__/engine.test.ts`: +3 casos (`initialized=false` guard, `confidence=0.5` boundary, `suggestFix` throws)
+  - `__tests__/fix-dispatcher.test.ts`: 13 novos casos (loop protection, dedup, activeFixes lifecycle, debounce, error handling)
+- [x] Etapa 3 — Novos testes agressivos Rust
+  - `retrieval/utils.rs`: +6 testes (cosine_sim identity/orthogonal/zero/mismatch, assemble_context empty/format)
+  - `retrieval/hashmap.rs`: +5 testes (empty store, empty query, empty embedding skip, score ordering, top-k limit)
+  - `llm/embeddings/mod.rs`: +9 testes (hash_embed dim/determinism/diversity/normalization, normalize_l2 zero/unit, is_real_model_loaded, generate_embedding empty/dim)
+  - `knowledge/indexer.rs`: +5 testes (empty dir, unsupported ext, disk_size accuracy, on_doc error propagation, nonexistent dir)
+  - Total: 60 Rust + 369 TS testes passando

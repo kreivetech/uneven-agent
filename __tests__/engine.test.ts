@@ -457,5 +457,27 @@ describe('Uneven Engine', () => {
         expect(events).toHaveLength(0)
       })
     })
+
+    // ── guard edge cases ──────────────────────────────────────────────────────
+
+    it('returns immediately if initialized = false even when running = true', async () => {
+      ;(engine as any).initialized = false
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      expect(mockFixEngine.suggestFix).not.toHaveBeenCalled()
+    })
+
+    it('applies fix when confidence is exactly 0.5 (boundary — < 0.5 rejected, = 0.5 allowed)', async () => {
+      ;(engine as any).session.read.mockReturnValue({ autoFix: true })
+      mockFixEngine.suggestFix.mockResolvedValue(makeSuggestion(0.5))
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      expect(mockFixEngine.applyFix).toHaveBeenCalledTimes(1)
+    })
+
+    it('propagates rejection when suggestFix throws', async () => {
+      mockFixEngine.suggestFix.mockRejectedValue(new Error('inference crash'))
+      await expect(
+        runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      ).rejects.toThrow('inference crash')
+    })
   })
 })

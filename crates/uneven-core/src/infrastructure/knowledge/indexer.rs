@@ -149,4 +149,90 @@ mod tests {
         let result = indexer.index_directory("../outside", |_| Ok(())).await;
         assert!(result.is_err());
     }
+
+    #[tokio::test]
+    async fn test_empty_directory_returns_zero_stats() -> Result<(), UnevenError> {
+        let test_dir = "test_knowledge_empty";
+        let _ = fs::remove_dir_all(test_dir);
+        fs::create_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        let indexer = KnowledgeIndexer::new();
+        let stats = indexer.index_directory(test_dir, |_| Ok(())).await?;
+
+        assert_eq!(stats.total_documents, 0);
+        assert_eq!(stats.disk_size, 0);
+
+        fs::remove_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_unsupported_extension_not_indexed() -> Result<(), UnevenError> {
+        let test_dir = "test_knowledge_unsupported";
+        let _ = fs::remove_dir_all(test_dir);
+        fs::create_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        // .xyz is not in the supported extensions list
+        fs::write(format!("{test_dir}/data.xyz"), "should be ignored")
+            .map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        // .ts is supported
+        fs::write(format!("{test_dir}/code.ts"), "const x = 1;")
+            .map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        let indexer = KnowledgeIndexer::new();
+        let mut count = 0;
+        let stats = indexer.index_directory(test_dir, |_| { count += 1; Ok(()) }).await?;
+
+        assert_eq!(count, 1, "only the .ts file should be indexed");
+        assert_eq!(stats.total_documents, 1);
+
+        fs::remove_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_disk_size_matches_content_length() -> Result<(), UnevenError> {
+        let test_dir = "test_knowledge_disksize";
+        let _ = fs::remove_dir_all(test_dir);
+        fs::create_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        let content = "export const answer = 42;";
+        fs::write(format!("{test_dir}/answer.ts"), content)
+            .map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        let indexer = KnowledgeIndexer::new();
+        let stats = indexer.index_directory(test_dir, |_| Ok(())).await?;
+
+        assert_eq!(stats.disk_size, content.len() as u64);
+
+        fs::remove_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_on_doc_error_propagates() -> Result<(), UnevenError> {
+        let test_dir = "test_knowledge_onerror";
+        let _ = fs::remove_dir_all(test_dir);
+        fs::create_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        fs::write(format!("{test_dir}/file.ts"), "const x = 1;")
+            .map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+
+        let indexer = KnowledgeIndexer::new();
+        let result = indexer.index_directory(test_dir, |_| {
+            Err(UnevenError::KnowledgeError("injected error".to_string()))
+        }).await;
+
+        assert!(result.is_err(), "on_doc error should propagate");
+
+        fs::remove_dir_all(test_dir).map_err(|e| UnevenError::KnowledgeError(e.to_string()))?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_non_existent_directory_returns_error() {
+        let indexer = KnowledgeIndexer::new();
+        let result = indexer.index_directory("/tmp/does_not_exist_uneven_test_xyz", |_| Ok(())).await;
+        assert!(result.is_err());
+    }
 }

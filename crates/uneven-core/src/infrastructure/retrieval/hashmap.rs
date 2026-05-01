@@ -152,6 +152,84 @@ pub async fn stats() -> (usize, usize) {
     (s.documents.len(), s.embeddings.len())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::types::StoredDocument;
+
+    fn make_doc(id: &str, content: &str) -> StoredDocument {
+        StoredDocument {
+            id: id.to_string(),
+            path: id.to_string(),
+            content: content.to_string(),
+            doc_type: "test".to_string(),
+        }
+    }
+
+    fn unit(dim: usize, idx: usize, scale: f32) -> Vec<f32> {
+        let mut v = vec![0.0f32; dim];
+        v[idx] = scale;
+        v
+    }
+
+    #[tokio::test]
+    async fn search_empty_store_returns_empty() {
+        clear().await.unwrap();
+        let result = search(unit(4, 0, 1.0), 5).await.unwrap();
+        assert!(result.documents.is_empty());
+        assert!(result.scores.is_empty());
+    }
+
+    #[tokio::test]
+    async fn search_empty_query_returns_error() {
+        clear().await.unwrap();
+        let err = search(vec![], 5).await.unwrap_err();
+        assert!(matches!(err, UnevenError::RetrievalError(_)));
+    }
+
+    #[tokio::test]
+    async fn add_empty_embedding_skipped() {
+        clear().await.unwrap();
+        let doc = make_doc("doc-empty", "content");
+        add(vec![(doc, vec![])]).await.unwrap();
+        let (docs, embs) = stats().await;
+        assert_eq!(docs, 0);
+        assert_eq!(embs, 0);
+    }
+
+    #[tokio::test]
+    async fn search_returns_results_in_descending_score_order() {
+        clear().await.unwrap();
+        // Three orthogonal unit vectors. Query aligned with idx=2 → doc-c is best.
+        let doc_a = make_doc("doc-a", "alpha");
+        let doc_b = make_doc("doc-b", "beta");
+        let doc_c = make_doc("doc-c", "gamma");
+        add(vec![
+            (doc_a, unit(4, 0, 1.0)),
+            (doc_b, unit(4, 1, 1.0)),
+            (doc_c, unit(4, 2, 1.0)),
+        ]).await.unwrap();
+
+        let results = search(unit(4, 2, 1.0), 3).await.unwrap();
+        assert_eq!(results.documents.len(), 3);
+        assert!(results.scores[0] >= results.scores[1]);
+        assert!(results.scores[1] >= results.scores[2]);
+        assert_eq!(results.documents[0], "gamma");
+    }
+
+    #[tokio::test]
+    async fn search_top_k_limits_results() {
+        clear().await.unwrap();
+        for i in 0..10usize {
+            let mut emb = vec![0.0f32; 16];
+            emb[i % 16] = 1.0;
+            add(vec![(make_doc(&format!("d{i}"), &format!("doc{i}")), emb)]).await.unwrap();
+        }
+        let results = search(unit(16, 0, 1.0), 3).await.unwrap();
+        assert!(results.documents.len() <= 3);
+    }
+}
+
 async fn write_binary(store: &VectorStoreState) -> Result<(), UnevenError> {
     let bytes = bincode::serialize(store)
         .map_err(|e| UnevenError::RetrievalError(format!("Bincode serialize: {e}")))?;

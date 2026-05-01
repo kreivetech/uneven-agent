@@ -119,3 +119,73 @@ pub fn is_real_model_loaded() -> bool {
     #[cfg(not(feature = "llm"))]
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::fallback::{hash_embed, normalize_l2, EMBEDDING_DIM};
+
+    #[test]
+    fn hash_embed_returns_correct_dimension() {
+        let emb = hash_embed("hello world");
+        assert_eq!(emb.len(), EMBEDDING_DIM);
+    }
+
+    #[test]
+    fn hash_embed_is_deterministic() {
+        let a = hash_embed("same input");
+        let b = hash_embed("same input");
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn hash_embed_different_inputs_produce_different_outputs() {
+        let a = hash_embed("input A");
+        let b = hash_embed("input B");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn hash_embed_output_is_unit_normalized() {
+        let emb = hash_embed("normalize me");
+        let norm: f32 = emb.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 1e-5, "norm was {norm}");
+    }
+
+    #[test]
+    fn normalize_l2_zero_vector_returns_error() {
+        let mut v = vec![0.0f32; 8];
+        let result = normalize_l2(&mut v);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn normalize_l2_unit_vector_unchanged() {
+        let mut v = vec![1.0f32, 0.0, 0.0];
+        normalize_l2(&mut v).unwrap();
+        assert!((v[0] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn is_real_model_loaded_false_without_llm_feature() {
+        // Without the llm feature compiled in, BERT is never loaded.
+        #[cfg(not(feature = "llm"))]
+        assert!(!is_real_model_loaded());
+        // With the llm feature, the model is only loaded after a successful init;
+        // in a unit-test environment no model files exist so we still expect false.
+        #[cfg(feature = "llm")]
+        assert!(!is_real_model_loaded());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn generate_embedding_empty_text_returns_error() {
+        let result = generate_embedding("").await;
+        assert!(result.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn generate_embedding_non_empty_returns_correct_dim() {
+        let result = generate_embedding("hello").await.unwrap();
+        assert_eq!(result.len(), EMBEDDING_DIM);
+    }
+}
