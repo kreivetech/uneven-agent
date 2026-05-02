@@ -5,6 +5,227 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Plano — 2026-05-02 · Architect Mode: dual-brain project generation
+
+### Visão geral
+
+Feature planejada de geração de projetos completos usando a LLM local como
+orquestradora e uma API de nuvem como geradora de código de forma anônima e
+isolada por arquivo. A LLM local **nunca delega o contexto completo** — ela
+arquiteta o blueprint, fatia o trabalho, e chama a API de forma mascarada
+para cada arquivo individualmente.
+
+---
+
+### Problema que resolve
+
+A LLM local tem boa capacidade de raciocínio e arquitetura mas velocidade de
+geração limitada para projetos grandes. As APIs de nuvem têm velocidade e
+qualidade de geração excelentes mas custam tokens e expõem o contexto. O
+Architect Mode combina os pontos fortes de ambos sem os trade-offs de nenhum:
+a LLM local dirige, a API executa de forma cega.
+
+---
+
+### Contrato de privacidade (invariante central)
+
+- A API de nuvem **nunca** recebe o nome do projeto, a intenção geral, a
+  estrutura completa, ou contexto de chamadas anteriores.
+- Cada chamada à API é uma **conversa nova** (sem `history`, sem `system`
+  com metadados do projeto).
+- O prompt enviado à API descreve apenas **o arquivo atual** em termos
+  genéricos (ex: "Write a TypeScript module that exports a JWT validation
+  function. Input: token string. Output: decoded payload or null.").
+- A LLM local constrói esses prompts mascarados — a API não sabe que está
+  gerando parte de um projeto maior.
+
+---
+
+### Extensão de configuração
+
+`BrainConfig` ganha uma chave opcional `architect`, ativa **somente** quando
+`brain.provider === 'local'`. Formato espelha um `BrainConfig` de nuvem.
+
+```typescript
+// types/index.d.ts
+export interface ArchitectBrainConfig {
+  provider: 'openai' | 'claude' | 'gemini' | 'ollama'
+  model: string
+  apiKey?: string
+  maxTokens?: number
+}
+
+export interface BrainConfig {
+  provider: 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
+  model: string
+  // ... campos existentes
+  architect?: ArchitectBrainConfig  // só lido quando provider === 'local'
+}
+```
+
+`validateConfig` deve silenciar `architect` quando `provider !== 'local'`.
+O `parseConfigTs` precisa ler a nova chave aninhada.
+
+---
+
+### Novos componentes
+
+#### 1. `ArchitectMemory` — contexto isolado de projeto
+
+Arquivo: `.uneven/architect/{slug}.json`
+
+```json
+{
+  "project": "my-saas-app",
+  "outputDir": "/home/user/projects/my-saas-app",
+  "stack": "Next.js 14 + Prisma + Tailwind",
+  "blueprint": [
+    { "path": "src/app/page.tsx",        "description": "...", "status": "done" },
+    { "path": "src/lib/db.ts",           "description": "...", "status": "pending" },
+    { "path": "src/app/api/auth/route.ts","description": "...", "status": "pending" }
+  ],
+  "createdAt": "2026-05-02T...",
+  "completedAt": null
+}
+```
+
+Separado da knowledge base principal — não contamina o índice do projeto que
+usa o Uneven como ferramenta. Cada projeto arquitetado tem seu próprio arquivo.
+
+#### 2. `ProjectArchitect` — orquestrador principal
+
+Responsabilidades:
+1. Receber descrição em linguagem natural do usuário
+2. Chamar LLM local para gerar o blueprint (lista de arquivos + descrição de cada um)
+3. Salvar blueprint em `ArchitectMemory`
+4. Para cada arquivo `pending`:
+   a. LLM local constrói prompt mascarado (sem revelar contexto global)
+   b. Chama `ExternalProviders.infer()` com `history: []` e `system` genérico
+   c. Escreve arquivo no `outputDir`
+   d. Marca arquivo como `done` no `ArchitectMemory`
+5. LLM local verifica coesão entre arquivos gerados (imports, tipos)
+6. Reporta progresso em tempo real via `onToken` ou notificações de shell
+
+#### 3. `MaskedApiCaller` — wrapper sobre `ExternalProviders`
+
+Garante o invariante de privacidade em nível de código, não de convenção:
+
+```typescript
+async function maskedInfer(
+  prompt: string,        // prompt mascarado construído pela LLM local
+  architect: ArchitectBrainConfig,
+): Promise<string> {
+  return extProviders.infer(
+    prompt,
+    architect.provider,
+    architect.model,
+    architect.maxTokens ?? 4096,
+    undefined,           // sem streaming (simplifica o loop)
+    architect.apiKey,
+    undefined,           // system: undefined — sem persona
+    [],                  // history: [] — conversa nova sempre
+  ).then(r => r.content)
+}
+```
+
+---
+
+### Fluxo de execução
+
+```
+usuario: "crie um SaaS de agenda com Next.js 14, Prisma e autenticação JWT"
+
+1. LLM local → gera blueprint (lista de ~15-30 arquivos com descrições técnicas)
+2. Salva em .uneven/architect/agenda-saas.json
+3. Para cada arquivo (em ordem de dependência):
+   a. LLM local → "package.json needs: X, Y, Z dependencies" → monta prompt neutro
+   b. API call: "Write a package.json for a TypeScript project with next@14, prisma@5..."
+   c. Escreve /home/user/projects/agenda-saas/package.json
+   d. Marca done
+4. LLM local → verifica imports entre arquivos gerados → ajusta se necessário
+5. Relatório: "Projeto gerado em /home/user/projects/agenda-saas (28 arquivos)"
+```
+
+---
+
+### Pré-requisito: suporte a frameworks modernos
+
+Antes de implementar o Architect Mode, o sistema precisa ter conhecimento
+embutido das convenções de estrutura de projetos para os stacks mais usados.
+Esse conhecimento é o que a LLM local usará para gerar blueprints corretos.
+
+**Estado atual da cobertura no codebase:**
+
+| Área | Coberto | Gaps |
+|------|---------|------|
+| Test frameworks | jest, vitest, pytest, cargo-test, go-test, rspec, phpunit | bun test, deno test |
+| Error parsers | TS/JS, Python, PHP, Ruby, Go, Java, Rust, Node, Vite, Webpack, esbuild, COBOL, Assembly | Astro, Deno, Bun |
+| Framework detection | Nenhum | Tudo |
+| Scaffold knowledge | Nenhum | Tudo |
+
+**Frameworks prioritários a cobrir (Fase 0):**
+
+Frontend / Full-stack:
+- Next.js 14/15 (App Router), Nuxt 3, SvelteKit, Remix, Astro, Angular, Vite+React
+
+Backend:
+- NestJS, Express/Fastify, Django, FastAPI, Rails 7, Laravel 11, Spring Boot 3
+- Go: Gin, Fiber, Echo | Rust: Axum, Actix-web | Bun: Elysia
+
+Mobile / Cross-platform:
+- React Native (Expo), Flutter (Dart)
+
+A implementação da Fase 0 consiste em criar um módulo
+`src/application/orchestration/engine/architect/framework-registry.ts` com:
+- Detecção de stack por arquivos presentes no projeto (`package.json`, `go.mod`, `Cargo.toml`, etc.)
+- Convenções de estrutura de diretórios por framework
+- Dependências obrigatórias mínimas por stack
+- Entry points padrão por framework
+
+---
+
+### Fases de implementação
+
+**Fase 0 — Framework Registry** (pré-requisito, sem esse não avança)
+- `framework-registry.ts`: detecção + convenções de estrutura para os stacks listados
+- Testes unitários para cada framework detectado
+
+**Fase 1 — Config + ArchitectMemory**
+- Extensão de `BrainConfig` e `UnevenConfig` com `architect?`
+- `validateConfig`: garante que `architect` só existe quando `provider === 'local'`
+- `ArchitectMemory`: CRUD do arquivo `.uneven/architect/{slug}.json`
+
+**Fase 2 — ProjectArchitect + MaskedApiCaller**
+- `ProjectArchitect.blueprint()`: LLM local → gera lista de arquivos com descrições
+- `MaskedApiCaller`: wrapper de privacidade sobre `ExternalProviders`
+- Loop de geração: blueprint → per-file API call → write → mark done
+- Verificação de coesão pós-geração pela LLM local
+
+**Fase 3 — CLI / Shell integration**
+- Novo comando `uneven build "descrição do projeto"` ou via shell interativo
+- Notificações de progresso em tempo real
+- Comando `uneven architect status` para ver projetos em andamento
+
+---
+
+### Riscos e decisões abertas
+
+| Risco | Mitigação |
+|-------|-----------|
+| LLM local pequena (1-3B) pode gerar blueprints pobres | Testar com modelos 1B vs 3B; aceitar blueprint manual como input |
+| Custo de tokens da API para projetos grandes | Estimar antes de iniciar; exibir custo estimado ao usuário |
+| Conflito de arquivos se outputDir já existe | Checar antes; modo `--overwrite` explícito |
+| Ordem de geração de arquivos (imports de arquivos ainda não criados) | Blueprint com campo `dependsOn[]`; ordenar por grafo de dependência |
+| API retorna código quebrado | Fase de verificação pela LLM local; `uneven build --verify` |
+
+---
+
+### Commits
+
+- `(pendente — Fase 0 em planejamento)`
+
+---
+
 ## Sessão — 2026-05-02 · Testes: cobertura TypeScript + Rust + features Ctrl+C e refactor
 
 ### Contexto
