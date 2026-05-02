@@ -1,5 +1,5 @@
 import type { Logger } from '../../io/logger/index.js'
-import type { ProviderResponse, OpenAIResponse } from './types.js'
+import type { ProviderResponse, OpenAIResponse, HistoryTurn } from './types.js'
 import { humanizeError } from './helpers.js'
 
 export async function inferOpenAI(
@@ -8,12 +8,20 @@ export async function inferOpenAI(
   model: string,
   maxTokens: number,
   onToken?: (token: string) => void,
-  apiKeyOverride?: string
+  apiKeyOverride?: string,
+  system?: string,
+  history?: HistoryTurn[],
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.OPENAI_API_KEY
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
 
   logger.debug(`OpenAI: POST /v1/chat/completions model=${model} stream=${!!onToken}`)
+
+  const messages = [
+    ...(system ? [{ role: 'system' as const, content: system }] : []),
+    ...(history ?? []).map(t => ({ role: t.role, content: t.content })),
+    { role: 'user' as const, content: prompt },
+  ]
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -21,7 +29,7 @@ export async function inferOpenAI(
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'user', content: prompt }],
+      messages,
       max_tokens: maxTokens,
       temperature: 0.3,
       stream: !!onToken,

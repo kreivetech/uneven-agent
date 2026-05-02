@@ -32,3 +32,12 @@ export interface OllamaResponse {
   eval_count?: number
   prompt_eval_count?: number
 }
+
+export interface OllamaChatResponse {
+  message: { role: string; content: string }
+  model: string
+  eval_count?: number
+  prompt_eval_count?: number
+}
+
+export type HistoryTurn = { role: 'user' | 'assistant'; content: string }

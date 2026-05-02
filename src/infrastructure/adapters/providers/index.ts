@@ -1,5 +1,5 @@
 import type { Logger } from '../../io/logger/index.js'
-import type { ProviderResponse } from './types.js'
+import type { ProviderResponse, HistoryTurn } from './types.js'
 import { DEFAULT_MODELS } from './helpers.js'
 import { inferOpenAI } from './openai.js'
 import { inferClaude } from './claude.js'
@@ -21,17 +21,19 @@ export class ExternalProviders {
     model: string,
     maxTokens: number = 512,
     onToken?: (token: string) => void,
-    apiKeyOverride?: string
+    apiKeyOverride?: string,
+    system?: string,
+    history?: HistoryTurn[],
   ): Promise<ProviderResponse> {
     const resolvedModel = model || DEFAULT_MODELS[provider] || 'default'
     this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens`)
 
     try {
       switch (provider) {
-        case 'openai': return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
-        case 'claude': return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
-        case 'gemini': return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride)
-        case 'ollama': return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken)
+        case 'openai': return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'claude': return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'gemini': return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'ollama': return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken, system, history)
         default:       throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {

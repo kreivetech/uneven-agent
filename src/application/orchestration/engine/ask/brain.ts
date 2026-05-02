@@ -55,7 +55,7 @@ export class EngineBrain {
     } else {
       const extProviders = new ExternalProviders(this.ctx.logger)
       const apiKey = brainConfig?.apiKey
-      const result = await withTimeout(extProviders.infer(user, provider as any, model, maxTokens, onToken, apiKey))
+      const result = await withTimeout(extProviders.infer(user, provider as any, model, maxTokens, onToken, apiKey, system, history))
       return result.content
     }
   }

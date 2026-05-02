@@ -1,5 +1,5 @@
 import type { Logger } from '../../io/logger/index.js'
-import type { ProviderResponse, OllamaResponse } from './types.js'
+import type { ProviderResponse, OllamaChatResponse, HistoryTurn } from './types.js'
 import { humanizeError } from './helpers.js'
 
 export async function inferOllama(
@@ -7,19 +7,29 @@ export async function inferOllama(
   prompt: string,
   model: string,
   maxTokens: number,
-  onToken?: (token: string) => void
+  onToken?: (token: string) => void,
+  system?: string,
+  history?: HistoryTurn[],
 ): Promise<ProviderResponse> {
   const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
-  const endpoint = `${baseUrl}/api/generate`
+  const endpoint = `${baseUrl}/api/chat`
 
   logger.debug(`Ollama: POST ${endpoint} model=${model} stream=${!!onToken}`)
+
+  const messages = [
+    ...(system ? [{ role: 'system', content: system }] : []),
+    ...(history ?? []).map(t => ({ role: t.role, content: t.content })),
+    { role: 'user', content: prompt },
+  ]
 
   const res = await fetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(600_000), // 10 min — local inference varies by hardware
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, prompt, stream: !!onToken,
+      model,
+      messages,
+      stream: !!onToken,
       options: { num_predict: maxTokens, temperature: 0.3 },
     }),
   })
@@ -45,7 +55,7 @@ export async function inferOllama(
           if (!line.trim()) continue
           try {
             const data = JSON.parse(line)
-            const token = data.response ?? ''
+            const token = data.message?.content ?? ''
             if (token) { fullContent += token; onToken(token) }
           } catch { /* ignore partial JSON */ }
         }
@@ -54,7 +64,7 @@ export async function inferOllama(
     return { content: fullContent, tokensUsed: 0, model, provider: 'ollama' }
   }
 
-  const data = await res.json() as OllamaResponse
+  const data = await res.json() as OllamaChatResponse
   const tokensUsed = (data.eval_count ?? 0) + (data.prompt_eval_count ?? 0)
-  return { content: data.response, tokensUsed, model: data.model ?? model, provider: 'ollama' }
+  return { content: data.message.content, tokensUsed, model: data.model ?? model, provider: 'ollama' }
 }

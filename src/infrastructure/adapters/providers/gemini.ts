@@ -1,5 +1,5 @@
 import type { Logger } from '../../io/logger/index.js'
-import type { ProviderResponse, GeminiResponse } from './types.js'
+import type { ProviderResponse, GeminiResponse, HistoryTurn } from './types.js'
 import { humanizeError } from './helpers.js'
 
 export async function inferGemini(
@@ -8,7 +8,9 @@ export async function inferGemini(
   model: string,
   maxTokens: number,
   onToken?: (token: string) => void,
-  apiKeyOverride?: string
+  apiKeyOverride?: string,
+  system?: string,
+  history?: HistoryTurn[],
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.GOOGLE_API_KEY
   if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
@@ -17,12 +19,22 @@ export async function inferGemini(
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}`
   logger.debug(`Gemini: POST models/${model}:${action}`)
 
+  // Gemini uses "model" role (not "assistant") for prior AI turns.
+  const contents = [
+    ...(history ?? []).map(t => ({
+      role: t.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: t.content }],
+    })),
+    { role: 'user', parts: [{ text: prompt }] },
+  ]
+
   const res = await fetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(60_000),
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': apiKey },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
+      ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+      contents,
       generationConfig: { maxOutputTokens: maxTokens, temperature: 0.3 },
     }),
   })

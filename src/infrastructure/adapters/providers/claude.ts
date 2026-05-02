@@ -1,5 +1,5 @@
 import type { Logger } from '../../io/logger/index.js'
-import type { ProviderResponse, ClaudeResponse } from './types.js'
+import type { ProviderResponse, ClaudeResponse, HistoryTurn } from './types.js'
 import { humanizeError } from './helpers.js'
 
 export async function inferClaude(
@@ -8,12 +8,19 @@ export async function inferClaude(
   model: string,
   maxTokens: number,
   onToken?: (token: string) => void,
-  apiKeyOverride?: string
+  apiKeyOverride?: string,
+  system?: string,
+  history?: HistoryTurn[],
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set')
 
   logger.debug(`Claude: POST /v1/messages model=${model} stream=${!!onToken}`)
+
+  const messages = [
+    ...(history ?? []).map(t => ({ role: t.role, content: t.content })),
+    { role: 'user' as const, content: prompt },
+  ]
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -26,7 +33,8 @@ export async function inferClaude(
     body: JSON.stringify({
       model,
       max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt }],
+      ...(system ? { system } : {}),
+      messages,
       stream: !!onToken,
     }),
   })
