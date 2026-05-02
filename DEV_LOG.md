@@ -5670,3 +5670,28 @@ Garantido 100% de sucesso nos testes dos serviços:
 - [x] Conflitos ESM/TS resolvidos
 - [x] Domínio com 100% de cobertura
 - [x] **Sugestão de Commit:** `test: stabilize infrastructure and domain layers with ESM-compatible mocks`
+
+---
+
+## Sessão — 2026-05-02 · Fix Concurrency & Test Isolation
+
+### Fix 7 — Vazamento de Root no TestRunner
+
+**Causa raiz:** O construtor do `FixEngine` não passava o `projectRoot` para o `TestRunner`, fazendo com que ele utilizasse `process.cwd()` por padrão. Em testes de integração, isso causava a detecção indevida do framework Jest do projeto principal em workspaces temporários do `/tmp`, levando a falhas de validação e rollbacks desnecessários.
+
+**Correção:** `src/application/development/fix/index.ts` — repassado `projectRoot` corretamente para o construtor do `TestRunner`.
+
+---
+
+### Fix 8 — Concorrência e Atomicidade no SnapshotManager
+
+**Causa raiz:** O `SnapshotManager` não serializava acessos ao `manifest.json` e utilizava `fs.writeFile` diretamente, o que podia causar corrupção de metadados ou leituras parciais quando múltiplas correções ocorriam em paralelo em arquivos diferentes.
+
+**Correção:** `src/domain/entities/snapshot.ts` — implementada fila de promessas (`queue`) para serializar operações e `atomicWriteManifest` (padrão tmp + rename) para garantir integridade.
+
+### Status
+
+- [x] Fix 7 — TestRunner isolado no projectRoot
+- [x] Fix 8 — SnapshotManager thread-safe e atômico
+- [x] 798 testes passando (100% cobertura mantida)
+- [x] **Sugestão de Commit:** `fix: isolate test-runner root and stabilize snapshot-manager concurrency`

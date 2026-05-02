@@ -36,7 +36,7 @@ export class FixEngine implements FixCtx {
     this.checkpoints = new CheckpointService(logger as any, projectRoot)
     this.snapshots = new SnapshotManager(projectRoot)
     this.git = new GitManager(logger as any, projectRoot)
-    this.testRunner = new TestRunner(logger as any)
+    this.testRunner = new TestRunner(logger as any, projectRoot)
     this.retriever = retriever ?? null
     this.safetyGuard = new SafetyGuard(this.logger)
     this.lock = lock ?? null

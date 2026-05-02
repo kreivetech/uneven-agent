@@ -1,0 +1,38 @@
+(node:1320664) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[TEST-DEBUG] [DEBUG] HardwareDetector: No compatible NVIDIA GPU detected or drivers missing.
+[TEST-DEBUG] [DEBUG] FixEngine: Created with projectRoot=/tmp/un-conc-s5gda9lp
+[TEST-DEBUG] [DEBUG] Fix: Analyzing error in /tmp/un-conc-s5gda9lp/src/add.ts:1
+[TEST-DEBUG] [DEBUG] Fix: Analyzing error in /tmp/un-conc-s5gda9lp/src/sub.ts:1
+[TEST-DEBUG] [DEBUG] TestRunner: Detected framework 'jest' in /home/kreive/Documentos/back-end/uneven-ai
+[TEST-DEBUG] [DEBUG] TestRunner: $ npx jest --no-coverage --testPathPattern=add
+[TEST-DEBUG] [DEBUG] TestRunner: Detected framework 'jest' in /home/kreive/Documentos/back-end/uneven-ai
+[TEST-DEBUG] [DEBUG] TestRunner: $ npx jest --no-coverage --testPathPattern=sub
+FAILED1: Expected "export function add(a, b) { return a + b; }" but got "export function add(a, b) { return a + b; } @@@"
+FAILED2: Expected "export function sub(a, b) { return a - b; }" but got "export function sub(a, b) { return a - b; } @@@"
+FAIL __tests__/integration/concurrency-fix.test.ts (7.438 s)
+  Integration: Concurrency & Logic Preservation
+    ✕ serializes fixes on multiple files and preserves logic (5312 ms)
+
+  ● Integration: Concurrency & Logic Preservation › serializes fixes on multiple files and preserves logic
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "export function add(a, b) { return a + b; }"
+    Received: "export function add(a, b) { return a + b; } @@@"
+
+      139 |         process.stderr.write(`FAILED2: Expected "${code2.trim()}" but got "${final2.trim()}"\n`)
+      140 |     }
+    > 141 |     expect(final1.trim()).toBe(code1.trim())
+          |                           ^
+      142 |     expect(final2.trim()).toBe(code2.trim())
+      143 |     
+      144 |     expect(final1).toContain('return a + b')
+
+      at Object.<anonymous> (__tests__/integration/concurrency-fix.test.ts:141:27)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        8.625 s
+Ran all test suites matching /__tests__\/integration\/concurrency-fix.test.ts/i.

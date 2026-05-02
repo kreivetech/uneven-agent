@@ -25,6 +25,7 @@ const MAX_SNAPSHOTS = 50
 export class SnapshotManager {
   private snapshotsDir: string
   private manifestPath: string
+  private queue: Promise<any> = Promise.resolve()
 
   constructor(projectRoot: string = process.cwd()) {
     this.snapshotsDir = path.join(projectRoot, SNAPSHOTS_DIR)
@@ -33,68 +34,78 @@ export class SnapshotManager {
     mkdirSync(this.snapshotsDir, { recursive: true })
   }
 
+  private async enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(task)
+    this.queue = next.catch(() => {})
+    return next
+  }
+
   async take(filePath: string, reason: string): Promise<Snapshot> {
-    const absolutePath = path.resolve(filePath)
+    return this.enqueue(async () => {
+      const absolutePath = path.resolve(filePath)
 
-    const content = await fs.readFile(absolutePath)
-      .catch(() => { throw new Error(`Snapshot: file not found: ${absolutePath}`) })
+      const content = await fs.readFile(absolutePath)
+        .catch(() => { throw new Error(`Snapshot: file not found: ${absolutePath}`) })
 
-    const checksum = crypto.createHash('sha256').update(content).digest('hex')
-    const id = crypto.randomUUID()
-    const timestamp = Date.now()
-    const filename = path.basename(absolutePath)
-    const shortHash = checksum.slice(0, 8)
+      const checksum = crypto.createHash('sha256').update(content).digest('hex')
+      const id = crypto.randomUUID()
+      const timestamp = Date.now()
+      const filename = path.basename(absolutePath)
+      const shortHash = checksum.slice(0, 8)
 
-    const backupName = `${timestamp}-${shortHash}-${filename}`
-    const backupPath = path.join(this.snapshotsDir, backupName)
+      const backupName = `${timestamp}-${shortHash}-${filename}`
+      const backupPath = path.join(this.snapshotsDir, backupName)
 
-    await fs.writeFile(backupPath, content)
+      await fs.writeFile(backupPath, content)
 
-    const snapshot: Snapshot = {
-      id,
-      createdAt: new Date(timestamp).toISOString(),
-      originalPath: absolutePath,
-      backupPath,
-      reason,
-      size: content.length,
-      checksum,
-    }
+      const snapshot: Snapshot = {
+        id,
+        createdAt: new Date(timestamp).toISOString(),
+        originalPath: absolutePath,
+        backupPath,
+        reason,
+        size: content.length,
+        checksum,
+      }
 
-    const manifest = await this.readManifest()
-    manifest.snapshots.push(snapshot)
-    this.pruneOld(manifest)
-    await this.writeManifest(manifest)
+      const manifest = await this.readManifest()
+      manifest.snapshots.push(snapshot)
+      this.pruneOld(manifest)
+      await this.writeManifest(manifest)
 
-    return snapshot
+      return snapshot
+    })
   }
 
   async restore(snapshotId: string): Promise<Snapshot> {
-    const manifest = await this.readManifest()
-    const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
+    return this.enqueue(async () => {
+      const manifest = await this.readManifest()
+      const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
 
-    if (!snapshot) {
-      throw new Error(`Snapshot not found: ${snapshotId}`)
-    }
+      if (!snapshot) {
+        throw new Error(`Snapshot not found: ${snapshotId}`)
+      }
 
-    // Guard against tampered manifest paths escaping the project root
-    const projectRoot = path.dirname(path.dirname(path.dirname(this.manifestPath))) // .uneven/snapshots/manifest.json → project
-    const resolvedTarget = path.resolve(snapshot.originalPath)
-    if (!resolvedTarget.startsWith(projectRoot + path.sep) && resolvedTarget !== projectRoot) {
-      throw new Error(`Snapshot ${snapshotId} target path is outside project root — refusing restore`)
-    }
+      // Guard against tampered manifest paths escaping the project root
+      const projectRoot = path.dirname(path.dirname(path.dirname(this.manifestPath))) // .uneven/snapshots/manifest.json → project
+      const resolvedTarget = path.resolve(snapshot.originalPath)
+      if (!resolvedTarget.startsWith(projectRoot + path.sep) && resolvedTarget !== projectRoot) {
+        throw new Error(`Snapshot ${snapshotId} target path is outside project root — refusing restore`)
+      }
 
-    const backup = await fs.readFile(snapshot.backupPath)
-      .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
+      const backup = await fs.readFile(snapshot.backupPath)
+        .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
-    const checksum = crypto.createHash('sha256').update(backup).digest('hex')
-    if (checksum !== snapshot.checksum) {
-      throw new Error(`Snapshot ${snapshotId} checksum mismatch — backup may be corrupted`)
-    }
+      const checksum = crypto.createHash('sha256').update(backup).digest('hex')
+      if (checksum !== snapshot.checksum) {
+        throw new Error(`Snapshot ${snapshotId} checksum mismatch — backup may be corrupted`)
+      }
 
-    await fs.mkdir(path.dirname(resolvedTarget), { recursive: true })
-    await fs.writeFile(resolvedTarget, backup)
+      await fs.mkdir(path.dirname(resolvedTarget), { recursive: true })
+      await fs.writeFile(resolvedTarget, backup)
 
-    return snapshot
+      return snapshot
+    })
   }
 
   async restoreLatest(filePath: string): Promise<Snapshot> {
@@ -126,31 +137,35 @@ export class SnapshotManager {
   }
 
   async delete(snapshotId: string): Promise<void> {
-    const manifest = await this.readManifest()
-    const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
+    return this.enqueue(async () => {
+      const manifest = await this.readManifest()
+      const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
 
-    if (!snapshot) return
+      if (!snapshot) return
 
-    await fs.unlink(snapshot.backupPath).catch(() => {})
+      await fs.unlink(snapshot.backupPath).catch(() => {})
 
-    manifest.snapshots = manifest.snapshots.filter(s => s.id !== snapshotId)
-    await this.writeManifest(manifest)
+      manifest.snapshots = manifest.snapshots.filter(s => s.id !== snapshotId)
+      await this.writeManifest(manifest)
+    })
   }
 
   async deleteAll(filePath?: string): Promise<void> {
-    const manifest = await this.readManifest()
+    return this.enqueue(async () => {
+      const manifest = await this.readManifest()
 
-    const toDelete = filePath
-      ? manifest.snapshots.filter(s => s.originalPath === path.resolve(filePath))
-      : manifest.snapshots
+      const toDelete = filePath
+        ? manifest.snapshots.filter(s => s.originalPath === path.resolve(filePath))
+        : manifest.snapshots
 
-    await Promise.all(toDelete.map(s => fs.unlink(s.backupPath).catch(() => {})))
+      await Promise.all(toDelete.map(s => fs.unlink(s.backupPath).catch(() => {})))
 
-    manifest.snapshots = filePath
-      ? manifest.snapshots.filter(s => s.originalPath !== path.resolve(filePath))
-      : []
+      manifest.snapshots = filePath
+        ? manifest.snapshots.filter(s => s.originalPath !== path.resolve(filePath))
+        : []
 
-    await this.writeManifest(manifest)
+      await this.writeManifest(manifest)
+    })
   }
 
   async diskUsage(): Promise<number> {
@@ -168,7 +183,24 @@ export class SnapshotManager {
   }
 
   private async writeManifest(manifest: SnapshotManifest): Promise<void> {
-    await fs.writeFile(this.manifestPath, JSON.stringify(manifest, null, 2), 'utf8')
+    const tmpPath = `${this.manifestPath}.tmp`
+    try {
+      await fs.writeFile(tmpPath, JSON.stringify(manifest, null, 2), 'utf8')
+      try {
+        await fs.rename(tmpPath, this.manifestPath)
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code === 'EXDEV') {
+          await fs.copyFile(tmpPath, this.manifestPath)
+          await fs.unlink(tmpPath)
+        } else {
+          throw err
+        }
+      }
+    } catch (error) {
+      const exists = await fs.access(tmpPath).then(() => true).catch(() => false)
+      if (exists) await fs.unlink(tmpPath).catch(() => {})
+      throw error
+    }
   }
 
   private pruneOld(manifest: SnapshotManifest): void {
