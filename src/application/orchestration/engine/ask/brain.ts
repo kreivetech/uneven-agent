@@ -3,29 +3,27 @@ import {
   llmInferStream,
 } from '../../../../infrastructure/adapters/bridge.js'
 import { ExternalProviders } from '../../../../infrastructure/adapters/providers/index.js'
+import { detectTemplate, applyTemplate, stripThinkingTokens } from './chat-template.js'
 import type { EngineCtx } from '../context.js'
+import type { ChatTurn } from './chat-template.js'
 
-/**
- * EngineBrain — Encapsulates the inference logic for the engine.
- * Handles switching between local and external providers, timeouts, and streaming.
- */
 export class EngineBrain {
   constructor(private ctx: EngineCtx) {}
 
-  /**
-   * Performs an inference (completion) with the configured provider.
-   */
   async infer(
-    prompt: string,
+    user: string,
     onToken?: (token: string) => void,
     maxTokensOverride?: number,
+    system?: string,
+    history: ChatTurn[] = [],
   ): Promise<string> {
     const brainConfig = this.ctx.config.brain
     const provider = brainConfig?.provider || 'local'
-    const model = brainConfig?.model || 'llama3.2'
+    const model = brainConfig?.model || 'llama-3.2-1b-q4'
     const maxTokens = maxTokensOverride ?? brainConfig?.maxTokens ?? 1024
     const temperature = brainConfig?.temperature ?? 0.0
-    const timeoutMs = (brainConfig?.local as any)?.inferTimeoutMs ?? 120_000
+    const timeoutMs = (brainConfig?.local as any)?.inferTimeoutMs
+      ?? Math.max(300_000, maxTokens * 1_200)
 
     const withTimeout = <T>(p: Promise<T>): Promise<T> =>
       Promise.race([
@@ -37,17 +35,27 @@ export class EngineBrain {
 
     if (provider === 'local') {
       const threads = brainConfig?.local?.threads ?? 4
+      const template = detectTemplate(model)
+      const prompt = system
+        ? applyTemplate(template, system, history, user)
+        : user
+
+      const isDeepSeek = model.toLowerCase().startsWith('deepseek')
+
+      let content: string
       if (onToken) {
         const result = await withTimeout(llmInferStream(prompt, onToken, maxTokens, threads, temperature))
-        return result.content
+        content = result.content
       } else {
         const result = await withTimeout(llmInfer(prompt, maxTokens, threads, temperature))
-        return result.content
+        content = result.content
       }
+
+      return isDeepSeek ? stripThinkingTokens(content) : content
     } else {
       const extProviders = new ExternalProviders(this.ctx.logger)
       const apiKey = brainConfig?.apiKey
-      const result = await withTimeout(extProviders.infer(prompt, provider as any, model, maxTokens, onToken, apiKey))
+      const result = await withTimeout(extProviders.infer(user, provider as any, model, maxTokens, onToken, apiKey))
       return result.content
     }
   }

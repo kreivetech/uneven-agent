@@ -2,22 +2,21 @@
  * Prompts for the Ask Engine
  */
 
-export const ROUTER_PROMPT = (filesMap: string, question: string) => `
-You are a context router for a coding assistant.
-Given the following list of files in the project and the user's question, identify which files (MAX 5) are necessary to answer the question.
+export const ROUTER_SYSTEM =
+  `You are a context router for a coding assistant. Your only job is to identify which files (MAX 5) are relevant to the user's question and return them as a JSON array. Output ONLY the JSON array — no explanation, no markdown, no extra text.`
 
-### PROJECT FILES:
+export const ROUTER_USER = (filesMap: string, question: string) => `
+PROJECT FILES:
 ${filesMap}
 
-### QUESTION:
-${question}
+QUESTION: ${question}
 
-### INSTRUCTIONS:
-- Identify files that likely contain the answer.
-- Answer ONLY with a JSON array of relative paths.
-- If no files are relevant, return [].
-- Example: ["src/controllers/user.js", "src/models/user.ts"]
+Answer with ONLY a JSON array of relative paths. If no files are relevant, return [].
+Example: ["src/controllers/user.js", "src/models/user.ts"]
 `.trim()
+
+export const ROUTER_PROMPT = (filesMap: string, question: string) =>
+  `${ROUTER_SYSTEM}\n\n${ROUTER_USER(filesMap, question)}`
 
 export const SYSTEM_INSTRUCTIONS_HEADER = `
 You are Uneven AI (Snatchy), a senior software engineer assistant.

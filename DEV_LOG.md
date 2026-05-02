@@ -5248,4 +5248,100 @@ Novo entry: `Llama-3.2-1B-Instruct-Q4_K_M.gguf` (~700 MB), tokenizer mantido do 
 - [x] Fix 4 — guardian encerra o processo corretamente
 - [x] Fix 5 — router capado a 128 tokens (inferência única por ask)
 - [x] Fix 6 — modelo default Q4_K_M no catálogo
-- [ ] Testar `llama-3.2-1b-q4` no projeto de teste após build
+
+---
+
+## Sessão — 2026-05-02 · Multi-arch GGUF dispatcher + chat templates + inference timeout
+
+### Contexto
+
+Análise do `loader.rs` revelou que todos os 5 modelos não-Llama do catálogo falhariam ao carregar: o código usava exclusivamente `quantized_llama::ModelWeights`, que lê metadados com prefixo `llama.*`. Além disso, nenhum chat template era aplicado antes da inferência — o modelo recebia texto bruto sem os special tokens de treinamento.
+
+---
+
+### Fix 1 — Multi-arch GGUF dispatcher
+
+**Causa raiz:** `loader.rs` hardcodava `quantized_llama::ModelWeights::from_gguf()`. Qwen 2.5, DeepSeek-R1, Gemma 3 e Phi-4 Mini têm prefixos de metadados próprios (`qwen2.*`, `gemma3.*`, `phi3.*`) e loaders próprios no candle-transformers.
+
+**Correção:** `crates/uneven-core/src/infrastructure/llm/inference/loader.rs` — enum `AnyModel` com 4 variantes + dispatch por `general.architecture`:
+
+| `general.architecture` | Variant | Loader |
+|---|---|---|
+| `llama` | `AnyModel::Llama` | `quantized_llama` |
+| `qwen2` | `AnyModel::Qwen2` | `quantized_qwen2` |
+| `gemma3`/`gemma2`/`gemma` | `AnyModel::Gemma3` | `quantized_gemma3` |
+| `phi3`/`phi4` | `AnyModel::Phi3` | `quantized_phi3` (use_flash_attn=false) |
+
+Fallback: arquiteturas desconhecidas → `AnyModel::Llama`.
+
+EOS token fallback chain expandida: `<|eot_id|>` → `<|im_end|>` → `<|end|>` → `<eos>` → `</s>` → 128009.
+
+---
+
+### Fix 2 — Chat templates por arquitetura
+
+**Causa raiz:** `doAsk()` construía um prompt de texto plano sem os special tokens que cada modelo espera. Sem o template correto, a qualidade de seguimento de instrução é degradada e o modelo pode não parar no EOS correto.
+
+**Correção:** `src/application/orchestration/engine/ask/chat-template.ts` — novo módulo com:
+- `detectTemplate(modelId)` — mapeia ID do modelo ao template pelo prefixo do nome
+- `applyTemplate(template, system, history, user)` — formata prompt com os tokens corretos
+- `stripThinkingTokens(text)` — remove `<think>...</think>` da resposta DeepSeek-R1
+
+Templates implementados:
+
+| Template | Modelos | Formato |
+|---|---|---|
+| `llama3` | llama-3.2-*, smollm2-* | `<\|begin_of_text\|>...<\|eot_id\|>...<\|assistant\|>` |
+| `chatml` | qwen-2.5-* | `<\|im_start\|>system...user...<\|im_start\|>assistant` |
+| `deepseek-r1` | deepseek-r1-* | `<｜begin▁of▁sentence｜>...<｜User｜>...<｜Assistant｜>` |
+| `gemma3` | gemma-3-* | `<start_of_turn>user` (system injetado no user turn) |
+| `phi3` | phi-4-* | `<\|system\|>...<\|user\|>...<\|assistant\|>` |
+
+**Arquivos alterados:**
+- `src/application/orchestration/engine/ask/brain.ts` — aceita `system` e `history` separadamente; aplica template para `provider === 'local'`; strip de think tokens para DeepSeek
+- `src/application/orchestration/engine/ask/ask.ts` — passa `sysInstructions` e `chatHistory` separadamente
+- `src/application/orchestration/engine/ask/prompts.ts` — separa `ROUTER_SYSTEM` e `ROUTER_USER`
+- `src/application/orchestration/engine/ask/context-assembler.ts` — router usa sistema separado
+- `crates/uneven-core/src/infrastructure/llm/inference/engine.rs` — `encode(prompt, false)` para evitar double BOS token no Llama 3
+
+---
+
+### Fix 3 — Timeout de inferência adaptativo
+
+**Causa raiz:** `brain.ts` tinha `timeoutMs = 120_000` (2 min) fixo. Em hardware lento (1.5 GHz, 4 cores), a primeira inferência (prefill + geração) ultrapassa esse limite antes do EOS.
+
+**Correção:** `src/application/orchestration/engine/ask/brain.ts` — fórmula adaptativa:
+```typescript
+const timeoutMs = brainConfig?.local?.inferTimeoutMs ?? Math.max(300_000, maxTokens * 1_200)
+```
+Para `maxTokens=256`: ~307s. Configurável via `inferTimeoutMs` no config.
+
+---
+
+### Fix 4 — sanitizeLlmError extraída para módulo testável
+
+`sanitizeLlmError` movida de `bridge.ts` (não testável — redirecionada para mock no jest) para `src/infrastructure/utils/llm-error.ts`. `bridge.ts` re-exporta para retrocompatibilidade.
+
+---
+
+### Fix 5 — Fallback model stale em llm.rs
+
+`crates/uneven-core/src/api/napi/llm.rs` — fallback `"llama-3.2-1b-q8"` → `"llama-3.2-1b-q4"`.
+
+---
+
+### Testes adicionados
+
+- `__tests__/chat-template.test.ts` — 60 testes: `detectTemplate`, `applyTemplate` (todos os 5 templates), `stripThinkingTokens`, simulação send/receive por modelo
+- `__tests__/bridge-sanitize.test.ts` — 12 testes: todas as categorias de erro do `sanitizeLlmError`
+
+### Status
+
+- [x] Multi-arch GGUF dispatcher (Llama/Qwen2/Gemma3/Phi3)
+- [x] Chat templates para todos os 7 modelos do catálogo
+- [x] `encode(false)` — double BOS eliminado
+- [x] Timeout adaptativo (300s mínimo)
+- [x] `sanitizeLlmError` extraída e testável
+- [x] 483 testes TS passando (36 suites)
+- [x] 60 testes Rust passando
+- [x] Build completo sem erros

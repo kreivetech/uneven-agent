@@ -7,7 +7,7 @@ async fn active_model() -> String {
     if let Some(engine) = super::ENGINE.get() {
         engine.get_config().await.brain.model
     } else {
-        "llama-3.2-1b-q8".to_string()
+        "llama-3.2-1b-q4".to_string()
     }
 }
 

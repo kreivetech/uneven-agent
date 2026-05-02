@@ -17,8 +17,10 @@ fn setup_generation(
     prompt: &str,
     p: &GenerateParams,
 ) -> anyhow::Result<GenerationSetup> {
+    // add_special_tokens=false: chat templates explicitly include all special tokens
+    // (BOS, role markers, EOS anchors). Passing true would double-add BOS on Llama 3.
     let encoding = state.tokenizer
-        .encode(prompt, true)
+        .encode(prompt, false)
         .map_err(|e| anyhow::anyhow!("Tokenize: {e}"))?;
 
     let mut tokens: Vec<u32> = encoding.get_ids().to_vec();

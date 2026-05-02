@@ -5,7 +5,7 @@ import { llmEmbed, retrievalSearch } from '../../../../infrastructure/adapters/b
 import { KnowledgeRetriever } from '../../knowledge-retriever.js'
 import { FixEngine } from '../../../development/fix/index.js'
 import type { EngineCtx } from '../context.js'
-import { ROUTER_PROMPT } from './prompts.js'
+import { ROUTER_SYSTEM, ROUTER_USER } from './prompts.js'
 import type { EngineBrain } from './brain.js'
 
 /**
@@ -64,9 +64,9 @@ export class ContextAssembler {
   }
 
   private async detectRelevantPaths(filesMap: string, question: string, brain: EngineBrain): Promise<string[]> {
-    const routerPrompt = ROUTER_PROMPT(filesMap, question)
+    const routerUser = ROUTER_USER(filesMap, question)
     try {
-      const result = await brain.infer(routerPrompt, undefined, 128)
+      const result = await brain.infer(routerUser, undefined, 128, ROUTER_SYSTEM)
 
       // Use [\s\S] so the match works on both compact and pretty-printed arrays.
       const jsonMatch = result.match(/\[[\s\S]*?\]/)

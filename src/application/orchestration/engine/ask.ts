@@ -44,13 +44,13 @@ export async function doAsk(
     const context = await assembler.assemble(question, brain)
 
     // 4. Prompt Synthesis
-    const historySection = formatHistory(history)
     const SafetyGuard = (ctx.safetyGuard.constructor as any)
     const sysInstructions = SafetyGuard.SYSTEM_INSTRUCTIONS ?? SYSTEM_INSTRUCTIONS_HEADER
-    const fullPrompt = `${sysInstructions}\n\n${context}${historySection}\nQuestion: ${question}\n\nAnswer:`
+    const userContent = `${context}\nQuestion: ${question}`
+    const chatHistory = history.map(t => ({ role: t.role, content: t.content }))
 
     // 5. Brain Inference (Thought Process)
-    let response = await brain.infer(fullPrompt, onToken)
+    let response = await brain.infer(userContent, onToken, undefined, sysInstructions, chatHistory)
 
     // 6. Sanitization & Finalization
     response = ctx.safetyGuard.sanitizeResponse(response)
@@ -70,12 +70,3 @@ export async function doAsk(
   }
 }
 
-/**
- * Formats conversation history for the prompt.
- */
-function formatHistory(history: Array<{ role: 'user' | 'assistant'; content: string }>): string {
-  if (history.length === 0) return ''
-  return '\n## CONVERSATION HISTORY\n\n' +
-    history.map(t => t.role === 'user' ? `User: ${t.content}` : `Assistant: ${t.content}`).join('\n') +
-    '\n'
-}
