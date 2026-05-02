@@ -1,53 +1,66 @@
-/**
- * IndexPlanner — pre-scan before indexing
- *
- * Before any file is read or embedded the planner:
- *   1. Stats every file (size)
- *   2. Estimates chunks and tokens
- *   3. Estimates wall-clock time and API cost per brain provider
- *   4. Flags oversized files so the user can skip them
- *
- * Cost rates are kept here so they can be updated as providers change pricing.
- * All rates are USD per 1 000 tokens (input/embedding).
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import type { BrainConfig } from '../../../types/index.js'
 
-// ─── Token cost table ─────────────────────────────────────────────────────────
 // Keys: "<provider>/<model-prefix>" (longest match wins) or "<provider>/*"
 // Values: USD / 1 000 tokens
 
+// Prices: USD / 1 000 input tokens (standard, non-batch). Updated 2026-05.
+// Order matters: resolveRate() returns the first prefix match, so more
+// specific prefixes (longer strings) must come before generic ones.
 const COST_TABLE: Array<{ provider: string; modelPrefix: string; usdPer1k: number }> = [
-  // OpenAI — embedding models (cheapest path when user uses embed endpoint)
-  { provider: 'openai', modelPrefix: 'text-embedding-3-small',  usdPer1k: 0.00002  },
-  { provider: 'openai', modelPrefix: 'text-embedding-3-large',  usdPer1k: 0.00013  },
-  { provider: 'openai', modelPrefix: 'text-embedding-ada-002',  usdPer1k: 0.0001   },
-  // OpenAI — chat models (used as fallback embed via completion)
-  { provider: 'openai', modelPrefix: 'gpt-4o-mini',             usdPer1k: 0.00015  },
-  { provider: 'openai', modelPrefix: 'gpt-4o',                  usdPer1k: 0.0025   },
-  { provider: 'openai', modelPrefix: 'gpt-3.5',                 usdPer1k: 0.0005   },
-  { provider: 'openai', modelPrefix: '*',                       usdPer1k: 0.001    }, // unknown OpenAI model
+  // OpenAI — embedding models
+  { provider: 'openai', modelPrefix: 'text-embedding-3-small',   usdPer1k: 0.000020 },
+  { provider: 'openai', modelPrefix: 'text-embedding-3-large',   usdPer1k: 0.000130 },
+  { provider: 'openai', modelPrefix: 'text-embedding-ada-002',   usdPer1k: 0.000100 },
+  // OpenAI — GPT-5.x (current generation, specific before generic)
+  { provider: 'openai', modelPrefix: 'gpt-5.5-pro',              usdPer1k: 0.030000 },
+  { provider: 'openai', modelPrefix: 'gpt-5.5',                  usdPer1k: 0.005000 },
+  { provider: 'openai', modelPrefix: 'gpt-5.4-pro',              usdPer1k: 0.030000 },
+  { provider: 'openai', modelPrefix: 'gpt-5.4-mini',             usdPer1k: 0.000750 },
+  { provider: 'openai', modelPrefix: 'gpt-5.4-nano',             usdPer1k: 0.000200 },
+  { provider: 'openai', modelPrefix: 'gpt-5.4',                  usdPer1k: 0.002500 },
+  // OpenAI — GPT-4.x (still widely used)
+  { provider: 'openai', modelPrefix: 'gpt-4o-mini',              usdPer1k: 0.000150 },
+  { provider: 'openai', modelPrefix: 'gpt-4o',                   usdPer1k: 0.002500 },
+  { provider: 'openai', modelPrefix: 'gpt-4.1-mini',             usdPer1k: 0.000400 },
+  { provider: 'openai', modelPrefix: 'gpt-4.1-nano',             usdPer1k: 0.000100 },
+  { provider: 'openai', modelPrefix: 'gpt-4.1',                  usdPer1k: 0.002000 },
+  // OpenAI — reasoning models
+  { provider: 'openai', modelPrefix: 'o4-mini',                  usdPer1k: 0.001100 },
+  { provider: 'openai', modelPrefix: 'o3-mini',                  usdPer1k: 0.001100 },
+  { provider: 'openai', modelPrefix: 'o3',                       usdPer1k: 0.002000 },
+  { provider: 'openai', modelPrefix: 'o1',                       usdPer1k: 0.015000 },
+  { provider: 'openai', modelPrefix: '*',                        usdPer1k: 0.002500 },
 
-  // Claude (Anthropic) — no native embed API, tokens billed as input
-  { provider: 'claude', modelPrefix: 'claude-haiku',            usdPer1k: 0.0008   },
-  { provider: 'claude', modelPrefix: 'claude-sonnet',           usdPer1k: 0.003    },
-  { provider: 'claude', modelPrefix: 'claude-opus',             usdPer1k: 0.015    },
-  { provider: 'claude', modelPrefix: '*',                       usdPer1k: 0.003    },
+  // Claude (Anthropic) — current generation (claude-X-Y prefix catches all point releases)
+  { provider: 'claude', modelPrefix: 'claude-opus-4',            usdPer1k: 0.005000 },
+  { provider: 'claude', modelPrefix: 'claude-sonnet-4',          usdPer1k: 0.003000 },
+  { provider: 'claude', modelPrefix: 'claude-haiku-4',           usdPer1k: 0.001000 },
+  // Claude — legacy (3.x series, still available)
+  { provider: 'claude', modelPrefix: 'claude-3-7-sonnet',        usdPer1k: 0.003000 },
+  { provider: 'claude', modelPrefix: 'claude-3-5-sonnet',        usdPer1k: 0.003000 },
+  { provider: 'claude', modelPrefix: 'claude-3-5-haiku',         usdPer1k: 0.000800 },
+  { provider: 'claude', modelPrefix: 'claude-3-opus',            usdPer1k: 0.015000 },
+  { provider: 'claude', modelPrefix: '*',                        usdPer1k: 0.003000 },
 
-  // Gemini (Google)
-  { provider: 'gemini', modelPrefix: 'text-embedding-004',      usdPer1k: 0.000025 },
-  { provider: 'gemini', modelPrefix: 'gemini-2.5-flash',        usdPer1k: 0.000075 },
-  { provider: 'gemini', modelPrefix: 'gemini-2.0-flash',        usdPer1k: 0.000075 },
-  { provider: 'gemini', modelPrefix: 'gemini-1.5-flash',        usdPer1k: 0.000075 },
-  { provider: 'gemini', modelPrefix: 'gemini-1.5-pro',          usdPer1k: 0.00125  },
-  { provider: 'gemini', modelPrefix: 'gemini-1.0-pro',          usdPer1k: 0.0005   },
-  { provider: 'gemini', modelPrefix: '*',                       usdPer1k: 0.0001   },
+  // Gemini (Google) — Gemini 3.x preview (specific before generic)
+  { provider: 'gemini', modelPrefix: 'gemini-3.1-flash-lite',    usdPer1k: 0.000250 },
+  { provider: 'gemini', modelPrefix: 'gemini-3.1-flash',         usdPer1k: 0.000750 },
+  { provider: 'gemini', modelPrefix: 'gemini-3.1-pro',           usdPer1k: 0.002000 },
+  { provider: 'gemini', modelPrefix: 'gemini-3-flash',           usdPer1k: 0.000500 },
+  // Gemini 2.5 (GA — stable)
+  { provider: 'gemini', modelPrefix: 'gemini-2.5-flash-lite',    usdPer1k: 0.000100 },
+  { provider: 'gemini', modelPrefix: 'gemini-2.5-flash',         usdPer1k: 0.000300 },
+  { provider: 'gemini', modelPrefix: 'gemini-2.5-pro',           usdPer1k: 0.001250 },
+  // Gemini — embedding models
+  { provider: 'gemini', modelPrefix: 'gemini-embedding-2',       usdPer1k: 0.000200 },
+  { provider: 'gemini', modelPrefix: 'gemini-embedding-001',     usdPer1k: 0.000150 },
+  { provider: 'gemini', modelPrefix: 'text-embedding-004',       usdPer1k: 0.000025 },
+  { provider: 'gemini', modelPrefix: '*',                        usdPer1k: 0.000300 },
 
-  // Ollama & Local — always free
-  { provider: 'ollama', modelPrefix: '*',                       usdPer1k: 0        },
-  { provider: 'local',  modelPrefix: '*',                       usdPer1k: 0        },
+  { provider: 'ollama', modelPrefix: '*',                        usdPer1k: 0        },
+  { provider: 'local',  modelPrefix: '*',                        usdPer1k: 0        },
 ]
 
 // Approximate local/Ollama embedding speed: chunks per second (conservative)
@@ -59,20 +72,15 @@ const API_CHUNKS_PER_SEC   = 8
 const CHARS_PER_CHUNK = 4096
 const TOKENS_PER_CHUNK = 1024
 
-// Default per-file size limit (bytes). Files above this are flagged as "large".
 export const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024   // 2 MB
 export const HARD_SKIP_BYTES        = 50 * 1024 * 1024  // 50 MB — always skip
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface FilePlan {
   filePath:      string
   sizeBytes:     number
   estimatedChunks: number
   estimatedTokens: number
-  /** true when file is above the large-file threshold */
   isLarge:       boolean
-  /** true when file exceeds the hard skip limit (always excluded) */
   isHardSkip:    boolean
 }
 
@@ -83,16 +91,12 @@ export interface IndexPlan {
   hardSkipFiles:  FilePlan[]
   totalChunks:    number
   totalTokens:    number
-  /** Estimated wall-clock time in seconds */
   estimatedSecs:  number
-  /** Estimated API cost in USD (0 for local/Ollama) */
   estimatedUsd:   number
   provider:       string
   model:          string
   isFree:         boolean
 }
-
-// ─── Main class ───────────────────────────────────────────────────────────────
 
 export class IndexPlanner {
   private maxFileBytes: number
@@ -101,10 +105,6 @@ export class IndexPlanner {
     this.maxFileBytes = maxFileBytes
   }
 
-  /**
-   * Pre-scan a list of file paths and produce an IndexPlan.
-   * Does NOT read file contents — only stats.
-   */
   async plan(filePaths: string[], brain: BrainConfig): Promise<IndexPlan> {
     const rate = this.resolveRate(brain)
     const isLocal = brain.provider === 'local' || brain.provider === 'ollama'
@@ -158,7 +158,6 @@ export class IndexPlanner {
     const model = (brain.model ?? '').toLowerCase()
     const provider = brain.provider
 
-    // Find the longest matching model prefix
     const candidates = COST_TABLE.filter(r => r.provider === provider)
     if (candidates.length === 0) return 0
 
@@ -170,8 +169,6 @@ export class IndexPlanner {
     return candidates.find(r => r.modelPrefix === '*')?.usdPer1k ?? 0
   }
 }
-
-// ─── Formatting helpers ───────────────────────────────────────────────────────
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024)             return `${bytes}B`

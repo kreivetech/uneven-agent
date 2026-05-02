@@ -1,6 +1,6 @@
 {
   "name": "uneven-ai",
-  "version": "1.1.9",
+  "version": "1.2.2",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -15,7 +15,10 @@
   "scripts": {
     "build": "tsc && npm run build:rust && npm run build:prebuild",
     "build:rust": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' cargo build --release -p uneven-core",
+    "build:rust:cuda": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' cargo build --release -p uneven-core --features cuda",
     "build:prebuild": "node scripts/copy-prebuild.cjs",
+    "build:prebuild:cuda": "node scripts/copy-prebuild.cjs --cuda",
+    "build:cuda": "npm run build:rust:cuda && npm run build:prebuild:cuda",
     "build:napi": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' napi build --release -p crates/uneven-core",
     "dev": "tsc --watch",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",

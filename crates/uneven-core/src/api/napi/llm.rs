@@ -3,6 +3,14 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::llm;
 
+async fn active_model() -> String {
+    if let Some(engine) = super::ENGINE.get() {
+        engine.get_config().await.brain.model
+    } else {
+        "llama-3.2-1b-q8".to_string()
+    }
+}
+
 #[napi]
 pub async fn unload_local_model() -> Result<()> {
     tracing::info!("napi: unloading local model");
@@ -35,7 +43,7 @@ pub async fn llm_infer(
 ) -> Result<String> {
     llm::reset_local_interrupt();
     let params = llm::InferParams {
-        model:          "llama-3.2-1b".to_string(),
+        model:          active_model().await,
         threads,
         max_tokens:     max_tokens as usize,
         temperature,
@@ -59,7 +67,7 @@ pub async fn llm_infer_stream(
 ) -> Result<String> {
     llm::reset_local_interrupt();
     let params = llm::InferParams {
-        model:          "llama-3.2-1b".to_string(),
+        model:          active_model().await,
         threads,
         max_tokens:     max_tokens as usize,
         temperature,

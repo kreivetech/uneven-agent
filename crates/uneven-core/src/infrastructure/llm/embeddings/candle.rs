@@ -17,8 +17,26 @@ pub struct BertState {
 }
 
 #[cfg(feature = "llm")]
+fn select_device() -> Device {
+    #[cfg(feature = "cuda")]
+    if let Ok(d) = Device::new_cuda(0) {
+        tracing::info!("Embeddings: selected CUDA device 0");
+        return d;
+    }
+    #[cfg(feature = "metal")]
+    if let Ok(d) = Device::new_metal(0) {
+        tracing::info!("Embeddings: selected Metal device 0");
+        return d;
+    }
+    tracing::info!("Embeddings: selected CPU");
+    Device::Cpu
+}
+
+#[cfg(feature = "llm")]
 pub fn try_load(model_path: &str, tokenizer_path: &str, config_path: &str) -> anyhow::Result<BertState> {
-    let device = Device::Cpu;
+    let device = select_device();
+    // F16 on GPU (native hardware support); F32 on CPU (no native F16 math).
+    let dtype  = if matches!(device, Device::Cpu) { DType::F32 } else { DType::F16 };
     let tokenizer = Tokenizer::from_file(tokenizer_path)
         .map_err(|e| anyhow::anyhow!("Tokenizer load failed: {e}"))?;
 
@@ -28,7 +46,7 @@ pub fn try_load(model_path: &str, tokenizer_path: &str, config_path: &str) -> an
         .map_err(|e| anyhow::anyhow!("Config parse failed: {e}"))?;
 
     let vb = unsafe {
-        VarBuilder::from_mmaped_safetensors(&[model_path], DType::F32, &device)?
+        VarBuilder::from_mmaped_safetensors(&[model_path], dtype, &device)?
     };
 
     let model = BertModel::load(vb, &config)?;

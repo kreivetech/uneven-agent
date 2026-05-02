@@ -1,14 +1,6 @@
-/**
- * Undo command
- *
- * Reverts the last Uneven fix commit on the current branch.
- * Uses `git revert` (non-destructive — creates a new revert commit).
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
-import { GitManager } from '../../infrastructure/index.js'
-import { Logger } from '../../infrastructure/index.js'
+import { GitManager, Logger } from '../../infrastructure/index.js'
 
 export async function undoCommand(options: {
   commit?: string
@@ -22,7 +14,6 @@ export async function undoCommand(options: {
     process.exit(1)
   }
 
-  // ── List recent Uneven commits ─────────────────────────────────────────────
   if (options.list) {
     const commits = await git.listFixCommits(20)
 
@@ -47,7 +38,6 @@ export async function undoCommand(options: {
     return
   }
 
-  // ── Revert specific commit ─────────────────────────────────────────────────
   if (options.commit) {
     const spinner = ora(`Reverting commit ${options.commit.slice(0, 8)}...`).start()
     try {
@@ -62,7 +52,6 @@ export async function undoCommand(options: {
     return
   }
 
-  // ── Revert last Uneven fix ─────────────────────────────────────────────────
   const spinner = ora('Reverting last Uneven fix...').start()
   try {
     const result = await git.undoLastFix()

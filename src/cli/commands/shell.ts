@@ -1,18 +1,3 @@
-/**
- * Shell command — interactive conversational interface
- *
- * Launched when the user runs `uneven-ai` with no arguments.
- * Accepts free-form natural language (English or Portuguese), classifies the
- * intent, and dispatches to the underlying CLI subcommands via child_process.
- * No command logic is duplicated — every action uses the same code path as the CLI.
- *
- * Long-running commands (watch) spawn in the foreground with SIGINT intercepted
- * so Ctrl+C returns to the shell instead of killing the whole process.
- *
- * The askf command spawns in the background — the shell stays interactive while
- * the task runs and prints a notification directly to stdout when it finishes.
- */
-
 import { createInterface } from 'readline/promises'
 import { spawn }           from 'child_process'
 import { readFileSync }    from 'fs'
@@ -27,16 +12,12 @@ import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/ut
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 
-// ─── Theme helpers ────────────────────────────────────────────────────────────
-
 const A = (s: string) => chalk.hex('#a8c8ff')(s)   // ice blue  — accent
 const D = (s: string) => chalk.hex('#6b7a96')(s)   // dim grey
 const G = (s: string) => chalk.hex('#00ff8c')(s)   // green
 const Y = (s: string) => chalk.yellow(s)
 
 const PROMPT = A('  › ')
-
-// ─── Post-command follow-up hints ────────────────────────────────────────────
 
 const HINTS: Partial<Record<ShellAction, string>> = {
   index:   'Project indexed. Try "scan" or ask anything about your code.',
@@ -51,9 +32,6 @@ const HINTS: Partial<Record<ShellAction, string>> = {
   askf:    '',  // notification is printed async by spawnBackground
 }
 
-// ─── Child-process dispatch ───────────────────────────────────────────────────
-
-/** Re-invokes the current uneven-ai entry point with the given subcommand args. */
 async function spawnSubcommand(args: string[]): Promise<number> {
   return new Promise(resolve => {
     const child = spawn(process.execPath, [process.argv[1], ...args], {
@@ -65,10 +43,6 @@ async function spawnSubcommand(args: string[]): Promise<number> {
   })
 }
 
-/**
- * Spawns `watch` in the foreground.
- * Intercepts Ctrl+C so it kills the watcher child but returns to the shell.
- */
 async function spawnWatch(): Promise<number> {
   console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
 
@@ -86,17 +60,10 @@ async function spawnWatch(): Promise<number> {
   })
 }
 
-// ─── Background task guard ────────────────────────────────────────────────────
 // Prevents unbounded process accumulation when the user spams askf commands.
 const MAX_BG_TASKS = 3
 let activeBgTasks  = 0
 
-/**
- * Spawns a subcommand in the background and notifies when it finishes.
- * Returns immediately so the shell stays interactive while the task runs.
- * Output is buffered and printed in full on completion.
- * Rejects new tasks when MAX_BG_TASKS are already running.
- */
 function spawnBackground(args: string[], label: string): void {
   if (activeBgTasks >= MAX_BG_TASKS) {
     process.stdout.write(
@@ -143,8 +110,6 @@ function spawnBackground(args: string[], label: string): void {
     process.stdout.write('\n' + Y('  ⚠ ') + D(`Failed to start task "${label}".\n\n`) + PROMPT)
   })
 }
-
-// ─── Intent execution ─────────────────────────────────────────────────────────
 
 async function execute(intent: ClassifiedIntent): Promise<number> {
   switch (intent.action) {
@@ -231,8 +196,6 @@ async function execute(intent: ClassifiedIntent): Promise<number> {
   }
 }
 
-// ─── Shell help ───────────────────────────────────────────────────────────────
-
 function printShellHelp(): void {
   const w = (phrase: string, desc: string) =>
     `  ${A(phrase.padEnd(36))}${D(desc)}`
@@ -256,12 +219,10 @@ function printShellHelp(): void {
   console.log('')
 }
 
-// ─── Welcome banner ───────────────────────────────────────────────────────────
-
 function printWelcome(brain: string): void {
   const W = 52
   const line1 = `◈  U N E V E N   A I   v${pkg.version}`
-  const line2 = `Agent: Maria (Senior Engineer)`
+  const line2 = `Agent: Snatchy (Senior Engineer)`
   const line3 = `Brain: ${brain}`
   
   console.log('')
@@ -281,8 +242,6 @@ function printWelcome(brain: string): void {
   console.log('')
 }
 
-// ─── Main shell loop ──────────────────────────────────────────────────────────
-
 export async function shellCommand(): Promise<void> {
   const root = await findProjectRoot()
   const config = await loadConfig(undefined, root)
@@ -290,10 +249,11 @@ export async function shellCommand(): Promise<void> {
 
   // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
   // Individual subcommands manage their own SIGINT while they are running.
+  // Save existing listeners so we can restore them on exit.
+  const prevSigintListeners = process.rawListeners('SIGINT').slice() as ((...a: any[]) => void)[]
   process.removeAllListeners('SIGINT')
-  process.on('SIGINT', () => {
-    console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n'))
-  })
+  const shellSigint = () => { console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n')) }
+  process.on('SIGINT', shellSigint)
 
   printWelcome(activeBrain)
 
@@ -301,7 +261,7 @@ export async function shellCommand(): Promise<void> {
   const history: BrainTurn[] = []
   const MAX_HISTORY = 6
 
-  while (true) {
+  for (;;) {
     // Fresh readline each iteration so stdin is free for child processes between prompts.
     const rl = createInterface({ input: process.stdin, output: process.stdout })
     let input: string
@@ -311,6 +271,8 @@ export async function shellCommand(): Promise<void> {
     } catch {
       // EOF (Ctrl+D) — exit cleanly
       console.log(D('\n  Goodbye!\n'))
+      process.removeListener('SIGINT', shellSigint)
+      for (const fn of prevSigintListeners) process.on('SIGINT', fn)
       break
     } finally {
       rl.close()
@@ -327,6 +289,8 @@ export async function shellCommand(): Promise<void> {
 
     if (intent.action === 'exit') {
       console.log(D('\n  Goodbye!\n'))
+      process.removeListener('SIGINT', shellSigint)
+      for (const fn of prevSigintListeners) process.on('SIGINT', fn)
       break
     }
 

@@ -1,6 +1,7 @@
-export function defaultModelFor(provider: string): string {
+export function defaultModelFor(provider: string, localModelId?: string): string {
+  if (provider === 'local' && localModelId) return localModelId
   const MAP: Record<string, string> = {
-    local:  'maria-standard',
+    local:  'llama-3.2-1b-q8',
     ollama: 'llama3.2',
     claude: 'claude-sonnet-4-6',
     openai: 'gpt-4o-mini',
@@ -9,8 +10,8 @@ export function defaultModelFor(provider: string): string {
   return MAP[provider] ?? 'gemini-2.5-flash'
 }
 
-export function makeConfig(provider: string, threads: number, gpuLayers: number): string {
-  const model = defaultModelFor(provider)
+export function makeConfig(provider: string, threads: number, gpuLayers: number, localModelId?: string): string {
+  const model = defaultModelFor(provider, localModelId)
 
   const envVar =
     provider === 'claude' ? 'ANTHROPIC_API_KEY' :

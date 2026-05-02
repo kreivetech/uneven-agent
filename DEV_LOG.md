@@ -5,6 +5,568 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Plano — 2026-04-30 · Rust Core: Bug Fixes + Clean Architecture Refactor
+
+### Contexto
+
+Varredura completa de `crates/uneven-core/src/` revelou dois bugs críticos que quebram o suporte a múltiplos modelos e uma série de oportunidades de Clean Architecture: duplicação de lógica de geração, OOM fallback duplicado, e campos mortos. O plano é executado em duas fases: primeiro os bugs (sem refactor para manter diffs cirúrgicos), depois o refactor camada por camada.
+
+---
+
+### Fase 1 — Bug Fixes (2 bugs críticos)
+
+#### Bug 1 — Model name hardcoded em `api/napi/llm.rs` (linhas 38 e 62)
+```rust
+// Atual — hardcoded E nome errado (falta -q8):
+model: "llama-3.2-1b".to_string()
+
+// Correto — ler do config via ENGINE:
+model: ENGINE.get()
+    .and_then(|e| e.config().map(|c| c.brain.model.clone()))
+    .unwrap_or_else(|| "llama-3.2-1b-q8".to_string())
+```
+Impacto: `llm_infer` e `llm_infer_stream` sempre tentam carregar `./models/llama-3.2-1b.gguf` (arquivo inexistente — falta `-q8`), ignorando o modelo escolhido no `init`.
+
+#### Bug 2 — `llm::init()` hardcoded em `infrastructure/llm/mod.rs` (linha 48)
+```rust
+// Atual:
+inference::load_model("llama-3.2-1b-q8", threads).await
+
+// Correto — receber model como parâmetro:
+pub async fn init(provider: &str, model: &str, threads: u32)
+inference::load_model(model, threads).await
+```
+Chamador (`api/napi/engine.rs:44`) passa model do config:
+```rust
+llm::init(&provider, &config.brain.model, threads).await
+```
+
+**Arquivos alterados na Fase 1:**
+- `api/napi/llm.rs` — ler model do ENGINE em `llm_infer` e `llm_infer_stream`
+- `infrastructure/llm/mod.rs` — adicionar `model: &str` em `init()`
+- `api/napi/engine.rs` — passar `config.brain.model` para `llm::init()`
+
+---
+
+### Fase 2 — Clean Architecture Refactor (4 etapas)
+
+#### Etapa 2.1 — `infrastructure/llm/inference/engine.rs` — eliminar duplicação ~95%
+
+`generate()` e `generate_streaming()` compartilham ~80 linhas de lógica idêntica de tokenização, truncamento e loop de geração. Extrair helper privado:
+
+```rust
+fn setup_generation(state: &mut LlamaState, prompt: &str, p: &GenerateParams)
+    -> anyhow::Result<(Vec<u32>, LogitsProcessor)>
+```
+
+`generate()` e `generate_streaming()` chamam `setup_generation()` e divergem apenas na parte de emissão de tokens. Reduz `engine.rs` de ~150 → ~90 linhas.
+
+#### Etapa 2.2 — `infrastructure/llm/inference/mod.rs` — extrair OOM fallback duplicado
+
+`run_inference` (linhas 83–99) e `run_inference_streaming` (linhas 132–146) têm lógica de OOM fallback idêntica. Extrair:
+
+```rust
+async fn run_with_cpu_fallback<F, Fut>(model_name: &str, f: F) -> Result<(String, usize), UnevenError>
+where F: Fn(&mut LlamaState) -> anyhow::Result<(String, usize)>
+```
+
+#### Etapa 2.3 — `infrastructure/llm/embeddings/mod.rs` — substituir `unwrap_or_else(|e| e.into_inner())`
+
+Trocar por `map_err(|e| { tracing::error!(...); e.into_inner() })` — mantém comportamento de poison recovery mas loga o evento em vez de silenciar.
+
+#### Etapa 2.4 — `infrastructure/knowledge/indexer.rs` — remover campo morto
+
+`IndexStats.total_chunks` nunca é calculado. Remover o campo.
+
+---
+
+### Arquivos alterados no total
+
+| Arquivo | Fase | Natureza |
+|---|---|---|
+| `api/napi/llm.rs` | 1 | Bug fix — model do ENGINE |
+| `infrastructure/llm/mod.rs` | 1 | Bug fix — `init()` com model param |
+| `api/napi/engine.rs` | 1 | Bug fix — passa model para llm::init |
+| `infrastructure/llm/inference/engine.rs` | 2.1 | Refactor — extrair setup_generation |
+| `infrastructure/llm/inference/mod.rs` | 2.2 | Refactor — extrair OOM fallback |
+| `infrastructure/llm/embeddings/mod.rs` | 2.3 | Refactor — lock poison handling |
+| `infrastructure/knowledge/indexer.rs` | 2.4 | Cleanup — remover campo morto |
+
+### Status
+
+- [x] Fase 1 — Bug fixes (llm.rs, mod.rs, engine.rs)
+- [x] Fase 2.1 — engine.rs deduplicação
+- [x] Fase 2.2 — OOM fallback extraído
+- [x] Fase 2.3 — lock poison handling
+- [x] Fase 2.4 — campo morto removido
+
+---
+
+## Plano — 2026-04-30 · Multi-Model Local Support (init model selector)
+
+### Contexto
+
+O `uneven init` hoje baixa exclusivamente o Llama 3.2 1B hardcoded em `LLAMA_FILES`. O objetivo é dar suporte a múltiplos modelos locais leves e open source, permitindo que o usuário escolha o modelo durante o `init` sem quebrar a lógica existente. A opção 1 (Maria) deixa de exibir o nome do modelo no menu e passa a apresentar um sub-menu de seleção após a escolha do provider.
+
+### Decisão de UX
+
+- Menu principal: opção 1 passa de `Maria — Llama 3.2 (~1.4 GB)` para `Maria — Local & Offline`  
+- Após selecionar a opção 1, exibe sub-menu: `Choose your local model [1-N]:`  
+- Default = Llama 3.2 1B (Enter mantém comportamento atual)  
+- As opções 2–5 (Gemini, Ollama, OpenAI, Claude) não mudam
+
+### Modelos suportados no catálogo
+
+| ID | Label | RAM | Armazenamento |
+|---|---|---|---|
+| `llama-3.2-1b` | Llama 3.2 1B Q8 *(default)* | ~2.5 GB | ~1.4 GB |
+| `qwen-2.5-1.5b` | Qwen 2.5 1.5B Q8 | ~3 GB | ~1.6 GB |
+| `deepseek-r1-1.5b` | DeepSeek-R1 Distill 1.5B Q8 | ~3 GB | ~1.6 GB |
+| `gemma-3-1b` | Gemma 3 1B Q8 | ~3.5 GB | ~1.1 GB |
+| `smollm2-1.7b` | SmolLM2 1.7B Q8 | ~3 GB | ~1.8 GB |
+| `phi-4-mini` | Phi-4 Mini 3.8B Q4 | ~3.8 GB | ~2.4 GB |
+| `qwen-2.5-3b` | Qwen 2.5 3B Q4 | ~3.5 GB | ~1.9 GB |
+
+### Etapas de implementação
+
+**Etapa 1 — `constants.ts`**  
+Substituir `LLAMA_FILES` por `LOCAL_MODEL_CATALOG: LocalModelEntry[]`. Cada entrada possui `id`, `label`, `ram`, `storage` e `files: { url, dest, size }[]`. Primeiro item do catálogo é o Llama 3.2 1B (default).
+
+**Etapa 2 — `config-builder.ts`**  
+Adicionar parâmetro `localModelId?: string` em `defaultModelFor`. Para `provider === 'local'`, retorna o `id` do modelo selecionado em vez de `'maria-standard'` fixo.
+
+**Etapa 3 — `command.ts`**  
+- Remover referência a `Llama` do label da opção 1  
+- Quando `provider === 'local'`, exibir sub-menu com os modelos do catálogo antes do download  
+- Passar o `id` do modelo selecionado para `saveConfig` e `makeConfig`  
+- Download itera `selectedModel.files` (em vez do `LLAMA_FILES` hardcoded)
+
+**Etapa 4 — Testes e validação**  
+`tsc --noEmit` + `npm test` após cada etapa.
+
+### Arquivos alterados
+
+| Arquivo | Natureza |
+|---|---|
+| `cli/commands/init/constants.ts` | Refactor + adição de catálogo |
+| `cli/commands/init/config-builder.ts` | Extensão do `defaultModelFor` |
+| `cli/commands/init/command.ts` | UX + lógica de seleção e download |
+
+### Status
+
+- [ ] Etapa 1 — constants.ts
+- [ ] Etapa 2 — config-builder.ts
+- [ ] Etapa 3 — command.ts
+- [ ] Etapa 4 — validação
+
+---
+
+## Sessão — 2026-04-30 · Clean Architecture Sweep: CLI Commands, Shell, Domain Entities & Services
+
+### Contexto
+Varredura sistemática de Clean Architecture cobrindo todos os arquivos de `src/cli/commands/`, `src/cli/shell/`, `src/cli/registry/`, `src/domain/entities/session/` e `src/domain/services/`. Padrões aplicados consistentemente: merge de imports duplicados do mesmo módulo, dynamic imports desnecessários → estáticos, `as any` → casts tipados, `while (true)` → `for (;;)`, `err: any` → `err: unknown`, remoção de docblocks óbvios e section separators, manutenção de comentários WHY não-óbvios.
+
+### Arquivos refatorados
+
+| Arquivo | Principais mudanças |
+|---|---|
+| `cli/commands/ask.ts` | Merge imports; `as any` → `as typeof config.brain.provider`; logPath simplificado |
+| `cli/commands/askf.ts` | Imports estáticos; `as any` removido; dead spinner block removido |
+| `cli/commands/chat.ts` | Merge imports; `as any` removido; logPath simplificado; `while(true)` → `for(;;)` |
+| `cli/commands/ci.ts` | Merge 3 imports; `err: unknown`; `findings: SecurityFinding[]`; `unevenDir` camelCase |
+| `cli/commands/diff.ts` | Docblocks removidos; 3 WHY comments mantidos |
+| `cli/commands/docs.ts` | Merge imports; `as any` removido; docblocks removidos |
+| `cli/commands/explain.ts` | Imports estáticos; `as any` removido; logPath simplificado |
+| `cli/commands/info.ts` | Merge imports; logPath simplificado |
+| `cli/commands/license.ts` | Docblock header removido |
+| `cli/commands/index.ts` | Merge imports; docblocks e section comments removidos |
+| `cli/commands/log.ts` | `findProjectRoot` estático; docblock removido |
+| `cli/commands/pentest.ts` | Merge 3+2 imports; `findings: ReviewedFinding[]` (corrigido `llmVerdict` inexistente em `SecurityFinding`); `for(;;)`; section comments removidos |
+| `cli/commands/remote-shell.ts` | `findProjectRoot` estático; docblock removido |
+| `cli/commands/reset.ts` | `loadConfig` não usado removido; docblock removido |
+| `cli/commands/restore.ts` | Docblock e section separators removidos |
+| `cli/commands/review.ts` | Merge imports; `findProjectRoot` estático; `as any` removido; logPath simplificado |
+| `cli/commands/scan.ts` | `findProjectRoot` estático; `unevenDir` camelCase; section comments removidos |
+| `cli/commands/shell.ts` | Docblocks de função removidos; section separators removidos; `while(true)` → `for(;;)` |
+| `cli/commands/start.ts` | Docblock e comentários óbvios removidos |
+| `cli/commands/test-cmd.ts` | Docblock removido |
+| `cli/commands/undo.ts` | Merge imports; docblock e section separators removidos |
+| `cli/commands/watch.ts` | Merge imports; `as any` removido; docblocks e section separators removidos |
+| `cli/registry/setup.ts` | `options: any` explícito removido |
+| `cli/shell/brain-classifier.ts` | Docblocks e section separators removidos; WHY comments mantidos |
+| `cli/shell/intent-classifier.ts` | Docblock e section separators removidos |
+| `cli/help.ts` | Texto em português traduzido para inglês |
+| `domain/entities/session/lock-manager.ts` | Comentário "New:" removido; typo em comentário corrigido |
+| `domain/entities/session/manager.ts` | **3 `[DEBUG]` console.logs removidos**; `err: unknown`; docblocks e section separators removidos |
+| `domain/entities/snapshot.ts` | Docblocks de método, section separators e field comments da interface removidos |
+| `domain/services/chunker.ts` | Docblocks de função e comentários óbvios removidos |
+| `domain/services/hardware-detector.ts` | Docblocks removidos; comentários de step numerados simplificados |
+| `domain/services/index-planner.ts` | Docblock header, section separators, JSDoc de interface removidos |
+
+### Achados notáveis
+
+- **`pentest.ts`**: `findings: SecurityFinding[]` filtrava `llmVerdict` que só existe em `ReviewedFinding` — tipo corrigido
+- **`session/manager.ts`**: 3 `console.log('[DEBUG]')` em código de produção — removidos
+- **`reset.ts`**: `loadConfig` importado e nunca usado — import removido
+- **`help.ts`**: linha de dica em português (`Dica: rode uneven-ai...`) — traduzida
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros (verificado após cada commit) |
+
+### Commits
+- `refactor(ask): merge imports, remove as-any cast, simplify guardian log path`
+- `refactor(askf): static imports, remove as-any cast, drop dead spinner block and comments`
+- `refactor(chat): static imports, remove as-any cast, simplify log path, for(;;) over while(true)`
+- `refactor(ci): merge imports, err unknown, type findings, rename unevenDir, drop section comments`
+- `refactor(diff,docs): remove docblocks, merge imports, remove as-any cast, drop section comments`
+- `refactor(explain): static imports, remove as-any cast, simplify guardian log path, drop docblocks`
+- `refactor(info,license,index): static imports, merge imports, simplify log path, drop section comments`
+- `refactor(log,pentest): static imports, type findings as ReviewedFinding, for(;;), drop section comments`
+- `refactor(remote-shell): static findProjectRoot, drop header docblock`
+- `refactor(reset,restore): remove unused loadConfig, drop docblocks and section comments`
+- `refactor(review): merge imports, static findProjectRoot, remove as any, simplify logPath, drop docblocks`
+- `refactor(scan): static findProjectRoot, unevenDir camelCase, drop section comments`
+- `refactor(shell): drop header/function docblocks, section separators, while(true) → for(;;)`
+- `refactor(start): drop header docblock and obvious inline comments`
+- `refactor(test-cmd,undo): drop docblocks, merge imports, remove section separators`
+- `refactor(watch): merge imports, remove as any, drop docblocks and section separators`
+- `refactor(registry/setup): remove explicit options: any on index action`
+- `refactor(brain-classifier): drop header/function docblocks, section separators`
+- `refactor(intent-classifier): drop header docblock and section separators`
+- `fix(help): translate tip line from Portuguese to English`
+- `refactor(lock-manager): remove task-ref comment, fix typo in signal-0 comment`
+- `refactor(session/manager): remove debug logs, err unknown, drop docblocks and section separators`
+- `refactor(snapshot): drop header/method docblocks, section separators, interface field comments`
+- `refactor(chunker): drop header/function docblocks and obvious inline comments`
+- `refactor(hardware-detector,index-planner): drop docblocks, section separators, obvious comments`
+
+---
+
+## Sessão — 2026-04-29 · Clean Architecture Sweep: Engine, CLI & Orchestration
+
+### Contexto
+Continuação da iniciativa de Clean Architecture — varredura sistemática de arquivos, removendo padrões obsoletos, tipando `any`, corrigindo uso da Logger interface e eliminando duplicações.
+
+### Arquivos refatorados
+
+| Arquivo | Principais mudanças |
+|---|---|
+| `engine/lifecycle.ts` | Extraiu `applyGpuConfig` e `bootstrapSession`; removeu 3 `as any`; DRY em `resetUnloadTimer`; `60_000`; `pentesterDone` em `finally` |
+| `engine/pentest.ts` | Removeu import não usado; `findings: any[]` → `SecurityFinding[]`; guard-clause de modo; `Promise.all` em scans; `warn` sobre `warning`; `pentesterDone` em `finally` |
+| `engine/watcher.ts` | Imports estáticos; `labelOf` no nível de módulo; `ParsedError` no loop; `warn?.`; `debug?.()` |
+| `orchestration/knowledge-retriever.ts` | Extraiu `buildErrorQuery` e `extractSource` para `retriever-utils.ts`; constructor shorthand; `debug?.()` e `warn?.()` |
+| `orchestration/retriever-utils.ts` | **Criado** — `buildErrorQuery`, `extractSource`, `LANG_HINT` como constante de módulo |
+| `remote-shell/server.ts` | Header trimado; `60_000`; `shift()` sobre `splice`; tipo inferido; comentário óbvio removido |
+| `cli/analyze/batch.ts` | Removeu param `rl` não usado e `const schema` não lido; `BatchResult` tipado; imports estáticos; `task` extraído por iteração; `err: unknown` |
+| `cli/analyze/command.ts` | `logPath` simplificado; `sessionResults` tipado com `QueryResult`; `err: unknown`; condição `exportAll` extraída |
+| `cli/init/command.ts` | Merge de imports; `version` com `.then().catch()`; `Promise.all` nos `mkdir`; `providerMap` derivado do array; removeu `as any` |
+| `cli/init/downloader.ts` | Extraiu `streamToFile` — eliminou loop de streaming duplicado em `downloadFile` e `swapToCudaBinary`; `60_000` |
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(lifecycle): extract applyGpuConfig and bootstrapSession helpers, remove as any casts, dry resetUnloadTimer`
+- `refactor(pentest): remove unused import, typed findings, guard-clause mode validation, Promise.all scans, warn over warning, pentesterDone in finally`
+- `refactor(watcher): static imports, labelOf at module level, ParsedError typing, warn over warning, debug?.() optional chaining`
+- `refactor(knowledge-retriever): extract buildErrorQuery and extractSource to retriever-utils, constructor shorthand, debug?.() and warn?.() optional chaining`
+- `refactor(remote-shell): trim header comment, 60_000 separator, shift over splice, infer server type, remove obvious comment`
+- `refactor(analyze/batch): remove unused rl param and schema call, typed results, static imports, extract task lookup, err unknown`
+- `refactor(analyze/command): simplify logPath, typed sessionResults, err unknown, extract exportAll condition`
+- `refactor(init/command): merge imports, flatten version read, Promise.all mkdir, derive providerMap from array, remove as any`
+- `refactor(init/downloader): extract streamToFile helper to eliminate duplicated streaming loop, 60_000 separator`
+
+---
+
+## Sessão — 2026-04-29 · TypeScript Error Fix & Pentest Cleanup
+
+### Contexto
+Correção de todos os erros TypeScript pré-existentes no projeto + refatoração do `pentest.ts` para alinhar com os padrões de Clean Architecture estabelecidos.
+
+### Resoluções aplicadas
+
+**TypeScript fixes (20 erros → 0):**
+
+1. **`active/http.ts`, `active/index.ts`, `active/network.ts`** — `SecurityFinding` importado de `../security/index.js` onde não era exportado. Corrigido para `../../../interfaces/index.js`.
+2. **`interfaces/malware-analysis.ts` + `malware/file-scanner.ts` + `cli/scan.ts`** — `file-scanner.ts` usava `explanation`/`remediation` onde `BaseFinding` já define `message`/`recommendation`. Normalizado para os campos da base em todos os producers e consumers.
+3. **`malware/analyzer.ts`** — `confidence` é `optional` mas era usado sem null-check em sort e scoring. Adicionado `?? 0`.
+4. **`security/analyzer.ts`** — Adicionado método `scanDependenciesExpanded()` (a função standalone existia em `dependency-scanner.ts` mas faltava o wrapper na classe).
+5. **`development/test-runner.ts`** — Adicionado método público `detect()` delegando para `FrameworkDetector.detect`. CLI (`ci.ts`, `test-cmd.ts`) já chamava `runner.detect()`.
+6. **`cli/pentest.ts`** — `ReportFormat` e `AuthorizedTarget` importados de `application/index.js` onde não eram expostos. Corrigido para `interfaces/index.js`.
+7. **`cli/scan.ts`** — `RISK_COLOR` como `Record<RiskLevel, ChalkFn>` faltava a chave `info` (parte de `Severity`). Adicionado `info: chalk.gray`.
+
+**`pentest.ts` cleanup:**
+1. `MalwareScanner` importado mas nunca usado — removido.
+2. `findings: any[]` → `SecurityFinding[]`.
+3. `runScans` + `SCAN_CONCURRENCY` (re-implementação ad-hoc de concorrência) substituídos por `Promise.all`.
+4. `buildScanTasks()` chamado identicamente nos dois branches — extraído antes do if/else.
+5. `ctx.config.pentester.mode ?? 'static'` com guard clause que valida o modo e elimina o `as 'static' | 'active'`.
+6. `ctx.config.pentester.static` extraído em `const st` — elimina repetição do acesso encadeado nas 8 scan tasks.
+7. `logger.warning` → `logger.warn?.` em todas as ocorrências.
+8. `ctx.session.pentesterDone()` duplicado (sucesso + catch) movido para `finally`.
+9. `ExternalProviders` instanciado fora do closure `inferFn`.
+10. `||` → `??` para leituras de config.
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `fix(types): resolve all TypeScript errors across active, malware, security and CLI modules`
+- `refactor(pentest): remove unused import, typed findings, guard-clause mode validation, Promise.all scans, warn over warning, pentesterDone in finally`
+
+---
+
+## Sessão — 2026-04-29 · Lifecycle Cleanup: Extracted Helpers & Removed `as any` Casts
+
+### Contexto
+`lifecycle.ts` concentrava três responsabilidades distintas em `doInit`: inicialização do engine, configuração de GPU e bootstrap de sessão. Além disso, `resetUnloadTimer` duplicava o corpo inteiro de `stopUnloadTimer`, e três `as any` casts forçavam campos já tipados em `WatchConfig`.
+
+### Resoluções aplicadas
+
+1. **Removidos 3 `as any` casts (`alertOnly`, `confirmBeforeFix`):**
+   - `(ctx.config.watch as any)?.alertOnly` → `watch?.alertOnly` (variável local)
+   - `(ctx.config.watch as any)?.confirmBeforeFix` → `watch?.confirmBeforeFix`
+   - Campos já estavam em `WatchConfig` — o cast era desnecessário.
+
+2. **Extraído `applyGpuConfig(ctx)`:**
+   - Guard clause no topo: retorna imediatamente se `provider !== 'local'`.
+   - Elimina double-nesting (`if (isNativeAvailable()) { if (provider === 'local') { ... } }`).
+
+3. **Extraído `bootstrapSession(ctx, provider, model)`:**
+   - Encapsula `session.create`, `session.brainReady` e os dois `emitEvent`.
+   - `doInit` reduzido a orquestração linear sem lógica inline.
+
+4. **DRY em `resetUnloadTimer`:**
+   - Passou a abrir com `stopUnloadTimer(ctx)`, eliminando as 4 linhas duplicadas.
+
+5. **`60 * 1000` → `60_000` e guard clause no callback do timer:**
+   - `if (!isNativeAvailable()) return` no início do `setTimeout` handler.
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` (lifecycle.ts) | ✅ 0 novos erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(lifecycle): extracted applyGpuConfig and bootstrapSession helpers, removed as any casts, dried resetUnloadTimer`
+
+---
+
+## Sessão — 2026-04-29 · Indexer Decomposition: Specialized Processors & Shared Utilities
+
+### Contexto
+Continuação da iniciativa de Clean Architecture no motor de orquestração. O `indexer.ts` concentrava as quatro fases de indexação (Arquivos/Dirs, Arquivos Específicos, Banco de Dados e Web) em uma única função monolítica de ~270 linhas com lógica de concorrência, progresso e mascaramento de dados misturadas. O objetivo foi decompor o `doIndex` num maestro enxuto que delega cada fase para um processor especializado.
+
+### Resoluções aplicadas
+
+1. **`index/utils.ts` — Centralização de utilitários compartilhados:**
+   - Adicionado `chunkAndStore`: helper puro que encapsula o pipeline chunk → embed → store, eliminando a duplicação que existia inline nas fases de BD e Web.
+   - `ProgressTracker` e `WorkerPool` (já existentes) passam a ser reutilizados pelos três processors.
+
+2. **`index/processors/database-processor.ts` — `DatabaseProcessor` (Fase 2C):**
+   - Responsabilidade única: conectar ao BD via `DatabaseLoader`, carregar documentos, aplicar mascaramento via `DataSecurityContext.maskResult` e indexar via `chunkAndStore`.
+   - Lógica de mascaramento isolada em `maskContent` — método privado coeso, sem vazamento para o orquestrador.
+
+3. **`index/processors/web-processor.ts` — `WebProcessor` (Fase 2D):**
+   - Responsabilidade única: fazer scraping via `WebScraper.fetchMultiple` e indexar os documentos usando `WorkerPool` e `chunkAndStore`.
+
+4. **`indexer.ts` — `doIndex` como maestro (270 ln → 66 ln):**
+   - Instancia `ProgressTracker` + três processors e os executa em sequência.
+   - Zero lógica de fase inline: `doPlanIndex` mantido intacto; `doIndex` reduzido a ~20 linhas de orquestração pura.
+
+### Estrutura final
+
+```
+engine/index/
+  utils.ts                    — ProgressTracker · WorkerPool · chunkAndStore
+  processors/
+    file-processor.ts         — Fase 2A (dirs) + 2B (files específicos)
+    database-processor.ts     — Fase 2C (BD + masking)
+    web-processor.ts          — Fase 2D (web scraping)
+```
+
+### Validação
+
+| Check | Resultado |
+|---|---|
+| `npx tsc --noEmit` (arquivos novos) | ✅ 0 erros |
+| `npm test` | ✅ 354/354 |
+
+### Commits
+- `refactor(indexer):` decomposed monolithic doIndex into specialized FileProcessor, DatabaseProcessor, and WebProcessor
+
+---
+
+## Sessão — 2026-04-29 · Security Module Deep Clean & Resilient Orchestration (v1.2.1)
+
+### Contexto
+Refatoração final do módulo de segurança (`src/application/analysis/security/`) para alinhar com os padrões de Clean Architecture e resiliência operacional estabelecidos. O foco foi eliminar o acoplamento com classes concretas de infraestrutura, centralizar lógica matemática e de I/O, e garantir que falhas em scanners individuais não interrompam a auditoria global.
+
+### Resoluções aplicadas:
+1. **Orquestração Resiliente & Expandida (`SecurityAnalyzer`):**
+   - Substituição de `Promise.all` por `Promise.allSettled`.
+   - **Integração de Supply Chain**: Auditoria automática de Typosquatting, pacotes fantasma e scripts maliciosos integrada ao pipeline paralelo.
+   - **Verificação via IA (Fase 4)**: Integração opcional do `LLMSecurityReviewer` para confirmar achados críticos e reduzir falsos positivos.
+2. **Upgrade & Limpeza do Header Scanner (`header-scanner.ts`):**
+   - **Desacoplamento de Infra**: Migração de padrões de frameworks e identificação de arquivos para `security-definitions.ts`.
+   - **Auditoria de Helmet & CSP**: Lógica refinada para detectar desativações manuais e políticas fracas.
+   - **Suporte Multi-Infra**: Auditoria unificada para Nginx, Docker, Vercel e Netlify.
+3. **Refatoração do Config Scanner (`config-scanner.ts`):**
+   - **Arquitetura Rule-Driven**: Substituição de lógica procedural por um motor de regras modular.
+   - **Expansão de Formatos**: Agora audita também arquivos `.env`, `.json` e `.yaml`.
+   - **Regras Especializadas**: Novos validadores para Cookies, JWT (expiry/secret entropy), Session e CORS.
+5. **Refatoração do Dependency Scanner (`dependency-scanner.ts`):**
+   - **Ecosistema Poliglota**: Agora audita Node.js, Python (`requirements.txt`) e Rust (`Cargo.toml`) de forma unificada.
+   - **Centralização de CVEs**: Migração de todos os bancos de dados estáticos para `security-definitions.ts`.
+   - **Resiliência no Audit**: Melhoria no parsing do `npm audit` e tratamento de erros de CLI.
+7. **Refatoração do Secrets Scanner (`secrets-scanner.ts`):**
+   - **Centralização de Padrões**: Migração de todas as `SECRET_RULES` e `ENTROPY_PATTERNS` para `security-definitions.ts`.
+   - **Motor Agnostico**: O scanner agora foca puramente na execução e análise de contexto, consumindo definições externas.
+   - **Filtro de Falsos Positivos**: Melhoria na lógica de allowlist e detecção de placeholders.
+9. **Refatoração do OWASP & Injection Scanners (`owasp-scanner.ts`):**
+   - **Motor Genérico (`runRuleEngine`)**: Unificação da lógica de varredura para Top 10 e Injeções.
+   - **Centralização Massiva**: Migração de dezenas de padrões de detecção para `security-definitions.ts`.
+   - **Suporte Multilinguagem**: Filtragem inteligente por extensões e confirmação de contexto.
+10. **Consolidação de Helpers Globais (`security-helpers.ts`):**
+   - **Migração de Lógica Matemática**: `shannonEntropy` e `isHighEntropy` movidos para utils globais (reutilizáveis pelo scanner de malware).
+   - **I/O Seguro**: `readFileSafe` centralizado com limite de tamanho (512KB) para evitar OOM em arquivos binários ou gigantes durante o scan.
+   - **Versionamento**: `semverLte` migrado para utilitário global para suporte a múltiplas linguagens.
+   - **Deduplicação Genérica**: Criada função `dedup<T>` para filtragem de achados baseada em chaves dinâmicas.
+   - **Filtro de Testes**: Implementado `isTestFile` para excluir automaticamente arquivos de teste de auditorias de segurança.
+3. **Desacoplamento de Interfaces:**
+   - **`SecurityFinding`**: Movida para `src/interfaces/common.ts` e agora estende `BaseFinding`, garantindo hierarquia de tipos consistente.
+   - **Logger Interface**: Todos os scanners atualizados para consumir a interface `Logger` (de `src/interfaces/index.ts`), eliminando a dependência da classe concreta da infraestrutura.
+4. **Limpeza de Localidade:**
+   - **Remoção de `security/types.ts` e `security/utils.ts`**: Arquivos deletados após migração completa para as camadas globais de `interfaces` e `utils`.
+   - **Imports Unificados**: Todos os scanners agora utilizam o barrel file `src/interfaces/index.js`.
+
+### Commits
+- `refactor(security):` implemented resilient orchestration with Promise.allSettled
+- `refactor(security):` migrated entropy, semver, and file helpers to global utils
+- `refactor(security):` decoupled scanners from concrete Logger implementation
+- `refactor(interfaces):` centralized SecurityFinding and extended BaseFinding
+- `cleanup(security):` removed redundant local types and utils files
+
+---
+
+## Sessão — 2026-04-29 · Modular Consolidation & Single Responsibility Refactoring
+
+### Contexto
+Continuação da modernização da arquitetura, focando na eliminação de arquivos "utils" genéricos dentro de módulos de aplicação e centralização de interfaces e definições de segurança em camadas globais (`src/interfaces` e `src/utils`). O objetivo foi atingir o nível máximo de desacoplamento e responsabilidade única.
+
+### Resoluções aplicadas:
+1. **Consolidação de Utils Globais:**
+   - **`src/utils/ports.ts`**: Isolamento da lista de portas de rede e definições de severidade.
+   - **`src/utils/db-queries.ts`**: Centralização de todas as queries SQL de introspecção (Postgres, MySQL, SQLite) e descoberta de tabelas.
+   - **`src/utils/ai-prompts.ts`**: Repositório de templates de prompts para o motor de IA, desacoplando a "literatura" dos prompts da lógica de execução.
+   - **`src/utils/security-helpers.ts`**: Centralização de funções de validação de segurança (`isSafeQuery`, `sanitizeUrl`, `escapeRegex`).
+2. **Centralização de Interfaces:**
+   - **`src/interfaces/data-security.ts`**: Criado para definir contratos de políticas de segurança (`SecurityPolicy`, `AuditResult`).
+   - **`src/interfaces/data-analyst.ts`**: Atualizado para incluir todos os tipos de retorno e contratos de adaptadores.
+3. **Refatoração do Data Analyst:**
+   - **`introspection.ts`**: Agora puramente focado em processamento, consumindo queries do `db-queries.ts`.
+   - **`query-gen.ts`**: Desacoplado de strings de prompt, utilizando o `ai-prompts.ts`. Adicionados helpers de formatação e parsing.
+   - **`analyzer.ts`**: Adaptadores agora utilizam o `isSafeQuery` global. `parseMongoWhereClause` movido para localidade de uso.
+   - **Remoção de `data-analyst/utils.ts`**: Arquivo eliminado após redistribuição de funções.
+4. **Refatoração do Data Security:**
+   - **`DataSecurityContext`**: Eliminada a duplicidade de código no `auditSQL`, que agora consome o validador global `isSafeQuery`.
+   - **Remoção de `types.ts`, `defaults.ts` e `utils.ts`**: Arquivos locais deletados em favor das camadas globais (`interfaces` e `definitions`).
+5. **Refatoração do Módulo de Malware:**
+   - **`src/interfaces/malware-analysis.ts`**: Criação de contrato global para achados maliciosos e resultados de scan.
+   - **`src/utils/malware-definitions.ts`**: Migração de todas as regras estáticas (Regex) de detecção para configuração global.
+   - **Performance Paralela**: Implementação de batching (lotes) no `file-scanner.ts` e `dep-scanner.ts` para varredura concorrente de arquivos e dependências.
+   - **Risk Scoring**: Novo sistema de pontuação ponderada (severity * confidence) para determinar o nível de risco global.
+   - **Remoção de local `types.ts` e `utils.ts`**: Módulo agora totalmente desacoplado.
+6. **Polimento e Padronização Global:**
+   - **`security-helpers.ts`**: Refatoração profunda para performance. Implementado `isTestFile` via Regex e walker de arquivos (`collectFiles`) otimizado.
+   - **Universal Utils Clean-up**: Documentação (JSDoc), padronização de SQL e organização por categorias em todos os arquivos de `src/utils/`.
+   - **TypeScript Type Safety**: Correção de erros de iteração e atribuição de opcionais em `DataSecurityContext` e `SecurityPolicy`.
+
+7. **Consolidação da Camada de Interfaces:**
+   - **`src/interfaces/common.ts`**: Criação de repositório central para tipos básicos (`Severity`, `Logger`, `SecurityContext`).
+   - **Desacoplamento**: Interfaces de segurança ativa agora são puras e não dependem da camada de aplicação.
+   - **Type Safety**: Unificação de `Severity` e introdução de `RiskLevel` para resolver conflitos de atribuição em achados de segurança.
+   - **Barrel File**: Criado `src/interfaces/index.ts` para exportações unificadas.
+
+### Commits
+- `refactor(utils):` established dedicated ports, db-queries, and ai-prompts utility layers
+- `refactor(interfaces):` centralized data security and analyst contracts
+- `refactor(data-analyst):` decoupled prompts and SQL queries, eliminated local utils
+- `refactor(data-security):` unified SQL auditing logic and moved policies to global storage
+- `refactor(malware):` modularized scanner, parallelized file/dep processing, and centralized rules
+- `perf(utils):` optimized security helpers and recursive file walker
+- `refactor(active):` removed redundant context and centralized network timeouts
+- `refactor(dashboard):` implemented modular Dashboard v3, extracted styles, scripts, and helpers
+- `refactor(dep-auditor):` decoupled parsing logic and centralized dependency interfaces
+- `refactor(excel-exporter):` implemented clean exporter with centralized formatting and interfaces
+- `refactor(llm-reviewer):` modularized AI prompts and extracted code context helpers
+- `refactor(pentest-context):` implemented modular scope guard with centralized rules and helpers
+- `refactor(report-packager):` decoupled viewer script and standardized packaging interfaces
+- `refactor(sbom):` upgraded to Enterprise-grade generator with dependency graph and multi-lockfile support
+- `fix(sbom):` corrected metadata component interface to allow bom-ref in project root
+- `feat(sbom):` implemented VEX (Vulnerability Exploitability eXchange) with AI-driven analysis
+- `feat(sbom):` added automated external reference extraction (VCS, Website, Distribution)
+- `refactor(security-reporter):` decoupled HTML/Markdown templates and centralized severity metadata
+- `refactor(supply-chain):` centralized security IOCs and similarity algorithms
+- `refactor(fix-engine):` decomposed monolithic heuristics into specialized FixStrategies (TS, Rust, Go, etc.)
+- `refactor(fix-engine):` implemented StrategyRegistry for polymorphic error handling
+- `refactor(interfaces):` centralized ParsedError, AnalystJob, and Notification interfaces
+- `refactor(analyst):` modernized AnalystJobManager with better persistence logs and serialization
+- `refactor(test-runner):` decomposed into specialized Detector, Executor, and Parser modules
+- `refactor(notifications):` modularized WebhookNotifier with provider-specific formatters (Slack, Discord)
+- `refactor(ask-engine):` strictly decoupled orchestration into EngineBrain and ContextAssembler
+- `refactor(context):` moved global file constants to infrastructure utils for cleaner orchestration
+- `refactor(error-handler):` decomposed into FixDispatcher, IntegrityGuard, and UserPrompter services
+- `style(engine):` reorganized all engine sub-components into semantic 'ask/' and 'fix/' directories
+- `refactor(file-reader):` modularized ingestion into FileScanner and ContentExtractor services
+- `refactor(format-readers):` decomposed into specialized CSV, Excel, Word, and PDF readers
+- `refactor(checkpoint):` unified Git and Snapshot logic into a single lifecycle-aware CheckpointService
+- `docs(standardization):` confirmed 100% test pass rate (354/354) after full architectural cleanup
+
+---
+
+## Sessão — 2026-04-29 · Global Strategy Architecture & Analysis Engine Overhaul (v1.2.0)
+
+### Contexto
+Início da iniciativa "Clean Code & Modular Architecture". O objetivo foi transformar os motores de análise (Pentester e Data Analyst), que eram procedurais e centralizados, em sistemas modulares baseados em padrões de projeto (Strategy/Adapter). Também estabelecemos camadas globais de infraestrutura para contratos e utilitários.
+
+### Resoluções aplicadas:
+1. **Global Strategy Folders (`src/utils` & `src/interfaces`):**
+   - Criada a pasta `src/utils` para constantes e funções utilitárias puras.
+   - Criada a pasta `src/interfaces` para centralizar contratos de domínio, eliminando dependências circulares entre módulos de análise e segurança.
+2. **Modernização do Motor Active (Pentester):**
+   - **`network.ts` & `http.ts`:** Refatoração completa para uso de programação funcional (`map/filter`). O escaneamento de portas e auditoria de TLS agora são modulares e imutáveis.
+   - **`helpers.ts`:** Substituição de manipulação manual de strings pela API nativa `URL` do Node.js e modernização do gerenciamento de sockets.
+   - **`security-definitions.ts`:** Centralização de `PORTS` e `REQUIRED_HEADERS` no `src/utils`, desacoplando dados de execução.
+3. **Data Analyst Strategy Pattern:**
+   - **`analyzer.ts`:** A classe `DataAnalyst` foi refatorada de um monolito `if/else` para um padrão Strategy.
+   - **Database Adapters:** Implementados `KnexAdapter` (PostgreSQL, MySQL, SQLite) e `MongoAdapter`, isolando a lógica de conexão e execução de cada banco.
+4. **Frontend (Uneven-dev) — Compliance & UX:**
+   - **Legal Gate:** Implementação do `LegalGateModal` com links dinâmicos para BRL/PT e USD/EN, integrado obrigatoriamente no fluxo de checkout.
+   - **Mobile Fixes:** Correção de vazamento horizontal no layout, ajuste de z-index do cursor customizado e correção de sintaxe CSS (`items-center`).
+
+### Commits
+- `refactor(arch):` established global utils and interfaces layers
+- `refactor(active):` modernized active analysis motor with functional patterns
+- `refactor(data):` implemented Strategy pattern for database adapters in DataAnalyst
+- `feat(legal):` integrated mandatory legal gate modal in pricing flow
+- `fix(ui):` resolved mobile menu visibility and layout overflow issues
+
+---
+
 ## Sessão — 2026-04-27 · Privacy Scanner, Audit Logs & Security Pentest (v1.1.8)
 
 ### Contexto
@@ -57,6 +619,8 @@ dos módulos implementados. Ordenadas por impacto e esforço estimado.
 | P1 | `uneven-ai review`: lê `git diff` / range de commits e retorna code review estruturado via LLM | Médio | ✅ implementado em 2026-04-19 |
 | P2 | CVE check básico de dependências movido para `scan` free; relatório completo mantido no pro (`pentest`) | Médio | ✅ implementado em 2026-04-19 |
 | P3 | `uneven-ai explain <arquivo>`: similar ao `ask` mas lê o arquivo automaticamente e fornece explicação orientada ao código | Baixo | ✅ implementado em 2026-04-19 |
+| P4 | Dashboard v4: Suporte a temas (Dark/Light) e paletas de cores customizáveis via `DashboardOptions` | Médio | ⏳ pendente |
+| P5 | SBOM v5: Adicionar `externalReferences` (VCS, Website) e Composição de Serviços (API Economy) | Médio | ⏳ pendente |
 
 ### Maior esforço / próximo ciclo
 
@@ -4260,3 +4824,308 @@ Reversão da lógica destrutiva de limpeza no comando `init` para evitar conflit
 | :--- | :--- | :--- |
 | `fix` | `init` | Restauração de setup não-destrutivo e seguro |
 | `feat` | `release` | Hotfix v1.1.5 |
+
+
+---
+
+## Plano — 2026-04-30 · Bug Sweep + Aggressive Test Coverage
+
+### Contexto
+
+Varredura completa de TypeScript e Rust via análise estática automatizada. Cobertura atual: ~26% TS (33 test files, 57 módulos sem cobertura) e ~20% Rust (8/41 arquivos). Encontrados bugs críticos de lógica, race conditions, atomic ordering incorreto, e ausência de backoff em loops de retry.
+
+---
+
+### Etapa 1 — Correção de bugs críticos
+
+#### TS-BUG-1 — `engine/error-handler.ts:46` — Condição lógica invertida (HIGH)
+```ts
+// Atual — requer AMBOS false (permite fix rodar após stop):
+if (!ctx.running && !ctx.initialized)
+
+// Correto — pula se QUALQUER um for false:
+if (!ctx.running || !ctx.initialized)
+```
+
+#### TS-BUG-2 — `engine/fix/fix-dispatcher.ts:70-97` — async sem await (HIGH)
+`runFixForError()` é chamado dentro de `setTimeout` sem `await`. Erros async ficam sem handler.
+
+#### TS-BUG-3 — `infrastructure/adapters/bridge.ts:261` — JSON parse sem type guard (HIGH)
+`safeParseNativeJson()` não valida que `parsed` é objeto antes de acessar campos. Crash silencioso se Rust retornar JSON malformado.
+
+#### TS-BUG-4 — `domain/entities/session/manager.ts:191` — null dereference (MEDIUM)
+`pendingDiffs.find()` pode retornar `undefined`; acesso a `.status` sem guard logo na linha seguinte.
+
+#### TS-BUG-5 — `infrastructure/io/process-watcher.ts:128` — erro engolido (MEDIUM)
+`.catch(() => {})` descarta falha do logger — erro completamente perdido.
+
+#### TS-BUG-6 — `infrastructure/utils/process-lock.ts:109` — signal handler sem await (MEDIUM)
+SIGINT/SIGTERM chama `release()` sem await — lock file não é liberado antes do exit.
+
+#### RS-BUG-1 — `llm/embeddings/mod.rs:37-42` — OnceLock não resetado em falha (HIGH)
+`MODEL_INIT_DONE` é setado `true` mesmo quando o load de modelos falha. Qualquer chamada subsequente a `init_embeddings()` retorna `Ok(())` sem tentar carregar — impossível fazer retry.
+
+#### RS-BUG-2 — `llm/inference/engine.rs:119` — Ordering::Relaxed incorreto (HIGH)
+`cancelled.load(Ordering::Relaxed)` no loop de geração não garante visibilidade entre threads. Deve ser `Ordering::Acquire` para garantir que a escrita de outra thread seja visível.
+
+#### RS-BUG-3 — `retrieval/hnsw.rs:80,117,149` — lock poison sem log (MEDIUM)
+`unwrap_or_else(|e| e.into_inner())` em múltiplos lugares sem `tracing::warn` — estado corrompido propagado silenciosamente.
+
+#### RS-BUG-4 — `retrieval/hashmap.rs:113` — comparação float por bits (MEDIUM)
+`score.to_bits() > worst.0.0` — comparação bit-a-bit de `f32` é incorreta para NaN e `-0.0`. Se embedding contém NaN, resultado do ranking é indefinido.
+
+#### RS-RACE-1 — `llm/inference/mod.rs:27-58` — TOCTOU em model load (MEDIUM)
+`Path::exists()` seguido de `loader::try_load()` — arquivo pode ser deletado entre as duas operações. Deve tratar `ENOENT` no loader diretamente.
+
+---
+
+### Etapa 2 — Novos testes agressivos TypeScript
+
+Módulos prioritários sem cobertura ou com cobertura fraca:
+
+| Módulo | Cenários a cobrir |
+|---|---|
+| `engine/error-handler.ts` | Fix após stop(), condição `\|\|`, máximo de retries, LLM timeout |
+| `adapters/bridge.ts` | JSON malformado, campos ausentes, timeout, batch embed vazio |
+| `domain/entities/session/manager.ts` | patch() concorrente, find() sem resultado, queue overflow |
+| `orchestration/incremental-index.ts` | diff() com arquivo deletado durante Promise.all, hash collision |
+| `infrastructure/io/process-watcher.ts` | restart storm, backoff exponencial, SIGTERM sem await |
+| `domain/entities/session/lock-manager.ts` | TOCTOU acquireLock, polling sem deadlock |
+| `infrastructure/utils/process-lock.ts` | stale lock cleanup, EEXIST recovery |
+
+---
+
+### Etapa 3 — Novos testes agressivos Rust
+
+| Módulo | Cenários a cobrir |
+|---|---|
+| `llm/embeddings/mod.rs` | init failure não bloqueia retry, read_bert() com lock envenenado |
+| `llm/inference/engine.rs` | interrupt via INTERRUPT flag, prompt truncation, EOS token |
+| `retrieval/hashmap.rs` | NaN em embedding, cosine_sim identidade e ortogonalidade, flush atomicidade |
+| `retrieval/hnsw.rs` | migração JSON→HNSW, lock poison recovery com log |
+| `knowledge/indexer.rs` | cálculo correto de disk_size, árvore profunda, filtro de extensão |
+| `llm/inference/mod.rs` | idempotência de load_model, TOCTOU tratado no loader |
+
+---
+
+### Arquivos a modificar — Etapa 1
+
+| Arquivo | Bug |
+|---|---|
+| `src/application/orchestration/engine/error-handler.ts` | TS-BUG-1 |
+| `src/application/orchestration/engine/fix/fix-dispatcher.ts` | TS-BUG-2 |
+| `src/infrastructure/adapters/bridge.ts` | TS-BUG-3 |
+| `src/domain/entities/session/manager.ts` | TS-BUG-4 |
+| `src/infrastructure/io/process-watcher.ts` | TS-BUG-5 |
+| `src/infrastructure/utils/process-lock.ts` | TS-BUG-6 |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | RS-BUG-1 |
+| `crates/uneven-core/src/infrastructure/llm/inference/engine.rs` | RS-BUG-2 |
+| `crates/uneven-core/src/infrastructure/retrieval/hnsw.rs` | RS-BUG-3 |
+| `crates/uneven-core/src/infrastructure/retrieval/hashmap.rs` | RS-BUG-4 |
+| `crates/uneven-core/src/infrastructure/llm/inference/mod.rs` | RS-RACE-1 |
+
+### Status
+
+- [x] Etapa 1 — Bug fixes críticos (TS + Rust)
+- [x] Etapa 2 — Novos testes agressivos TypeScript
+  - `__tests__/engine.test.ts`: +3 casos (`initialized=false` guard, `confidence=0.5` boundary, `suggestFix` throws)
+  - `__tests__/fix-dispatcher.test.ts`: 13 novos casos (loop protection, dedup, activeFixes lifecycle, debounce, error handling)
+- [x] Etapa 3 — Novos testes agressivos Rust
+  - `retrieval/utils.rs`: +6 testes (cosine_sim identity/orthogonal/zero/mismatch, assemble_context empty/format)
+  - `retrieval/hashmap.rs`: +5 testes (empty store, empty query, empty embedding skip, score ordering, top-k limit)
+  - `llm/embeddings/mod.rs`: +9 testes (hash_embed dim/determinism/diversity/normalization, normalize_l2 zero/unit, is_real_model_loaded, generate_embedding empty/dim)
+  - `knowledge/indexer.rs`: +5 testes (empty dir, unsupported ext, disk_size accuracy, on_doc error propagation, nonexistent dir)
+  - Total: 60 Rust + 369 TS testes passando
+
+---
+
+## Sessão — 2026-05-01 · Race conditions + Intent Classifier redesign
+
+### Contexto
+
+Continuação da varredura de bugs: aplicação das 3 race conditions pendentes + refactor completo do classificador de intenções do shell interativo.
+
+---
+
+### Correções aplicadas
+
+#### TS-BUG-2 (revisitado) — `fix-dispatcher.ts` — serialização proactive vs terminal
+
+`dispatchProactiveFix` usava `activeFixes.has(fileKey)` onde `fileKey` era o path simples, mas fixes terminais registram chave `file:line`. Guard nunca disparava. Além disso, proactive bypassava `fileFixQueue` completamente — podia sobrescrever um fix terminal em andamento.
+
+Correção: proactive agora encadeia via `fileFixQueue.get(fileKey)` com `prev.then(async () => { ... })`, usando chave `proactive:<file>` em `activeFixes`. Os testes foram reescritos para cobrir o novo comportamento de serialização.
+
+#### RS-RACE-1 — `llm/inference/mod.rs` — TOCTOU no load de modelo
+
+Removido pre-check `Path::exists()` antes de `loader::try_load()`. O loader já trata ENOENT internamente com mensagem clara — a janela de race foi eliminada removendo as 3 linhas de verificação antecipada.
+
+#### TS-INFO — `src/cli/commands/info.ts:19` — clearLine em non-TTY
+
+`process.stdout.clearLine(0)` não existe quando stdout é pipe/redirect — crash com `clearLine is not a function`. Corrigido com guard `isTTY`.
+
+---
+
+### Refactor — Intent Classifier (shell interativo)
+
+**Problema:** `classifyIntent` usava listas de keywords em PT/EN para detectar comandos (`crie`, `faça`, `create`, `make`, etc.). Qualquer idioma ou variação fora da lista ia para `unknown`, e a própria função era usada como fallback global — limitava a cobertura de qualquer lingua.
+
+**Solução em duas camadas:**
+
+1. `intent-classifier.ts` — fallback binário sem keywords:
+   - Comandos explícitos (exit/help/log/undo/index/scan/watch/review/docs/explain) tratados por exact match
+   - Todo o resto: `looksLikeQuestion()` (termina com `?` ou começa com interrogativa EN/PT/ES) → `ask`; caso contrário → `askf`
+   - Nenhuma lista de keywords para imperativos — qualquer frase cai em `askf` naturalmente
+
+2. `brain-classifier.ts` — fast path + LLM só para ambíguos:
+   - `classify()` agora roda `classifyIntent` primeiro; se retornar comando explícito (≠ ask/askf), retorna imediato **sem chamada LLM**
+   - Só input ambíguo (ask vs askf) vai para `classifyWithBrain` — LLM decide com contexto do histórico
+   - Se LLM indisponível (provider local/sem config), usa heurística do `classifyIntent` como fallback
+
+**Resultado:** comandos explícitos nunca geram chamada LLM (latência zero), input ambíguo é resolvido pela LLM com precisão em qualquer idioma.
+
+---
+
+### Testes atualizados
+
+- `__tests__/intent-classifier.test.ts` — reescrito completamente (37 testes):
+  - Removido bloco `unknown` (não existe mais)
+  - Adicionado bloco `askf fallback` com 8 casos: EN/PT imperativo, gibberish
+  - Adicionado casos `ask` multilíngue (como/o que/qual)
+- `__tests__/fix-dispatcher.test.ts` — 2 testes substituídos:
+  - `skips when proactive key in activeFixes (duplicate guard)` — valida chave `proactive:<file>`
+  - `runs after queued terminal fix completes (fileFixQueue serialization)` — valida encadeamento via Promise
+- `__tests__/proactive-fix.test.ts` — 2 testes adaptados ao novo comportamento de microtask
+
+### Status
+
+- [x] RS-RACE-1 — TOCTOU em model load corrigido
+- [x] TS-BUG-2 (revisitado) — serialização proactive/terminal via fileFixQueue
+- [x] TS-INFO — clearLine guard para non-TTY
+- [x] Intent classifier — fallback binário sem keywords, multilíngue
+- [x] Brain classifier — fast path para comandos explícitos
+- [x] Total: 60 Rust + 370 TS testes passando
+
+---
+
+## Próxima release — v1.2.0
+
+**Tag planejada:** `v1.2.0`
+
+**Justificativa semver:** múltiplas novas features sem breaking changes → MINOR bump.
+
+### Destaques desde v1.1.9
+
+| Categoria | Mudança |
+|---|---|
+| feat | Seletor multi-modelo local (7 modelos offline no `init`) |
+| feat | CUDA habilitado no CI (`CUDA_COMPUTE_CAP=80`); GPU para embeddings |
+| perf | Embeddings em F16 em GPU (CUDA/Metal), F32 em CPU |
+| feat | SBOM enterprise CycloneDX 1.4 com VEX e auditoria de supply chain |
+| feat | Tabela de preços 2026 (GPT-5.x, Claude 4.x, Gemini 3.x) |
+| feat | Classificador de intent language-agnostic; fast path no brain-classifier |
+| ux  | Rename agente Maria → Snatchy |
+| ux  | Providers reordenados por preço no `init` |
+| fix | Race conditions críticas: fix-dispatcher, incremental-index, inference loader |
+| fix | Bug sweep Rust: Ordering::Acquire, OnceLock reset, float NaN comparison |
+| refactor | Clean architecture sweep: 40+ módulos modularizados |
+| chore | Azure DevOps removido; GitHub Actions como único CI |
+
+---
+
+## Sessão — 2026-05-01 · CUDA setup + limpeza de CI
+
+### CUDA
+
+- `CUDA_COMPUTE_CAP=80` adicionado ao step de CUDA no `release.yml` e `build.yml` — candle precisa dessa variável para compilar sem GPU física no runner; sem ela o build CUDA pode abortar ao tentar detectar compute capability via nvcc.
+- `copy-prebuild.cjs` atualizado com flag `--cuda` — binário CUDA agora vai para `prebuilds/linux-x64-cuda/` em vez de sobrescrever `linux-x64/`.
+- Scripts adicionados ao `package.json`: `build:cuda`, `build:rust:cuda`, `build:prebuild:cuda`.
+- `candle.rs` — embeddings agora usam `select_device()` (CUDA → Metal → CPU) e F16 em GPU, F32 em CPU. F16 tem suporte nativo em CUDA e Metal; CPU usa F32 para evitar emulação.
+- Mac ARM64 não precisou de mudanças: Metal compila sem toolkit externo e não tem conceito de compute capability em build time.
+
+### Limpeza
+
+- `azure-pipelines.yml` removido — GitHub Actions está disponível novamente, DevOps não será mais usado.
+- `test-project/` adicionado ao `.gitignore` — era artefato de sessões de teste local.
+
+---
+
+## Sessão — 2026-05-01 · Bug sweep completo (TS + Rust) + hardening do mapeamento de arquivos
+
+### Contexto
+
+Auditoria criteriosa em três rodadas cobrindo infraestrutura TS, Rust, fluxos visíveis ao usuário e o sistema de mapeamento inteligente de arquivos. Objetivo: zero falsos positivos — apenas bugs com impacto real.
+
+### Rodada 1 — Infraestrutura TypeScript
+
+- `session/constants.ts` — `UNEVEN_VERSION` desatualizado (`1.1.0` → `1.2.0`)
+- `session/lock-manager.ts` — `setTimeout(async () => ...)` engolia exceções do `forceReleaseLock` silenciosamente; corrigido com `.catch()` explícito
+- `engine/watcher.ts` — `handleProactiveFix` chamado sem `try/catch`; erro derrubava o watcher inteiro
+- `orchestration/incremental-index.ts` — `markIndexed()` gravava hash vazio quando leitura do arquivo falhava; adicionado guard `if (!hash) return`
+- `remote-shell/server.ts` — sem limite de tamanho no body POST (vetor DoS); comparação de token Bearer com `===` vulnerável a timing attack; corrigido com `MAX_REQUEST_BODY = 64 KB` e `timingSafeEqual`
+
+### Rodada 1 — Rust
+
+- `napi/retrieval.rs` — `zip()` em cadeia truncava silenciosamente vetores de tamanhos diferentes; adicionada validação explícita de comprimento antes do zip
+- `knowledge/indexer.rs` — BFS seguia symlinks de diretório sem checagem → loop infinito com symlinks circulares; corrigido com `!file_type.is_symlink() && file_type.is_dir()`
+- `llm/inference/mod.rs` (RS-03) — `cpu_fallback()` chamava código bloqueante dentro de função async, travando o executor Tokio; migrado para `tokio::task::block_in_place`
+- `llm/inference/mod.rs` (RS-04) — TOCTOU em `load_model()`: check fora do lock, escrita dentro → corrida de dados; corrigido com double-checked locking usando `LLAMA mutex` como primitiva de serialização
+- `retrieval/hnsw.rs` — `.expect()` em `Lazy::new()` derrubava o processo Node.js inteiro em falha de init do índice usearch
+- `napi/engine.rs` — fallback hardcoded `"llama-3.2-1b-q8"` quando engine não inicializada; substituído por `Err` explícito
+
+### Rodada 2 — Fluxos visíveis ao usuário
+
+- `fix/apply.ts` — bloco `catch` tinha comentário "attempt rollback" mas **nenhum código de rollback**; `checkpoint` e `originalBranch` inacessíveis por escopo; variáveis içadas antes do `try` e rollback de emergência implementado
+- `fix/user-prompter.ts` — `Promise.race` com timeout deixava `rl.question()` pendente ao perder a corrida → rejeição não tratada (crash Node ≥ v15); corrigido com `.catch(() => 'S')` na promise da question
+- `fix/suggest.ts` — `error.line` usado como byte offset em `content.slice()` em vez de número de linha → janela de contexto completamente errada para o LLM; substituído por split de linhas com janela de ±40
+- `fix/suggest.ts` — `CONFIDENCE` retornado pelo LLM sem clamping; valores como `2.5` ou `-0.3` passavam direto; adicionado `Math.max(0, Math.min(1, confidence))` em `suggestGeneralLLMFix` e `suggestProactiveScan`
+- `context-assembler.ts` — sem limite de tamanho ao ler arquivo para contexto do LLM; adicionado cap de 8 000 chars com aviso de truncamento
+- `context-assembler.ts` — label desatualizado "MARIA AUDIT FINDING" → "SNATCHY AUDIT FINDING"
+- `cli/commands/shell.ts` — `removeAllListeners('SIGINT')` removia listeners globais sem restauração; corrigido com save/restore em todos os caminhos de saída (exit e EOF/Ctrl+D)
+- `cli/commands/init/command.ts` — mensagem de erro de escolha inválida dizia "Local LLM" em vez de "Snatchy"
+
+### Rodada 3 — Sistema de mapeamento inteligente de arquivos
+
+- `context-assembler.ts` — `resolvePath()`: `p.endsWith(relPath)` sem separador de caminho → `user.ts` casava falso positivo com `power-user.ts`; corrigido para `p === relPath || p.endsWith('/' + relPath)`
+- `context-assembler.ts` — `detectRelevantPaths()`: regex `/\[\s*".*?"\s*...\]/` não cruzava newlines → arrays JSON multi-linha do LLM nunca eram parseados; trocado por `[\s\S]*?` com `JSON.parse` próprio
+- `context-assembler.ts` — parser fallback não removia vírgula final → caminho `src/utils.ts,` nunca resolvia; adicionado `.replace(/[,;]+$/, '')`
+- `incremental-index.ts` — `getFilesMap()` sem limite superior de entradas → projetos grandes transbordavam o contexto do LLM; cap de 800 arquivos com aviso de truncamento
+
+### Testes
+
+- `__tests__/agent-autonomy.test.ts` — assertion atualizada de `"MARIA AUDIT FINDING"` → `"SNATCHY AUDIT FINDING"` para refletir o rename da rodada 2
+- **380/380 testes passando** (34 suites)
+
+### Outros
+
+- `CONTRIBUTING.md` removido — Uneven AI é produto proprietário, não open-source
+
+---
+
+## Sessão — 2026-05-02 · v1.2.2: Hotfix — local model path
+
+### Contexto
+
+Após rodar `uneven-ai init` com provider Snatchy e qualquer modelo local, todos os comandos subsequentes (`index`, `ask`, `start`) falhavam imediatamente com:
+
+```
+Failed to initialize LLM engine: LLM init failed: Failed to load model:
+Cannot open ./models/llama-3.2-1b-q8.gguf: No such file or directory (os error 2)
+```
+
+O `init` sempre gravou os arquivos em `.uneven/models/` (definido em `src/cli/commands/init/constants.ts`), mas o core Rust tinha os caminhos hardcoded como `./models/`. A discrepância existia desde a migração da estrutura de diretórios para `.uneven/` — o Rust nunca acompanhou.
+
+### Correção
+
+| Arquivo | Campo | Antes | Depois |
+|---|---|---|---|
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `MODEL_PATH` | `./models/embeddings/model.safetensors` | `./.uneven/models/embeddings/model.safetensors` |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `TOKENIZER_PATH` | `./models/embeddings/tokenizer.json` | `./.uneven/models/embeddings/tokenizer.json` |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `CONFIG_PATH` | `./models/embeddings/config.json` | `./.uneven/models/embeddings/config.json` |
+| `crates/uneven-core/src/infrastructure/llm/inference/loader.rs` | `model_path` | `./models/{name}.gguf` | `./.uneven/models/{name}.gguf` |
+| `crates/uneven-core/src/infrastructure/llm/inference/loader.rs` | `tokenizer_path` | `./models/{name}-tokenizer.json` | `./.uneven/models/{name}-tokenizer.json` |
+
+### Status
+
+- [x] Caminhos Rust corrigidos (5 constantes em 2 arquivos)
+- [x] `package.json` e `UNEVEN_VERSION` atualizados para `1.2.2`
+- [x] 60 testes Rust passando após rebuild

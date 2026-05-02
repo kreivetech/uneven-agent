@@ -1,7 +1,7 @@
-import type { TableSchema, QueryResult } from '../data-analyst/types.js'
-import { SecurityPolicy, AuditResult } from './types.js'
-import { DEFAULT_POLICY } from './defaults.js'
-import { escapeRegex } from './utils.js'
+import type { TableSchema, QueryResult } from '../../../interfaces/data-analyst.js'
+import type { SecurityPolicy, AuditResult } from '../../../interfaces/data-security.js'
+import { DEFAULT_POLICY } from '../../../utils/security-definitions.js'
+import { escapeRegex, isSafeQuery } from '../../../utils/security-helpers.js'
 
 /**
  * DataSecurityContext — three-layer protection for the data analyst.
@@ -14,20 +14,22 @@ export class DataSecurityContext {
   constructor(policy: Partial<SecurityPolicy> = {}) {
     this.policy = {
       blockedColumns: [
-        ...DEFAULT_POLICY.blockedColumns,
+        ...(DEFAULT_POLICY.blockedColumns ?? []),
         ...(policy.blockedColumns ?? []),
         ...(policy as any).mask ?? [],
       ],
       blockedTables: [
-        ...DEFAULT_POLICY.blockedTables,
+        ...(DEFAULT_POLICY.blockedTables ?? []),
         ...(policy.blockedTables ?? []),
         ...(policy as any).block ?? [],
       ],
       sensitiveValuePatterns: [
-        ...DEFAULT_POLICY.sensitiveValuePatterns,
+        ...(DEFAULT_POLICY.sensitiveValuePatterns ?? []),
         ...(policy.sensitiveValuePatterns ?? []),
       ],
-      reportRedactions: policy.reportRedactions ?? DEFAULT_POLICY.reportRedactions,
+      reportRedactions: policy.reportRedactions ?? DEFAULT_POLICY.reportRedactions ?? true,
+      maxRowsPerAnalysis: policy.maxRowsPerAnalysis ?? DEFAULT_POLICY.maxRowsPerAnalysis ?? 1000,
+      maxAnalysisDurationMs: policy.maxAnalysisDurationMs ?? DEFAULT_POLICY.maxAnalysisDurationMs ?? 30000,
     }
 
     for (const col of this.policy.blockedColumns) {
@@ -78,24 +80,20 @@ export class DataSecurityContext {
    */
   auditSQL(sql: string): AuditResult {
     const reasons: string[] = []
-    const upper = sql.toUpperCase()
-    const trimmed = sql.trim().replace(/\s+/g, ' ').toUpperCase()
 
-    if (!/^(SELECT|WITH\s)/.test(trimmed)) {
-      reasons.push('SQL does not start with SELECT or WITH — execution blocked')
+    // 1. Basic SQL Safety Check (using global helper)
+    if (!isSafeQuery(sql)) {
+      reasons.push('SQL is not a safe SELECT statement or contains blocked keywords (DML/DDL)')
     }
 
-    const dml = /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT|REVOKE)\b/
-    if (dml.test(upper)) {
-      reasons.push('SQL contains a DML/DDL keyword — execution blocked')
-    }
-
+    // 2. Blocked Table Check
     for (const { table, rx } of this.tablePatterns) {
       if (rx.test(sql)) {
         reasons.push(`SQL references blocked table '${table}'`)
       }
     }
 
+    // 3. Blocked Column Check
     for (const { col, rx } of this.columnPatterns) {
       const match = sql.match(rx)
       if (match) {

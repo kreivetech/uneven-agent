@@ -25,6 +25,7 @@ pub static MODEL_LOADED: Lazy<AtomicBool> =
     Lazy::new(|| AtomicBool::new(false));
 
 pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenError> {
+    // Quick read-only check before acquiring the write lock.
     {
         let current = LOADED_MODEL.read().await;
         if current.as_deref() == Some(model_name) {
@@ -32,30 +33,61 @@ pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenErr
         }
     }
 
-    let model_path = format!("./models/{model_name}.gguf");
-    if !std::path::Path::new(&model_path).exists() {
-        return Err(UnevenError::LlmError(format!("Model not found: {model_path}")));
-    }
-
     #[cfg(feature = "llm")]
     {
-        match loader::try_load(model_name) {
-            Ok(state) => {
-                let device_name = state.device_name.clone();
-                let mut guard = LLAMA.lock().await;
-                *guard = Some(state);
-                let mut current = LOADED_MODEL.write().await;
-                *current = Some(model_name.to_string());
-                MODEL_LOADED.store(true, Ordering::Release);
-                tracing::info!("Inference: model '{model_name}' ready on {device_name}");
+        // Acquire LLAMA lock first so concurrent load_model calls are serialized.
+        // This eliminates the TOCTOU between the read check above and the write below.
+        let mut guard = LLAMA.lock().await;
+
+        // Re-check under the lock: another task may have loaded while we waited.
+        {
+            let current = LOADED_MODEL.read().await;
+            if current.as_deref() == Some(model_name) {
+                return Ok(());
             }
-            Err(e) => return Err(UnevenError::LlmError(format!("Failed to load model: {e}"))),
         }
+
+        // Model loading is synchronous and CPU/disk-bound — use block_in_place so
+        // the tokio executor is not blocked while we read the GGUF file.
+        let model_name_owned = model_name.to_string();
+        let state = tokio::task::block_in_place(|| loader::try_load(&model_name_owned))
+            .map_err(|e| UnevenError::LlmError(format!("Failed to load model: {e}")))?;
+
+        let device_name = state.device_name.clone();
+        *guard = Some(state);
+        drop(guard);
+
+        let mut current = LOADED_MODEL.write().await;
+        *current = Some(model_name.to_string());
+        MODEL_LOADED.store(true, Ordering::Release);
+        tracing::info!("Inference: model '{model_name}' ready on {device_name}");
     }
     #[cfg(not(feature = "llm"))]
     return Err(UnevenError::LlmError("LLM feature disabled".into()));
 
     Ok(())
+}
+
+#[cfg(feature = "llm")]
+async fn cpu_fallback<F>(run: F) -> Result<(String, usize), UnevenError>
+where
+    F: FnOnce(&mut LlamaState) -> anyhow::Result<(String, usize)>,
+{
+    let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
+    tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");
+
+    // Model loading is synchronous and CPU/disk-bound — block_in_place prevents
+    // stalling the tokio executor during the fallback GGUF read.
+    let mut cpu_state = tokio::task::block_in_place(|| {
+        loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
+    })
+    .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
+
+    let retry = tokio::task::block_in_place(|| run(&mut cpu_state));
+
+    let mut guard = LLAMA.lock().await;
+    *guard = Some(cpu_state);
+    retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback failed: {e}")))
 }
 
 pub async fn run_inference(
@@ -81,21 +113,9 @@ pub async fn run_inference(
         match result {
             Ok(r) => Ok(r),
             Err(e) if device::is_oom(&e) => {
-                // Drop current state to free GPU memory for CPU fallback
                 *guard = None;
                 drop(guard);
-                
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");
-                
-                let mut cpu_state = loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
-                    .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
-                
-                let retry = tokio::task::block_in_place(|| engine::generate(&mut cpu_state, prompt, &params));
-                
-                let mut guard = LLAMA.lock().await;
-                *guard = Some(cpu_state);
-                retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback failed: {e}")))
+                cpu_fallback(|s| engine::generate(s, prompt, &params)).await
             }
             Err(e) => Err(UnevenError::LlmError(format!("Generation failed: {e}"))),
         }
@@ -132,18 +152,7 @@ pub async fn run_inference_streaming(
             Err(e) if device::is_oom(&e) => {
                 *guard = None;
                 drop(guard);
-                
-                let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
-                let mut cpu_state = loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
-                    .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
-                
-                let retry = tokio::task::block_in_place(|| {
-                    engine::generate_streaming(&mut cpu_state, prompt, &params, &on_token, &INTERRUPT)
-                });
-                
-                let mut guard = LLAMA.lock().await;
-                *guard = Some(cpu_state);
-                retry.map_err(|e| UnevenError::LlmError(format!("CPU fallback streaming failed: {e}")))
+                cpu_fallback(|s| engine::generate_streaming(s, prompt, &params, &on_token, &INTERRUPT)).await
             }
             Err(_e) if INTERRUPT.load(Ordering::SeqCst) => Err(UnevenError::Interrupted),
             Err(e) => Err(UnevenError::LlmError(format!("Streaming failed: {e}"))),

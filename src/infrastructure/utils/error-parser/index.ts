@@ -1,8 +1,8 @@
-import type { ParsedError } from './types.js'
+import { ParsedError } from '../../../interfaces/index.js'
 import { parseTypeScriptErrors, parseRustErrors, parseGoErrors, parseJavaErrors } from './parsers-compiled.js'
 import { parsePythonErrors, parsePHPErrors, parseRubyErrors, parseCobolErrors, parseAssemblyErrors, parseGenericErrors, parseNodeErrors, parseWebBundlerErrors } from './parsers-dynamic.js'
 
-export type { ParsedError } from './types.js'
+export type { ParsedError }
 export { readCodeBlockFromFile, extractStackTrace } from './helpers.js'
 
 export class ErrorParser {

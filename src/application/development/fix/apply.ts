@@ -1,19 +1,30 @@
-import type { FixSuggestion, FixOptions, FixApplyResult, FixCtx } from './context.js'
-import type { TestResult } from '../test-runner.js'
+import * as fs from 'fs/promises'
+import { resolve, sep } from 'path'
+import { 
+  FixSuggestion, 
+  FixOptions, 
+  FixApplyResult, 
+  FixCtx,
+  TestResult
+} from '../../../interfaces/index.js'
+import { 
+  isEffectiveCodeChange, 
+  applyPatchToString, 
+  generateChecksum 
+} from '../../../utils/fix-helpers.js'
 
+/**
+ * Proactive Fix Applier — Orchestrates the lifecycle of applying an AI-generated fix.
+ * Uses the unified CheckpointService for code safety and rollback.
+ */
 export async function doApplyFix(
   ctx: FixCtx,
   fix: FixSuggestion,
   filePath: string,
   opts: FixOptions = {}
 ): Promise<FixApplyResult> {
-  const useGit = ctx.git.isGitRepo()
-  const createBranch = useGit && (opts.createBranch ?? true)
-  const commitFix = useGit && (opts.commitFix ?? true)
-  const runTests = opts.runTests ?? true
-  const revertOnFailure = opts.revertOnFailure ?? true
-  const originalBranch = useGit ? ctx.git.currentBranch() : null
-
+  const { checkpoints, testRunner, logger, fixAttempts, MAX_RETRIES, projectRoot, lock } = ctx
+  
   const result: FixApplyResult = {
     applied: false,
     snapshotId: null,
@@ -24,127 +35,90 @@ export async function doApplyFix(
     revertedDueToFailure: false,
   }
 
+  // 1. Concurrency & Retry Safety
   const problemKey = `${filePath}:${fix.error.line}:${fix.error.code}`
-  const attempts = ctx.fixAttempts.get(problemKey) || 0
-  if (attempts >= ctx.MAX_RETRIES) {
-    ctx.logger.warning(`Fix: Max retries (${ctx.MAX_RETRIES}) reached for ${problemKey}. Skipping to avoid loop.`)
+  const attempts = fixAttempts.get(problemKey) || 0
+  if (attempts >= MAX_RETRIES) {
+    logger.warn(`Fix: Max retries (${MAX_RETRIES}) reached for ${problemKey}. Skipping.`)
     return result
   }
-  ctx.fixAttempts.set(problemKey, attempts + 1)
+  fixAttempts.set(problemKey, attempts + 1)
+
+  // Hoisted so the catch block can perform rollback if an error occurs after capture.
+  let checkpoint: any = null
+  let originalBranch: string | undefined
 
   try {
-    const fs = await import('fs/promises')
-    const { resolve: resolvePath, sep } = await import('path')
-    ctx.logger.info(`Fix: Applying fix to ${filePath}`)
+    logger.info(`Fix: Applying fix to ${filePath}`)
 
-    const resolvedTarget = resolvePath(filePath)
-    const cwd = resolvePath(ctx.projectRoot)
-    if (typeof ctx.logger?.debug === 'function') {
-      ctx.logger.debug(`Fix: validate target=${resolvedTarget} root=${cwd}`)
-    } else {
-      console.error(`[DEBUG-FALLBACK] Fix: validate target=${resolvedTarget} root=${cwd}`)
-    }
-
+    // 2. Path Validation (Prevent Path Traversal)
+    const resolvedTarget = resolve(filePath)
+    const cwd = resolve(projectRoot)
     if (!resolvedTarget.startsWith(cwd + sep) && resolvedTarget !== cwd) {
-      ctx.logger.warning(`Fix: Refusing to modify file outside working directory: ${filePath} (root: ${cwd})`)
+      logger.warn(`Fix: Safety Guard blocked modification outside project root: ${filePath}`)
       return result
     }
 
-    if (createBranch) {
-      result.branch = await ctx.git.createFixBranch(fix.error.code || 'unknown')
-      ctx.logger.info(`Fix: Working on branch ${result.branch}`)
-    }
+    // 3. Lifecycle Start: Prepare environment (e.g. Git branch)
+    const prepared = await checkpoints.prepare(fix.error.code || 'unknown')
+    const fixBranch = prepared.fixBranch
+    originalBranch  = prepared.originalBranch
+    result.branch = fixBranch || null
 
     let lockId: string | null = null
-    try {
-      if (ctx.lock) {
-        lockId = await ctx.lock.acquire('uneven-autofix')
-      }
 
-      const snapshot = await ctx.snapshots.take(
-        filePath,
-        `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`
-      )
-      result.snapshotId = snapshot.id
-      if (typeof ctx.logger?.debug === 'function') {
-        ctx.logger.debug(`Fix: Snapshot created (id=${snapshot.id})`)
-      }
+    try {
+      if (lock) lockId = await lock.acquire('uneven-autofix')
+
+      // 4. Capture state before modification
+      checkpoint = await checkpoints.capture(filePath, `autofix ${fix.error.code} — ${fix.error.message.slice(0, 80)}`)
+      result.checkpoint = checkpoint
+      result.snapshotId = checkpoint.snapshot?.id || null
 
       const content = await fs.readFile(filePath, 'utf-8')
-      const errorLine = fix.error.line - 1
-      if (typeof ctx.logger?.debug === 'function') {
-        ctx.logger.debug(`Fix: content length=${content.length} errorLine=${errorLine}`)
-      }
-
-      if (errorLine < 0 || errorLine >= content.split('\n').length) {
-        ctx.logger.warning(`Fix: Error line ${fix.error.line} out of range`)
-        await rollbackBranch(ctx, result.branch, originalBranch)
-        return result
-      }
-
+      
+      // 5. Checksum Integrity
       if (opts.expectedChecksum) {
-        const { createHash } = await import('crypto')
-        const currentChecksum = createHash('sha256').update(content).digest('hex')
+        const currentChecksum = generateChecksum(content)
         if (currentChecksum !== opts.expectedChecksum) {
-          ctx.logger.warning(
-            `Fix: ${filePath} was modified after error detection — aborting to avoid overwrite`
-          )
-          await rollbackBranch(ctx, result.branch, originalBranch)
+          logger.warn(`Fix: ${filePath} was modified since detection. Aborting.`)
+          await checkpoints.rollback(checkpoint, filePath, originalBranch)
           return result
         }
       }
 
-      const trimmedAfter = fix.afterCode?.trim() ?? ''
-      const isRealCode = trimmedAfter !== ''
-        && !trimmedAfter.startsWith('//')
-        && !trimmedAfter.startsWith('/*')
-        && !trimmedAfter.startsWith('*')
-        && !trimmedAfter.startsWith('"""')
-        && !trimmedAfter.startsWith("'''")
-
-      if (!isRealCode) {
-        ctx.logger.info(
-          `Fix: Suggestion available but no auto-apply code — manual action needed: ${fix.suggestedFix}`
-        )
-        await rollbackBranch(ctx, result.branch, originalBranch)
+      // 6. Effective Change Validation
+      if (!isEffectiveCodeChange(fix.afterCode)) {
+        logger.info(`Fix: AI suggested comments only — manual action required.`)
+        await checkpoints.rollback(checkpoint, filePath, originalBranch)
         return result
       }
 
-      const contentLines = content.split('\n')
-      const originalLine = contentLines[errorLine]
-      const indentation = originalLine.match(/^\s*/)?.[0] || ''
-      const fixedLines = fix.afterCode.split('\n').map((line, idx) =>
-        idx === 0 ? line : indentation + line
-      )
-
-      contentLines.splice(errorLine, 1, ...fixedLines)
-      const newContent = contentLines.join('\n')
+      // 7. Apply Patch
+      const newContent = applyPatchToString(content, fix.error.line, fix.afterCode)
       await fs.writeFile(filePath, newContent, 'utf-8')
       result.applied = true
-      ctx.logger.info(`Fix: Applied to ${filePath} (line ${fix.error.line} replaced with ${fixedLines.length} lines)`)
+      logger.info(`Fix: Successfully applied to ${filePath} (line ${fix.error.line})`)
     } finally {
-      if (ctx.lock && lockId) {
-        ctx.lock.release(lockId)
-      }
+      if (lock && lockId) lock.release(lockId)
     }
 
-    if (runTests) {
-      ctx.logger.info('Fix: Running tests to validate...')
-      const validation = await ctx.testRunner.validateFix(filePath)
+    // 8. Test Validation
+    if (opts.runTests ?? true) {
+      logger.info('Fix: Validating fix with automated tests...')
+      const validation = await testRunner.validateFix(filePath)
       result.testResult = validation.result
       result.testValidated = validation.validated
 
       if (!validation.validated) {
-        ctx.logger.warning(`Fix: Tests failed after fix — ${validation.reason}`)
+        logger.warn(`Fix: Test validation failed — ${validation.reason}`)
         logTestReport(ctx, validation.result)
 
-        if (revertOnFailure) {
-          ctx.logger.info('Fix: Reverting fix due to test failures...')
-          await ctx.snapshots.restoreLatest(filePath)
-          await rollbackBranch(ctx, result.branch, originalBranch)
+        if (opts.revertOnFailure ?? true) {
+          logger.info('Fix: Reverting changes due to test failure...')
+          await checkpoints.rollback(checkpoint, filePath, originalBranch)
           result.applied = false
           result.revertedDueToFailure = true
-          ctx.logger.warning('Fix: Fix reverted — snapshot restored, branch deleted')
           return result
         }
       } else {
@@ -152,8 +126,9 @@ export async function doApplyFix(
       }
     }
 
-    if (commitFix && result.branch && result.applied) {
-      const commit = await ctx.git.commitFix({
+    // 9. Lifecycle End: Commit changes
+    if ((opts.commitFix ?? true) && result.applied) {
+      const finalCheckpoint = await checkpoints.commit(checkpoint, {
         files: [filePath],
         errorCode: fix.error.code || 'unknown',
         errorMessage: fix.error.message,
@@ -161,50 +136,38 @@ export async function doApplyFix(
         line: fix.error.line,
         confidence: fix.confidence,
       })
-      result.commitHash = commit.commitHash
-      ctx.logger.info(`Git: Committed ${commit.commitHash.slice(0, 8)} on ${commit.branch}`)
-      ctx.logger.info(`Git: Run 'uneven undo' to revert`)
+      result.commitHash = finalCheckpoint.commitHash || null
+      if (result.commitHash) {
+        logger.info(`Git: Fix committed — ${result.commitHash.slice(0, 8)}`)
+      }
     }
 
-    ctx.fixAttempts.delete(problemKey)
+    fixAttempts.delete(problemKey)
     return result
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    ctx.logger.warning(`Fix: Failed — ${message}`)
-    await rollbackBranch(ctx, result.branch, originalBranch)
+    const msg = error instanceof Error ? error.message : String(error)
+    logger.warn(`Fix: Engine error — ${msg}`)
+    if (checkpoint) {
+      try {
+        await checkpoints.rollback(checkpoint, filePath, originalBranch)
+        logger.info('Fix: Emergency rollback applied after unexpected error.')
+      } catch (rollbackErr) {
+        logger.warn(`Fix: Emergency rollback also failed: ${rollbackErr}`)
+      }
+    }
     return result
   }
 }
 
-async function rollbackBranch(
-  ctx: FixCtx,
-  fixBranch: string | null,
-  originalBranch: string | null
-): Promise<void> {
-  if (fixBranch && originalBranch) {
-    try {
-      await ctx.git.checkout(originalBranch)
-      await ctx.git.deleteBranch(fixBranch, true)
-      if (typeof ctx.logger?.debug === 'function') {
-        ctx.logger.debug(`Git: Rolled back branch ${fixBranch}`)
-      }
-    } catch (err) {
-      ctx.logger.warning(
-        `Git: Branch rollback failed (${fixBranch} → ${originalBranch}): ${err instanceof Error ? err.message : String(err)}`
-      )
-    }
-  }
-}
-
+/**
+ * Logs a human-readable summary of the test results.
+ */
 function logTestReport(ctx: FixCtx, result: TestResult): void {
-  if (result.framework === 'unknown') return
+  if (!result || result.framework === 'unknown') return
   const icon = result.passed ? '✓' : '✗'
-  ctx.logger.info(
-    `Tests [${result.framework}]: ${icon} ${result.passing}/${result.total} passed in ${result.duration}ms`
-  )
+  ctx.logger.info(`Tests [${result.framework}]: ${icon} ${result.passing}/${result.total} passed in ${result.duration}ms`)
+  
   if (result.failedTests.length > 0) {
-    for (const t of result.failedTests.slice(0, 5)) {
-      ctx.logger.warning(`  ✗ ${t}`)
-    }
+    result.failedTests.slice(0, 5).forEach(t => ctx.logger.warn(`  ✗ ${t}`))
   }
 }

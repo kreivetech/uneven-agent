@@ -12,21 +12,25 @@ describe('extractFilePath', () => {
   it('returns undefined for no extension', () => expect(extractFilePath('explain this thing')).toBeUndefined())
 })
 
-// ─── classifyIntent — exact command names ─────────────────────────────────────
+// ─── exit / utility commands ──────────────────────────────────────────────────
 
 describe('classifyIntent — exit', () => {
   it.each(['exit', 'quit', 'bye'])('classifies "%s"', (w) =>
     expect(classifyIntent(w).action).toBe('exit'))
 })
 
-describe('classifyIntent — simple commands', () => {
+describe('classifyIntent — utility commands', () => {
   it('help',   () => expect(classifyIntent('help').action).toBe('help'))
   it('log',    () => expect(classifyIntent('log').action).toBe('log'))
   it('undo',   () => expect(classifyIntent('undo').action).toBe('undo'))
+})
+
+// ─── exact first-word commands ────────────────────────────────────────────────
+
+describe('classifyIntent — exact first-word commands', () => {
   it('index',  () => expect(classifyIntent('index').action).toBe('index'))
   it('scan',   () => expect(classifyIntent('scan').action).toBe('scan'))
   it('watch',  () => expect(classifyIntent('watch').action).toBe('watch'))
-  it('askf',   () => expect(classifyIntent('askf create a server').action).toBe('askf'))
 })
 
 describe('classifyIntent — review', () => {
@@ -68,16 +72,47 @@ describe('classifyIntent — explain', () => {
   })
 })
 
+// ─── ask — question detection ─────────────────────────────────────────────────
+
 describe('classifyIntent — ask', () => {
-  it('classifies a question mark input as ask', () => {
-    const r = classifyIntent('how does auth work?')
-    expect(r.action).toBe('ask')
-    expect(r.args.question).toBe('how does auth work?')
-  })
+  it('question mark', () =>
+    expect(classifyIntent('how does auth work?').action).toBe('ask'))
+
+  it('starts with "what "',  () => expect(classifyIntent('what does this do').action).toBe('ask'))
+  it('starts with "how "',   () => expect(classifyIntent('how is this built').action).toBe('ask'))
+  it('starts with "why "',   () => expect(classifyIntent('why does it crash').action).toBe('ask'))
+  it('starts with "como "',  () => expect(classifyIntent('como funciona isso').action).toBe('ask'))
+  it('starts with "o que "', () => expect(classifyIntent('o que faz esse arquivo').action).toBe('ask'))
+  it('starts with "qual "',  () => expect(classifyIntent('qual é o fluxo').action).toBe('ask'))
 })
 
-describe('classifyIntent — unknown', () => {
-  it('returns unknown for gibberish',    () => expect(classifyIntent('xyzzy foo bar').action).toBe('unknown'))
-  it('returns low confidence for unknown', () => expect(classifyIntent('asdfghjkl').confidence).toBe('low'))
-  it('returns unknown for empty string', () => expect(classifyIntent('').action).toBe('unknown'))
+// ─── askf — binary fallback for any command-like phrase ───────────────────────
+
+describe('classifyIntent — askf fallback', () => {
+  it('routes English imperative to askf', () =>
+    expect(classifyIntent('create a config file').action).toBe('askf'))
+
+  it('routes Portuguese imperative to askf', () =>
+    expect(classifyIntent('crie um arquivo de configuração').action).toBe('askf'))
+
+  it('routes "edite" to askf', () =>
+    expect(classifyIntent('edite o arquivo buggy.js').action).toBe('askf'))
+
+  it('routes "add logging" to askf', () =>
+    expect(classifyIntent('add logging to the main function').action).toBe('askf'))
+
+  it('routes "faça" to askf', () =>
+    expect(classifyIntent('faça um endpoint de login').action).toBe('askf'))
+
+  it('routes "modifique" to askf', () =>
+    expect(classifyIntent('modifique a função para retornar string').action).toBe('askf'))
+
+  it('routes unknown gibberish to askf', () =>
+    expect(classifyIntent('xyzzy foo bar').action).toBe('askf'))
+
+  it('passes the full input as task', () => {
+    const r = classifyIntent('create an Express server with 3 routes')
+    expect(r.action).toBe('askf')
+    expect(r.args.task).toBe('create an Express server with 3 routes')
+  })
 })

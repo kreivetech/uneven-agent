@@ -160,6 +160,7 @@ describe('Uneven Engine', () => {
     mockModule('../src/application/analysis/supply-chain-auditor.js',     () => ({ SupplyChainAuditor:     jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/application/analysis/sbom-generator.js',           () => ({ SBOMGenerator:          jest.fn().mockImplementation(() => ({})) }))
     mockModule('../src/infrastructure/adapters/providers/index.js',       () => ({ ExternalProviders:      jest.fn().mockImplementation(() => ({})) }))
+    mockModule('../src/application/orchestration/engine/fix/user-prompter.js', () => ({ UserPrompter: { confirmFix: jest.fn(async () => false) } }))
 
     const mod = await import('../src/application/orchestration/engine/index.js')
     Uneven = mod.Uneven
@@ -307,7 +308,7 @@ describe('Uneven Engine', () => {
       const debugSpy = jest.spyOn((engine as any).logger, 'debug')
       handleErrorFix(engine, error, mockFixEngine, false)
 
-      expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('skipping duplicate'))
+      expect(debugSpy).toHaveBeenCalledWith(expect.stringMatching(/skipping duplicate/i))
     })
 
     it('marks fixKey as active immediately (before async fix resolves)', () => {
@@ -340,6 +341,7 @@ describe('Uneven Engine', () => {
         applyFix:   jest.fn(async () => ({ applied: true, revertedDueToFailure: false })),
       }
       ;(engine as any).running = true
+      ;(engine as any).initialized = true
     })
 
     it('returns immediately without calling suggestFix if engine is stopped', async () => {
@@ -353,8 +355,10 @@ describe('Uneven Engine', () => {
         ;(engine as any).running = false
         return makeSuggestion()
       })
+      const debugSpy = jest.spyOn((engine as any).logger, 'debug')
       await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
       expect(mockFixEngine.applyFix).not.toHaveBeenCalled()
+      expect(debugSpy).toHaveBeenCalledWith(expect.stringContaining('Stopped during inference'))
     })
 
     it('does not apply fix when suggestFix returns null', async () => {
@@ -452,6 +456,28 @@ describe('Uneven Engine', () => {
 
         expect(events).toHaveLength(0)
       })
+    })
+
+    // ── guard edge cases ──────────────────────────────────────────────────────
+
+    it('returns immediately if initialized = false even when running = true', async () => {
+      ;(engine as any).initialized = false
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      expect(mockFixEngine.suggestFix).not.toHaveBeenCalled()
+    })
+
+    it('applies fix when confidence is exactly 0.5 (boundary — < 0.5 rejected, = 0.5 allowed)', async () => {
+      ;(engine as any).session.read.mockReturnValue({ autoFix: true })
+      mockFixEngine.suggestFix.mockResolvedValue(makeSuggestion(0.5))
+      await runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      expect(mockFixEngine.applyFix).toHaveBeenCalledTimes(1)
+    })
+
+    it('propagates rejection when suggestFix throws', async () => {
+      mockFixEngine.suggestFix.mockRejectedValue(new Error('inference crash'))
+      await expect(
+        runFixForError(engine, makeError(), 'key', mockFixEngine, false)
+      ).rejects.toThrow('inference crash')
     })
   })
 })

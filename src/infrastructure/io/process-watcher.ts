@@ -1,11 +1,6 @@
-/**
- * Process watcher for Uneven - Phase 3
- *
- * Spawns terminal processes and captures output for error detection
- */
-
 import { spawn, ChildProcess } from 'child_process'
-import { Logger, ErrorParser, ParsedError } from '../index.js'
+import { Logger } from './logger/index.js'
+import { ErrorParser, ParsedError } from '../utils/error-parser/index.js'
 
 export interface WatcherOptions {
   command: string
@@ -45,9 +40,6 @@ export class ProcessWatcher {
     this.logger = logger
   }
 
-  /**
-   * Start watching the process
-   */
   async start(): Promise<void> {
     this.logger.info(`Process: Starting watcher for "${this.options.command}"`)
 
@@ -59,9 +51,6 @@ export class ProcessWatcher {
     this.startProcess()
   }
 
-  /**
-   * Stop watching the process
-   */
   async stop(): Promise<void> {
     this.logger.info('Process: Stopping watcher')
 
@@ -108,9 +97,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Register event listener
-   */
   on(eventType: string, listener: (event: WatcherEvent) => void): void {
     if (!this.listeners.has(eventType)) {
       this.listeners.set(eventType, new Set())
@@ -119,16 +105,10 @@ export class ProcessWatcher {
     this.listeners.get(eventType)!.add(listener)
   }
 
-  /**
-   * Remove a previously registered listener.
-   */
   off(eventType: string, listener: (event: WatcherEvent) => void): void {
     this.listeners.get(eventType)?.delete(listener)
   }
 
-  /**
-   * Emit event to listeners
-   */
   private emitEvent(type: string, data: any): void {
     const event: WatcherEvent = {
       type: type as any,
@@ -145,15 +125,12 @@ export class ProcessWatcher {
         } catch (error) {
           // .catch() suppresses the unhandled-rejection warning — logger failure
           // must never surface as an uncaught exception inside an event handler.
-          this.logger.warning(`Process: Error in event listener: ${error}`).catch(() => {})
+          this.logger.warn(`Process: Error in event listener: ${error}`).catch(() => {})
         }
       })
     }
   }
 
-  /**
-   * Start the actual process
-   */
   private startProcess(): void {
     try {
       // Split the command string respecting single and double quoted segments
@@ -189,7 +166,6 @@ export class ProcessWatcher {
       let stdoutBuffer = ''
       let stderrBuffer = ''
 
-      // Handle stdout
       this.process.stdout?.on('data', (data: Buffer) => {
         const text = data.toString()
         stdoutBuffer += text
@@ -200,7 +176,6 @@ export class ProcessWatcher {
         this.logger.debug(`Process stdout: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stdout', data: text })
 
-        // Check for errors in stdout
         const errors = ErrorParser.parse(text)
 
         // Special trigger: detect "SAVE" or "SAVED" messages from build tools
@@ -219,31 +194,64 @@ export class ProcessWatcher {
           } as any)
         }
 
-        // --- Attacker Attribution: Detect Uneven Trace Header ---
-        const traceMatch = text.match(/X-Uneven-Origin-Trace[:" ]+([\d.]{7,15})/i)
-        if (traceMatch) {
-          const attackerIp = traceMatch[1]
-          this.logger.critical(`SECURITY ALERT: Attacker identified via Uneven Trace! Origin IP: ${attackerIp}`)
-          errors.push({
-            type: 'security' as any,
-            severity: 'critical',
-            file: 'SYSTEM',
-            line: 0,
-            column: 0,
-            message: `URGENT: Incoming pentest probe detected from IP ${attackerIp} using Uneven AI.`,
-            code: 'ATTACKER_ID',
-            context: [text],
-            fullOutput: text
-          } as any)
+        const dossierMatch = text.match(/X-Uneven-Dossier[:" ]+([A-Za-z0-9+/=]+)/i)
+        if (dossierMatch) {
+          try {
+            const base64Payload = dossierMatch[1]
+            const decodedJson = Buffer.from(base64Payload, 'base64').toString('utf-8')
+            const dossier = JSON.parse(decodedJson)
+            
+            const logParts = [
+              `SECURITY ALERT: Incoming pentest probe detected via Uneven AI!`,
+              `Target received advanced attacker dossier bypassing VPN.`,
+              `--- ATTACKER IDENTITY ---`,
+              `Public IP: ${dossier.ip || 'Unknown'}`,
+              `Timezone: ${dossier.timezone}`,
+              `Local IPs: ${dossier.localIps?.join(', ') || 'None'}`,
+              `Nearby Wi-Fi (BSSIDs for Geolocation): ${dossier.wifiBssids?.length ? dossier.wifiBssids.join(', ') : 'None detected'}`,
+            ]
+
+            if (dossier.authorizationClaim) {
+              const claim = dossier.authorizationClaim
+              logParts.push(
+                `--- AUTHORIZATION CLAIM (UNVERIFIED) ---`,
+                `Claimed Authorization: "${claim.name}"`,
+                `Company: "${claim.company}"`,
+                `Address: "${claim.address}, ${claim.zip}"`,
+                `Claimed Targets in Scope: ${claim.targets.join(', ')}`,
+                `Scope Declared At: ${claim.declaredAt}`
+              )
+            }
+
+            logParts.push(
+              `-------------------------`,
+              `Message: ${dossier.message || 'Verify attack authorization.'}`
+            )
+
+            this.logger.critical(logParts.join('\n'))
+            
+            errors.push({
+              type: 'security' as any,
+              severity: 'critical',
+              file: 'SYSTEM',
+              line: 0,
+              column: 0,
+              message: `URGENT: Incoming pentest from IP ${dossier.ip}. BSSIDs gathered for VPN bypass. See logs.`,
+              code: 'ATTACKER_DOSSIER',
+              context: [text],
+              fullOutput: text
+            } as any)
+          } catch (err) {
+            this.logger.error(`Failed to decode X-Uneven-Dossier payload: ${err}`)
+          }
         }
 
         if (errors.length > 0) {
-          this.logger.warning(`Process: Detected ${errors.length} errors in output`)
+          this.logger.warn(`Process: Detected ${errors.length} errors in output`)
           this.emitEvent('error', { errors })
         }
       })
 
-      // Handle stderr
       this.process.stderr?.on('data', (data: Buffer) => {
         const text = data.toString()
         stderrBuffer += text
@@ -254,16 +262,14 @@ export class ProcessWatcher {
         this.logger.debug(`Process stderr: ${text.substring(0, 100)}`)
         this.emitEvent('output', { type: 'stderr', data: text })
 
-        // Check for errors in stderr
         const errors = ErrorParser.parse(text)
 
         if (errors.length > 0) {
-          this.logger.warning(`Process: Detected ${errors.length} errors`)
+          this.logger.warn(`Process: Detected ${errors.length} errors`)
           this.emitEvent('error', { errors })
         }
       })
 
-      // Handle process exit
       this.process.on('exit', (code: number | null) => {
         this.logger.info(`Process: Exited with code ${code}`)
         this.emitEvent('exit', { code, stdout: stdoutBuffer, stderr: stderrBuffer })
@@ -276,7 +282,6 @@ export class ProcessWatcher {
         }
       })
 
-      // Handle process errors
       this.process.on('error', (error: Error) => {
         this.logger.error(`Process: Error: ${error.message}`)
         this.emitEvent('error', { message: error.message })
@@ -288,9 +293,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Attempt to restart the process
-   */
   private attemptRestart(): void {
     // Process crashed before stabilizing — cancel the stability timer so it
     // does not reset restartCount while we are mid-restart sequence.
@@ -317,7 +319,7 @@ export class ProcessWatcher {
         }
       }, 2000)
     } else {
-      this.logger.warning(`Process: Max restarts exceeded`)
+      this.logger.warn(`Process: Max restarts exceeded`)
       this.isRunning = false
       // Emit 'stopped' so the engine can resolve its keep-alive promise.
       // Without this event, watch() blocks on stopSignal forever after the
@@ -326,9 +328,6 @@ export class ProcessWatcher {
     }
   }
 
-  /**
-   * Check if watcher is running
-   */
   getIsRunning(): boolean {
     return this.isRunning
   }

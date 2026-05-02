@@ -1,13 +1,9 @@
-/**
- * Log command
- */
-
 import * as fs from 'fs'
 import * as path from 'path'
 import chalk from 'chalk'
+import { findProjectRoot } from '../../infrastructure/index.js'
 
 export async function logCommand(): Promise<void> {
-  const { findProjectRoot } = await import('../../infrastructure/index.js')
   const root = await findProjectRoot()
   const logPath = path.join(root, '.uneven/log.md')
 

@@ -49,7 +49,7 @@ export function registerSetupCommands(program: Command): void {
     .option('--dry-run', 'Preview without indexing')
     .option('--skip-large', 'Skip large files')
     .option('--max-file-size <mb>', 'Size limit in MB', parseFloat)
-    .action(async (options: any) => {
+    .action(async (options) => {
       const { indexCommand } = await import('../commands/index.js')
       await indexCommand({
         dir: options.dir,

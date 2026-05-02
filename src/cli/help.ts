@@ -75,7 +75,7 @@ export function printHelp(version: string): void {
   console.log(D('  Run') + ' ' + A('uneven <command> --help') + D(' for full options of any command.'))
   console.log(D('  Docs: ') + A('https://uneven.dev/docs'))
   console.log('')
-  console.log(D('  ◈  Dica: rode ') + A('uneven-ai') + D(' sem argumentos para o modo interativo em linguagem natural.'))
+  console.log(D('  ◈  Tip: run ') + A('uneven-ai') + D(' without arguments to enter the natural-language interactive mode.'))
   console.log('')
 
   process.exit(0)

@@ -1,31 +1,16 @@
-/**
- * Docs command
- *
- * Reads a source file and generates documentation via LLM.
- * Outputs TSDoc/JSDoc comments or Markdown API docs depending on --format.
- * An optional [symbol] positional arg targets a specific function/class/interface.
- * With --out <path>, saves the output to a file instead of printing to stdout.
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig } from '../../infrastructure/index.js'
+import { loadConfig, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { Logger } from '../../infrastructure/index.js'
 import { t, blank } from '../theme.js'
 
 export type DocsFormat = 'md' | 'jsdoc'
 
-/** Maximum file content sent to the LLM. */
 export const MAX_DOCS_FILE_CHARS = 15_000
 
-/**
- * Truncates file content, appending a marker when the limit is exceeded.
- * Pure — suitable for unit testing without I/O.
- */
 export function truncateDocsContent(
   content: string,
   maxChars: number = MAX_DOCS_FILE_CHARS
@@ -37,15 +22,6 @@ export function truncateDocsContent(
   )
 }
 
-/**
- * Builds the LLM prompt for documentation generation.
- * Pure — suitable for unit testing without LLM or file I/O.
- *
- * @param filePath - path shown in the prompt header (relative preferred)
- * @param content  - raw file content (truncated internally if needed)
- * @param symbol   - optional name of a specific function/class/interface to document
- * @param format   - 'md' for Markdown API docs; 'jsdoc' for TSDoc comment blocks
- */
 export function buildDocsPrompt(
   filePath: string,
   content: string,
@@ -107,7 +83,6 @@ export async function docsCommand(
   const format: DocsFormat = options.format ?? 'md'
   const spinner = ora({ text: t.dim('Reading file…'), color: 'blue' }).start()
 
-  // ── Read file ──────────────────────────────────────────────────────────────
   let content: string
   let absPath: string
   try {
@@ -131,12 +106,11 @@ export async function docsCommand(
     chalk.dim(targetLabel)
   )
 
-  // ── LLM documentation generation ──────────────────────────────────────────
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
   let docsText = ''
   try {
     const config = await loadConfig()
-    if (options.provider) config.brain.provider = options.provider as any
+    if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 
     const uneven = new Uneven(config)
@@ -174,7 +148,6 @@ export async function docsCommand(
     guardian?.stop()
   }
 
-  // ── Optional file output ───────────────────────────────────────────────────
   if (options.out) {
     const outPath = path.resolve(options.out)
     await fs.mkdir(path.dirname(outPath), { recursive: true })

@@ -18,11 +18,13 @@ snapshots/
 # OS
 .DS_Store
 Thumbs.db
+.claude
 
 # Misc
 .env
 .tmp
 *.tmp
+test-project/
 # Ensure binaries in prebuilds are tracked
 !prebuilds/**/*.node
 !prebuilds/index.js

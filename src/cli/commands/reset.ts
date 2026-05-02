@@ -1,12 +1,8 @@
-/**
- * Reset command
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
-import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
+import { findProjectRoot } from '../../infrastructure/index.js'
 import { SessionManager } from '../../domain/index.js'
 import { IncrementalIndex } from '../../application/index.js'
 
@@ -17,14 +13,11 @@ export async function resetCommand(): Promise<void> {
     const root = await findProjectRoot()
     const timroDir = path.join(root, '.uneven')
 
-    // Emergency lock release (per UNEVEN_WRITE_LOCK_PROTOCOL.md)
     const session = new SessionManager(root)
     session.emergencyReleaseLock()
 
-    // Clear incremental index state
     new IncrementalIndex(root).clear()
 
-    // Remove cache and vectors
     try {
       await fs.rm(path.join(timroDir, 'cache'), { recursive: true, force: true })
       spinner.text = 'Cleared embeddings cache'
@@ -39,10 +32,8 @@ export async function resetCommand(): Promise<void> {
       // ignore
     }
 
-    // Destroy session (staleness reset to unknown)
     session.destroy()
 
-    // Create fresh log
     const logPath = path.join(timroDir, 'log.md')
     const header = `# Uneven Log — ${new Date().toISOString().split('T')[0]}\n\n`
     await fs.writeFile(logPath, header)

@@ -1,6 +1,7 @@
 import { Logger } from '../../../infrastructure/io/logger/index.js'
 import { SnapshotManager } from '../../../domain/entities/snapshot.js'
 import { GitManager } from '../../../infrastructure/io/git-manager.js'
+import { CheckpointService } from '../../orchestration/engine/services/checkpoint/checkpoint-service.js'
 import { TestRunner } from '../test-runner.js'
 import type { KnowledgeRetriever } from '../../orchestration/knowledge-retriever.js'
 import { SafetyGuard } from '../../../domain/services/safety-guard.js'
@@ -11,8 +12,13 @@ import { doApplyFix } from './apply.js'
 
 export type { FixSuggestion, FixOptions, FixApplyResult, LockCallbacks }
 
+/**
+ * FixEngine — Core orchestrator for applying code fixes.
+ * Coordinates safety guards, brain inference, and automated testing.
+ */
 export class FixEngine implements FixCtx {
   logger: Logger
+  checkpoints: CheckpointService
   snapshots: SnapshotManager
   git: GitManager
   testRunner: TestRunner
@@ -27,9 +33,10 @@ export class FixEngine implements FixCtx {
   constructor(logger: Logger, projectRoot: string = process.cwd(), retriever?: KnowledgeRetriever, lock?: LockCallbacks) {
     this.logger = logger
     this.projectRoot = projectRoot
-    this.snapshots = new SnapshotManager()
-    this.git = new GitManager(logger)
-    this.testRunner = new TestRunner(logger)
+    this.checkpoints = new CheckpointService(logger as any, projectRoot)
+    this.snapshots = new SnapshotManager(projectRoot)
+    this.git = new GitManager(logger as any, projectRoot)
+    this.testRunner = new TestRunner(logger as any)
     this.retriever = retriever ?? null
     this.safetyGuard = new SafetyGuard(this.logger)
     this.lock = lock ?? null

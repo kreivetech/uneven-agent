@@ -3,22 +3,21 @@ import * as path from 'path'
 import * as readline from 'readline/promises'
 import chalk from 'chalk'
 import ora from 'ora'
-import { saveConfig } from '../../../infrastructure/index.js'
+import { saveConfig, Logger } from '../../../infrastructure/index.js'
 import { HardwareDetector } from '../../../domain/index.js'
-import { Logger } from '../../../infrastructure/index.js'
 import { 
   t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS 
 } from '../../theme.js'
-import { EMBEDDING_FILES, LLAMA_FILES } from './constants.js'
+import { EMBEDDING_FILES } from './constants.js'
 import { defaultModelFor, makeConfig } from './config-builder.js'
 import { downloadFile, swapToCudaBinary, fileExists } from './downloader.js'
+import { promptLocalModel } from './model-selector.js'
+import type { LocalModelEntry } from './types.js'
 
 export async function initCommand(): Promise<void> {
-  let version = ''
-  try {
-    const pkg = JSON.parse(await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8'))
-    version = pkg.version
-  } catch { /* silent */ }
+  const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
+    .then(s => (JSON.parse(s) as { version: string }).version)
+    .catch(() => '')
 
   box.header(version ? `v${version}` : '')
 
@@ -48,19 +47,22 @@ export async function initCommand(): Promise<void> {
   console.log()
 
   const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
-  await fs.mkdir('.uneven/cache', { recursive: true })
-  await fs.mkdir('.uneven/models', { recursive: true })
-  await fs.mkdir('.uneven/logs', { recursive: true })
-  await fs.mkdir('uneven-reports', { recursive: true })
+  await Promise.all([
+    fs.mkdir('.uneven/cache',   { recursive: true }),
+    fs.mkdir('.uneven/models',  { recursive: true }),
+    fs.mkdir('.uneven/logs',    { recursive: true }),
+    fs.mkdir('uneven-reports',  { recursive: true }),
+  ])
   spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
   section('Which brain should power Uneven?')
-  const providers = [
-    { key: '1', id: 'local',  label: 'Maria',        note: `${chalk.green('Recommended:')} 100% Private and Sovereign` },
-    { key: '2', id: 'gemini', label: 'Gemini',       note: `${chalk.cyan('Cloud Recommended:')} Google AI — API Key required` },
-    { key: '3', id: 'ollama', label: 'Ollama',       note: 'Customizable local — requires Ollama API' },
-    { key: '4', id: 'openai', label: 'OpenAI',       note: 'Paid alternative — requires API Key' },
-    { key: '5', id: 'claude', label: 'Claude',       note: 'High cost — requires API Key' },
+  type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
+  const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
+    { key: '1', id: 'local',  label: 'Snatchy', note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
+    { key: '2', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
+    { key: '3', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cheapest cloud:')} Google AI — API Key required` },
+    { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid cloud — requires API Key' },
+    { key: '5', id: 'claude', label: 'Claude',  note: 'Premium cloud — requires API Key' },
   ]
   providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
   blank()
@@ -73,17 +75,26 @@ export async function initCommand(): Promise<void> {
     rl.close()
   }
 
-  const providerMap: Record<string, string> = { '1': 'local', '2': 'gemini', '3': 'ollama', '4': 'openai', '5': 'claude' }
+  const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
   const provider = providerMap[choice] ?? 'local'
-  if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Local LLM`)
+  if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Snatchy (Local & Offline)`)
 
   blank()
   ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
 
+  let selectedLocalModel: LocalModelEntry | undefined
+  if (provider === 'local') {
+    blank()
+    section('Choose your local model')
+    selectedLocalModel = await promptLocalModel()
+    blank()
+    ok(`Model set to ${t.bright(selectedLocalModel.label)}`)
+  }
+
   const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
-  
+
   if (!(await fileExists(newConfigPath))) {
-    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers))
+    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers, selectedLocalModel?.id))
     ok('uneven.config.ts created')
   } else {
     info('uneven.config.ts already exists — skipping creation')
@@ -91,8 +102,8 @@ export async function initCommand(): Promise<void> {
 
   await saveConfig({
     brain: {
-      provider: provider as any,
-      model: defaultModelFor(provider),
+      provider,
+      model: defaultModelFor(provider, selectedLocalModel?.id),
       temperature: 0.3,
       maxTokens: 2048,
       local: { threads: recommendedThreads, gpuLayers: recommendedGpuLayers, unloadTimeout: 10 },
@@ -126,11 +137,11 @@ export async function initCommand(): Promise<void> {
     await downloadFile(f.url, f.dest, path.basename(f.dest), version)
   }
 
-  if (provider === 'local') {
-    section('Maria Local Engine  (Llama 3.2 — ~1.4 GB)')
+  if (provider === 'local' && selectedLocalModel) {
+    section(`Snatchy Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
     info('Runs 100% on your machine, totally offline.')
     blank()
-    for (const f of LLAMA_FILES) {
+    for (const f of selectedLocalModel.files) {
       if (await fileExists(f.dest)) {
         info(`${path.basename(f.dest)} already present — skipping`)
         continue

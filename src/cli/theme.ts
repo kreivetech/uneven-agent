@@ -94,7 +94,7 @@ export function cmdLine(cmd: string, desc: string): void {
 // ─── Provider display labels ───────────────────────────────────────────────────
 
 export const PROVIDER_LABELS: Record<string, string> = {
-  local:  'Maria (Local Agent)',
+  local:  'Snatchy (Local Agent)',
   ollama: 'Ollama (local server)',
   claude: 'Claude — Anthropic',
   openai: 'OpenAI — GPT',

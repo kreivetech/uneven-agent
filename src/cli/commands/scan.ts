@@ -1,7 +1,3 @@
-/**
- * scan command — detect malicious code in project source and dependencies
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
@@ -11,7 +7,7 @@ import {
   DepAuditor, DepVulnerability, DepAuditResult,
   countVulnsBySeverity, getVulnTitle,
 } from '../../application/index.js'
-import { Logger } from '../../infrastructure/index.js'
+import { findProjectRoot, Logger } from '../../infrastructure/index.js'
 
 type ChalkFn = (s: string) => string
 
@@ -35,6 +31,7 @@ const CATEGORY_ICON: Record<MaliciousFinding['category'], string> = {
 
 const RISK_COLOR: Record<ScanResult['riskLevel'], ChalkFn> = {
   none:     (s: string) => chalk.green(s),
+  info:     (s: string) => chalk.gray(s),
   low:      (s: string) => chalk.blue(s),
   medium:   (s: string) => chalk.yellow(s),
   high:     (s: string) => chalk.red(s),
@@ -49,15 +46,14 @@ export interface ScanOptions {
 }
 
 export async function scanCommand(options: ScanOptions = {}): Promise<void> {
-  const { findProjectRoot } = await import('../../infrastructure/index.js')
   const projectRoot = await findProjectRoot()
   const scanDir = options.dir ?? './src'
-  const uneven_dir = path.join(projectRoot, '.uneven')
+  const unevenDir = path.join(projectRoot, '.uneven')
 
-  await fs.mkdir(uneven_dir, { recursive: true })
+  await fs.mkdir(unevenDir, { recursive: true })
 
   const spinner = ora('Scanning for malicious code patterns...').start()
-  const logger = new Logger(path.join(uneven_dir, 'logs', 'scan.log.md'))
+  const logger = new Logger(path.join(unevenDir, 'logs', 'scan.log.md'))
 
   try {
     const scanner   = new MalwareScanner(logger)
@@ -76,7 +72,6 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
       process.exit(result.findings.length > 0 ? 1 : 0)
     }
 
-    // ── Header ──────────────────────────────────────────────────────────────
     console.log('')
     console.log(chalk.bold('  Uneven Malware Scanner'))
     console.log(chalk.dim(`  ${'─'.repeat(54)}`))
@@ -90,12 +85,10 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
       return
     }
 
-    // ── Risk banner ─────────────────────────────────────────────────────────
     const riskLabel = result.riskLevel.toUpperCase()
     console.log(RISK_COLOR[result.riskLevel](`  ⚠  RISK LEVEL: ${riskLabel}`))
     console.log('')
 
-    // ── Summary counts ──────────────────────────────────────────────────────
     const countBySeverity = countBySev(result.findings)
     const summaryParts = Object.entries(countBySeverity)
       .filter(([, n]) => n > 0)
@@ -104,7 +97,6 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     console.log('  Findings: ' + summaryParts.join(chalk.dim(' · ')))
     console.log('')
 
-    // ── Findings grouped by category ────────────────────────────────────────
     const grouped = groupByCategory(result.findings)
 
     for (const [category, items] of Object.entries(grouped)) {
@@ -115,20 +107,18 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
         const sev = SEVERITY_COLOR[finding.severity](`[${finding.severity.toUpperCase()}]`)
         const loc = finding.line ? chalk.dim(`:${finding.line}`) : ''
         const verified = finding.llmVerified ? chalk.cyan(' ✦ LLM verified') : ''
-        const conf = chalk.dim(`(${(finding.confidence * 100).toFixed(0)}% confidence)`)
+        const conf = chalk.dim(`(${((finding.confidence ?? 0) * 100).toFixed(0)}% confidence)`)
 
         console.log(`    ${sev} ${chalk.underline(finding.file)}${loc} ${conf}${verified}`)
-        console.log(`       ${chalk.white(finding.explanation)}`)
+        console.log(`       ${chalk.white(finding.message)}`)
         console.log(chalk.dim(`       Snippet: ${finding.snippet.slice(0, 80).replace(/\n/g, ' ')}…`))
-        console.log(chalk.yellow(`       Fix: ${finding.remediation}`))
+        console.log(chalk.yellow(`       Fix: ${finding.recommendation}`))
         console.log('')
       }
     }
 
-    // ── Dependency CVE check ─────────────────────────────────────────────────
     printDepAudit(auditResult)
 
-    // ── Report ───────────────────────────────────────────────────────────────
     if (options.report !== undefined && options.report !== false) {
       const reportDir = path.join(projectRoot, 'uneven-reports', 'malware-scans')
       await fs.mkdir(reportDir, { recursive: true })
@@ -148,8 +138,6 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     process.exit(1)
   }
 }
-
-// ─── Dep audit display ────────────────────────────────────────────────────────
 
 const VULN_SEV_COLOR: Record<string, ChalkFn> = {
   critical: (s: string) => chalk.bgRed.white.bold(s),
@@ -216,8 +204,6 @@ function printDepAudit(result: DepAuditResult): void {
   console.log('')
 }
 
-// ─── Report generator ─────────────────────────────────────────────────────────
-
 async function generateMalwareReport(
   result: ScanResult,
   outputDir: string,
@@ -236,8 +222,8 @@ async function generateMalwareReport(
     type: `${formatCategory(f.category)} — ${f.category}`,
     file: f.file,
     line: f.line,
-    message: f.explanation,
-    recommendation: f.remediation,
+    message: f.message,
+    recommendation: f.recommendation,
     cvss: severityToCvss(f.severity),
   }))
 
@@ -250,8 +236,6 @@ async function generateMalwareReport(
   if (reportResult.mdPath)   console.log(chalk.cyan(`  📄 Markdown : ${reportResult.mdPath}`))
   if (reportResult.htmlPath) console.log(chalk.cyan(`  🌐 HTML     : ${reportResult.htmlPath}`))
 }
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function countBySev(findings: MaliciousFinding[]) {
   return {

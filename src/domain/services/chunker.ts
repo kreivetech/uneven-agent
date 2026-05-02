@@ -1,10 +1,3 @@
-/**
- * Document chunking module
- *
- * Splits documents into smaller chunks for individual embeddings.
- * Uses semantic boundaries (sentences/paragraphs) when possible.
- */
-
 export interface Chunk {
   id: string
   content: string
@@ -16,9 +9,6 @@ export interface Chunk {
 const TARGET_CHUNK_SIZE = 1024 // Tokens (approximately 4096 chars)
 const OVERLAP_SIZE = 50 // Tokens for context overlap between chunks
 
-/**
- * Split text into chunks
- */
 export function chunkText(text: string, docId: string, metadata: Record<string, string> = {}): Chunk[] {
   if (!text || text.length === 0) {
     return []
@@ -38,7 +28,6 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
     const estimatedTokens = Math.ceil(testChunk.length / 4)
 
     if (estimatedTokens > TARGET_CHUNK_SIZE && currentChunk.length > 0) {
-      // Save current chunk
       chunks.push({
         id: `${docId}-chunk-${chunkIndex}`,
         content: currentChunk.trim(),
@@ -64,7 +53,6 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
     }
   }
 
-  // Save final chunk
   if (currentChunk.trim().length > 0) {
     chunks.push({
       id: `${docId}-chunk-${chunkIndex}`,
@@ -82,19 +70,14 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
   return chunks
 }
 
-/**
- * Chunk code file with better boundaries (by function/class)
- */
 export function chunkCodeFile(
   content: string,
   docId: string,
   fileType: string,
   metadata: Record<string, string> = {}
 ): Chunk[] {
-  // For code files, try to split by top-level definitions
   let chunks = chunkText(content, docId, { ...metadata, file_type: fileType })
 
-  // If we have very small chunks from a code file, merge them
   if (chunks.length > 1 && chunks.every(c => c.content.length < 200)) {
     chunks = mergeSmallChunks(chunks, docId, metadata)
   }
@@ -102,9 +85,6 @@ export function chunkCodeFile(
   return chunks
 }
 
-/**
- * Chunk markdown file with better boundaries (by heading)
- */
 export function chunkMarkdownFile(
   content: string,
   docId: string,
@@ -119,11 +99,9 @@ export function chunkMarkdownFile(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
 
-    // Check if this is a heading
     const isHeading = line.match(/^#{1,6}\s+/)
 
     if (isHeading && currentSection.trim().length > 0) {
-      // Save current section
       chunks.push({
         id: `${docId}-section-${sectionIndex}`,
         content: currentSection.trim(),
@@ -145,7 +123,6 @@ export function chunkMarkdownFile(
     currentLines.push(i)
   }
 
-  // Save final section
   if (currentSection.trim().length > 0) {
     chunks.push({
       id: `${docId}-section-${sectionIndex}`,
@@ -163,9 +140,6 @@ export function chunkMarkdownFile(
   return chunks
 }
 
-/**
- * Merge small chunks to reach minimum size
- */
 function mergeSmallChunks(chunks: Chunk[], docId: string, metadata: Record<string, string>): Chunk[] {
   const merged: Chunk[] = []
   let current = chunks[0]
@@ -173,7 +147,6 @@ function mergeSmallChunks(chunks: Chunk[], docId: string, metadata: Record<strin
   for (let i = 1; i < chunks.length; i++) {
     const next = chunks[i]
 
-    // If combined chunks don't exceed target size, merge
     if ((current.content.length + next.content.length) < TARGET_CHUNK_SIZE * 4) {
       current = {
         id: `${docId}-merged-${merged.length}`,
@@ -195,9 +168,6 @@ function mergeSmallChunks(chunks: Chunk[], docId: string, metadata: Record<strin
   return merged
 }
 
-/**
- * Get appropriate chunking strategy based on file type
- */
 export function chunkDocument(
   content: string,
   docId: string,

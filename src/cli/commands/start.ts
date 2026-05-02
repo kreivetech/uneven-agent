@@ -1,9 +1,3 @@
-/**
- * Start command
- *
- * Start the full Uneven agent
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent }        from '../../index.js'
@@ -34,7 +28,6 @@ export async function startCommand(): Promise<void> {
 
     await uneven.init()
 
-    // Register event handlers
     uneven.on('error-detected', (event: UnevenEvent) => {
       const e = event.data as any
       console.log(chalk.red(`\n  ✗ Error detected: ${e.message ?? String(e)}`))
@@ -60,7 +53,6 @@ export async function startCommand(): Promise<void> {
       if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
     })
 
-    // Start watching
     console.log(chalk.hex('#a8c8ff')('\n  Uneven is watching your project…'))
     console.log(chalk.dim('  Press Ctrl+C to stop\n'))
 

@@ -1,21 +1,11 @@
-/**
- * Uneven logger
- *
- * Writes structured logs to .uneven/log.md
- */
-
 import * as fs from 'fs/promises'
 import * as path from 'path'
 
 export class Logger {
   private logPath: string
-  /**
-   * Write queue — serializes all appendFile calls through a promise chain.
-   * Prevents byte interleaving when two async paths log simultaneously within
-   * the same process, and prevents the constructor fire-and-forget race.
-   */
+  // Serializes writes — prevents byte interleaving from concurrent callers and constructor races.
   private writeQueue: Promise<void> = Promise.resolve()
-  /** Resolves once the log file and directory exist */
+  // Resolves once the log file and directory exist.
   private ready: Promise<void>
 
   constructor(logPath: string = './.uneven/log.md') {
@@ -38,27 +28,24 @@ export class Logger {
     }
   }
 
-  /**
-   * Log info message
-   */
   async info(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
     const entry = `## [${timestamp}] ℹ️ Info\n\n${message}\n\n---\n\n`
     await this.write(entry)
   }
 
-  /**
-   * Log warning message
-   */
-  async warning(message: string): Promise<void> {
+  async warn(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
     const entry = `## [${timestamp}] ⚠️ Warning\n\n${message}\n\n---\n\n`
     await this.write(entry)
   }
 
-  /**
-   * Log debug message — always written to log file; also printed to stdout when UNEVEN_DEBUG=1.
-   */
+  /** @deprecated Use warn() instead */
+  async warning(message: string): Promise<void> {
+    return this.warn(message)
+  }
+
+  // Also printed to stdout when UNEVEN_DEBUG=1.
   async debug(message: string): Promise<void> {
     if (process.env.UNEVEN_DEBUG === '1') {
       console.debug(`[DEBUG] ${message}`)
@@ -68,27 +55,18 @@ export class Logger {
     await this.write(entry)
   }
 
-  /**
-   * Log error message
-   */
   async error(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
     const entry = `## [${timestamp}] ❌ Error\n\n${message}\n\n---\n\n`
     await this.write(entry)
   }
 
-  /**
-   * Log critical security alert
-   */
   async critical(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
     const entry = `## [${timestamp}] 🚨 CRITICAL ALERT\n\n${message}\n\n---\n\n`
     await this.write(entry)
   }
 
-  /**
-   * Log error detection
-   */
   async errorDetected(file: string, line: number, column: number, message: string): Promise<void> {
     const entry = `## [${this.getTimestamp()}] 🔍 Error Detected\n\n` +
       `**File:** ${file}\n` +
@@ -97,9 +75,6 @@ export class Logger {
     await this.write(entry)
   }
 
-  /**
-   * Log fix applied
-   */
   async fixApplied(
     file: string,
     before: string,
@@ -118,9 +93,6 @@ export class Logger {
     await this.write(entry)
   }
 
-  /**
-   * Log security finding
-   */
   async securityFinding(
     severity: string,
     type: string,
@@ -149,12 +121,8 @@ export class Logger {
     await this.write(entry)
   }
 
-  /**
-   * Get formatted timestamp in UTC.
-   * All components use UTC methods so the date and time always refer to the
-   * same instant — mixing toISOString() (UTC date) with getHours() (local)
-   * would produce a nonsensical timestamp near midnight in non-UTC timezones.
-   */
+  // All UTC — mixing toISOString() (UTC date) with getHours() (local) produces
+  // nonsensical timestamps near midnight in non-UTC timezones.
   private getTimestamp(): string {
     const now = new Date()
     const date    = now.toISOString().split('T')[0]
@@ -164,22 +132,15 @@ export class Logger {
     return `${date} ${hours}:${minutes}:${seconds} UTC`
   }
 
-  /**
-   * Wait for all enqueued log writes to complete.
-   * Call this before process.exit() to avoid truncating the log file.
-   */
+  // Call before process.exit() to avoid truncating the log file.
   async flush(): Promise<void> {
     return this.writeQueue
   }
 
-  /**
-   * Write to log file — serialized through the write queue so concurrent
-   * callers within the same process never interleave bytes.
-   */
   private write(content: string): Promise<void> {
     this.writeQueue = this.writeQueue.then(async () => {
       try {
-        await this.ready          // ensure dir + file exist first
+        await this.ready
         await fs.appendFile(this.logPath, content)
       } catch {
         // Silently swallow — logging must never crash the host process

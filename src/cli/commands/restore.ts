@@ -1,10 +1,3 @@
-/**
- * Restore command
- *
- * Reverts a file to its state before Uneven applied a fix.
- * Uses the snapshot system to restore from .uneven/snapshots/.
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import { SnapshotManager } from '../../domain/index.js'
@@ -16,7 +9,6 @@ export async function restoreCommand(options: {
 }): Promise<void> {
   const snapshots = new SnapshotManager()
 
-  // ── List mode ──────────────────────────────────────────────────────────────
   if (options.list) {
     const all = await snapshots.list(options.file)
 
@@ -49,7 +41,6 @@ export async function restoreCommand(options: {
     return
   }
 
-  // ── Restore by ID ──────────────────────────────────────────────────────────
   if (options.id) {
     const spinner = ora(`Restoring snapshot ${options.id.slice(0, 8)}...`).start()
     try {
@@ -64,7 +55,6 @@ export async function restoreCommand(options: {
     return
   }
 
-  // ── Restore latest for a file ──────────────────────────────────────────────
   if (options.file) {
     const spinner = ora(`Restoring latest snapshot for ${options.file}...`).start()
     try {
@@ -81,7 +71,6 @@ export async function restoreCommand(options: {
     return
   }
 
-  // ── No option — show help ──────────────────────────────────────────────────
   console.log('')
   console.log(chalk.bold('uneven-ai restore — Revert files to pre-fix state'))
   console.log('')

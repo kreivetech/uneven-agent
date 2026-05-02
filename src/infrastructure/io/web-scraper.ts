@@ -1,9 +1,3 @@
-/**
- * Web scraper for Uneven - Phase 2
- *
- * Fetches web content and converts to clean text/markdown
- */
-
 import { Logger } from './logger/index.js'
 
 export interface WebDocument {
@@ -14,27 +8,22 @@ export interface WebDocument {
   metadata: Record<string, string>
 }
 
-/** Max parallel fetch requests to avoid hitting OS fd limits and server rate limits. */
-const FETCH_CONCURRENCY = 10
+const FETCH_CONCURRENCY = 10 // avoids OS fd exhaustion and server-side rate limiting
 
 export class WebScraper {
   private logger: Logger
   private userAgent = 'Uneven Bot 1.0 (+https://github.com/uneven-agent/uneven-llm)'
-  /** Lazily-initialized undici fetch + Agent singleton — reuses the connection pool. */
+  // Lazily-initialized undici Agent — connection pool is reused for the scraper's lifetime.
   private _undiciCache: { fetchFn: any; agent: any } | null = null
 
   constructor(logger: Logger) {
     this.logger = logger
   }
 
-  /**
-   * Fetch and parse a web page
-   */
   async fetchUrl(url: string): Promise<WebDocument> {
     this.logger.debug(`Web: Fetching ${url}`)
 
     try {
-      // Validate URL and scheme — only http/https are fetchable
       const parsed = new URL(url)
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         throw new Error(
@@ -43,7 +32,6 @@ export class WebScraper {
         )
       }
 
-      // Fetch content
       const response = await this.fetch(url)
 
       if (!response.ok) {
@@ -53,7 +41,6 @@ export class WebScraper {
       const contentType = response.headers.get('content-type') || ''
       const html = await response.text()
 
-      // Extract title and content
       const title = extractTitle(html)
       const content = extractContent(html, contentType)
 
@@ -79,14 +66,8 @@ export class WebScraper {
     }
   }
 
-  /**
-   * Fetch multiple URLs with bounded concurrency.
-   *
-   * Requests are processed in chunks of FETCH_CONCURRENCY to prevent hitting
-   * OS file-descriptor limits and triggering server-side rate limiting.
-   * Individual failures are logged and skipped so a single bad URL does not
-   * abort the rest.
-   */
+  // Bounded concurrency (FETCH_CONCURRENCY) — avoids OS fd exhaustion and rate limits.
+  // Individual failures are logged and skipped so a single bad URL does not abort the rest.
   async fetchMultiple(urls: string[]): Promise<WebDocument[]> {
     this.logger.info(`Web: Fetching ${urls.length} URLs`)
 
@@ -100,7 +81,7 @@ export class WebScraper {
         if (result.status === 'fulfilled') {
           docs.push(result.value)
         } else {
-          this.logger.warning(`Web: Error fetching ${chunk[j]}: ${result.reason}`)
+          this.logger.warn(`Web: Error fetching ${chunk[j]}: ${result.reason}`)
         }
       }
     }
@@ -109,14 +90,6 @@ export class WebScraper {
     return docs
   }
 
-  /**
-   * Fetch wrapper with retry logic.
-   *
-   * connectTimeout: TCP handshake deadline
-   * bodyTimeout:    time allowed to receive the full response body after headers
-   *                 (prevents slow-loris style hangs where the server sends 1 byte/s)
-   * headersTimeout: time allowed to receive response headers after the request is sent
-   */
   private async fetch(url: string, retries = 2): Promise<any> {
     try {
       const { fetchFn, agent } = await this.getUndici()
@@ -137,11 +110,9 @@ export class WebScraper {
     }
   }
 
-  /**
-   * Lazily imports undici and creates a shared Agent with connection pooling.
-   * Subsequent calls reuse the same instance — one pool for the lifetime of
-   * this WebScraper, eliminating per-request TCP setup overhead.
-   */
+  // Lazily imports undici and creates a shared Agent.
+  // connectTimeout: TCP handshake; headersTimeout: response headers deadline;
+  // bodyTimeout: full body after headers — prevents slow-loris style hangs (1 byte/s).
   private async getUndici(): Promise<{ fetchFn: any; agent: any }> {
     if (!this._undiciCache) {
       const { fetch: fetchFn, Agent } = await import('undici')
@@ -158,9 +129,6 @@ export class WebScraper {
   }
 }
 
-/**
- * Extract title from HTML
- */
 function extractTitle(html: string): string {
   try {
     const match = html.match(/<title[^>]*>([^<]+)<\/title>/i)
@@ -168,7 +136,6 @@ function extractTitle(html: string): string {
       return match[1].trim().substring(0, 200)
     }
 
-    // Fallback to first h1
     const h1Match = html.match(/<h1[^>]*>([^<]+)<\/h1>/i)
     if (h1Match) {
       return h1Match[1].trim().substring(0, 200)
@@ -180,12 +147,8 @@ function extractTitle(html: string): string {
   return 'Untitled'
 }
 
-/**
- * Extract main content from HTML
- */
 function extractContent(html: string, contentType: string): string {
   try {
-    // Handle JSON
     if (contentType.includes('application/json')) {
       try {
         const json = JSON.parse(html)
@@ -195,14 +158,12 @@ function extractContent(html: string, contentType: string): string {
       }
     }
 
-    // Remove scripts and styles
     let text = html
       .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
       .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
       .replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, '')
       .replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, '')
 
-    // Extract from main content areas
     const mainMatch = text.match(/<main[^>]*>([\s\S]*?)<\/main>/i)
     if (mainMatch) {
       text = mainMatch[1]
@@ -213,44 +174,29 @@ function extractContent(html: string, contentType: string): string {
       }
     }
 
-    // Convert HTML entities and tags to text
     text = text
-      // Headings with newlines
       .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, '\n## $1\n')
-      // Paragraphs
       .replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, '\n$1\n')
-      // Line breaks
       .replace(/<br\s*\/?>/gi, '\n')
-      // Links - keep URL
       .replace(/<a[^>]*href=["']([^"']*?)["'][^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')
-      // Lists
       .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '- $1\n')
-      // Remove other HTML tags
       .replace(/<[^>]+>/g, '')
-      // Decode HTML entities
       .replace(/&nbsp;/g, ' ')
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
       .replace(/&amp;/g, '&')
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
-      // Clean whitespace
       .replace(/\n\n\n+/g, '\n\n')
       .trim()
 
-    return text.substring(0, 50000) // Limit to 50k chars
+    return text.substring(0, 50000)
   } catch {
     return html.substring(0, 10000)
   }
 }
 
-/**
- * Convert URL to a stable, collision-resistant document ID using FNV-1a (32-bit).
- *
- * The previous implementation summed charCodes modulo 100_000, producing only
- * ~17-bit effective entropy and frequent collisions for similar URLs. FNV-1a
- * gives a full 32-bit output with much better avalanche behaviour.
- */
+// FNV-1a 32-bit hash — collision-resistant, consistent across runtimes.
 function urlToId(url: string): string {
   try {
     const urlObj = new URL(url)
@@ -262,7 +208,6 @@ function urlToId(url: string): string {
   }
 }
 
-/** FNV-1a 32-bit hash — fast, low-collision, consistent across runtimes. */
 function fnv1a32(str: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < str.length; i++) {

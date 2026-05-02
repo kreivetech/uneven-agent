@@ -34,29 +34,25 @@ pub struct InferParams {
 /// Initialize LLM module.
 ///
 /// Always initializes the embedding model (small, always needed for semantic
-/// search). Only loads the local LLaMA model when `provider == "local"`.
+/// search). Only loads the local model when `provider == "local"`.
 /// For API providers (claude, openai, gemini, ollama) the local model is
 /// never loaded, keeping RAM usage below 512 MB.
-pub async fn init(provider: &str, threads: u32) -> Result<(), UnevenError> {
-    tracing::info!("Initializing LLM module (provider={}, threads={})", provider, threads);
+pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
+    tracing::info!("Initializing LLM module (provider={}, model={}, threads={})", provider, model, threads);
 
-    // Always initialize the embedding model (gracefully degrades if files missing)
     embeddings::init_embeddings().await?;
 
     if provider == "local" {
-        // Load local LLaMA model — warn gracefully if file not downloaded yet
-        match inference::load_model("llama-3.2-1b-q8", threads).await {
-            Ok(()) => tracing::info!("LLM: local inference model loaded"),
+        match inference::load_model(model, threads).await {
+            Ok(()) => tracing::info!("LLM: local model '{}' loaded", model),
             Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
                 tracing::warn!(
-                    "LLM: local model not found — \
-                     run `uneven init` to download it."
+                    "LLM: model '{}' not found — run `uneven init` to download it.", model
                 );
             }
             Err(e) => return Err(e),
         }
     } else {
-        // API provider — ensure no local model is hogging RAM
         inference::unload_model().await;
         tracing::info!("LLM: provider='{}' — local model not loaded", provider);
     }

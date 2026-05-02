@@ -1,37 +1,56 @@
-import type { SecurityFinding } from '../security/index.js'
-import type { ActiveCtx } from './context.js'
-import { REQUIRED_HEADERS } from './context.js'
+import type { SecurityFinding } from '../../../interfaces/index.js'
+import type { ActiveCtx } from '../../../interfaces/active-analysis.js'
+import { REQUIRED_HEADERS } from '../../../utils/security-definitions.js'
 import { httpRequest, resolveHostPort } from './helpers.js'
 
-export async function doAuditHeaders(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
-  const { host, port, https: useHttps } = resolveHostPort(target)
-  await ctx.logger.info(`ActiveScan: HTTP header audit → ${host}:${port}`)
-  const findings: SecurityFinding[] = []
+/**
+ * Checks if the target is allowed and logs the operation
+ */
+async function ensureTargetAllowed(ctx: ActiveCtx, target: string, op: string): Promise<boolean> {
+  const { host, port } = resolveHostPort(target)
+  await ctx.logger.info(`ActiveScan: ${op} → ${host}:${port}`)
 
   const check = await ctx.ctx.checkTarget(target)
-  if (check.blocked) { ctx.audit(`BLOCKED header audit ${target} — ${check.reason}`); return [] }
+  if (check.blocked) {
+    ctx.audit(`BLOCKED ${op} ${target} — ${check.reason}`)
+    return false
+  }
+  return true
+}
 
+/**
+ * Audits HTTP headers for missing security controls and info disclosure
+ */
+export async function doAuditHeaders(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
+  if (!await ensureTargetAllowed(ctx, target, 'Header Audit')) return []
+
+  const { host, port, https: useHttps } = resolveHostPort(target)
   let res: Awaited<ReturnType<typeof httpRequest>>
+
   try {
     res = await httpRequest({ host, port, path: '/', method: 'GET' }, useHttps)
-  } catch { return [] }
-
-  ctx.audit(`HTTP header audit ${host}:${port} — ${res.statusCode}`)
-  const h = res.headers
-
-  for (const rule of REQUIRED_HEADERS) {
-    if (!h[rule.key]) {
-      findings.push({
-        severity: rule.severity,
-        type: `ActiveScan: Missing ${rule.header}`,
-        message: rule.message(host),
-        recommendation: rule.recommendation,
-        cvss: rule.cvss,
-        match: host,
-      })
-    }
+  } catch {
+    return []
   }
 
+  ctx.audit(`HTTP Header Audit ${host}:${port} — ${res.statusCode}`)
+  const h = res.headers
+  const findings: SecurityFinding[] = []
+
+  // 1. Missing Security Headers
+  const missingHeaders = REQUIRED_HEADERS
+    .filter(rule => !h[rule.key])
+    .map(rule => ({
+      severity: rule.severity,
+      type: `ActiveScan: Missing ${rule.header}`,
+      message: rule.messageBuilder(host),
+      recommendation: rule.recommendation,
+      cvss: rule.cvss,
+      match: host,
+    }))
+  findings.push(...missingHeaders)
+
+  // 2. Information Disclosure: Server version
   const server = h['server'] as string | undefined
   if (server && /\/\d+\.\d+/.test(server)) {
     findings.push({
@@ -43,6 +62,7 @@ export async function doAuditHeaders(ctx: ActiveCtx, target: string): Promise<Se
     })
   }
 
+  // 3. Information Disclosure: X-Powered-By
   const powered = h['x-powered-by'] as string | undefined
   if (powered) {
     findings.push({
@@ -57,23 +77,27 @@ export async function doAuditHeaders(ctx: ActiveCtx, target: string): Promise<Se
   return findings
 }
 
+/**
+ * Tests CORS configuration for common misconfigurations
+ */
 export async function doTestCORS(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
+  if (!await ensureTargetAllowed(ctx, target, 'CORS Test')) return []
+
   const { host, port, https: useHttps } = resolveHostPort(target)
-  await ctx.logger.info(`ActiveScan: CORS test → ${host}:${port}`)
-  const findings: SecurityFinding[] = []
-
-  const check = await ctx.ctx.checkTarget(target)
-  if (check.blocked) { ctx.audit(`BLOCKED CORS test ${target} — ${check.reason}`); return [] }
-
   const EVIL_ORIGIN = 'https://evil.attacker-example.com'
   let res: Awaited<ReturnType<typeof httpRequest>>
+
   try {
     res = await httpRequest({ host, port, path: '/', method: 'GET', headers: { Origin: EVIL_ORIGIN } }, useHttps)
-  } catch { return [] }
+  } catch {
+    return []
+  }
 
-  ctx.audit(`CORS test ${host}:${port} — ACAO=${res.headers['access-control-allow-origin']}`)
   const acao = res.headers['access-control-allow-origin'] as string | undefined
   const acac = res.headers['access-control-allow-credentials'] as string | undefined
+  ctx.audit(`CORS Test ${host}:${port} — ACAO=${acao ?? 'none'}`)
+
+  const findings: SecurityFinding[] = []
 
   if (acao === EVIL_ORIGIN) {
     findings.push({
@@ -83,8 +107,7 @@ export async function doTestCORS(ctx: ActiveCtx, target: string): Promise<Securi
       recommendation: 'Replace origin reflection with an explicit allowlist. Never echo Origin without validation.',
       match: acao,
     })
-  }
-  if (acao === 'null') {
+  } else if (acao === 'null') {
     findings.push({
       severity: 'high', cvss: 7.4,
       type: 'ActiveScan: CORS Null Origin Allowed',
@@ -93,6 +116,7 @@ export async function doTestCORS(ctx: ActiveCtx, target: string): Promise<Securi
       match: 'null',
     })
   }
+
   if (acao === '*' && acac === 'true') {
     findings.push({
       severity: 'critical', cvss: 9.8,
@@ -106,14 +130,13 @@ export async function doTestCORS(ctx: ActiveCtx, target: string): Promise<Securi
   return findings
 }
 
+/**
+ * Tests for dangerous HTTP methods allowed by the server
+ */
 export async function doTestDangerousMethods(ctx: ActiveCtx, target: string): Promise<SecurityFinding[]> {
+  if (!await ensureTargetAllowed(ctx, target, 'Methods Test')) return []
+
   const { host, port, https: useHttps } = resolveHostPort(target)
-  await ctx.logger.info(`ActiveScan: HTTP methods → ${host}:${port}`)
-  const findings: SecurityFinding[] = []
-
-  const check = await ctx.ctx.checkTarget(target)
-  if (check.blocked) { ctx.audit(`BLOCKED method test ${target} — ${check.reason}`); return [] }
-
   const DANGEROUS = [
     { method: 'TRACE',   severity: 'medium' as const, cvss: 4.8, reason: 'Cross-Site Tracing (XST) — can steal cookies/headers via JavaScript' },
     { method: 'PUT',     severity: 'high'   as const, cvss: 7.5, reason: 'PUT method allowed — may permit arbitrary file upload' },
@@ -121,22 +144,27 @@ export async function doTestDangerousMethods(ctx: ActiveCtx, target: string): Pr
     { method: 'CONNECT', severity: 'medium' as const, cvss: 5.8, reason: 'CONNECT method allowed — server may be used as HTTP proxy' },
   ]
 
-  await Promise.all(DANGEROUS.map(async ({ method, severity, cvss, reason }) => {
+  const results = await Promise.all(DANGEROUS.map(async ({ method, severity, cvss, reason }) => {
     try {
       const res = await httpRequest({ host, port, path: '/', method }, useHttps)
       ctx.audit(`${method} ${host}:${port} — ${res.statusCode}`)
+
       if (res.statusCode !== 405 && res.statusCode !== 501 && res.statusCode !== 0) {
-        findings.push({
+        return {
           severity,
           type: `ActiveScan: HTTP ${method} Method Allowed`,
           message: `${host} accepts HTTP ${method} requests (${res.statusCode}) — ${reason}`,
           recommendation: `Disable the ${method} method in your web server / API framework unless explicitly required.`,
           cvss,
           match: `${method} ${res.statusCode}`,
-        })
+        } as SecurityFinding
       }
-    } catch { /* host down or timeout */ }
+    } catch {
+      // Quietly ignore network errors during method probe
+    }
+    return null
   }))
 
-  return findings
+  return results.filter((f): f is SecurityFinding => f !== null)
 }
+

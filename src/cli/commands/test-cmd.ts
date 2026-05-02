@@ -1,10 +1,3 @@
-/**
- * Test command
- *
- * Detects and runs the project's test suite via Uneven.
- * Supports Jest, Vitest, Mocha, Jasmine, Pytest, Cargo test, Go test, PHPUnit, RSpec.
- */
-
 import chalk from 'chalk'
 import ora from 'ora'
 import { TestRunner } from '../../application/index.js'

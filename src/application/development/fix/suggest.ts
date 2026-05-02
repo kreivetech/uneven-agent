@@ -6,16 +6,15 @@ import type { RetrievalContext } from '../../orchestration/knowledge-retriever.j
 import { llmInfer, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
-import { suggestTypeScriptFix, suggestRustFix, suggestGoFix, suggestCobolFix, suggestAssemblyFix, suggestSvelteFix, suggestVueFix, suggestAstroFix, suggestReactFix } from './patterns-compiled.js'
-import { suggestJavaFix, suggestPHPFix, suggestRubyFix, suggestRuntimeFix, suggestLinterFix } from './patterns-runtime.js'
+import { StrategyRegistry } from './strategy-registry.js'
 
+/**
+ * Suggests a fix for a given error using heuristics, project context (RAF), or LLM fallback.
+ */
 export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
-  if (typeof ctx.logger?.debug === 'function') {
-    ctx.logger.debug(`Fix: Analyzing error in ${error.file}:${error.line}`)
-  } else {
-    console.error(`[DEBUG-FALLBACK] Fix: Analyzing error in ${error.file}:${error.line}`)
-  }
+  ctx.logger.debug?.(`Fix: Analyzing error in ${error.file}:${error.line}`)
 
+  // 1. Project Context (Retrieval Augmented Fixing)
   if (ctx.retriever) {
     try {
       const context = await ctx.retriever.retrieveForError(error)
@@ -24,7 +23,7 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
         if (rafFix) {
           rafFix.afterCode = ctx.safetyGuard.sanitizeResponse(rafFix.afterCode)
           rafFix.explanation = ctx.safetyGuard.sanitizeResponse(rafFix.explanation)
-          ctx.logger.info(
+          ctx.logger.info?.(
             `Fix: RAF grounded fix (confidence=${rafFix.confidence.toFixed(2)}, ` +
             `sources=${context.sources.join(', ') || 'embedded'})`
           )
@@ -32,18 +31,17 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
         }
       }
     } catch (err) {
-      ctx.logger.warning(`Fix: RAF retrieval error — falling back to heuristics: ${err}`)
+      ctx.logger.warn?.(`Fix: RAF retrieval error — falling back to heuristics: ${err}`)
     }
   }
 
+  // 2. Specialized Heuristic Strategies
   let suggestion: FixSuggestion | null = null
-  const errorType = error.type as string
-
-  if (errorType === 'compiler')      suggestion = suggestCompilerFix(error)
-  else if (errorType === 'runtime') suggestion = suggestRuntimeFix(error)
-  else if (errorType === 'linter')  suggestion = suggestLinterFix(error)
-  else if (errorType === 'proactive-scan') {
+  
+  if (error.type === 'proactive-scan') {
     suggestion = await suggestProactiveScan(ctx, error)
+  } else {
+    suggestion = StrategyRegistry.findHeuristicFix(error)
   }
 
   if (suggestion) {
@@ -51,7 +49,7 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
     suggestion.explanation = ctx.safetyGuard.sanitizeResponse(suggestion.explanation)
   }
 
-  // General LLM fallback for unhandled errors or low-confidence heuristics
+  // 3. General LLM Fallback (for unhandled errors or low-confidence heuristics)
   if (!suggestion || (suggestion.confidence < 0.6)) {
     try {
       const llmSuggestion = await suggestGeneralLLMFix(ctx, error)
@@ -59,7 +57,7 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
         suggestion = llmSuggestion
       }
     } catch (err) {
-      ctx.logger.debug(`Fix: general LLM fallback failed: ${err}`)
+      ctx.logger.debug?.(`Fix: general LLM fallback failed: ${err}`)
     }
   }
 
@@ -70,12 +68,21 @@ export async function doSuggestFix(ctx: FixCtx, error: ParsedError): Promise<Fix
  * General LLM fix suggestion for any error type.
  */
 async function suggestGeneralLLMFix(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
-  const content = error.file !== 'unknown' 
-    ? await fs.readFile(error.file, 'utf-8').catch(() => '') 
+  const content = error.file !== 'unknown'
+    ? await fs.readFile(error.file, 'utf-8').catch(() => '')
     : ''
-  
+
+  // Build a window of ±40 lines around the error line (line-number based, not byte-offset).
+  const contextWindow = (() => {
+    if (!content || !error.line) return content.slice(0, 2000)
+    const lines = content.split('\n')
+    const start = Math.max(0, error.line - 40)
+    const end   = Math.min(lines.length, error.line + 40)
+    return lines.slice(start, end).join('\n')
+  })()
+
   const prompt = `You are an expert software engineer. Fix the following error.
-  
+
 ### ERROR:
 Type    : ${error.type}
 Code    : ${error.code}
@@ -84,7 +91,7 @@ File    : ${error.file}:${error.line}
 
 ### CONTEXT:
 \`\`\`
-${content.slice(Math.max(0, error.line - 1000), Math.min(content.length, error.line + 1000))}
+${contextWindow}
 \`\`\`
 
 ### INSTRUCTIONS:
@@ -110,18 +117,16 @@ CONFIDENCE: <number between 0.0 and 1.0>`
     suggestedFix,
     beforeCode: error.context.join('\n'),
     afterCode,
-    confidence: isNaN(confidence) ? 0.8 : confidence,
+    confidence: isNaN(confidence) ? 0.8 : Math.max(0, Math.min(1, confidence)),
   }
 }
 
 /**
  * Special handling for proactive code analysis on file save.
- * It asks the LLM to find bugs, logic errors, or style violations.
  */
 async function suggestProactiveScan(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
   if (!error.file) return null
 
-  // Read the file to analyze its content
   const content = await fs.readFile(error.file, 'utf-8').catch(() => '')
   if (!content.trim()) return null
 
@@ -164,12 +169,12 @@ CONFIDENCE: <number between 0.0 and 1.0>`
       error,
       explanation,
       suggestedFix,
-      beforeCode: '', // Not used for proactive scan
+      beforeCode: '',
       afterCode,
-      confidence: isNaN(confidence) ? 0.7 : confidence,
+      confidence: isNaN(confidence) ? 0.7 : Math.max(0, Math.min(1, confidence)),
     }
   } catch (err) {
-    ctx.logger.debug(`Proactive: LLM analysis failed: ${err}`)
+    ctx.logger.debug?.(`Proactive: LLM analysis failed: ${err}`)
     return null
   }
 }
@@ -235,23 +240,19 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
     const response = await llmInfer(prompt, 256)
     const text = response.content.trim()
 
-      if (text.includes('INSUFFICIENT_CONTEXT')) {
-        if (typeof ctx.logger?.debug === 'function') {
-          ctx.logger.debug('Fix: RAF — LLM reported insufficient context, falling back')
-        }
-        return null
-      }
+    if (text.includes('INSUFFICIENT_CONTEXT')) {
+      ctx.logger.debug?.('Fix: RAF — LLM reported insufficient context, falling back')
+      return null
+    }
 
     const explanation = extractField(text, 'EXPLANATION') ?? `${error.code}: ${error.message}`
     const suggestedFix = extractField(text, 'FIX') ?? 'See context for relevant patterns'
     const afterCode = extractField(text, 'AFTER_CODE') ?? ''
 
-      if (!explanation && !suggestedFix) {
-        if (typeof ctx.logger?.debug === 'function') {
-          ctx.logger.debug('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
-        }
-        return null
-      }
+    if (!explanation && !suggestedFix) {
+      ctx.logger.debug?.('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
+      return null
+    }
 
     return {
       error,
@@ -264,7 +265,7 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
       kbSources: context.sources,
     }
   } catch (err) {
-    ctx.logger.warning(`Fix: RAF LLM inference failed: ${err}`)
+    ctx.logger.warn?.(`Fix: RAF LLM inference failed: ${err}`)
     return buildContextOnlySuggestion(error, context, confidence)
   }
 }
@@ -287,20 +288,4 @@ function buildContextOnlySuggestion(
     groundedInKB: true,
     kbSources: context.sources,
   }
-}
-
-function suggestCompilerFix(error: ParsedError): FixSuggestion | null {
-  if (error.code.startsWith('TS')) return suggestTypeScriptFix(error)
-  if (/^E\d{4}$/.test(error.code)) return suggestRustFix(error)
-  if (error.code.startsWith('GO')) return suggestGoFix(error)
-  if (error.code.startsWith('JAVA')) return suggestJavaFix(error)
-  if (error.code === 'PHP_SYNTAX') return suggestPHPFix(error)
-  if (error.code === 'SyntaxError') return suggestRubyFix(error)
-  if (error.code === 'COBOL_ERR') return suggestCobolFix(error)
-  if (error.code === 'ASM_ERR') return suggestAssemblyFix(error)
-  if (error.code === 'SVELTE_ERR') return suggestSvelteFix(error)
-  if (error.code === 'VUE_ERR') return suggestVueFix(error)
-  if (error.code === 'ASTRO_ERR') return suggestAstroFix(error)
-  if (error.code === 'TSX_ERR' || error.code === 'JSX_ERR') return suggestReactFix(error)
-  return null
 }

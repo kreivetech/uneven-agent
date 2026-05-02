@@ -97,7 +97,7 @@ describe('Maria Agent Autonomy (Audit Loop)', () => {
 
     expect(suggestFixMock).toHaveBeenCalled()
     const secondCallPrompt = (llmInfer as any).mock.calls[1][0] as string
-    expect(secondCallPrompt).toContain('MARIA AUDIT FINDING')
+    expect(secondCallPrompt).toContain('SNATCHY AUDIT FINDING')
   })
 
   it('should NOT trigger proactive scan for regular questions', async () => {

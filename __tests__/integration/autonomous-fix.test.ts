@@ -61,6 +61,7 @@ describe('Integration: Autonomous Fix Cycle', () => {
     // 2. Setup Uneven
     const engine = new Uneven(helper.makeConfig(), helper.workspace)
     await engine.init()
+    ;(engine as any).running = true
 
     // 3. Mock Error
     const mockError = {

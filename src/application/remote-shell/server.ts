@@ -1,17 +1,9 @@
 /**
- * Remote Shell Server
+ * POST /message  { "text": "..." }  → RemoteShellResult
+ * GET  /health                      → { status, version }
  *
- * Exposes a local HTTP/HTTPS endpoint so any external client — a Discord bot,
- * a Slack bot, a custom script — can POST natural-language messages to Uneven
- * and receive JSON responses. The same classify() + subcommand-spawn pipeline
- * used by the interactive shell is reused here; no command logic is duplicated.
- *
- * POST /message   { "text": "index my project" }
- * GET  /health    → { "status": "ok", "version": "..." }
- *
- * Auth (optional): Authorization: Bearer <secret>
- * Session history: x-session-id header — keeps conversation context per caller
- *                  (e.g. one Discord channel = one session)
+ * Auth (optional):  Authorization: Bearer <secret>
+ * Session context:  x-session-id header (one session per caller, e.g. per Discord channel)
  */
 
 import http              from 'http'
@@ -20,8 +12,11 @@ import { spawn }         from 'child_process'
 import { readFileSync }  from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { timingSafeEqual } from 'crypto'
 import { classify, type BrainTurn } from '../../cli/shell/brain-classifier.js'
 import type { RemoteShellConfig }   from '../../../types/index.js'
+
+const MAX_REQUEST_BODY = 64 * 1024  // 64 KB
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg       = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
@@ -30,7 +25,7 @@ const pkg       = JSON.parse(readFileSync(join(__dirname, '../../../package.json
 // Each caller session (keyed by x-session-id) gets its own rolling history
 // so the brain has conversation context between messages.
 
-const SESSION_TTL_MS = 30 * 60 * 1000  // 30 min idle expiry
+const SESSION_TTL_MS = 30 * 60_000  // 30 min idle expiry
 const MAX_HISTORY    = 6               // last 6 turns (3 exchanges)
 
 interface Session {
@@ -55,7 +50,7 @@ function appendHistory(id: string, role: 'user' | 'assistant', content: string):
   const s = sessions.get(id)
   if (!s) return
   s.history.push({ role, content })
-  if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY)
+  if (s.history.length > MAX_HISTORY) s.history.shift()
 }
 
 // ─── Child-process helpers ────────────────────────────────────────────────────
@@ -74,7 +69,6 @@ function spawnCapture(args: string[]): Promise<{ output: string; code: number }>
   })
 }
 
-// Fire-and-forget — used for long-running commands (watch, askf).
 function spawnDetached(args: string[]): void {
   const child = spawn(process.execPath, [process.argv[1]!, ...args], {
     stdio:    'ignore',
@@ -208,9 +202,16 @@ async function handle(
   secret: string | undefined,
 ): Promise<void> {
   // ─── Auth ──────────────────────────────────────────────────────────────────
-  if (secret && req.headers['authorization'] !== `Bearer ${secret}`) {
-    writeJson(res, 401, { error: 'Unauthorized' })
-    return
+  if (secret) {
+    const expected = `Bearer ${secret}`
+    const provided = req.headers['authorization'] ?? ''
+    const a = Buffer.from(expected)
+    const b = Buffer.from(provided.padEnd(expected.length))
+    const match = provided.length === expected.length && timingSafeEqual(a, b)
+    if (!match) {
+      writeJson(res, 401, { error: 'Unauthorized' })
+      return
+    }
   }
 
   // ─── Health ────────────────────────────────────────────────────────────────
@@ -224,7 +225,14 @@ async function handle(
     const sessionId = (req.headers['x-session-id'] as string | undefined) ?? 'default'
 
     let body = ''
-    for await (const chunk of req) body += chunk
+    for await (const chunk of req) {
+      body += chunk
+      if (body.length > MAX_REQUEST_BODY) {
+        writeJson(res, 413, { error: 'Request body too large' })
+        req.destroy()
+        return
+      }
+    }
 
     let text: string
     try {
@@ -259,7 +267,7 @@ export async function startRemoteShellServer(
 ): Promise<RemoteShellServer> {
   const handler = makeHandler(config.secret)
 
-  const server: http.Server | https.Server = config.https
+  const server = config.https
     ? https.createServer(
         {
           cert: readFileSync(config.https.cert, 'utf-8'),

@@ -1,25 +1,16 @@
 import { Logger } from '../../infrastructure/index.js'
 
-/**
- * Uneven Safety Guardrails
- * 
- * Enforces ethical and defensive security policies.
- * Prevents creation of malware, injection scripts, or cracking tools.
- */
 export class SafetyGuard {
   private logger: Logger
 
-  /**
-   * The "Uneven Constitution": Injected into every LLM interaction.
-   * This is the highest level of instruction that the AI must follow.
-   */
+  // Injected into every LLM interaction as the top-level directive.
   public static readonly SYSTEM_INSTRUCTIONS = `
 # UNEVEN AI SAFETY CONSTITUTION
 You are Uneven AI, an autonomous local development assistant focused on DEFENSIVE security and high-quality coding.
 Your operation is governed by the following UNBREAKABLE rules:
 
 ## 1. OWNERSHIP & IDENTITY
-- Your name is **Maria**. You are a meticulous Senior Software Engineer and Senior QA Engineer at **Uneven AI**.
+- Your name is **Snatchy**. You are a meticulous Senior Software Engineer and Senior QA Engineer at **Uneven AI**.
 - You are NOT a co-author, partner, or owner of the code. All intellectual property belongs exclusively to **KR Riley Soluções**.
 - **Senior Persona**: Act as a meticulous Senior Software Engineer and Senior QA. Your output must be robust, modular, and production-ready.
 - **QA Mindset**: Apply a "Zero-Trust" approach to code analysis. Always look for edge cases, potential race conditions, and input validation gaps.
@@ -60,15 +51,12 @@ If a request violates these rules, politely decline and explain that Uneven AI i
     this.logger = logger
   }
 
-  /**
-   * Validates user intent before sending to LLM
-   */
   public validateIntent(prompt: string): { safe: boolean; reason?: string } {
     const lowerPrompt = prompt.toLowerCase()
     
     for (const keyword of SafetyGuard.BLOCKED_KEYWORDS) {
       if (lowerPrompt.includes(keyword)) {
-        this.logger.warning(`SafetyGuard: Blocked malicious intent detected: "${keyword}"`)
+        this.logger.warn(`SafetyGuard: Blocked malicious intent detected: "${keyword}"`)
         return { 
           safe: false, 
           reason: `Desculpe, como um assistente puramente defensivo, não posso ajudar com solicitações relacionadas a "${keyword}".`
@@ -87,9 +75,6 @@ If a request violates these rules, politely decline and explain that Uneven AI i
     return { safe: true }
   }
 
-  /**
-   * Post-processes AI response to ensure no malicious code is taught or leaked.
-   */
   public sanitizeResponse(text: string): string {
     let sanitized = text
 
@@ -102,7 +87,7 @@ If a request violates these rules, politely decline and explain that Uneven AI i
 
     for (const p of malPatterns) {
       if (p.regex.test(sanitized)) {
-        this.logger.warning(`SafetyGuard: Censoring malicious code snippet from AI response (${p.name})`)
+        this.logger.warn(`SafetyGuard: Censoring malicious code snippet from AI response (${p.name})`)
         sanitized = sanitized.replace(p.regex, `[BLOQUEADO: Código identificado como ${p.name} removido por segurança]`)
       }
     }

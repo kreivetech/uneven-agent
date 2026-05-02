@@ -24,7 +24,6 @@ export class SessionLockManager {
       const session = this.readFn()
       if (!session?.writeLock.active) break
 
-      // New: Check if the lock owner is still alive
       if (session.writeLock.pid && !this.isProcessAlive(session.writeLock.pid)) {
         await this.forceReleaseLock()
         break
@@ -68,9 +67,13 @@ export class SessionLockManager {
       throw new Error('Could not acquire Uneven write lock — another agent won the race.')
     }
 
-    this.lockTimeoutHandle = setTimeout(async () => {
+    this.lockTimeoutHandle = setTimeout(() => {
       this.lockTimeoutHandle = null
-      await this.forceReleaseLock()
+      this.forceReleaseLock().catch(err => {
+        // Timeout-based emergency release — log and continue; stale-lock detector
+        // will clean up on the next acquire() if this fails.
+        console.error(`[SessionLockManager] timeout release failed: ${err}`)
+      })
     }, LOCK_TIMEOUT_MS)
 
     return lockId
@@ -119,7 +122,7 @@ export class SessionLockManager {
 
   private isProcessAlive(pid: number): boolean {
     try {
-      // Signal 0 is used to check if research process exists without killing it
+      // Signal 0 checks whether a process exists without killing it
       process.kill(pid, 0)
       return true
     } catch {

@@ -1,3 +1,6 @@
-export * from './types.js'
 export * from './analyzer.js'
-// Note: individual scanners are kept internal or exported via SecurityAnalyzer class
+export * from './secrets-scanner.js'
+export * from './owasp-scanner.js'
+export * from './dependency-scanner.js'
+export * from './config-scanner.js'
+export * from './header-scanner.js'
