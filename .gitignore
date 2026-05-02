@@ -29,3 +29,8 @@ test-project/
 !prebuilds/**/*.node
 !prebuilds/index.js
 uneven-reports/
+
+# Test artifacts
+coverage/
+lock_test_output.txt
+test_output.txt
