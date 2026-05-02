@@ -157,6 +157,10 @@ mod tests {
     use super::*;
     use super::types::StoredDocument;
 
+    // The vector store is a process-global static. Serialize all tests that
+    // touch it so that clear()+search() sequences are not interleaved.
+    static STORE_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     fn make_doc(id: &str, content: &str) -> StoredDocument {
         StoredDocument {
             id: id.to_string(),
@@ -174,6 +178,7 @@ mod tests {
 
     #[tokio::test]
     async fn search_empty_store_returns_empty() {
+        let _g = STORE_MUTEX.lock().await;
         clear().await.unwrap();
         let result = search(unit(4, 0, 1.0), 5).await.unwrap();
         assert!(result.documents.is_empty());
@@ -182,6 +187,7 @@ mod tests {
 
     #[tokio::test]
     async fn search_empty_query_returns_error() {
+        let _g = STORE_MUTEX.lock().await;
         clear().await.unwrap();
         let err = search(vec![], 5).await.unwrap_err();
         assert!(matches!(err, UnevenError::RetrievalError(_)));
@@ -189,6 +195,7 @@ mod tests {
 
     #[tokio::test]
     async fn add_empty_embedding_skipped() {
+        let _g = STORE_MUTEX.lock().await;
         clear().await.unwrap();
         let doc = make_doc("doc-empty", "content");
         add(vec![(doc, vec![])]).await.unwrap();
@@ -199,6 +206,7 @@ mod tests {
 
     #[tokio::test]
     async fn search_returns_results_in_descending_score_order() {
+        let _g = STORE_MUTEX.lock().await;
         clear().await.unwrap();
         // Three orthogonal unit vectors. Query aligned with idx=2 → doc-c is best.
         let doc_a = make_doc("doc-a", "alpha");
@@ -219,6 +227,7 @@ mod tests {
 
     #[tokio::test]
     async fn search_top_k_limits_results() {
+        let _g = STORE_MUTEX.lock().await;
         clear().await.unwrap();
         for i in 0..10usize {
             let mut emb = vec![0.0f32; 16];
