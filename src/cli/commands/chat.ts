@@ -57,6 +57,7 @@ export async function chatCommand(
     blank()
     console.log(t.rust(`  Safety interrupt: ${reason}`))
     blank()
+    process.exit(0)
   })
 
   const cleanup = () => {

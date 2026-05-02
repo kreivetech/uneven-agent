@@ -21,19 +21,19 @@ export const EMBEDDING_FILES = [
 
 export const LOCAL_MODEL_CATALOG: LocalModelEntry[] = [
   {
-    id: 'llama-3.2-1b-q8',
-    label: 'Llama 3.2 1B Q8',
-    ram: '~2.5 GB',
-    storage: '~1.4 GB',
+    id: 'llama-3.2-1b-q4',
+    label: 'Llama 3.2 1B Q4',
+    ram: '~1.5 GB',
+    storage: '~700 MB',
     files: [
       {
-        url: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q8_0.gguf',
-        dest: '.uneven/models/llama-3.2-1b-q8.gguf',
-        size: '~1.4 GB',
+        url: 'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+        dest: '.uneven/models/llama-3.2-1b-q4.gguf',
+        size: '~700 MB',
       },
       {
         url: 'https://huggingface.co/unsloth/Llama-3.2-1B-Instruct/resolve/main/tokenizer.json',
-        dest: '.uneven/models/llama-3.2-1b-q8-tokenizer.json',
+        dest: '.uneven/models/llama-3.2-1b-q4-tokenizer.json',
         size: '~1.7 MB',
       },
     ],

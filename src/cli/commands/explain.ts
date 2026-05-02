@@ -94,6 +94,7 @@ export async function explainCommand(
     guardian = new ResourceGuardian(new Logger(logPath))
     guardian.start((reason) => {
       console.error(t.rust(`\n  Safety interrupt: ${reason}`))
+      process.exit(0)
     })
 
     blank()

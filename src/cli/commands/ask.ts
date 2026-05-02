@@ -36,6 +36,7 @@ export async function askCommand(
         console.log(t.dim('  Action stopped to keep your machine responsive.'))
       }
       blank()
+      process.exit(0)
     })
 
     let streamingStarted = false

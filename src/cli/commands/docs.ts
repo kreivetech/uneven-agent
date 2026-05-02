@@ -119,6 +119,7 @@ export async function docsCommand(
     guardian = new ResourceGuardian(new Logger('./.uneven/logs/guardian.md'))
     guardian.start((reason) => {
       console.error(t.rust(`\n  Safety interrupt: ${reason}`))
+      process.exit(0)
     })
 
     blank()

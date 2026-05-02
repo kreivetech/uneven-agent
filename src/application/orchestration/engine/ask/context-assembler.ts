@@ -66,7 +66,7 @@ export class ContextAssembler {
   private async detectRelevantPaths(filesMap: string, question: string, brain: EngineBrain): Promise<string[]> {
     const routerPrompt = ROUTER_PROMPT(filesMap, question)
     try {
-      const result = await brain.infer(routerPrompt)
+      const result = await brain.infer(routerPrompt, undefined, 128)
 
       // Use [\s\S] so the match works on both compact and pretty-printed arrays.
       const jsonMatch = result.match(/\[[\s\S]*?\]/)

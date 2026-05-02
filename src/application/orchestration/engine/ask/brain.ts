@@ -15,11 +15,15 @@ export class EngineBrain {
   /**
    * Performs an inference (completion) with the configured provider.
    */
-  async infer(prompt: string, onToken?: (token: string) => void): Promise<string> {
+  async infer(
+    prompt: string,
+    onToken?: (token: string) => void,
+    maxTokensOverride?: number,
+  ): Promise<string> {
     const brainConfig = this.ctx.config.brain
     const provider = brainConfig?.provider || 'local'
     const model = brainConfig?.model || 'llama3.2'
-    const maxTokens = brainConfig?.maxTokens || 1024
+    const maxTokens = maxTokensOverride ?? brainConfig?.maxTokens ?? 1024
     const temperature = brainConfig?.temperature ?? 0.0
     const timeoutMs = (brainConfig?.local as any)?.inferTimeoutMs ?? 120_000
 

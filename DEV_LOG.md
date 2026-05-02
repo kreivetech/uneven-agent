@@ -5129,3 +5129,123 @@ O `init` sempre gravou os arquivos em `.uneven/models/` (definido em `src/cli/co
 - [x] Caminhos Rust corrigidos (5 constantes em 2 arquivos)
 - [x] `package.json` e `UNEVEN_VERSION` atualizados para `1.2.2`
 - [x] 60 testes Rust passando após rebuild
+
+---
+
+## Sessão — 2026-05-02 · Hotfixes: candle panic, CPU overload, guardian, double inference, model catalog
+
+### Contexto
+
+Testes com `npx uneven-ai ask "bom dia"` num projeto local (provider Snatchy, modelo `llama-3.2-1b-q8`, CPU de 4 cores @ 1.5 GHz) revelaram cinco problemas em cascata: panic no core Rust, dados internos vazando para a UI, travamento total da CPU, guardian disparando mas sem encerrar o processo, e inferência dupla por pergunta tornando a resposta 2× mais lenta.
+
+---
+
+### Fix 1 — Panic `chunk_size must not be zero` no candle-nn
+
+**Causa raiz:** `max_context == max_tokens == 2048` → `max_prompt_tokens = 2048 - 2048 = 0` → após o drain de tokens, tensor com `seq_len=0` → `par_chunks(0)` no candle-nn dispara panic.
+
+**Correção:**
+
+| Arquivo | Mudança |
+|---|---|
+| `crates/uneven-core/src/api/napi/llm.rs` | `max_context: 2048` → `4096` em `llm_infer` e `llm_infer_stream` |
+| `crates/uneven-core/src/infrastructure/llm/inference/engine.rs` | Guard: retorna erro limpo se `max_prompt_tokens == 0`; guard para tokens vazio após drain |
+
+```rust
+// engine.rs — guard adicionado antes do loop de geração
+if max_prompt_tokens == 0 {
+    tracing::error!("Inference misconfiguration: max_context={} must exceed max_tokens={}", p.max_context, p.max_tokens);
+    anyhow::bail!("Inference unavailable: context window is too small for the requested output length");
+}
+if tokens.is_empty() {
+    anyhow::bail!("Inference unavailable: prompt could not be processed");
+}
+```
+
+---
+
+### Fix 2 — Dados internos do Rust vazando para a UI
+
+**Causa raiz:** `llmInfer` e `llmInferStream` em `bridge.ts` propagavam o `.message` raw do Rust (nomes de parâmetros internos, stack traces, caminhos de arquivo) direto para `console.error` no CLI.
+
+**Correção:** `src/infrastructure/adapters/bridge.ts` — função `sanitizeLlmError()` que mapeia categorias de erro para mensagens amigáveis:
+- model not found → `"Local model not found. Run 'uneven-ai init' to download it."`
+- tokenizer → `"Tokenizer file missing. Re-run 'uneven-ai init'."`
+- OOM → `"Not enough memory to run this model. Try a smaller model."`
+- timeout → `"Inference timed out. Try a shorter prompt or a faster model."`
+- interrupted → `"Inference interrupted."`
+- context window → passa a mensagem limpa gerada no Fix 1
+- `UNEVEN_DEBUG=1` → expõe mensagem raw para debug
+- default → `"Inference failed. Check your model config."`
+
+---
+
+### Fix 3 — CPU a 97%+ (Rayon ignorava `threads` do config)
+
+**Causa raiz:** `load_model()` recebia `_threads: u32` (underscore → ignorado pelo compilador), deixando o Rayon usar todos os cores da máquina.
+
+**Correção:** `crates/uneven-core/src/infrastructure/llm/inference/mod.rs` — renomeado para `threads: u32`; adicionada `init_thread_pool()` com `OnceCell` para inicializar o pool global do Rayon exatamente uma vez:
+
+```rust
+static RAYON_POOL_INIT: OnceCell<()> = OnceCell::new();
+
+fn init_thread_pool(threads: u32) {
+    RAYON_POOL_INIT.get_or_init(|| {
+        let n = threads.max(1) as usize;
+        let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global();
+    });
+}
+```
+
+Monitoramento de CPU pelo `ResourceGuardian` **mantido** — necessário para prevenir travamento quando threads ficam saturadas.
+
+---
+
+### Fix 4 — Guardian disparava mas processo não encerrava
+
+**Causa raiz:** O callback do guardian nos 4 comandos CLI exibia a mensagem mas não chamava `process.exit(0)`. O `model.forward()` (prefill do candle) é blocking e não checa o flag de interrupção, então as threads continuavam até o OS matar.
+
+**Correção:** Adicionado `process.exit(0)` ao final do callback do guardian em:
+- `src/cli/commands/ask.ts`
+- `src/cli/commands/chat.ts`
+- `src/cli/commands/explain.ts`
+- `src/cli/commands/docs.ts`
+
+---
+
+### Fix 5 — Inferência dupla por pergunta (2× lento)
+
+**Causa raiz:** O router (`detectRelevantPaths`) chamava `brain.infer(routerPrompt)` com `maxTokens: 2048` para gerar um array JSON pequeno — rodava uma passagem LLM completa só para o roteamento.
+
+**Correção:**
+- `src/application/orchestration/engine/ask/brain.ts` — adicionado parâmetro opcional `maxTokensOverride?: number` em `infer()`
+- `src/application/orchestration/engine/ask/context-assembler.ts` — router passa `128` como override: `brain.infer(routerPrompt, undefined, 128)`
+
+---
+
+### Fix 6 — Catálogo de modelos: substituição do Llama Q8 pelo Q4_K_M
+
+**Motivação:** Q8 (~1.4 GB, ~2.5 GB RAM) é inviável para CPUs de baixo clocking. Q4_K_M tem ~metade do tamanho e ~2× a velocidade mantendo qualidade aceitável para tarefas de código.
+
+**Mudança:** `llama-3.2-1b-q8` → `llama-3.2-1b-q4` nos 4 pontos do codebase:
+
+| Arquivo | Campo |
+|---|---|
+| `src/cli/commands/init/constants.ts` | entrada do catálogo (`id`, `label`, URLs, tamanhos) |
+| `src/infrastructure/utils/config-loader.ts:53` | `DEFAULTS.brain.model` |
+| `src/infrastructure/utils/config-loader.ts:469` | mapeamento `brainLabel` |
+| `src/cli/commands/init/config-builder.ts:4` | MAP `local` |
+
+Novo entry: `Llama-3.2-1B-Instruct-Q4_K_M.gguf` (~700 MB), tokenizer mantido do Unsloth. Os outros 6 modelos do catálogo foram mantidos.
+
+---
+
+### Status
+
+- [x] Fix 1 — candle panic eliminado (guard + max_context 4096)
+- [x] Fix 2 — sanitização de erros Rust na UI
+- [x] Fix 3 — thread pool Rayon limitado ao config
+- [x] Fix 4 — guardian encerra o processo corretamente
+- [x] Fix 5 — router capado a 128 tokens (inferência única por ask)
+- [x] Fix 6 — modelo default Q4_K_M no catálogo
+- [ ] Testar `llama-3.2-1b-q4` no projeto de teste após build

@@ -1,7 +1,19 @@
 use crate::UnevenError;
-use once_cell::sync::Lazy;
+use once_cell::sync::{Lazy, OnceCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::RwLock;
+
+static RAYON_POOL_INIT: OnceCell<()> = OnceCell::new();
+
+fn init_thread_pool(threads: u32) {
+    RAYON_POOL_INIT.get_or_init(|| {
+        let n = threads.max(1) as usize;
+        match rayon::ThreadPoolBuilder::new().num_threads(n).build_global() {
+            Ok(_) => tracing::info!("Inference: Rayon thread pool limited to {} threads", n),
+            Err(e) => tracing::warn!("Inference: could not configure Rayon thread pool: {e}"),
+        }
+    });
+}
 
 pub mod types;
 pub mod device;
@@ -24,7 +36,8 @@ pub static INTERRUPT: Lazy<AtomicBool> =
 pub static MODEL_LOADED: Lazy<AtomicBool> =
     Lazy::new(|| AtomicBool::new(false));
 
-pub async fn load_model(model_name: &str, _threads: u32) -> Result<(), UnevenError> {
+pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenError> {
+    init_thread_pool(threads);
     // Quick read-only check before acquiring the write lock.
     {
         let current = LOADED_MODEL.read().await;

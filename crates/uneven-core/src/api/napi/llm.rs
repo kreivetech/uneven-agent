@@ -48,7 +48,7 @@ pub async fn llm_infer(
         max_tokens:     max_tokens as usize,
         temperature,
         repeat_penalty: repeat_penalty as f32,
-        max_context:    2048,
+        max_context:    4096,
     };
     let response = llm::infer_with_params(&prompt, &params).await
         .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
@@ -72,7 +72,7 @@ pub async fn llm_infer_stream(
         max_tokens:     max_tokens as usize,
         temperature,
         repeat_penalty: repeat_penalty as f32,
-        max_context:    2048,
+        max_context:    4096,
     };
     let response = llm::infer_with_params_streaming(&prompt, &params, move |token: String| {
         on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);

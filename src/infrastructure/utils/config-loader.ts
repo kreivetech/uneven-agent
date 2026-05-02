@@ -50,7 +50,7 @@ export async function findProjectRoot(startDir: string = process.cwd()): Promise
 const DEFAULTS: UnevenConfig = {
   brain: { 
     provider: 'local', 
-    model: 'llama-3.2-1b-q8',
+    model: 'llama-3.2-1b-q4',
     temperature: 0.3, 
     maxTokens: 2048,
     local: {
@@ -466,7 +466,7 @@ export async function saveConfig(config: UnevenConfig, projectRoot?: string): Pr
 
 // Display names for local model ids — keep in sync with init/constants LOCAL_MODEL_CATALOG
 const LOCAL_MODEL_LABELS: Record<string, string> = {
-  'llama-3.2-1b-q8':      'Llama 3.2 1B Q8',
+  'llama-3.2-1b-q4':      'Llama 3.2 1B Q4',
   'qwen-2.5-1.5b-q8':     'Qwen 2.5 1.5B Q8',
   'deepseek-r1-1.5b-q8':  'DeepSeek-R1 1.5B Q8',
   'gemma-3-1b-q8':         'Gemma 3 1B Q8',

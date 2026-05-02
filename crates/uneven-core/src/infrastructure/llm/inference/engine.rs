@@ -24,10 +24,20 @@ fn setup_generation(
     let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
 
     let max_prompt_tokens = p.max_context.saturating_sub(p.max_tokens);
+    if max_prompt_tokens == 0 {
+        tracing::error!(
+            "Inference misconfiguration: max_context={} must exceed max_tokens={}",
+            p.max_context, p.max_tokens
+        );
+        anyhow::bail!("Inference unavailable: context window is too small for the requested output length");
+    }
     if tokens.len() > max_prompt_tokens {
         let excess = tokens.len() - max_prompt_tokens;
         tokens.drain(..excess);
         tracing::warn!("Inference: prompt truncated by {} tokens", excess);
+    }
+    if tokens.is_empty() {
+        anyhow::bail!("Inference unavailable: prompt could not be processed");
     }
 
     tokens.reserve(p.max_tokens);
