@@ -5,6 +5,32 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-02 · Cloud providers: system prompt + chat history
+
+### Contexto
+
+Revisão pós-v1.3.0 identificou que o caminho externo em `brain.ts` ignorava completamente o parâmetro `system` (persona Snatchy) e o array `history` (janela de 10 turns do chat). Os providers de nuvem recebiam apenas o `user` como única mensagem, sem persona e sem contexto de conversa.
+
+### O que foi feito
+
+- `providers/types.ts` — adicionado `OllamaChatResponse` e tipo compartilhado `HistoryTurn`
+- `providers/index.ts` — `ExternalProviders.infer()` agora aceita `system?` e `history?`
+- `providers/claude.ts` — passa `system` como parâmetro top-level e monta array `messages` com history
+- `providers/openai.ts` — insere `{ role: 'system' }` como primeiro elemento de `messages` e concatena history
+- `providers/gemini.ts` — usa `systemInstruction` nativo e mapeia turns (`assistant → model`) no array `contents`
+- `providers/ollama.ts` — migrado de `/api/generate` para `/api/chat`; passa system e history via array `messages`
+- `brain.ts` — caminho `else` (nuvem) agora encaminha `system` e `history` para `extProviders.infer()`
+
+### Pendente
+
+- Bump de versão para publicar no npm (providers não estão na v1.3.0 publicada)
+
+### Commits
+
+- `48f8b92` feat(providers): pass system prompt and chat history to all cloud providers
+
+---
+
 ## Plano — 2026-04-30 · Rust Core: Bug Fixes + Clean Architecture Refactor
 
 ### Contexto
