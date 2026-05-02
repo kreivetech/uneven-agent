@@ -116,3 +116,55 @@ describe('classifyIntent — askf fallback', () => {
     expect(r.args.task).toBe('create an Express server with 3 routes')
   })
 })
+
+// ─── edge cases ───────────────────────────────────────────────────────────────
+
+describe('classifyIntent — edge cases', () => {
+  it('empty string does not throw and returns a valid action', () => {
+    const r = classifyIntent('')
+    expect(typeof r.action).toBe('string')
+    expect(r.action.length).toBeGreaterThan(0)
+  })
+
+  it('only whitespace is treated the same as empty', () => {
+    const r = classifyIntent('   ')
+    expect(typeof r.action).toBe('string')
+  })
+
+  it('lone "?" routes to ask', () => {
+    expect(classifyIntent('?').action).toBe('ask')
+  })
+
+  it('question with trailing spaces is still classified as ask', () => {
+    expect(classifyIntent('  what is a closure?  ').action).toBe('ask')
+  })
+
+  it('Spanish accented question word routes to ask', () => {
+    expect(classifyIntent('cómo funciona el watcher').action).toBe('ask')
+  })
+
+  it('Portuguese question with accent routes to ask', () => {
+    expect(classifyIntent('qual é a diferença entre ask e askf').action).toBe('ask')
+  })
+
+  it('input that is only a file extension is NOT treated as a file path', () => {
+    const r = classifyIntent('.ts')
+    expect(r.action).not.toBe('explain')
+  })
+
+  it('multi-word mixed-case exit command routes to exit', () => {
+    expect(classifyIntent('EXIT').action).toBe('exit')
+    expect(classifyIntent('Quit').action).toBe('exit')
+  })
+
+  it('preserves original casing in task arg for askf', () => {
+    const r = classifyIntent('Refactor the AuthService class')
+    expect(r.args.task).toBe('Refactor the AuthService class')
+  })
+
+  it('review with no hash still returns review action', () => {
+    const r = classifyIntent('review')
+    expect(r.action).toBe('review')
+    expect(r.args.commit).toBeUndefined()
+  })
+})

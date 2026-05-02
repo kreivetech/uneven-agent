@@ -17,9 +17,16 @@ export function extractErrorMessage(raw: string): string {
   return raw.length > 200 ? raw.slice(0, 200) + '…' : raw
 }
 
+const DISPLAY_NAMES: Record<string, string> = {
+  openai: 'OpenAI',
+  claude: 'Claude',
+  gemini: 'Gemini',
+  ollama: 'Ollama',
+}
+
 export function humanizeError(provider: string, status: number, rawBody: string): string {
   const technical = extractErrorMessage(rawBody)
-  const p = provider.charAt(0).toUpperCase() + provider.slice(1)
+  const p = DISPLAY_NAMES[provider] ?? (provider.charAt(0).toUpperCase() + provider.slice(1))
 
   switch (status) {
     case 429: return `Your API quota or rate limit for ${p} has been reached. Please try again later or switch to Local mode (run \`uneven init\` and select option 1).`
