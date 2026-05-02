@@ -43,6 +43,32 @@ async function spawnSubcommand(args: string[]): Promise<number> {
   })
 }
 
+async function spawnInterruptible(args: string[], shellSigint: () => void): Promise<number> {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [process.argv[1], ...args], {
+      stdio: 'inherit',
+      env:   process.env,
+    })
+
+    const onSigint = () => {
+      process.stdout.write(D('\n  Cancelled.\n\n'))
+      child.kill('SIGTERM')
+    }
+
+    process.removeListener('SIGINT', shellSigint)
+    process.on('SIGINT', onSigint)
+
+    const cleanup = (code: number) => {
+      process.removeListener('SIGINT', onSigint)
+      process.on('SIGINT', shellSigint)
+      resolve(code)
+    }
+
+    child.on('close', (code) => cleanup(code ?? 0))
+    child.on('error', () => cleanup(1))
+  })
+}
+
 async function spawnWatch(): Promise<number> {
   console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
 
@@ -111,7 +137,7 @@ function spawnBackground(args: string[], label: string): void {
   })
 }
 
-async function execute(intent: ClassifiedIntent): Promise<number> {
+async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Promise<number> {
   switch (intent.action) {
 
     case 'index':
@@ -163,7 +189,8 @@ async function execute(intent: ClassifiedIntent): Promise<number> {
 
     case 'ask': {
       const question = intent.args.question as string
-      console.log(D('\n  ↳ Looking up context…\n'))
+      console.log(D('\n  ↳ Looking up context… Press Ctrl+C to cancel.\n'))
+      if (shellSigint) return await spawnInterruptible(['ask', question], shellSigint)
       return await spawnSubcommand(['ask', question])
     }
 
@@ -300,7 +327,7 @@ export async function shellCommand(): Promise<void> {
       console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
     }
 
-    const code = await execute(intent)
+    const code = await execute(intent, shellSigint)
 
     if (code === 0) {
       const hint = HINTS[intent.action]

@@ -237,6 +237,55 @@ mod tests {
         let results = search(unit(16, 0, 1.0), 3).await.unwrap();
         assert!(results.documents.len() <= 3);
     }
+
+    #[tokio::test]
+    async fn add_empty_docs_vec_is_noop() {
+        let _g = STORE_MUTEX.lock().await;
+        clear().await.unwrap();
+        add(vec![]).await.unwrap();
+        let (docs, embs) = stats().await;
+        assert_eq!(docs, 0);
+        assert_eq!(embs, 0);
+    }
+
+    #[tokio::test]
+    async fn stats_reflects_added_documents() {
+        let _g = STORE_MUTEX.lock().await;
+        clear().await.unwrap();
+        add(vec![
+            (make_doc("s1", "content1"), unit(4, 0, 1.0)),
+            (make_doc("s2", "content2"), unit(4, 1, 1.0)),
+        ]).await.unwrap();
+        let (docs, embs) = stats().await;
+        assert_eq!(docs, 2);
+        assert_eq!(embs, 2);
+    }
+
+    #[tokio::test]
+    async fn add_duplicate_id_overwrites_document() {
+        let _g = STORE_MUTEX.lock().await;
+        clear().await.unwrap();
+        add(vec![(make_doc("dup", "original"), unit(4, 0, 1.0))]).await.unwrap();
+        add(vec![(make_doc("dup", "updated"),  unit(4, 0, 1.0))]).await.unwrap();
+        // Only one entry with the same id
+        let (docs, _) = stats().await;
+        assert_eq!(docs, 1);
+        // Content reflects the latest write
+        let results = search(unit(4, 0, 1.0), 1).await.unwrap();
+        assert_eq!(results.documents[0], "updated");
+    }
+
+    #[tokio::test]
+    async fn search_scores_are_clamped_non_negative() {
+        let _g = STORE_MUTEX.lock().await;
+        clear().await.unwrap();
+        add(vec![(make_doc("neg", "content"), unit(4, 0, 1.0))]).await.unwrap();
+        // Query on orthogonal axis — cosine similarity = 0, not negative
+        let results = search(unit(4, 1, 1.0), 1).await.unwrap();
+        for score in &results.scores {
+            assert!(*score >= 0.0, "score should be non-negative, got {score}");
+        }
+    }
 }
 
 async fn write_binary(store: &VectorStoreState) -> Result<(), UnevenError> {

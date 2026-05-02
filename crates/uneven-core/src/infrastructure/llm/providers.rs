@@ -100,4 +100,40 @@ mod tests {
         let err = Provider::from_string("unknown-llm").unwrap_err();
         assert!(err.to_string().contains("unknown-llm"), "{err}");
     }
+
+    // ── route_inference: non-local providers return stub errors ───────────────
+
+    #[tokio::test]
+    async fn route_inference_openai_returns_not_implemented_error() {
+        let err = route_inference(Provider::OpenAi, "hello", 128).await.unwrap_err();
+        assert!(matches!(err, crate::UnevenError::LlmError(_)));
+        assert!(err.to_string().contains("OpenAI") || err.to_string().contains("not yet implemented"));
+    }
+
+    #[tokio::test]
+    async fn route_inference_claude_returns_not_implemented_error() {
+        let err = route_inference(Provider::Claude, "hello", 128).await.unwrap_err();
+        assert!(matches!(err, crate::UnevenError::LlmError(_)));
+    }
+
+    #[tokio::test]
+    async fn route_inference_gemini_returns_not_implemented_error() {
+        let err = route_inference(Provider::Gemini, "hello", 128).await.unwrap_err();
+        assert!(matches!(err, crate::UnevenError::LlmError(_)));
+    }
+
+    #[tokio::test]
+    async fn route_inference_ollama_returns_not_implemented_error() {
+        let err = route_inference(Provider::Ollama, "hello", 128).await.unwrap_err();
+        assert!(matches!(err, crate::UnevenError::LlmError(_)));
+    }
+
+    // ── Provider::from_string whitespace not trimmed ──────────────────────────
+
+    #[test]
+    fn provider_from_string_with_spaces_returns_err() {
+        assert!(Provider::from_string(" openai").is_err());
+        assert!(Provider::from_string("openai ").is_err());
+        assert!(Provider::from_string(" ").is_err());
+    }
 }

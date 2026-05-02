@@ -50,3 +50,104 @@ pub enum UnevenError {
     #[error("Unknown error: {0}")]
     Unknown(String),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── Display / error messages ──────────────────────────────────────────────
+
+    #[test]
+    fn init_failed_message_contains_detail() {
+        let e = UnevenError::InitFailed("engine not ready".into());
+        assert!(e.to_string().contains("engine not ready"));
+        assert!(e.to_string().starts_with("Initialization error:"));
+    }
+
+    #[test]
+    fn llm_error_message_contains_detail() {
+        let e = UnevenError::LlmError("context too long".into());
+        assert!(e.to_string().contains("context too long"));
+        assert!(e.to_string().starts_with("LLM error:"));
+    }
+
+    #[test]
+    fn model_not_found_message_contains_model_name() {
+        let e = UnevenError::ModelNotFound("llama-3.2-1b-q4".into());
+        assert!(e.to_string().contains("llama-3.2-1b-q4"));
+    }
+
+    #[test]
+    fn interrupted_has_fixed_message() {
+        let e = UnevenError::Interrupted;
+        assert_eq!(e.to_string(), "Inference interrupted by user");
+    }
+
+    #[test]
+    fn not_initialized_has_fixed_message() {
+        let e = UnevenError::NotInitialized;
+        assert_eq!(e.to_string(), "Not initialized");
+    }
+
+    #[test]
+    fn timeout_message_contains_detail() {
+        let e = UnevenError::Timeout("300000ms elapsed".into());
+        assert!(e.to_string().contains("300000ms elapsed"));
+        assert!(e.to_string().starts_with("Inference timed out:"));
+    }
+
+    #[test]
+    fn config_error_message_contains_detail() {
+        let e = UnevenError::ConfigError("missing project_root".into());
+        assert!(e.to_string().contains("missing project_root"));
+    }
+
+    #[test]
+    fn knowledge_error_message_contains_detail() {
+        let e = UnevenError::KnowledgeError("dir not found".into());
+        assert!(e.to_string().starts_with("Knowledge base error:"));
+    }
+
+    #[test]
+    fn retrieval_error_message_contains_detail() {
+        let e = UnevenError::RetrievalError("empty query".into());
+        assert!(e.to_string().starts_with("Retrieval error:"));
+    }
+
+    #[test]
+    fn out_of_memory_message_contains_detail() {
+        let e = UnevenError::OutOfMemory("4 GiB requested".into());
+        assert!(e.to_string().starts_with("Out of memory (OOM):"));
+        assert!(e.to_string().contains("4 GiB"));
+    }
+
+    #[test]
+    fn agent_error_message_prefix() {
+        let e = UnevenError::AgentError("fix loop diverged".into());
+        assert!(e.to_string().starts_with("Agent error:"));
+    }
+
+    #[test]
+    fn pentester_error_message_prefix() {
+        let e = UnevenError::PentesterError("host cannot be empty".into());
+        assert!(e.to_string().starts_with("Pentester error:"));
+    }
+
+    // ── From conversions ──────────────────────────────────────────────────────
+
+    #[test]
+    fn from_io_error_wraps_correctly() {
+        let io = std::io::Error::new(std::io::ErrorKind::NotFound, "no such file");
+        let e: UnevenError = io.into();
+        assert!(matches!(e, UnevenError::IoError(_)));
+        assert!(e.to_string().starts_with("IO error:"));
+    }
+
+    #[test]
+    fn from_serde_error_wraps_correctly() {
+        let serde_err = serde_json::from_str::<serde_json::Value>("not-json").unwrap_err();
+        let e: UnevenError = serde_err.into();
+        assert!(matches!(e, UnevenError::SerializationError(_)));
+        assert!(e.to_string().starts_with("Serialization error:"));
+    }
+}

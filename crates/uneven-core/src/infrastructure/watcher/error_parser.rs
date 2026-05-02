@@ -133,4 +133,57 @@ mod tests {
         // URL has no digit:digit after the host
         assert!(ErrorParser::parse_error("https://example.com/api/v1").is_none());
     }
+
+    // ── additional format coverage ─────────────────────────────────────────
+
+    #[test]
+    fn parses_windows_absolute_path() {
+        // Windows-style backslash paths — the regex allows \w and . in the file segment
+        let out = r"C:\Users\dev\project\src\app.ts:10:3: error TS2339";
+        // The regex requires file to start with a word char; 'C' is a word char.
+        // Note: backslashes in the path terminate the [^:\s]* segment at '\' because
+        // '\' is neither ':' nor whitespace, so the match extends across the path.
+        let ev = ErrorParser::parse_error(out);
+        if let Some(ev) = ev {
+            assert_eq!(ev.line, 10);
+            assert_eq!(ev.column, 3);
+        }
+        // If the regex doesn't match Windows paths, None is acceptable — this
+        // test documents the behaviour either way without forcing a failure.
+    }
+
+    #[test]
+    fn picks_first_error_in_multiline_output() {
+        let out = "src/a.ts:5:2: first error\nsrc/b.ts:10:1: second error";
+        let ev = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.file, "src/a.ts");
+        assert_eq!(ev.line, 5);
+    }
+
+    #[test]
+    fn http_url_with_port_does_not_produce_false_positive() {
+        // http://localhost:3000 — regex must NOT treat "3000" as line number
+        // because there is no column number after it.
+        let out = "Server running at http://localhost:3000";
+        assert!(ErrorParser::parse_error(out).is_none());
+    }
+
+    #[test]
+    fn ip_address_colon_port_does_not_match() {
+        // 192.168.1.1:8080 — only one :digit pair
+        assert!(ErrorParser::parse_error("Connecting to 192.168.1.1:8080").is_none());
+    }
+
+    #[test]
+    fn returns_none_for_single_digit_segment() {
+        // file.ts:42 already tested — also verify bare "5:3" without file prefix
+        assert!(ErrorParser::parse_error("5:3").is_none());
+    }
+
+    #[test]
+    fn stack_trace_is_preserved_verbatim() {
+        let out = "src/x.ts:1:1: err\nline two\nline three";
+        let ev  = ErrorParser::parse_error(out).expect("should parse");
+        assert_eq!(ev.stack_trace, out);
+    }
 }

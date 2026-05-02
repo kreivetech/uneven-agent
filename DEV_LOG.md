@@ -5,6 +5,48 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-02 · Testes: cobertura TypeScript + Rust + features Ctrl+C e refactor
+
+### Contexto
+
+Sessão de qualidade pós-v1.3.0: implementação do Ctrl+C interrupt no shell interativo,
+expansão massiva de testes TS e Rust, e avaliação de features futuras.
+
+### O que foi feito
+
+**Feature: Ctrl+C interrupt para `ask` no shell interativo (`shell.ts`)**
+- Novo `spawnInterruptible` — remove `shellSigint` temporariamente, adiciona handler que imprime "Cancelled." e envia SIGTERM ao filho; restaura o listener no `finally` via `cleanup()`
+- `execute()` aceita `shellSigint?` opcional — backward-compat para uso direto via CLI
+- Hint de cancelamento: `"Press Ctrl+C to cancel."` adicionado ao case `ask`
+
+**Novos testes TypeScript — 660 testes, 40 suites (era 551 / 39)**
+- `__tests__/security-helpers.test.ts` (novo, 68 casos): `shannonEntropy`, `isHighEntropy`, `semverLte` (9 variações), `isSafeQuery` (15 casos SQL), `sanitizeUrl`, `escapeRegex`, `editDistance`, `findTyposquatCandidate`, `dedup`, `isTestFile`, `matchesAuthorizedTarget` (CIDR /8 /16 /24, wildcard), `sanitizeSecurityContext`, `buildSecurityMarkdownReport`
+- `__tests__/error-parser.test.ts` (estendido +18): `parseNodeErrors` (TypeError, RangeError, frame com path absoluto), `parseWebBundlerErrors` (Vite, Webpack, esbuild), `parseCobolErrors`, `parseAssemblyErrors`, `parseGenericErrors`
+- `__tests__/infrastructure/config-validation.test.ts` (estendido +11): NaN temperature, boundary clamping, gpuLayers negativo, watch.autoFix não-bool, notifications; `brainLabel` (7 modelos locais, cloud providers)
+
+**Novos testes Rust — 109 testes (era 41)**
+- `domain/error.rs` (+16): todas as variantes de `UnevenError`, `From<io::Error>`, `From<serde_json::Error>`
+- `watcher/error_parser.rs` (+7): URL com porta, IP:porta, Windows path, multiline, sem digit prefix
+- `pentester/mod.rs` (+8): `extract_host` https/query/porta/IPv6; `Severity::sort()`
+- `pentester/static_analysis.rs` (+10): `RE_API_KEY_UNQUOTED`, case-insensitive, mongodb, boundary AWS key, extensões text/binary
+- `llm/providers.rs` (+8): `route_inference` stubs (OpenAI/Claude/Gemini/Ollama), whitespace não trimado
+- `retrieval/utils.rs` (+5): `assemble_context` múltiplos docs, separador, header, `cosine_sim` parcial
+- `retrieval/hashmap.rs` (+5): noop em vec vazio, stats, upsert por id, scores não-negativos
+
+### Total de testes
+
+| Camada | Testes |
+|--------|--------|
+| TypeScript (Jest) | 660 |
+| Rust (cargo test) | 109 |
+| **Total** | **769** |
+
+### Commits
+
+- `(pendente)`
+
+---
+
 ## Sessão — 2026-05-02 · Cloud providers: system prompt + chat history
 
 ### Contexto

@@ -77,4 +77,48 @@ mod tests {
         assert!(ctx.contains("75.00%"));
         assert!(ctx.contains("doc content"));
     }
+
+    #[test]
+    fn assemble_context_includes_all_documents() {
+        let result = RetrievalResult {
+            documents: vec!["alpha".into(), "beta".into(), "gamma".into()],
+            scores:    vec![0.9, 0.7, 0.5],
+        };
+        let ctx = assemble_context(&result);
+        assert!(ctx.contains("alpha"));
+        assert!(ctx.contains("beta"));
+        assert!(ctx.contains("gamma"));
+        assert!(ctx.contains("90.00%"));
+        assert!(ctx.contains("50.00%"));
+    }
+
+    #[test]
+    fn assemble_context_has_separator_between_documents() {
+        let result = RetrievalResult {
+            documents: vec!["first".into(), "second".into()],
+            scores:    vec![1.0, 0.8],
+        };
+        let ctx = assemble_context(&result);
+        assert!(ctx.contains("---"));
+    }
+
+    #[test]
+    fn assemble_context_starts_with_header() {
+        let result = RetrievalResult { documents: vec![], scores: vec![] };
+        assert!(assemble_context(&result).starts_with("## RELEVANT CONTEXT"));
+    }
+
+    // ── cosine_sim: non-trivial values ────────────────────────────────────────
+
+    #[test]
+    fn cosine_sim_partial_overlap() {
+        let a = vec![1.0f32, 1.0, 0.0, 0.0];
+        let b = vec![1.0f32, 0.0, 0.0, 0.0];
+        // Both L2-normalised: a = [0.707, 0.707, 0, 0], b = [1, 0, 0, 0]
+        // cos(θ) = 0.707 * 1 + 0.707 * 0 = 0.707
+        let a_norm: Vec<f32> = { let n = (a.iter().map(|x| x*x).sum::<f32>()).sqrt(); a.iter().map(|x| x/n).collect() };
+        let b_norm: Vec<f32> = { let n = (b.iter().map(|x| x*x).sum::<f32>()).sqrt(); b.iter().map(|x| x/n).collect() };
+        let sim = cosine_sim(&a_norm, &b_norm);
+        assert!((sim - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5, "sim={sim}");
+    }
 }
