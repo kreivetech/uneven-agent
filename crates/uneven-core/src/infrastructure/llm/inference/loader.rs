@@ -14,7 +14,7 @@ pub struct LlamaState {
 
 pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<LlamaState> {
     let device_name = device_label(&device);
-    let model_path = format!("./models/{model_name}.gguf");
+    let model_path = format!("./.uneven/models/{model_name}.gguf");
     tracing::info!("Inference: loading GGUF from {model_path} on {device_name}");
 
     let mut file = std::fs::File::open(&model_path)
@@ -33,7 +33,7 @@ pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<Ll
     let model = ModelWeights::from_gguf(content, &mut file, &device)
         .map_err(|e| anyhow::anyhow!("ModelWeights::from_gguf failed: {e}"))?;
 
-    let tokenizer_path = format!("./models/{model_name}-tokenizer.json");
+    let tokenizer_path = format!("./.uneven/models/{model_name}-tokenizer.json");
     let tokenizer = Tokenizer::from_file(&tokenizer_path)
         .map_err(|e| anyhow::anyhow!(
             "Tokenizer not found at {tokenizer_path}: {e}\n\

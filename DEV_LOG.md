@@ -5098,3 +5098,34 @@ Auditoria criteriosa em três rodadas cobrindo infraestrutura TS, Rust, fluxos v
 ### Outros
 
 - `CONTRIBUTING.md` removido — Uneven AI é produto proprietário, não open-source
+
+---
+
+## Sessão — 2026-05-02 · v1.2.2: Hotfix — local model path
+
+### Contexto
+
+Após rodar `uneven-ai init` com provider Snatchy e qualquer modelo local, todos os comandos subsequentes (`index`, `ask`, `start`) falhavam imediatamente com:
+
+```
+Failed to initialize LLM engine: LLM init failed: Failed to load model:
+Cannot open ./models/llama-3.2-1b-q8.gguf: No such file or directory (os error 2)
+```
+
+O `init` sempre gravou os arquivos em `.uneven/models/` (definido em `src/cli/commands/init/constants.ts`), mas o core Rust tinha os caminhos hardcoded como `./models/`. A discrepância existia desde a migração da estrutura de diretórios para `.uneven/` — o Rust nunca acompanhou.
+
+### Correção
+
+| Arquivo | Campo | Antes | Depois |
+|---|---|---|---|
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `MODEL_PATH` | `./models/embeddings/model.safetensors` | `./.uneven/models/embeddings/model.safetensors` |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `TOKENIZER_PATH` | `./models/embeddings/tokenizer.json` | `./.uneven/models/embeddings/tokenizer.json` |
+| `crates/uneven-core/src/infrastructure/llm/embeddings/mod.rs` | `CONFIG_PATH` | `./models/embeddings/config.json` | `./.uneven/models/embeddings/config.json` |
+| `crates/uneven-core/src/infrastructure/llm/inference/loader.rs` | `model_path` | `./models/{name}.gguf` | `./.uneven/models/{name}.gguf` |
+| `crates/uneven-core/src/infrastructure/llm/inference/loader.rs` | `tokenizer_path` | `./models/{name}-tokenizer.json` | `./.uneven/models/{name}-tokenizer.json` |
+
+### Status
+
+- [x] Caminhos Rust corrigidos (5 constantes em 2 arquivos)
+- [x] `package.json` e `UNEVEN_VERSION` atualizados para `1.2.2`
+- [x] 60 testes Rust passando após rebuild

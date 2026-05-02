@@ -7,9 +7,9 @@ pub mod candle;
 
 pub use fallback::{EMBEDDING_DIM, hash_embed};
 
-const MODEL_PATH:      &str = "./models/embeddings/model.safetensors";
-const TOKENIZER_PATH:  &str = "./models/embeddings/tokenizer.json";
-const CONFIG_PATH:     &str = "./models/embeddings/config.json";
+const MODEL_PATH:      &str = "./.uneven/models/embeddings/model.safetensors";
+const TOKENIZER_PATH:  &str = "./.uneven/models/embeddings/tokenizer.json";
+const CONFIG_PATH:     &str = "./.uneven/models/embeddings/config.json";
 
 #[cfg(feature = "llm")]
 static BERT: Lazy<std::sync::RwLock<Option<candle::BertState>>> =
