@@ -46,3 +46,11 @@ export async function getPublicIp(): Promise<string | null> {
     req.end()
   })
 }
+
+/**
+ * Resets the internal IP cache. Used primarily for testing.
+ */
+export function resetIpCache(): void {
+  cachedIp = null
+  lastFetch = 0
+}

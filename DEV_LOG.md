@@ -5634,3 +5634,39 @@ Para `maxTokens=256`: ~307s. Configurável via `inferTimeoutMs` no config.
 - [x] 483 testes TS passando (36 suites)
 - [x] 60 testes Rust passando
 - [x] Build completo sem erros
+
+---
+
+## Sessão — 2026-05-02 · Estabilização da Infraestrutura e Domínio (100% Cobertura)
+
+### Estabilização da Infraestrutura
+
+**ProcessLock & Migration:**
+- Implementados testes robustos para `ProcessLock`, tratando stale locks e TOCTOU com arquivos reais no `/tmp`.
+- Validação de `Migration` garantindo a limpeza correta de pastas legadas.
+
+### Correção do ErrorParser
+
+- Ajustadas regex e expectativas para TypeScript, Python, Node.js e Rust.
+- Padronização do nome da propriedade de erro para `code`.
+
+### Resolução de Conflitos ESM/TS
+
+- Superados problemas de módulos "read-only" através de `jest.unstable_mockModule`.
+- Resolução de colisões de tipos no TypeScript durante a fase de testes.
+
+### Cobertura de Domínio
+
+Garantido 100% de sucesso nos testes dos serviços:
+- `SafetyGuard`
+- `ResourceGuardian`
+- `Chunker`
+- `HardwareDetector`
+
+### Status
+
+- [x] Infraestrutura estável (`ProcessLock` / `Migration`)
+- [x] `ErrorParser` corrigido e padronizado
+- [x] Conflitos ESM/TS resolvidos
+- [x] Domínio com 100% de cobertura
+- [x] **Sugestão de Commit:** `test: stabilize infrastructure and domain layers with ESM-compatible mocks`

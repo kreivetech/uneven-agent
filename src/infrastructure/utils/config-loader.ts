@@ -147,7 +147,7 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
     const model    = strVal(brainSrc, 'model')
     const temp     = numVal(brainSrc, 'temperature')
     const maxTok   = numVal(brainSrc, 'maxTokens')
-    if (provider ?? model ?? temp ?? maxTok) {
+    if ([provider, model, temp, maxTok].some(v => v !== undefined)) {
       // Build the overlay with only the fields that are explicitly present.
       // Using { provider: provider!, model: model! } would write `undefined`
       // for absent fields, which spreads over and erases DEFAULTS values.
@@ -179,7 +179,7 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
     const urls  = arrVal(knowledgeSrc, 'urls')
     const dbSrc = extractSection(knowledgeSrc, 'db')
     
-    if (dirs ?? files ?? urls ?? dbSrc) {
+    if ([dirs, files, urls, dbSrc].some(v => v !== undefined)) {
       result.knowledge = {}
       if (dirs)  result.knowledge.dirs  = dirs
       if (files) result.knowledge.files = files
@@ -207,7 +207,7 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
     const confirmBeforeFix = boolVal(watchSrc, 'confirmBeforeFix')
     const alertOnly        = boolVal(watchSrc, 'alertOnly')
     const dirs             = arrVal(watchSrc, 'dirs')
-    if (terminal ?? terminals ?? ignorePatterns ?? autoFix ?? confirmBeforeFix ?? alertOnly ?? dirs) {
+    if ([terminal, terminals, ignorePatterns, autoFix, confirmBeforeFix, alertOnly, dirs].some(v => v !== undefined)) {
       result.watch = {}
       if (terminal                  !== undefined) result.watch.terminal         = terminal
       if (terminals)                               result.watch.terminals        = terminals
@@ -226,7 +226,7 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
     const append           = boolVal(logSrc, 'append')
     const includeTimestamp = boolVal(logSrc, 'includeTimestamp')
     const includeDiff      = boolVal(logSrc, 'includeDiff')
-    if (logPath ?? append ?? includeTimestamp ?? includeDiff) {
+    if ([logPath, append, includeTimestamp, includeDiff].some(v => v !== undefined)) {
       result.log = {}
       if (logPath           !== undefined) result.log.path             = logPath
       if (append            !== undefined) result.log.append           = append
@@ -267,7 +267,7 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
       ? P extends { mode?: infer M } ? M : never : never
     const severity = strVal(pentesterSrc, 'severity') as UnevenConfig['pentester'] extends infer P
       ? P extends { severity?: infer S } ? S : never : never
-    if (enabled ?? mode ?? severity) {
+    if ([enabled, mode, severity].some(v => v !== undefined)) {
       result.pentester = {}
       if (enabled  !== undefined) result.pentester.enabled  = enabled
       if (mode)                   result.pentester.mode     = mode

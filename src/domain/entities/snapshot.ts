@@ -77,7 +77,7 @@ export class SnapshotManager {
     }
 
     // Guard against tampered manifest paths escaping the project root
-    const projectRoot = path.dirname(path.dirname(this.manifestPath)) // .uneven/snapshots/manifest.json → project
+    const projectRoot = path.dirname(path.dirname(path.dirname(this.manifestPath))) // .uneven/snapshots/manifest.json → project
     const resolvedTarget = path.resolve(snapshot.originalPath)
     if (!resolvedTarget.startsWith(projectRoot + path.sep) && resolvedTarget !== projectRoot) {
       throw new Error(`Snapshot ${snapshotId} target path is outside project root — refusing restore`)

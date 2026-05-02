@@ -34,9 +34,7 @@ export function applyPatchToString(content: string, line: number, patchCode: str
   const originalLine = lines[targetIdx]
   const indentation = originalLine.match(/^\s*/)?.[0] || ''
   
-  const patchedLines = patchCode.split('\n').map((l, i) => 
-    i === 0 ? l : indentation + l
-  )
+  const patchedLines = patchCode.split('\n').map(l => indentation + l)
   
   lines.splice(targetIdx, 1, ...patchedLines)
   return lines.join('\n')
