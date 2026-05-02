@@ -24,7 +24,7 @@ pub use types::GenerateParams;
 pub use loader::LlamaState;
 
 #[cfg(feature = "llm")]
-pub static LLAMA: Lazy<tokio::sync::Mutex<Option<LlamaState>>> =
+pub static LLAMA: Lazy<tokio::sync::Mutex<Option<LlamaState<loader::AnyModel>>>> =
     Lazy::new(|| tokio::sync::Mutex::new(None));
 
 pub static LOADED_MODEL: Lazy<RwLock<Option<String>>> =
@@ -84,7 +84,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
 #[cfg(feature = "llm")]
 async fn cpu_fallback<F>(run: F) -> Result<(String, usize), UnevenError>
 where
-    F: FnOnce(&mut LlamaState) -> anyhow::Result<(String, usize)>,
+    F: FnOnce(&mut LlamaState<loader::AnyModel>) -> anyhow::Result<(String, usize)>,
 {
     let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
     tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");

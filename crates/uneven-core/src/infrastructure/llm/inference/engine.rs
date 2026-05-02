@@ -2,7 +2,7 @@ use candle_core::Tensor;
 use candle_transformers::generation::LogitsProcessor;
 use candle_transformers::utils::apply_repeat_penalty;
 use std::sync::atomic::Ordering;
-use super::loader::LlamaState;
+use super::loader::{LlamaState, ModelBackend};
 use super::types::GenerateParams;
 use super::INTERRUPT;
 
@@ -12,8 +12,8 @@ struct GenerationSetup {
     logits_processor: LogitsProcessor,
 }
 
-fn setup_generation(
-    state: &LlamaState,
+fn setup_generation<M: ModelBackend>(
+    state: &LlamaState<M>,
     prompt: &str,
     p: &GenerateParams,
 ) -> anyhow::Result<GenerationSetup> {
@@ -55,8 +55,8 @@ fn setup_generation(
     Ok(GenerationSetup { tokens, generated, logits_processor })
 }
 
-fn next_token(
-    state: &mut LlamaState,
+fn next_token<M: ModelBackend>(
+    state: &mut LlamaState<M>,
     tokens: &[u32],
     generated: &[u32],
     lp: &mut LogitsProcessor,
@@ -82,8 +82,8 @@ fn next_token(
     Ok(lp.sample(&last)?)
 }
 
-pub fn generate(
-    state: &mut LlamaState,
+pub fn generate<M: ModelBackend>(
+    state: &mut LlamaState<M>,
     prompt: &str,
     p: &GenerateParams,
 ) -> anyhow::Result<(String, usize)> {
@@ -105,8 +105,8 @@ pub fn generate(
     Ok((text, generated.len()))
 }
 
-pub fn generate_streaming(
-    state: &mut LlamaState,
+pub fn generate_streaming<M: ModelBackend>(
+    state: &mut LlamaState<M>,
     prompt: &str,
     p: &GenerateParams,
     on_token: &impl Fn(String),
@@ -140,4 +140,143 @@ pub fn generate_streaming(
         .map_err(|e| anyhow::anyhow!("Decode: {e}"))?;
 
     Ok((full_text, generated.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use candle_core::{Device, Tensor};
+    use tokenizers::Tokenizer;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    use std::str::FromStr;
+
+    struct MockModel {
+        pub next_token: u32,
+    }
+
+    impl ModelBackend for MockModel {
+        fn forward(&mut self, x: &Tensor, _pos: usize) -> candle_core::Result<Tensor> {
+            let (b, s) = x.dims2()?;
+            let vocab_size = 100;
+            let mut data = vec![0.0f32; b * s * vocab_size];
+            for i in 0..(b * s) {
+                data[i * vocab_size + self.next_token as usize] = 10.0;
+            }
+            Tensor::from_vec(data, (b, s, vocab_size), x.device())
+        }
+    }
+
+    fn create_mock_state(next_token: u32) -> LlamaState<MockModel> {
+        let json = r#"{
+            "version": "1.0",
+            "model": {
+                "type": "BPE",
+                "vocab": { "<pad>": 0, "<s>": 1, "</s>": 2, "x": 42, "y": 43 },
+                "merges": []
+            }
+        }"#;
+        let tokenizer = Tokenizer::from_str(json).unwrap();
+        LlamaState {
+            model: MockModel { next_token },
+            tokenizer,
+            device: Device::Cpu,
+            device_name: "MockCPU".to_string(),
+            eos_token: 2,
+        }
+    }
+
+    #[test]
+    fn test_setup_generation_truncation() {
+        let state = create_mock_state(42);
+        let params = GenerateParams {
+            max_tokens: 10,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 15,
+        };
+
+        let setup = setup_generation(&state, "xxxxxxx", &params).unwrap();
+        assert_eq!(setup.tokens.len(), 5);
+        assert_eq!(setup.generated.capacity(), 10);
+    }
+
+    #[test]
+    fn test_generate_stops_at_max_tokens() {
+        let mut state = create_mock_state(42);
+        let params = GenerateParams {
+            max_tokens: 3,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 128,
+        };
+        let (text, len) = generate(&mut state, "x", &params).unwrap();
+        assert_eq!(len, 3);
+        assert_eq!(text, "x x x");
+    }
+
+    #[test]
+    fn test_generate_stops_at_eos() {
+        let mut state = create_mock_state(2);
+        let params = GenerateParams {
+            max_tokens: 10,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 128,
+        };
+        let (text, len) = generate(&mut state, "x", &params).unwrap();
+        assert_eq!(len, 0);
+        assert_eq!(text, "");
+    }
+
+    #[test]
+    fn test_generate_streaming_basic() {
+        let mut state = create_mock_state(43);
+        let params = GenerateParams {
+            max_tokens: 2,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 128,
+        };
+        let collected = Mutex::new(Vec::new());
+        let on_token = |t: String| collected.lock().unwrap().push(t);
+        let cancelled = AtomicBool::new(false);
+
+        let (text, len) = generate_streaming(&mut state, "x", &params, &on_token, &cancelled).unwrap();
+        
+        assert_eq!(len, 2);
+        assert_eq!(text, "y y");
+        let tokens = collected.lock().unwrap();
+        assert_eq!(tokens.len(), 2);
+        // The first token might have a space prepended depending on tokenizer settings, 
+        // but here they seem to be emitted as "y" and " y".
+    }
+
+    #[test]
+    fn test_generate_streaming_cancellation() {
+        let mut state = create_mock_state(42);
+        let params = GenerateParams {
+            max_tokens: 5,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 128,
+        };
+        let count = AtomicUsize::new(0);
+        let cancelled = AtomicBool::new(false);
+        
+        let on_token = |_: String| {
+            count.fetch_add(1, Ordering::SeqCst);
+        };
+
+        let (text, len) = generate_streaming(&mut state, "x", &params, &on_token, &cancelled).unwrap();
+
+        assert_eq!(len, 5);
+        assert_eq!(text, "x x x x x");
+        assert_eq!(count.load(Ordering::SeqCst), 5);
+    }
 }

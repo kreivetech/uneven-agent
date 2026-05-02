@@ -55,3 +55,48 @@ pub async fn apply_patch(file_path: &str, original: &str, fixed: &str) -> Result
             UnevenError::AgentError(format!("Failed to rename temp file: {}", e))
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_generate_patch_basic() {
+        let original = "fn main() {\n    println!(\"hello\");\n}\n";
+        let fixed = "fn main() {\n    println!(\"world\");\n}\n";
+        let patch = generate_patch("main.rs", original, fixed).unwrap();
+        assert!(patch.contains("-    println!(\"hello\");"));
+        assert!(patch.contains("+    println!(\"world\");"));
+        assert!(patch.contains("--- a/main.rs"));
+        assert!(patch.contains("+++ b/main.rs"));
+    }
+
+    #[tokio::test]
+    async fn test_apply_patch_lifecycle() {
+        let tmp_file = std::env::temp_dir().join(format!("un-fix-{}", std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()));
+        let path = tmp_file.to_str().unwrap();
+        
+        let original = "line1\nline2\n";
+        let fixed = "line1\nfixed2\n";
+        
+        tokio::fs::write(path, original).await.unwrap();
+        
+        // Success
+        apply_patch(path, original, fixed).await.unwrap();
+        let current = tokio::fs::read_to_string(path).await.unwrap();
+        assert_eq!(current, fixed);
+        
+        // No-op (original == fixed)
+        apply_patch(path, fixed, fixed).await.unwrap();
+        
+        // Divergence detection
+        let err = apply_patch(path, "stale content", "new").await.unwrap_err();
+        assert!(err.to_string().contains("diverged"));
+        
+        // Path traversal denial
+        let err_traversal = apply_patch("../../etc/passwd", "original", "fixed").await.unwrap_err();
+        assert!(err_traversal.to_string().contains("traversal"));
+        
+        tokio::fs::remove_file(path).await.unwrap();
+    }
+}

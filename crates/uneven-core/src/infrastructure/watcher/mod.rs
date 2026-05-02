@@ -34,3 +34,29 @@ pub async fn watch_directory(path: &str) -> Result<(), UnevenError> {
     tracing::info!("Watching directory: {}", path);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_init_is_ok() {
+        assert!(init().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_watch_directory_ok() {
+        assert!(watch_directory("src").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_watch_directory_traversal_denied() {
+        let result = watch_directory("src/../../etc").await;
+        assert!(result.is_err());
+        if let Err(UnevenError::WatcherError(msg)) = result {
+            assert!(msg.contains("traversal"));
+        } else {
+            panic!("Expected WatcherError");
+        }
+    }
+}

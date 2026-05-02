@@ -150,4 +150,18 @@ mod tests {
         assert!(matches!(e, UnevenError::SerializationError(_)));
         assert!(e.to_string().starts_with("Serialization error:"));
     }
+
+    #[test]
+    fn watcher_error_message_contains_detail() {
+        let e = UnevenError::WatcherError("inotify failed".into());
+        assert!(e.to_string().starts_with("Watcher error:"));
+        assert!(e.to_string().contains("inotify"));
+    }
+
+    #[test]
+    fn unknown_error_message_contains_detail() {
+        let e = UnevenError::Unknown("strange behavior".into());
+        assert!(e.to_string().starts_with("Unknown error:"));
+        assert!(e.to_string().contains("strange behavior"));
+    }
 }

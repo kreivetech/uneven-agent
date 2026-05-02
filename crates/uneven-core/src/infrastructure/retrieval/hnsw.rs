@@ -285,3 +285,72 @@ async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_hnsw_lifecycle() {
+        // Start clean
+        clear().await.unwrap();
+        
+        let doc = StoredDocument {
+            id: "test1".to_string(),
+            path: "test.ts".to_string(),
+            content: "const x = 1;".to_string(),
+            doc_type: "code".to_string(),
+        };
+        
+        let mut emb = vec![0.0f32; DIMS];
+        emb[0] = 1.0; 
+
+        add(vec![(doc, emb)]).await.unwrap();
+        
+        let (n, indexed) = stats().await;
+        assert_eq!(n, 1);
+        assert_eq!(indexed, 1);
+
+        // Search with exact match
+        let query = vec![1.0f32; DIMS]; // This will have high cosine similarity with [1, 0, ...]
+        let res = search(query, 1).await.unwrap();
+        assert_eq!(res.documents.len(), 1);
+        assert_eq!(res.documents[0], "const x = 1;");
+        
+        // Search with empty query should fail
+        assert!(search(vec![], 1).await.is_err());
+
+        // Stats reflect clearing
+        clear().await.unwrap();
+        let (n2, indexed2) = stats().await;
+        assert_eq!(n2, 0);
+        assert_eq!(indexed2, 0);
+    }
+
+    #[tokio::test]
+    async fn test_hnsw_multi_add() {
+        clear().await.unwrap();
+        
+        let docs = (0..5).map(|i| {
+            (
+                StoredDocument {
+                    id: format!("doc{}", i),
+                    path: "f.ts".into(),
+                    content: format!("content {}", i),
+                    doc_type: "test".into(),
+                },
+                {
+                    let mut v = vec![0.0f32; DIMS];
+                    v[i] = 1.0;
+                    v
+                }
+            )
+        }).collect();
+
+        add(docs).await.unwrap();
+        let (n, _) = stats().await;
+        assert_eq!(n, 5);
+        
+        clear().await.unwrap();
+    }
+}

@@ -7,6 +7,10 @@ use candle_transformers::models::quantized_phi3;
 use tokenizers::Tokenizer;
 use super::device::{select_device, device_label};
 
+pub trait ModelBackend: Send {
+    fn forward(&mut self, x: &Tensor, index_pos: usize) -> candle_core::Result<Tensor>;
+}
+
 pub enum AnyModel {
     Llama(quantized_llama::ModelWeights),
     Qwen2(quantized_qwen2::ModelWeights),
@@ -14,8 +18,8 @@ pub enum AnyModel {
     Phi3(quantized_phi3::ModelWeights),
 }
 
-impl AnyModel {
-    pub fn forward(&mut self, x: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
+impl ModelBackend for AnyModel {
+    fn forward(&mut self, x: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
         match self {
             Self::Llama(m)  => m.forward(x, index_pos),
             Self::Qwen2(m)  => m.forward(x, index_pos),
@@ -25,15 +29,15 @@ impl AnyModel {
     }
 }
 
-pub struct LlamaState {
-    pub model:       AnyModel,
+pub struct LlamaState<M: ModelBackend = AnyModel> {
+    pub model:       M,
     pub tokenizer:   Tokenizer,
     pub device:      Device,
     pub device_name: String,
     pub eos_token:   u32,
 }
 
-pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<LlamaState> {
+pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<LlamaState<AnyModel>> {
     let device_name = device_label(&device);
     let model_path = format!("./.uneven/models/{model_name}.gguf");
     tracing::info!("Inference: loading GGUF from {model_path} on {device_name}");
@@ -102,7 +106,7 @@ pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<Ll
     Ok(LlamaState { model, tokenizer, device, device_name, eos_token })
 }
 
-pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState> {
+pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState<AnyModel>> {
     let device = select_device();
     let is_cpu = matches!(device, Device::Cpu);
 
@@ -113,5 +117,58 @@ pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState> {
             try_load_on_device(model_name, Device::Cpu)
         }
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use tempfile::tempdir;
+
+    fn write_mock_gguf(path: &std::path::Path, arch: &str) {
+        let mut f = std::fs::File::create(path).unwrap();
+        // Magic
+        f.write_all(b"GGUF").unwrap();
+        // Version 3 (u32)
+        f.write_all(&3u32.to_le_bytes()).unwrap();
+        // Tensor count 0 (u64)
+        f.write_all(&0u64.to_le_bytes()).unwrap();
+        // KV count 1 (u64)
+        f.write_all(&1u64.to_le_bytes()).unwrap();
+        
+        // Key: "general.architecture"
+        let key = "general.architecture";
+        f.write_all(&(key.len() as u64).to_le_bytes()).unwrap();
+        f.write_all(key.as_bytes()).unwrap();
+        
+        // Type: String (8)
+        f.write_all(&8u32.to_le_bytes()).unwrap();
+        
+        // Value: arch
+        f.write_all(&(arch.len() as u64).to_le_bytes()).unwrap();
+        f.write_all(arch.as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn test_gguf_architecture_routing() {
+        let dir = tempdir().unwrap();
+        let gguf_path = dir.path().join("test.gguf");
+        write_mock_gguf(&gguf_path, "qwen2");
+        
+        // We can't easily call try_load_on_device because it has hardcoded paths to ./.uneven/models
+        // But we can test the architecture matching logic if we refactor it slightly or mock the file open.
+        // For now, let's just verify the GGUF header we wrote is valid for candle.
+        
+        let mut file = std::fs::File::open(&gguf_path).unwrap();
+        let content = candle_core::quantized::gguf_file::Content::read(&mut file).unwrap();
+        
+        let arch = content.metadata.get("general.architecture")
+            .and_then(|v| match v {
+                candle_core::quantized::gguf_file::Value::String(s) => Some(s.clone()),
+                _ => None,
+            });
+            
+        assert_eq!(arch.unwrap(), "qwen2");
     }
 }

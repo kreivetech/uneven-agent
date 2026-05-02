@@ -85,3 +85,53 @@ pub async fn load_file_content(path: &str) -> Result<String, UnevenError> {
 
     FileLoader.load_file(file_path).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn test_is_supported() {
+        let loader = FileLoader::new();
+        assert!(loader.is_supported(Path::new("main.rs")));
+        assert!(loader.is_supported(Path::new("app.ts")));
+        assert!(loader.is_supported(Path::new("config.toml")));
+        assert!(!loader.is_supported(Path::new("image.png")));
+        assert!(!loader.is_supported(Path::new("no_ext")));
+    }
+
+    #[tokio::test]
+    async fn test_load_file_content_ok() {
+        let path = "test_load_content.txt";
+        fs::write(path, "hello world").unwrap();
+        let content = load_file_content(path).await.unwrap();
+        assert_eq!(content, "hello world");
+        fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_load_file_content_unsupported() {
+        let path = "test_load_content.bin";
+        fs::write(path, vec![0, 1, 2]).unwrap();
+        let result = load_file_content(path).await;
+        assert!(result.is_err());
+        if let Err(UnevenError::KnowledgeError(msg)) = result {
+            assert!(msg.contains("supported"));
+        } else {
+            panic!("Expected KnowledgeError::FileNotSupported");
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_load_file_content_traversal_denied() {
+        let result = load_file_content("../outside.txt").await;
+        assert!(result.is_err());
+        if let Err(UnevenError::KnowledgeError(msg)) = result {
+            assert!(msg.contains("traversal"));
+        } else {
+            panic!("Expected KnowledgeError with traversal message");
+        }
+    }
+}

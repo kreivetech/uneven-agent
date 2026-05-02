@@ -53,3 +53,65 @@ impl UnevenEngine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::BrainConfig;
+
+    fn mock_config() -> UnevenConfig {
+        UnevenConfig {
+            project_root: ".".to_string(),
+            brain: BrainConfig {
+                provider: "local".to_string(),
+                model: "test-model".to_string(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_engine_init_lifecycle() {
+        let engine = UnevenEngine::new(mock_config());
+        assert!(!engine.is_initialized());
+        
+        engine.initialize().await.unwrap();
+        assert!(engine.is_initialized());
+        
+        // Idempotent
+        assert!(engine.initialize().await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_engine_init_fails_on_empty_config() {
+        let mut config = mock_config();
+        config.brain.provider = "".to_string();
+        let engine = UnevenEngine::new(config);
+        assert!(engine.initialize().await.is_err());
+        
+        let mut config2 = mock_config();
+        config2.brain.model = "".to_string();
+        let engine2 = UnevenEngine::new(config2);
+        assert!(engine2.initialize().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_engine_config_update() {
+        let engine = UnevenEngine::new(mock_config());
+        let mut new_config = mock_config();
+        new_config.brain.model = "new-model".to_string();
+        
+        engine.update_config(new_config).await.unwrap();
+        assert_eq!(engine.get_config().await.brain.model, "new-model");
+    }
+
+    #[tokio::test]
+    async fn test_engine_config_update_validation() {
+        let engine = UnevenEngine::new(mock_config());
+        let mut bad_config = mock_config();
+        bad_config.brain.provider = "".to_string();
+        
+        assert!(engine.update_config(bad_config).await.is_err());
+    }
+}

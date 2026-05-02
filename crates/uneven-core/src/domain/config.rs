@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct BrainConfig {
     pub provider: String,
     pub model: String,
@@ -9,7 +9,7 @@ pub struct BrainConfig {
     pub max_tokens: usize,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct KnowledgeConfig {
     pub dirs: Vec<String>,
     pub files: Vec<String>,
@@ -17,7 +17,7 @@ pub struct KnowledgeConfig {
     pub external_project: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct WatchConfig {
     pub terminal: String,
     pub auto_fix: bool,
@@ -25,7 +25,7 @@ pub struct WatchConfig {
     pub dirs: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct UnevenConfig {
     pub project_root: String,
     pub brain: BrainConfig,

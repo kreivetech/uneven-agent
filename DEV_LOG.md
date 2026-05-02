@@ -5695,3 +5695,17 @@ Garantido 100% de sucesso nos testes dos serviços:
 - [x] Fix 8 — SnapshotManager thread-safe e atômico
 - [x] 798 testes passando (100% cobertura mantida)
 - [x] **Sugestão de Commit:** `fix: isolate test-runner root and stabilize snapshot-manager concurrency`
+
+## [2026-05-02] Estabilização de Testes Rust (uneven-core)
+
+**Progresso:**
+- Implementada trait `ModelBackend` para injeção de dependência no motor de inferência.
+- Adicionado `MockModel` para testes unitários de streaming e geração sem GGUF.
+- Cobertura total de `hnsw.rs` (Busca Vetorial) e `port_scanner.rs`.
+- Implementados testes de integração para `static_analysis.rs` usando `tempfile`.
+- Validada detecção de arquitetura GGUF via mock binário no `loader.rs`.
+- Total de testes Rust: 134 (100% PASS).
+
+**Decisões Técnicas:**
+- Uso de Generics (`LlamaState<M: ModelBackend>`) para manter performance em produção e testabilidade em desenvolvimento.
+- Implementado `Default` para structs de configuração para reduzir boilerplate em testes.

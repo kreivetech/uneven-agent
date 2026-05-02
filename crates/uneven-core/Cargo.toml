@@ -39,6 +39,7 @@ reqwest = { version = "0.13", features = ["json"], optional = true }
 
 [dev-dependencies]
 napi-build = "2"
+tempfile = "3"
 
 [features]
 default = ["llm"]

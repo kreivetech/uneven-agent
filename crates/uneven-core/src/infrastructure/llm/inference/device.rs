@@ -48,3 +48,22 @@ pub fn is_oom(e: &anyhow::Error) -> bool {
         || s.contains("metal error")
         || s.contains("oom")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::anyhow;
+
+    #[test]
+    fn test_device_label_cpu() {
+        assert_eq!(device_label(&Device::Cpu), "CPU");
+    }
+
+    #[test]
+    fn test_is_oom_detection() {
+        assert!(is_oom(&anyhow!("CUDA out of memory")));
+        assert!(is_oom(&anyhow!("Insufficient memory on device")));
+        assert!(is_oom(&anyhow!("OOM occurred")));
+        assert!(!is_oom(&anyhow!("File not found")));
+    }
+}
