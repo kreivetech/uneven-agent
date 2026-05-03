@@ -96,6 +96,16 @@ export interface NativeEngine {
   snapshot_list(): Promise<NapiSnapshot[]>
   snapshot_delete(snapshotId: string): Promise<void>
   scan_project(dirs: string[], maxFiles: number): Promise<NapiScanResult>
+  chunk_document_native(content: string, docId: string, maxTokens: number, overlapTokens: number, fileType: string, metadata: Record<string, string>, tokenizerPath?: string): NapiChunk[]
+  NativeRouter: { new(): NativeRouterInstance }
+  cache_clear(): void
+  cache_set_file(path: string, content: string, ttlSecs: number): void
+  cache_get_file(path: string): string | null
+}
+
+export interface NativeRouterInstance {
+  refresh_graph(dirs: string[]): Promise<void>
+  route(query: string, limit: number): string[]
 }
 
 export function getNativeBinding(): NativeEngine | null {
@@ -505,4 +515,43 @@ export async function snapshotDelete(snapshotId: string): Promise<void> {
 export async function scanProject(dirs: string[], maxFiles: number = 800): Promise<NapiScanResult> {
   if (!nativeBinding) throw new Error('Native binding not available')
   return await nativeBinding.scan_project(dirs, maxFiles)
+}
+
+export interface NapiChunk {
+  id: string
+  content: string
+  start_line: number
+  end_line: number
+  metadata: Record<string, string>
+}
+
+export function chunkDocumentNative(
+  content: string,
+  docId: string,
+  maxTokens: number = 1024,
+  overlapTokens: number = 50,
+  fileType: string = 'txt',
+  metadata: Record<string, string> = {},
+  tokenizerPath?: string,
+): NapiChunk[] {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return nativeBinding.chunk_document_native(content, docId, maxTokens, overlapTokens, fileType, metadata, tokenizerPath)
+}
+
+export function createNativeRouter(): NativeRouterInstance {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return new nativeBinding.NativeRouter()
+}
+
+export function cacheClear(): void {
+  if (nativeBinding) nativeBinding.cache_clear()
+}
+
+export function cacheSetFile(path: string, content: string, ttlSecs: number = 3600): void {
+  if (nativeBinding) nativeBinding.cache_set_file(path, content, ttlSecs)
+}
+
+export function cacheGetFile(path: string): string | null {
+  if (!nativeBinding) return null
+  return nativeBinding.cache_get_file(path)
 }

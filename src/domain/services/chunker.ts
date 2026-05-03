@@ -1,3 +1,6 @@
+import { isNativeAvailable, chunkDocumentNative } from '../../infrastructure/adapters/bridge.js'
+import { join } from 'path'
+
 export interface Chunk {
   id: string
   content: string
@@ -31,12 +34,12 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
       chunks.push({
         id: `${docId}-chunk-${chunkIndex}`,
         content: currentChunk.trim(),
-        startLine: currentLines[0] || 0,
-        endLine: currentLines[currentLines.length - 1] || i - 1,
+        startLine: (currentLines[0] ?? -1) + 1,
+        endLine: (currentLines[currentLines.length - 1] ?? i - 1) + 1,
         metadata: {
           ...metadata,
           chunk_index: String(chunkIndex),
-          lines: `${currentLines[0]}-${currentLines[currentLines.length - 1]}`,
+          lines: `${(currentLines[0] ?? -1) + 1}-${(currentLines[currentLines.length - 1] ?? i - 1) + 1}`,
         },
       })
 
@@ -57,12 +60,12 @@ export function chunkText(text: string, docId: string, metadata: Record<string, 
     chunks.push({
       id: `${docId}-chunk-${chunkIndex}`,
       content: currentChunk.trim(),
-      startLine: currentLines[0] || 0,
-      endLine: currentLines[currentLines.length - 1] || lines.length - 1,
+      startLine: (currentLines[0] ?? -1) + 1,
+      endLine: (currentLines[currentLines.length - 1] ?? lines.length - 1) + 1,
       metadata: {
         ...metadata,
         chunk_index: String(chunkIndex),
-        lines: `${currentLines[0]}-${currentLines[currentLines.length - 1]}`,
+        lines: `${(currentLines[0] ?? -1) + 1}-${(currentLines[currentLines.length - 1] ?? lines.length - 1) + 1}`,
       },
     })
   }
@@ -105,8 +108,8 @@ export function chunkMarkdownFile(
       chunks.push({
         id: `${docId}-section-${sectionIndex}`,
         content: currentSection.trim(),
-        startLine: currentLines[0] || 0,
-        endLine: currentLines[currentLines.length - 1] || i - 1,
+        startLine: (currentLines[0] ?? -1) + 1,
+        endLine: (currentLines[currentLines.length - 1] ?? i - 1) + 1,
         metadata: {
           ...metadata,
           section_index: String(sectionIndex),
@@ -127,8 +130,8 @@ export function chunkMarkdownFile(
     chunks.push({
       id: `${docId}-section-${sectionIndex}`,
       content: currentSection.trim(),
-      startLine: currentLines[0] || 0,
-      endLine: currentLines[currentLines.length - 1] || lines.length - 1,
+      startLine: (currentLines[0] ?? -1) + 1,
+      endLine: (currentLines[currentLines.length - 1] ?? lines.length - 1) + 1,
       metadata: {
         ...metadata,
         section_index: String(sectionIndex),
@@ -172,8 +175,33 @@ export function chunkDocument(
   content: string,
   docId: string,
   fileType: string,
-  metadata: Record<string, string> = {}
+  metadata: Record<string, string> = {},
+  projectRoot?: string
 ): Chunk[] {
+  if (isNativeAvailable()) {
+    try {
+      const tokenizerPath = projectRoot ? join(projectRoot, 'models', 'tokenizer.json') : undefined
+      const nativeChunks = chunkDocumentNative(
+        content,
+        docId,
+        TARGET_CHUNK_SIZE,
+        OVERLAP_SIZE,
+        fileType,
+        metadata,
+        tokenizerPath
+      )
+      return nativeChunks.map(c => ({
+        id: c.id,
+        content: c.content,
+        startLine: c.start_line,
+        endLine: c.end_line,
+        metadata: c.metadata,
+      }))
+    } catch (e) {
+      console.warn(`[uneven-ai] Native chunking failed, falling back to TS: ${e}`)
+    }
+  }
+
   if (fileType === 'markdown' || fileType === 'md') {
     return chunkMarkdownFile(content, docId, metadata)
   }

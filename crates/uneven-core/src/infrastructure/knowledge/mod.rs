@@ -15,6 +15,12 @@ pub mod file_loader;
 pub mod database_loader;
 pub mod document_loader;
 pub mod scanner;
+pub mod chunker;
+pub mod dependency_graph;
+
+pub use document_loader::DocumentLoader;
+pub use chunker::{Chunker, Chunk};
+pub use dependency_graph::DependencyGraph;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};

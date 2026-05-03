@@ -30,13 +30,11 @@ impl DocumentLoader {
             markdown.push_str(&headers.iter().map(|_| "---").collect::<Vec<_>>().join(" | "));
             markdown.push_str(" |\n");
 
-            let mut count = 0;
-            for result in reader.records().take(800) {
+            for result in reader.records() {
                 let record = result.map_err(|e| UnevenError::KnowledgeError(format!("CSV record error: {}", e)))?;
                 markdown.push_str("| ");
                 markdown.push_str(&record.iter().collect::<Vec<_>>().join(" | "));
                 markdown.push_str(" |\n");
-                count += 1;
             }
 
             Ok(markdown)

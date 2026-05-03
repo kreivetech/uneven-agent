@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod diagnose;
 pub mod fix;
+pub mod router;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FixSuggestion {
