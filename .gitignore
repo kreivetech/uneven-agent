@@ -8,6 +8,7 @@ npm-debug.log*
 # Rust
 target/
 Cargo.lock.bak
+*.node
 
 # Uneven AI
 .uneven/
