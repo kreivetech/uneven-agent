@@ -6,6 +6,7 @@
 //! - Error extraction from logs
 
 pub mod terminal;
+pub mod file;
 pub mod error_parser;
 
 use crate::UnevenError;

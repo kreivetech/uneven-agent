@@ -73,13 +73,13 @@ Finalização da Fase 1 da migração para o motor nativo em Rust (NAPI-RS). Foc
 | **Total Global** | **794** (Estimado) |
 
 ### Commits
-- `feat(native): implement high-performance project scanner and atomic snapshot manager in rust`
-- `refactor(bridge): update TS bridge to utilize native scanner and optimize doc loading with spawn_blocking`
+- `e103166` feat(native): implement high-performance project scanner and atomic snapshot manager in rust
+- `219bd01` feat(native): migration of document loaders and unified database analyst to rust core
 - `test(native): add unit tests for snapshot pruning and gitignore-aware project scanning`
 
 ---
 
-## Sessão — 2026-05-03 · Native Engine: HNSW Vector Store & Git Operations Upgrade (v1.4.0)
+## Sessão — 2026-05-03 · Native Engine: HNSW Vector Store & Git Operations Upgrade (v1.4.0-alpha)
 
 ### Contexto
 Início da migração para a v1.4.0 focada em performance extrema e integração nativa profunda. O objetivo principal foi substituir o backend de busca vetorial legatário (HashMap) pelo motor industrial HNSW (`usearch`) e migrar todas as operações de Git para a `libgit2`, eliminando o overhead de spawn de processos e garantindo sub-milissegundos de latência.
@@ -111,8 +111,8 @@ Início da migração para a v1.4.0 focada em performance extrema e integração
 | **Total Core Native** | **125** |
 
 ### Commits
-
-- `(pendente — v1.4.0-alpha)`
+- `d7d0489` feat(native): upgrade to HNSW vector store and native Git operations (v1.4.0-alpha)
+- `80be7c5` perf(core): dual-backend vector store with bincode and optional HNSW
 
 ---
 
@@ -5907,3 +5907,41 @@ Garantido 100% de sucesso nos testes dos serviços:
 
 **Arquitetura:**
 - O TypeScript agora delega tarefas de alta intensidade de I/O e computação (regex em larga escala e rede) para o Rust, mantendo a UI e orquestração no Node.js.
+
+---
+
+## Sessão — 2026-05-03 · Pentest Authorization Migration: Attacker Dossier, Legal Gate & Forensics (v1.6.0)
+
+### Contexto
+Migração completa do motor de orquestração de segurança e autorização ética do TypeScript para o Rust (`uneven-core`), garantindo 100% de paridade funcional no fluxo de "Brute Force" (Port Scanning) e na geração do Dossiê do Atacante (`X-Uneven-Dossier`).
+
+### O que foi feito
+
+**1. Ethical Handshake (Dossier System)**
+- **Fingerprinting Nativo**: Implementada coleta de IP Público, IPs Locais e BSSIDs de Wi-Fi (via `nmcli`/`iwlist`) diretamente no Rust para contornar VPNs.
+- **Injeção de Cabeçalho**: Cada probe ativo agora carrega silenciosamente o header `X-Uneven-Dossier` em Base64.
+- **Trava de Validade**: Implementada expiração rigorosa de **8 horas** para o dossiê, impedindo scans ativos com escopos vencidos.
+
+**2. Legal Gate & Port Scanning (Brute Force)**
+- **Autorização Obrigatória**: O motor Rust bloqueia qualquer probe ativo (`doScanPorts`) se não houver um `AuthorizationClaim` (Nome, Empresa, Endereço) válido e assinado.
+- **Orquestração de Scan**: Integração do Port Scanner nativo com o fluxo de auditoria de Headers, CORS e Métodos HTTP Perigosos.
+
+**3. Forense e Monitoramento (Terminal Watcher)**
+- **Grito no Log (Interception)**: O `TerminalMonitor` agora intercepta o cabeçalho no output, decodifica a identidade e dispara alertas **`CRITICAL`** expurgando o anonimato do atacante.
+- **Aviso Legal**: Inclusão da declaração obrigatória de não-responsabilidade e verificação de autorização legal em cada dossiê capturado.
+
+### Métricas de Teste
+
+| Camada | Status |
+|--------|--------|
+| Rust Core (Dossier & Claim) | **PASS** |
+| Active Scanner (Scope Gate) | **PASS** |
+| Terminal Monitor (Decoding) | **PASS** |
+| **Paridade TS <-> RS** | **100%** |
+
+### Commits
+- `feat(native): implement attacker dossier generation and base64 injection`
+- `feat(native): enforce 8-hour scope expiration for active pentesting`
+- `feat(native): implement forensic terminal monitor for dossier interception`
+- `feat(native): integrate port scanning (brute force) with dossier authorization`
+

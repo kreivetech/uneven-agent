@@ -2,6 +2,9 @@ use crate::UnevenError;
 use sqlx::{sqlite::SqlitePool, postgres::PgPool, mysql::MySqlPool};
 use redis::AsyncCommands;
 
+use crate::infrastructure::security::SecurityContext;
+use std::sync::Arc;
+
 pub enum DbConnection {
     Sqlite(SqlitePool),
     Postgres(PgPool),
@@ -12,11 +15,15 @@ pub enum DbConnection {
 
 pub struct DatabaseAnalyst {
     pub connection: Option<DbConnection>,
+    security: Arc<SecurityContext>,
 }
 
 impl DatabaseAnalyst {
-    pub fn new() -> Self {
-        Self { connection: None }
+    pub fn new(security: Arc<SecurityContext>) -> Self {
+        Self { 
+            connection: None,
+            security,
+        }
     }
 
     pub async fn connect(&mut self, url: &str) -> Result<(), UnevenError> {
@@ -86,6 +93,129 @@ impl DatabaseAnalyst {
             }
         }
     }
+
+    pub async fn execute_query(&self, sql: &str) -> Result<Vec<serde_json::Value>, UnevenError> {
+        let conn = self.connection.as_ref()
+            .ok_or_else(|| UnevenError::KnowledgeError("Not connected to database".to_string()))?;
+
+        // 1. Audit SQL (Layer 2)
+        self.security.audit_sql(sql)
+            .map_err(|e| UnevenError::SecurityError(e))?;
+
+        // 2. Enforce Row Limit (Global security rule)
+        let sql_upper = sql.to_uppercase();
+        let final_sql = if !sql_upper.contains("LIMIT") {
+            format!("{} LIMIT 1000", sql)
+        } else {
+            sql.to_string()
+        };
+
+        // 3. Execute
+        let rows: Vec<serde_json::Value> = match conn {
+            DbConnection::Sqlite(pool) => {
+                let sqlx_rows = sqlx::query(&final_sql).fetch_all(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("SQLite query failed: {}", e)))?;
+                sqlx_rows.into_iter().map(|row| {
+                    let mut map = serde_json::Map::new();
+                    use sqlx::{Column, Row};
+                    for col in row.columns() {
+                        let name = col.name();
+                        let val: serde_json::Value = if let Ok(s) = row.try_get::<String, _>(name) {
+                            serde_json::Value::String(s)
+                        } else if let Ok(n) = row.try_get::<i64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from(n))
+                        } else if let Ok(f) = row.try_get::<f64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from_f64(f).unwrap_or(serde_json::Number::from(0)))
+                        } else if let Ok(b) = row.try_get::<bool, _>(name) {
+                            serde_json::Value::Bool(b)
+                        } else {
+                            serde_json::Value::Null
+                        };
+                        map.insert(name.to_string(), val);
+                    }
+                    serde_json::Value::Object(map)
+                }).collect()
+            }
+            DbConnection::Postgres(pool) => {
+                let sqlx_rows = sqlx::query(&final_sql).fetch_all(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("Postgres query failed: {}", e)))?;
+                sqlx_rows.into_iter().map(|row| {
+                    let mut map = serde_json::Map::new();
+                    use sqlx::{Column, Row};
+                    for col in row.columns() {
+                        let name = col.name();
+                        let val: serde_json::Value = if let Ok(s) = row.try_get::<String, _>(name) {
+                            serde_json::Value::String(s)
+                        } else if let Ok(n) = row.try_get::<i64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from(n))
+                        } else if let Ok(f) = row.try_get::<f64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from_f64(f).unwrap_or(serde_json::Number::from(0)))
+                        } else if let Ok(b) = row.try_get::<bool, _>(name) {
+                            serde_json::Value::Bool(b)
+                        } else {
+                            serde_json::Value::Null
+                        };
+                        map.insert(name.to_string(), val);
+                    }
+                    serde_json::Value::Object(map)
+                }).collect()
+            }
+            DbConnection::Mysql(pool) => {
+                let sqlx_rows = sqlx::query(&final_sql).fetch_all(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("MySQL query failed: {}", e)))?;
+                sqlx_rows.into_iter().map(|row| {
+                    let mut map = serde_json::Map::new();
+                    use sqlx::{Column, Row};
+                    for col in row.columns() {
+                        let name = col.name();
+                        let val: serde_json::Value = if let Ok(s) = row.try_get::<String, _>(name) {
+                            serde_json::Value::String(s)
+                        } else if let Ok(n) = row.try_get::<i64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from(n))
+                        } else if let Ok(f) = row.try_get::<f64, _>(name) {
+                            serde_json::Value::Number(serde_json::Number::from_f64(f).unwrap_or(serde_json::Number::from(0)))
+                        } else if let Ok(b) = row.try_get::<bool, _>(name) {
+                            serde_json::Value::Bool(b)
+                        } else {
+                            serde_json::Value::Null
+                        };
+                        map.insert(name.to_string(), val);
+                    }
+                    serde_json::Value::Object(map)
+                }).collect()
+            }
+            DbConnection::Mongo(_) => {
+                return Err(UnevenError::KnowledgeError("Mongo execution not fully implemented in Rust yet".to_string()));
+            }
+            DbConnection::Redis(_) => {
+                return Err(UnevenError::KnowledgeError("Redis execution not fully implemented in Rust yet".to_string()));
+            }
+        };
+
+        // 4. Mask Results (Layer 3)
+        let masked_rows = rows.into_iter().map(|row| {
+            if let serde_json::Value::Object(map) = row {
+                let mut masked_map = serde_json::Map::new();
+                for (col, val) in map {
+                    let val_str = match &val {
+                        serde_json::Value::String(s) => s.clone(),
+                        _ => val.to_string(),
+                    };
+                    let masked_val = self.security.mask_value(&col, &val_str);
+                    if masked_val == "***REDACTED***" {
+                        masked_map.insert(col, serde_json::Value::String(masked_val));
+                    } else {
+                        masked_map.insert(col, val);
+                    }
+                }
+                serde_json::Value::Object(masked_map)
+            } else {
+                row
+            }
+        }).collect();
+
+        Ok(masked_rows)
+    }
 }
 
 #[cfg(test)]
@@ -94,7 +224,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_sqlite_connection_and_list() {
-        let mut analyst = DatabaseAnalyst::new();
+        let security = Arc::new(SecurityContext::new(vec![], vec![]));
+        let mut analyst = DatabaseAnalyst::new(security);
         // Use an in-memory SQLite database for testing
         analyst.connect("sqlite::memory:").await.unwrap();
         

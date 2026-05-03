@@ -1,7 +1,7 @@
 use napi_derive::napi;
 use std::collections::HashMap;
 use crate::infrastructure::agent::router::ContextRouter;
-use crate::infrastructure::PROJECT_ROOT;
+use crate::domain::PROJECT_ROOT;
 
 #[napi]
 pub struct NativeRouter {
@@ -21,7 +21,7 @@ impl NativeRouter {
     }
 
     #[napi]
-    pub async fn refresh_graph(&mut self, dirs: Vec<String>) -> napi::Result<()> {
+    pub async unsafe fn refresh_graph(&mut self, dirs: Vec<String>) -> napi::Result<()> {
         self.inner.refresh_graph(dirs).await
             .map_err(|e| napi::Error::new(napi::Status::GenericFailure, e.to_string()))
     }

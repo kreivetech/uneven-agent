@@ -74,17 +74,25 @@ pub async fn load_file_content(path: String) -> Result<String> {
     let p = std::path::Path::new(&path);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
     
+    let engine = super::ENGINE.get().ok_or_else(|| Error::new(Status::GenericFailure, "Engine not initialized"))?;
+    let config = engine.get_config().await;
+    
+    let security = std::sync::Arc::new(crate::infrastructure::security::SecurityContext::new(
+        config.security.blocked_columns.clone(),
+        config.security.blocked_tables.clone(),
+    ));
+
     match ext.to_lowercase().as_str() {
         "csv" => {
-            let loader = knowledge::document_loader::DocumentLoader::new();
+            let loader = knowledge::document_loader::DocumentLoader::new(security);
             loader.load_csv(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
         }
         "xlsx" | "xls" | "ods" => {
-            let loader = knowledge::document_loader::DocumentLoader::new();
+            let loader = knowledge::document_loader::DocumentLoader::new(security);
             loader.load_excel(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
         }
         "pdf" => {
-            let loader = knowledge::document_loader::DocumentLoader::new();
+            let loader = knowledge::document_loader::DocumentLoader::new(security);
             loader.load_pdf(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
         }
         _ => {

@@ -31,7 +31,7 @@ pub const STORE_USEARCH_TMP: &str = ".uneven/vectors.usearch.tmp";
 pub const STORE_META_BIN: &str = ".uneven/vectors.meta.bin";
 
 pub fn get_store_path(relative: &str) -> std::path::PathBuf {
-    use crate::infrastructure::PROJECT_ROOT;
+    use crate::domain::PROJECT_ROOT;
     let root = PROJECT_ROOT.get().cloned().unwrap_or_else(|| ".".to_string());
     std::path::Path::new(&root).join(relative)
 }

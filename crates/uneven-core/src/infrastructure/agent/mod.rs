@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 pub mod diagnose;
 pub mod fix;
 pub mod router;
+pub mod strategies;
+pub mod orchestrator;
+
+pub use orchestrator::AgentOrchestrator;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct FixSuggestion {
@@ -20,6 +24,7 @@ pub struct FixSuggestion {
     pub after: String,
     pub confidence: f32,
     pub explanation: String,
+    pub suggested_fix: String,
 }
 
 /// Diagnose an error

@@ -1,7 +1,7 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::snapshots::{SnapshotManager, Snapshot};
-use crate::infrastructure::PROJECT_ROOT;
+use crate::domain::PROJECT_ROOT;
 
 #[napi(object)]
 pub struct NapiSnapshot {

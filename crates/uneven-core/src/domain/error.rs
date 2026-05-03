@@ -5,6 +5,9 @@ pub enum UnevenError {
     #[error("Initialization error: {0}")]
     InitFailed(String),
 
+    #[error("Security policy violation: {0}")]
+    SecurityError(String),
+
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
 

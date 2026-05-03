@@ -1,4 +1,7 @@
+use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
+
+pub static PROJECT_ROOT: OnceLock<String> = OnceLock::new();
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct BrainConfig {
@@ -26,9 +29,16 @@ pub struct WatchConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
+pub struct SecurityConfig {
+    pub blocked_columns: Vec<String>,
+    pub blocked_tables: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct UnevenConfig {
     pub project_root: String,
     pub brain: BrainConfig,
     pub knowledge: KnowledgeConfig,
     pub watch: WatchConfig,
+    pub security: SecurityConfig,
 }
