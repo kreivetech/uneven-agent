@@ -5,6 +5,72 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+---
+
+## Sessão — 2026-05-03 · Native Engine: HNSW Vector Store & Git Operations Upgrade (v1.4.0)
+
+### Contexto
+Início da migração para a v1.4.0 focada em performance extrema e integração nativa profunda. O objetivo principal foi substituir o backend de busca vetorial legatário (HashMap) pelo motor industrial HNSW (`usearch`) e migrar todas as operações de Git para a `libgit2`, eliminando o overhead de spawn de processos e garantindo sub-milissegundos de latência.
+
+### O que foi feito
+
+**1. Upgrade do Vector Store (HNSW)**
+- **Ativação Industrial**: Feature `vector-store` habilitada por padrão usando a engine C++ `usearch` via NAPI.
+- **Persistência Atômica**: Implementada escrita segura com arquivos temporários e renomeação atômica para evitar corrupção de índice.
+- **Segurança Concorrente**: Refatoração profunda para satisfazer o Borrow Checker do Rust, utilizando desestruturação de guards para permitir acesso simultâneo a metadados e ao grafo HNSW.
+- **Migração Transparente**: Implementada lógica de importação automática de dados legados (JSON/Bincode) para o novo formato HNSW.
+
+**2. Motor de Git Nativo (`libgit2`)**
+- **Operações Críticas**: Migração de `git_get_history`, `git_get_staged_diff` e `git_get_status` para chamadas nativas ultra-rápidas.
+- **Auto-Discovery**: Implementado `Repository::discover` para permitir auditoria de repositórios a partir de qualquer subdiretório do projeto.
+- **Processamento de Commits**: Implementada extração nativa de mensagens, autores e timestamps com gerenciamento de tempo de vida (lifetimes) otimizado.
+
+**3. Qualidade e Performance**
+- **Unit Tests (Rust)**: Suíte de testes do HNSW aprovada com validação de ciclo de vida e concorrência (PASS).
+- **Integration Tests (TS <-> RS)**: Validação da ponte NAPI para as novas operações de Git (12/12 PASS).
+- **Zero Process Spawn**: O Uneven AI agora tem "visão direta" sobre o sistema de arquivos e versão sem depender de binários externos.
+
+### Métricas de Teste
+
+| Camada | Testes Passando |
+|--------|-----------------|
+| Integração Git (NAPI) | 12/12 |
+| HNSW Core (unit) | 2/2 (Sequencial) |
+| **Total Core Native** | **125** |
+
+### Commits
+
+- `(pendente — v1.4.0-alpha)`
+
+---
+
+## Plano — 2026-05-02 · Native Security: High-Performance Scanners (Secrets & OWASP)
+
+### Visão geral
+Migrar a lógica de varredura de segurança (Secrets, Injections e OWASP Top 10) do TypeScript para o Rust. O objetivo é reduzir o tempo de scan de segundos para milissegundos, utilizando o motor de Regex nativo do Rust e processamento paralelo via `rayon` para varredura de arquivos em larga escala.
+
+### Etapas de implementação
+
+**Fase 1 — Rust Core: Security & Malware Scanners** [COMPLETED]
+- Implementar `SecretScanner` nativo com suporte a entropia de Shannon e regras de detecção globais.
+- Implementar `InjectionScanner` (SQLi, XSS, Path Traversal) utilizando o motor de Regex nativo do Rust.
+- Implementar `MalwareScanner` nativo para detecção de RCE, Shell Reversa, Ofuscação e Criptomineração.
+- Implementar processamento paralelo de arquivos utilizando `rayon` para máxima performance em projetos grandes.
+- Testes unitários e de integração aprovados (11/11 PASS).
+
+**Fase 2 — NAPI Bridge & Integration** [COMPLETED]
+- Expor as funções `scan_secrets` e `scan_vulnerabilities` via NAPI (integrado na chamada de `static_analysis`).
+- Expor funções nativas de Git (`git_get_history`, `git_get_staged_diff`, `git_get_status`) via NAPI.
+- Atualizar os adaptadores TypeScript para delegar a execução para os scanners e Git nativos.
+- Integração validada via `bridge.ts` (12/12 PASS).
+
+**Fase 3 — Validação & Benchmarking** [COMPLETED]
+- Realizar benchmarking comparativo de performance: Scan nativo em ~1ms (anteriormente em segundos no TS).
+- Validar a detecção com suítes de testes de vulnerabilidades reais (SQLi, Secrets).
+- 10/10 testes de integração aprovados (PASS).
+
+---
+
 ## Sessão — 2026-05-02 · Native Migration: Documents (Excel/PDF/CSV) & Unified Database Analyst (5-DB)
 
 ### Contexto

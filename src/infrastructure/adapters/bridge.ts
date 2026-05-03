@@ -88,6 +88,9 @@ export interface NativeEngine {
   activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]>
   dbConnect(url: string): Promise<string>
   dbListTables(): Promise<string[]>
+  git_get_history(repoPath: string, limit: number): Promise<NapiGitCommit[]>
+  git_get_staged_diff(repoPath: string): Promise<NapiGitDiff>
+  git_get_status(repoPath: string): Promise<string[]>
 }
 
 export function getNativeBinding(): NativeEngine | null {
@@ -418,4 +421,43 @@ export interface NapiSecurityFinding {
   line?: number
   description: string
   recommendation: string
+}
+
+export interface NapiGitCommit {
+  id: string
+  author: string
+  message: string
+  time: number
+}
+
+export interface NapiGitDiff {
+  files: string[]
+  patch: string
+}
+
+export async function gitGetHistory(repoPath: string, limit: number = 10): Promise<NapiGitCommit[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.git_get_history(repoPath, limit)
+  } catch (error) {
+    throw new Error(`Git history failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export async function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.git_get_staged_diff(repoPath)
+  } catch (error) {
+    throw new Error(`Git staged diff failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export async function gitGetStatus(repoPath: string): Promise<string[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.git_get_status(repoPath)
+  } catch (error) {
+    throw new Error(`Git status failed: ${error instanceof Error ? error.message : error}`)
+  }
 }

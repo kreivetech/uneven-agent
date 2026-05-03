@@ -41,6 +41,9 @@ pub enum UnevenError {
     #[error("Pentester error: {0}")]
     PentesterError(String),
 
+    #[error("Git error: {0}")]
+    GitError(String),
+
     #[error("Configuration error: {0}")]
     ConfigError(String),
 

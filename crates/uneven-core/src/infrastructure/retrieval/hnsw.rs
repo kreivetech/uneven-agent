@@ -22,8 +22,8 @@ pub struct HnswStore {
     pub meta:  StoreMeta,
 }
 
-fn lock_index(store: &HnswStore) -> std::sync::MutexGuard<'_, Index> {
-    store.index.lock().unwrap_or_else(|e| {
+fn lock_index(index: &StdMutex<Index>) -> std::sync::MutexGuard<'_, Index> {
+    index.lock().unwrap_or_else(|e| {
         tracing::warn!("Retrieval: HNSW index lock poisoned — recovering");
         e.into_inner()
     })
@@ -95,15 +95,16 @@ pub async fn init() -> Result<(), UnevenError> {
             if let Ok(legacy) = serde_json::from_str::<Legacy>(&json) {
                 let n = legacy.documents.len();
                 {
-                    let mut idx = lock_index(store);
+                    let HnswStore { index, meta } = &mut *store;
+                    let mut idx = lock_index(index);
                     *idx = make_index()?;
                     idx.reserve(n.max(1024))
                         .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
                     for (id, emb) in &legacy.embeddings {
-                        let key = store.meta.next_key;
-                        store.meta.next_key += 1;
-                        store.meta.key_to_id.insert(key, id.clone());
-                        store.meta.id_to_key.insert(id.clone(), key);
+                        let key = meta.next_key;
+                        meta.next_key += 1;
+                        meta.key_to_id.insert(key, id.clone());
+                        meta.id_to_key.insert(id.clone(), key);
                         if let Err(e) = idx.add(key, emb) {
                             tracing::warn!("HNSW add failed for {id}: {e}");
                         }
@@ -132,15 +133,16 @@ pub async fn init() -> Result<(), UnevenError> {
             if let Ok(old) = bincode::deserialize::<BincodeStore>(&bytes) {
                 let n = old.embeddings.len();
                 {
-                    let mut idx = lock_index(store);
+                    let HnswStore { index, meta } = &mut *store;
+                    let mut idx = lock_index(index);
                     *idx = make_index()?;
                     idx.reserve(n.max(1024))
                         .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
                     for (id, emb) in &old.embeddings {
-                        let key = store.meta.next_key;
-                        store.meta.next_key += 1;
-                        store.meta.key_to_id.insert(key, id.clone());
-                        store.meta.id_to_key.insert(id.clone(), key);
+                        let key = meta.next_key;
+                        meta.next_key += 1;
+                        meta.key_to_id.insert(key, id.clone());
+                        meta.id_to_key.insert(id.clone(), key);
                         if let Err(e) = idx.add(key, emb) {
                             tracing::warn!("HNSW add failed for {id}: {e}");
                         }
@@ -164,20 +166,21 @@ pub async fn add(docs: Vec<(StoredDocument, Vec<f32>)>) -> Result<(), UnevenErro
     if docs.is_empty() { return Ok(()); }
     let mut store = STORE.write().await;
     {
-        let mut idx = lock_index(store);
-        let needed = store.meta.next_key as usize + docs.len();
+        let HnswStore { index, meta } = &mut *store;
+        let mut idx = lock_index(index);
+        let needed = meta.next_key as usize + docs.len();
         idx.reserve(needed)
             .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
-
+ 
         for (doc, emb) in &docs {
             if emb.is_empty() { continue; }
-            let key = if let Some(&k) = store.meta.id_to_key.get(&doc.id) {
+            let key = if let Some(&k) = meta.id_to_key.get(&doc.id) {
                 k
             } else {
-                let k = store.meta.next_key;
-                store.meta.next_key += 1;
-                store.meta.key_to_id.insert(k, doc.id.clone());
-                store.meta.id_to_key.insert(doc.id.clone(), k);
+                let k = meta.next_key;
+                meta.next_key += 1;
+                meta.key_to_id.insert(k, doc.id.clone());
+                meta.id_to_key.insert(doc.id.clone(), k);
                 k
             };
             if let Err(e) = idx.add(key, emb) {
@@ -206,7 +209,7 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
     }
 
     let results = {
-        let idx = lock_index(store);
+        let idx = lock_index(&store.index);
         idx.search(&query, top_k)
             .map_err(|e| UnevenError::RetrievalError(format!("HNSW search: {e}")))?
     };
@@ -231,7 +234,7 @@ pub async fn clear() -> Result<(), UnevenError> {
     let mut store = STORE.write().await;
     store.meta = StoreMeta::default();
     {
-        let mut idx = lock_index(store);
+        let mut idx = lock_index(&store.index);
         *idx = make_index()?;
     }
     for p in [STORE_USEARCH, STORE_USEARCH_TMP, STORE_META_BIN, STORE_JSON, STORE_BIN] {
@@ -243,7 +246,7 @@ pub async fn clear() -> Result<(), UnevenError> {
 pub async fn stats() -> (usize, usize) {
     let s = STORE.read().await;
     let n = s.meta.documents.len();
-    let indexed = lock_index(s).size();
+    let indexed = lock_index(&s.index).size();
     (n, indexed)
 }
 
@@ -256,20 +259,29 @@ async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
     let n = meta.documents.len();
 
     let usearch_path = get_store_path(STORE_USEARCH);
-    let new_index = Index::load(&usearch_path)
+    let usearch_str = usearch_path.to_str()
+        .ok_or_else(|| UnevenError::RetrievalError("Invalid usearch path".into()))?;
+        
+    let new_index = make_index()?;
+    new_index.load(usearch_str)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch load: {e}")))?;
 
     store.meta = meta;
-    *lock_index(store) = new_index;
+    *lock_index(&store.index) = new_index;
     Ok(n)
 }
 
 async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
     let usearch_path = get_store_path(STORE_USEARCH);
-    let usearch_tmp  = get_store_path(STORE_USEARCH_TMP);
+    let usearch_str = usearch_path.to_str()
+        .ok_or_else(|| UnevenError::RetrievalError("Invalid usearch path".into()))?;
+        
+    let usearch_tmp = get_store_path(STORE_USEARCH_TMP);
+    let usearch_tmp_str = usearch_tmp.to_str()
+        .ok_or_else(|| UnevenError::RetrievalError("Invalid usearch tmp path".into()))?;
     
-    lock_index(store)
-        .save(&usearch_tmp)
+    lock_index(&store.index)
+        .save(usearch_tmp_str)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch save tmp: {e}")))?;
     tokio::fs::rename(&usearch_tmp, &usearch_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("rename usearch: {e}")))?;

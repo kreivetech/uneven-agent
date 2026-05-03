@@ -9,6 +9,7 @@ pub mod llm;
 pub mod retrieval;
 pub mod pentester;
 pub mod database;
+pub mod git;
 
 pub static ENGINE: OnceLock<Arc<UnevenEngine>> = OnceLock::new();
 pub const UNEVEN_VERSION: &str = env!("CARGO_PKG_VERSION");

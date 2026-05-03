@@ -20,7 +20,6 @@ bincode = "1"
 thiserror = "2"
 anyhow = "1"
 notify = "6"
-regex = "1"
 similar = "3"
 tracing = "0.1"
 once_cell = "1"
@@ -31,6 +30,10 @@ pdf-extract = "0.7"
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "mysql", "sqlite"] }
 mongodb = "3.1"
 redis = { version = "0.27", features = ["tokio-comp"] }
+regex = "1.10"
+rayon = "1.10"
+walkdir = "2.5"
+git2 = { version = "0.20", features = ["vendored-libgit2", "vendored-openssl"] }
 
 # LLM and embeddings
 candle-core = { version = "0.10", optional = true }
@@ -38,7 +41,6 @@ candle-nn = { version = "0.10", optional = true }
 candle-transformers = { version = "0.10", optional = true }
 tokenizers = { version = "0.22", features = ["http"], optional = true }
 usearch = { version = "2", optional = true }
-rayon = "1.10"
 
 # HTTP and async
 reqwest = { version = "0.13", features = ["json"], optional = true }
@@ -48,7 +50,7 @@ napi-build = "2"
 tempfile = "3"
 
 [features]
-default = ["llm"]
+default = ["llm", "vector-store"]
 llm        = ["candle-core", "candle-nn", "candle-transformers", "tokenizers"]
 cuda       = ["llm", "candle-core/cuda",       "candle-nn/cuda",       "candle-transformers/cuda"]
 metal      = ["llm", "candle-core/metal",      "candle-nn/metal",      "candle-transformers/metal"]

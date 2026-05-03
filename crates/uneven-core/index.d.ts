@@ -21,6 +21,12 @@ export declare function getEngineInfo(): EngineInfo
 
 export declare function getVersion(): string
 
+export declare function gitGetHistory(repoPath: string, limit: number): Promise<Array<NapiGitCommit>>
+
+export declare function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff>
+
+export declare function gitGetStatus(repoPath: string): Promise<Array<string>>
+
 export declare function initEngine(configJson: string, threads: number): Promise<string>
 
 export declare function initLlmEngine(provider: string, threads: number): Promise<string>
@@ -36,6 +42,18 @@ export declare function llmInfer(prompt: string, maxTokens: number, threads: num
 export declare function llmInferStream(prompt: string, maxTokens: number, threads: number, temperature: number, repeatPenalty: number, onToken: ((err: Error | null, arg: string) => any)): Promise<string>
 
 export declare function loadFileContent(path: string): Promise<string>
+
+export interface NapiGitCommit {
+  id: string
+  author: string
+  message: string
+  time: number
+}
+
+export interface NapiGitDiff {
+  files: Array<string>
+  patch: string
+}
 
 export interface NapiRetrievalResult {
   documents: Array<string>
