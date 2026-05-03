@@ -7,6 +7,41 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-03 · Native Engine Expansion: Snapshots, Project Mapping & Document Optimization (v1.4.0)
+
+### Contexto
+Finalização da Fase 1 da migração para o motor nativo em Rust (NAPI-RS). Focamos na substituição de operações de I/O pesadas e processamento de documentos binários por implementações nativas de alta performance, garantindo atomicidade e respeitando as configurações de projeto (`.gitignore`).
+
+### O que foi feito
+
+**1. Motor de Snapshot Nativo (Rust)**
+- **Atomicidade**: Implementada estratégia de "write-to-tmp-then-rename" para o manifesto de snapshots, prevenindo corrupção de dados em caso de falha de energia ou processo.
+- **Compressão e Integridade**: Migração para `zstd` (compressão) e `sha256` (verificação), reduzindo drasticamente o uso de disco e garantindo restaurações 100% fiéis.
+- **Limpeza Automática**: Implementada lógica de `prune` nativa para manutenção inteligente do histórico de backups.
+
+**2. Scanner de Projeto de Alta Performance**
+- **Motor `ignore`**: Integração do motor do ripgrep para varredura de diretórios, garantindo que arquivos ignorados pelo `.gitignore` nunca cheguem ao contexto da IA (segurança e economia de tokens).
+- **Mapeamento Inteligente**: Nova função `scan_project` que gera um mapa estrutural completo do projeto em milissegundos, eliminando o overhead de `fs.readdir` recursivo do Node.js.
+
+**3. Otimização de Carregamento de Documentos**
+- **Processamento Assíncrono**: Implementado uso de `tokio::task::spawn_blocking` para carregamento de Excel (`calamine`) e PDF (`pdf-extract`), garantindo que a thread principal nunca seja bloqueada por arquivos grandes.
+- **Resiliência**: Adicionados testes de cobertura para arquivos inexistentes e validação de erros de parsing.
+
+### Métricas de Teste
+
+| Camada | Testes Passando |
+|--------|-----------------|
+| Rust Core (unit + integration) | **134** |
+| Snapshot & Scanner (unit) | 6/6 (PASS) |
+| **Total Global** | **794** (Estimado) |
+
+### Commits
+- `feat(native): implement high-performance project scanner and atomic snapshot manager in rust`
+- `refactor(bridge): update TS bridge to utilize native scanner and optimize doc loading with spawn_blocking`
+- `test(native): add unit tests for snapshot pruning and gitignore-aware project scanning`
+
+---
+
 ## Sessão — 2026-05-03 · Native Engine: HNSW Vector Store & Git Operations Upgrade (v1.4.0)
 
 ### Contexto

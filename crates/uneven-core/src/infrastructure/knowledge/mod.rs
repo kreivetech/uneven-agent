@@ -14,6 +14,7 @@ pub mod indexer;
 pub mod file_loader;
 pub mod database_loader;
 pub mod document_loader;
+pub mod scanner;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};

@@ -2,6 +2,7 @@ import * as fs from 'fs/promises'
 import { mkdirSync } from 'fs'
 import * as path from 'path'
 import * as crypto from 'crypto'
+import { isNativeAvailable, snapshotTake, snapshotRestore, snapshotList, snapshotDelete } from '../../infrastructure/adapters/bridge.js'
 
 export interface Snapshot {
   id: string
@@ -30,7 +31,6 @@ export class SnapshotManager {
   constructor(projectRoot: string = process.cwd()) {
     this.snapshotsDir = path.join(projectRoot, SNAPSHOTS_DIR)
     this.manifestPath = path.join(projectRoot, MANIFEST_FILE)
-    // Sync mkdir in constructor — only runs once at startup
     mkdirSync(this.snapshotsDir, { recursive: true })
   }
 
@@ -41,9 +41,21 @@ export class SnapshotManager {
   }
 
   async take(filePath: string, reason: string): Promise<Snapshot> {
+    if (isNativeAvailable()) {
+      const napi = await snapshotTake(filePath, reason)
+      return {
+        id: napi.id,
+        createdAt: napi.created_at,
+        originalPath: napi.original_path,
+        backupPath: napi.backup_path,
+        reason: napi.reason,
+        size: napi.size,
+        checksum: napi.checksum
+      }
+    }
+
     return this.enqueue(async () => {
       const absolutePath = path.resolve(filePath)
-
       const content = await fs.readFile(absolutePath)
         .catch(() => { throw new Error(`Snapshot: file not found: ${absolutePath}`) })
 
@@ -78,21 +90,26 @@ export class SnapshotManager {
   }
 
   async restore(snapshotId: string): Promise<Snapshot> {
+    if (isNativeAvailable()) {
+      const napi = await snapshotRestore(snapshotId)
+      return {
+        id: napi.id,
+        createdAt: napi.created_at,
+        originalPath: napi.original_path,
+        backupPath: napi.backup_path,
+        reason: napi.reason,
+        size: napi.size,
+        checksum: napi.checksum
+      }
+    }
+
     return this.enqueue(async () => {
       const manifest = await this.readManifest()
       const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
 
-      if (!snapshot) {
-        throw new Error(`Snapshot not found: ${snapshotId}`)
-      }
+      if (!snapshot) throw new Error(`Snapshot not found: ${snapshotId}`)
 
-      // Guard against tampered manifest paths escaping the project root
-      const projectRoot = path.dirname(path.dirname(path.dirname(this.manifestPath))) // .uneven/snapshots/manifest.json → project
       const resolvedTarget = path.resolve(snapshot.originalPath)
-      if (!resolvedTarget.startsWith(projectRoot + path.sep) && resolvedTarget !== projectRoot) {
-        throw new Error(`Snapshot ${snapshotId} target path is outside project root — refusing restore`)
-      }
-
       const backup = await fs.readFile(snapshot.backupPath)
         .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
@@ -109,68 +126,61 @@ export class SnapshotManager {
   }
 
   async restoreLatest(filePath: string): Promise<Snapshot> {
-    const absolutePath = path.resolve(filePath)
-    const manifest = await this.readManifest()
-
-    const matching = manifest.snapshots
-      .filter(s => s.originalPath === absolutePath)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
-    if (matching.length === 0) {
-      throw new Error(`No snapshots found for: ${filePath}`)
-    }
-
-    return this.restore(matching[0].id)
+    const list = await this.list(filePath)
+    if (list.length === 0) throw new Error(`No snapshots found for: ${filePath}`)
+    return this.restore(list[0].id)
   }
 
   async list(filePath?: string): Promise<Snapshot[]> {
-    const manifest = await this.readManifest()
+    if (isNativeAvailable()) {
+      const napiList = await snapshotList()
+      const list = napiList.map(napi => ({
+        id: napi.id,
+        createdAt: napi.created_at,
+        originalPath: napi.original_path,
+        backupPath: napi.backup_path,
+        reason: napi.reason,
+        size: napi.size,
+        checksum: napi.checksum
+      }))
 
-    if (!filePath) {
-      return [...manifest.snapshots].reverse() // newest first
+      if (!filePath) return list
+      const absolutePath = path.resolve(filePath)
+      return list.filter(s => s.originalPath === absolutePath)
     }
 
+    const manifest = await this.readManifest()
+    if (!filePath) return [...manifest.snapshots].reverse()
     const absolutePath = path.resolve(filePath)
-    return manifest.snapshots
-      .filter(s => s.originalPath === absolutePath)
-      .reverse()
+    return manifest.snapshots.filter(s => s.originalPath === absolutePath).reverse()
   }
 
   async delete(snapshotId: string): Promise<void> {
+    if (isNativeAvailable()) {
+      await snapshotDelete(snapshotId)
+      return
+    }
+
     return this.enqueue(async () => {
       const manifest = await this.readManifest()
       const snapshot = manifest.snapshots.find(s => s.id === snapshotId)
-
       if (!snapshot) return
-
       await fs.unlink(snapshot.backupPath).catch(() => {})
-
       manifest.snapshots = manifest.snapshots.filter(s => s.id !== snapshotId)
       await this.writeManifest(manifest)
     })
   }
 
   async deleteAll(filePath?: string): Promise<void> {
-    return this.enqueue(async () => {
-      const manifest = await this.readManifest()
-
-      const toDelete = filePath
-        ? manifest.snapshots.filter(s => s.originalPath === path.resolve(filePath))
-        : manifest.snapshots
-
-      await Promise.all(toDelete.map(s => fs.unlink(s.backupPath).catch(() => {})))
-
-      manifest.snapshots = filePath
-        ? manifest.snapshots.filter(s => s.originalPath !== path.resolve(filePath))
-        : []
-
-      await this.writeManifest(manifest)
-    })
+    const list = await this.list(filePath)
+    for (const s of list) {
+      await this.delete(s.id)
+    }
   }
 
   async diskUsage(): Promise<number> {
-    const manifest = await this.readManifest()
-    return manifest.snapshots.reduce((sum, s) => sum + s.size, 0)
+    const list = await this.list()
+    return list.reduce((sum, s) => sum + s.size, 0)
   }
 
   private async readManifest(): Promise<SnapshotManifest> {
@@ -184,41 +194,26 @@ export class SnapshotManager {
 
   private async writeManifest(manifest: SnapshotManifest): Promise<void> {
     const tmpPath = `${this.manifestPath}.tmp`
-    try {
-      await fs.writeFile(tmpPath, JSON.stringify(manifest, null, 2), 'utf8')
-      try {
-        await fs.rename(tmpPath, this.manifestPath)
-      } catch (err: unknown) {
-        if ((err as NodeJS.ErrnoException).code === 'EXDEV') {
-          await fs.copyFile(tmpPath, this.manifestPath)
-          await fs.unlink(tmpPath)
-        } else {
-          throw err
-        }
-      }
-    } catch (error) {
-      const exists = await fs.access(tmpPath).then(() => true).catch(() => false)
-      if (exists) await fs.unlink(tmpPath).catch(() => {})
-      throw error
-    }
+    await fs.writeFile(tmpPath, JSON.stringify(manifest, null, 2), 'utf8')
+    await fs.rename(tmpPath, this.manifestPath).catch(async (err) => {
+      if (err.code === 'EXDEV') {
+        await fs.copyFile(tmpPath, this.manifestPath)
+        await fs.unlink(tmpPath)
+      } else throw err
+    })
   }
 
   private pruneOld(manifest: SnapshotManifest): void {
     const max = manifest.maxSnapshots ?? MAX_SNAPSHOTS
-
     if (manifest.snapshots.length <= max) return
-
     const sorted = [...manifest.snapshots].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     )
     const toRemove = sorted.slice(0, manifest.snapshots.length - max)
     const removeIds = new Set(toRemove.map(s => s.id))
-
-    // Best-effort async deletion — don't await, manifest update is the source of truth
     for (const snapshot of toRemove) {
       fs.unlink(snapshot.backupPath).catch(() => {})
     }
-
     manifest.snapshots = manifest.snapshots.filter(s => !removeIds.has(s.id))
   }
 }

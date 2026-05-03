@@ -91,6 +91,11 @@ export interface NativeEngine {
   git_get_history(repoPath: string, limit: number): Promise<NapiGitCommit[]>
   git_get_staged_diff(repoPath: string): Promise<NapiGitDiff>
   git_get_status(repoPath: string): Promise<string[]>
+  snapshot_take(filePath: string, reason: string): Promise<NapiSnapshot>
+  snapshot_restore(snapshotId: string): Promise<NapiSnapshot>
+  snapshot_list(): Promise<NapiSnapshot[]>
+  snapshot_delete(snapshotId: string): Promise<void>
+  scan_project(dirs: string[], maxFiles: number): Promise<NapiScanResult>
 }
 
 export function getNativeBinding(): NativeEngine | null {
@@ -460,4 +465,44 @@ export async function gitGetStatus(repoPath: string): Promise<string[]> {
   } catch (error) {
     throw new Error(`Git status failed: ${error instanceof Error ? error.message : error}`)
   }
+}
+
+export interface NapiSnapshot {
+  id: string
+  created_at: string
+  original_path: string
+  backup_path: string
+  reason: string
+  size: number
+  checksum: string
+}
+
+export interface NapiScanResult {
+  map: string
+  files: string[]
+}
+
+export async function snapshotTake(filePath: string, reason: string): Promise<NapiSnapshot> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return await nativeBinding.snapshot_take(filePath, reason)
+}
+
+export async function snapshotRestore(snapshotId: string): Promise<NapiSnapshot> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return await nativeBinding.snapshot_restore(snapshotId)
+}
+
+export async function snapshotList(): Promise<NapiSnapshot[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return await nativeBinding.snapshot_list()
+}
+
+export async function snapshotDelete(snapshotId: string): Promise<void> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return await nativeBinding.snapshot_delete(snapshotId)
+}
+
+export async function scanProject(dirs: string[], maxFiles: number = 800): Promise<NapiScanResult> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  return await nativeBinding.scan_project(dirs, maxFiles)
 }

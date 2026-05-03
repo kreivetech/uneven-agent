@@ -1,5 +1,5 @@
 import * as path from 'path'
-import { flushVectorStore, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
+import { flushVectorStore, isNativeAvailable, scanProject } from '../../../infrastructure/adapters/bridge.js'
 import { IndexPlanner, DEFAULT_MAX_FILE_BYTES } from '../../../domain/services/index-planner.js'
 import { getFilesRecursive } from './file-reader.js'
 import { ProgressTracker } from './index/utils.js'
@@ -13,12 +13,18 @@ export async function doPlanIndex(ctx: EngineCtx, maxFileBytes = DEFAULT_MAX_FIL
 
   const dirs  = ctx.config.knowledge?.dirs  ?? []
   const files = ctx.config.knowledge?.files ?? []
-  const allFiles: string[] = [...files]
+  let allFiles: string[] = [...files]
 
-  for (const dir of dirs) {
-    try {
-      allFiles.push(...(await getFilesRecursive(path.resolve(ctx.projectRoot, dir))))
-    } catch { /* ignore unreadable dirs */ }
+  if (isNativeAvailable()) {
+    const result = await scanProject(dirs)
+    allFiles = [...new Set([...allFiles, ...result.files])]
+  } else {
+    for (const dir of dirs) {
+      try {
+        allFiles.push(...(await getFilesRecursive(path.resolve(ctx.projectRoot, dir))))
+      } catch { /* ignore unreadable dirs */ }
+    }
+    allFiles = [...new Set(allFiles)]
   }
 
   return new IndexPlanner(maxFileBytes).plan(allFiles, ctx.config.brain)

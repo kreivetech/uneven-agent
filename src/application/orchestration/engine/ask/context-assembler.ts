@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises'
 import * as fsSync from 'fs'
 import * as path from 'path'
-import { llmEmbed, retrievalSearch } from '../../../../infrastructure/adapters/bridge.js'
+import { llmEmbed, retrievalSearch, isNativeAvailable, scanProject } from '../../../../infrastructure/adapters/bridge.js'
 import { KnowledgeRetriever } from '../../knowledge-retriever.js'
 import { FixEngine } from '../../../development/fix/index.js'
 import type { EngineCtx } from '../context.js'
@@ -20,12 +20,23 @@ export class ContextAssembler {
     this.retriever = new KnowledgeRetriever(ctx.logger)
     this.fixEngine = fixEngineOverride ?? new FixEngine(ctx.logger, ctx.projectRoot, this.retriever)
   }
-
   /**
    * Assembles the full context block for a given question.
    */
   async assemble(question: string, brain: EngineBrain): Promise<string> {
-    const filesMap = this.ctx.incrementalIndex.getFilesMap(this.ctx.projectRoot)
+    let filesMap = ''
+    let filesList: string[] = []
+
+    if (isNativeAvailable()) {
+      const dirs = this.ctx.config.knowledge?.dirs ?? []
+      const result = await scanProject(dirs)
+      filesMap = result.map
+      filesList = result.files
+    } else {
+      filesMap = this.ctx.incrementalIndex.getFilesMap(this.ctx.projectRoot)
+      filesList = filesMap.split('\n')
+    }
+
     const relevantPaths = await this.detectRelevantPaths(filesMap, question, brain)
     
     let context = '## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n'
@@ -34,7 +45,7 @@ export class ContextAssembler {
     if (relevantPaths.length > 0) {
       this.ctx.logger.debug?.(`ContextAssembler: Processing ${relevantPaths.length} identified paths`)
       for (const relPath of relevantPaths) {
-        context += await this.processPath(relPath, filesMap, isAuditRequest)
+        context += await this.processPath(relPath, filesList.join('\n'), isAuditRequest)
       }
     } else {
       context += await this.fallbackToVectorSearch(question)
