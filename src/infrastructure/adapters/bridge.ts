@@ -84,6 +84,10 @@ export interface NativeEngine {
   flushVectorStore(): Promise<void>
   loadFileContent(path: string): Promise<string>
   externalInfer(prompt: string, provider: string, model: string, maxTokens: number): Promise<string>
+  staticAnalysis(dirs: string[]): Promise<NapiSecurityFinding[]>
+  activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]>
+  dbConnect(url: string): Promise<string>
+  dbListTables(): Promise<string[]>
 }
 
 export function getNativeBinding(): NativeEngine | null {
@@ -360,4 +364,58 @@ export function resetLocalInterrupt(): void {
   if (nativeBinding) {
     nativeBinding.resetLocalInterrupt()
   }
+}
+
+export async function staticAnalysis(dirs: string[]): Promise<NapiSecurityFinding[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.staticAnalysis(dirs)
+  } catch (error) {
+    throw new Error(`Static analysis failed: ${error}`)
+  }
+}
+
+export async function activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.activeTesting(targetUrl)
+  } catch (error) {
+    throw new Error(`Active testing failed: ${error}`)
+  }
+}
+
+export async function loadFileContent(path: string): Promise<string> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.loadFileContent(path)
+  } catch (error) {
+    throw new Error(`Failed to load file content: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export async function dbConnect(url: string): Promise<string> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.dbConnect(url)
+  } catch (error) {
+    throw new Error(`Database connect failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export async function dbListTables(): Promise<string[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.dbListTables()
+  } catch (error) {
+    throw new Error(`Failed to list tables: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export interface NapiSecurityFinding {
+  severity: 'low' | 'medium' | 'high' | 'critical'
+  finding_type: string
+  file?: string
+  line?: number
+  description: string
+  recommendation: string
 }

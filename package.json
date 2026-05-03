@@ -84,6 +84,7 @@
     "chokidar": "^5.0.0"
   },
   "devDependencies": {
+    "@napi-rs/cli": "^3.6.2",
     "@types/better-sqlite3": "^7.6.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^25.5.2",

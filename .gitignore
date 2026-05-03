@@ -25,9 +25,7 @@ Thumbs.db
 .tmp
 *.tmp
 test-project/
-# Ensure binaries in prebuilds are tracked
-!prebuilds/**/*.node
-!prebuilds/index.js
+prebuilds/
 uneven-reports/
 
 # Test artifacts

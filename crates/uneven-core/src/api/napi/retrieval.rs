@@ -71,6 +71,25 @@ pub async fn flush_vector_store() -> Result<()> {
 
 #[napi]
 pub async fn load_file_content(path: String) -> Result<String> {
-    knowledge::file_loader::load_file_content(&path).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Load failed: {}", e)))
+    let p = std::path::Path::new(&path);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+    
+    match ext.to_lowercase().as_str() {
+        "csv" => {
+            let loader = knowledge::document_loader::DocumentLoader::new();
+            loader.load_csv(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        }
+        "xlsx" | "xls" | "ods" => {
+            let loader = knowledge::document_loader::DocumentLoader::new();
+            loader.load_excel(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        }
+        "pdf" => {
+            let loader = knowledge::document_loader::DocumentLoader::new();
+            loader.load_pdf(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        }
+        _ => {
+            knowledge::file_loader::load_file_content(&path).await
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Load failed: {}", e)))
+        }
+    }
 }
