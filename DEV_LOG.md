@@ -5974,3 +5974,10 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `feat(native): implement forensic terminal monitor for dossier interception`
 - `feat(native): integrate port scanning (brute force) with dossier authorization`
 
+
+### v1.6.1 (2026-05-04) — Core Security Optimization & CI Validation
+- **SupplyChain Auditor Fix (Rust & TS)**: Resolved massive false positive issues with scoped packages (@babel/*) and Typosquatting noise.
+- **Direct Dependency Filtering**: Standardized both TypeScript and Rust auditors to focus on direct dependencies for typosquatting, matching production expectations.
+- **CI Pipeline Victory**: Achieved full "PASSED" status in test-project with zero security findings and successful test execution.
+- **Hardware Sync**: Confirmed info command accurately reports CPU-only mode for constrained hardware.
+- **Stable Pro Baseline**: Verified that CI, Scan, and Info commands are reliable in local-offline mode.

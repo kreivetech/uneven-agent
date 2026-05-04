@@ -140,7 +140,7 @@ export class SupplyChainAuditor {
   }
 
   private checkTyposquatting(pkgName: string, findings: SecurityFinding[]): void {
-    if (pkgName.startsWith('@') || pkgName.length <= 3) return
+    if (pkgName.startsWith('@') || pkgName.length <= 3 || POPULAR_PACKAGES.includes(pkgName)) return
 
     for (const popular of POPULAR_PACKAGES) {
       if (pkgName === popular) continue
