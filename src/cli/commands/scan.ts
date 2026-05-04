@@ -8,6 +8,7 @@ import {
   countVulnsBySeverity, getVulnTitle,
 } from '../../application/index.js'
 import { findProjectRoot, Logger } from '../../infrastructure/index.js'
+import { handleCommandError } from '../errors.js'
 
 type ChalkFn = (s: string) => string
 
@@ -132,10 +133,9 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
     await logger.flush()
     process.exit(hasBlockers ? 1 : 0)
   } catch (error) {
-    spinner.fail(chalk.red('✗ Scan failed'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
+    if (spinner.isSpinning) spinner.stop()
     await logger.flush()
-    process.exit(1)
+    handleCommandError(error, 'Scan failed')
   }
 }
 

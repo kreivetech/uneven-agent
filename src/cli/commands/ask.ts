@@ -4,6 +4,7 @@ import * as path from 'path'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
+import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
 
 export async function askCommand(
@@ -73,9 +74,8 @@ export async function askCommand(
 
     blank()
   } catch (error) {
-    if (spinner.isSpinning) spinner.fail(t.rust('Ask failed'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Ask failed')
   } finally {
     guardian?.stop()
   }

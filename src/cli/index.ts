@@ -6,7 +6,7 @@ import { readFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
-import { registerErrorHandlers } from './errors.js'
+import { registerErrorHandlers, handleCommandError } from './errors.js'
 import { printHelp } from './help.js'
 import { registerCommands } from './registry/index.js'
 
@@ -62,6 +62,5 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(chalk.red(`\n  ✗ Critical error: ${err.message}`))
-  process.exit(1)
+  handleCommandError(err, 'Critical CLI failure')
 })

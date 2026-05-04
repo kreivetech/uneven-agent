@@ -7,6 +7,36 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-04 · Zero-Trust Security Hardening, Error Sanitization & CLI Polish
+
+### Contexto
+Finalização da blindagem de segurança ("Zero-Trust") do motor Uneven AI, focando na eliminação de vazamentos de informações técnicas (paths, stack traces) em toda a interface CLI. Implementação de tratamento gracioso para interrupções do usuário e polimento de consistência na UI.
+
+### O que foi feito
+
+**1. Zero-Trust Error Governance**
+- **Centralização de Erros**: Migração de todos os comandos CLI (`analyze`, `chat`, `explain`, `watch`, `scan`, `docs`, `init`, `diff`) para o framework `handleCommandError`.
+- **Mascaramento de Dados**: Erros técnicos agora são ocultados por trás de códigos `UE-XXXXXXXX` padronizados, preservando a privacidade do ambiente de execução.
+- **Sanitização de Logs**: Integração do `sanitizeEngineError` em loops de eventos assíncronos e notificações do watcher.
+
+**2. Graceful Interruption (Ctrl+C)**
+- **Handing de SIGINT**: Atualização do `errors.ts` para identificar erros de interrupção ("Aborted", "interrupted") e encerrar o processo de forma silenciosa e elegante, eliminando boxes de "Unexpected error" em cancelamentos de usuário.
+- **Refinamento de UX**: Adição de mensagens sutis de cancelamento e garantia de limpeza do buffer de terminal no encerramento.
+
+**3. UI Polish & Consistency**
+- **Rebranding de Provedor**: Renomeação de "OpenAI" para "GPT" no comando `init` e nos rótulos de tema (`theme.ts`) para alinhar com os outros provedores (Gemini, Claude) e facilitar o reconhecimento do usuário.
+
+**4. Build & Sincronização**
+- **Build Completo**: Execução do pipeline total (`tsc` + `cargo build`) para garantir que o binário nativo em Rust e o wrapper TypeScript estejam 100% sincronizados com as novas políticas de segurança.
+
+### Commits
+- `fix(errors): implement graceful Ctrl+C handling and centralized sanitization`
+- `fix(cli): standardize error handling across all commands (chat, analyze, explain, watch)`
+- `style(ui): rename OpenAI to GPT for consistency in init and theme`
+- `build: full project synchronization (TS + Rust)`
+
+---
+
 ## Sessão — 2026-05-04 · Modular BI Dashboard, FixEngine Synchronization & Interactive Auto-fix (v1.6.0)
 
 ### Contexto

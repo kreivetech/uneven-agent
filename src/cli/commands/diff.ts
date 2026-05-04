@@ -6,98 +6,105 @@ import * as path from 'path'
 import { SessionManager } from '../../domain/entities/session/index.js'
 import { SnapshotManager } from '../../domain/entities/snapshot.js'
 import type { PendingDiff } from '../../domain/entities/session/index.js'
+import { handleCommandError } from '../errors.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export async function diffCommand(options: {
   apply?: string
   reject?: string
   clear?: boolean
 }): Promise<void> {
-  const session = new SessionManager()
+  try {
+    const session = new SessionManager()
 
-  if (options.apply) {
-    const diff = findDiff(session.getPendingDiffs(), options.apply)
-    if (!diff) {
-      console.log(chalk.red(`✗ No pending diff matching "${options.apply}"`))
-      process.exit(1)
-    }
-
-    const spinner = ora(`Applying diff ${diff.id.slice(0, 8)}...`).start()
-    try {
-      await applyDiff(diff, session)
-      spinner.succeed(chalk.green(`✓ Applied diff ${diff.id.slice(0, 8)} → ${diff.file}`))
-    } catch (err) {
-      spinner.fail(chalk.red(`✗ ${err instanceof Error ? err.message : String(err)}`))
-      process.exit(1)
-    }
-    return
-  }
-
-  if (options.reject) {
-    const diff = findDiff(session.getPendingDiffs(), options.reject)
-    if (!diff) {
-      console.log(chalk.red(`✗ No pending diff matching "${options.reject}"`))
-      process.exit(1)
-    }
-    session.resolveDiff(diff.id, 'rejected')
-    console.log(chalk.yellow(`✗ Rejected diff ${diff.id.slice(0, 8)} (${diff.file}:${diff.errorLine})`))
-    return
-  }
-
-  if (options.clear) {
-    session.clearResolvedDiffs()
-    console.log(chalk.dim('Resolved diffs cleared.'))
-    return
-  }
-
-  const diffs = session.getPendingDiffs()
-
-  if (diffs.length === 0) {
-    console.log('')
-    console.log(chalk.yellow('No pending diffs.'))
-    console.log(chalk.dim('  Pending diffs appear when Uneven runs with autoFix: false'))
-    console.log(chalk.dim('  and detects an error it can fix.'))
-    console.log('')
-    return
-  }
-
-  const pending  = diffs.filter(d => d.status === 'pending')
-  const resolved = diffs.filter(d => d.status !== 'pending')
-
-  console.log('')
-  console.log(chalk.bold(`Pending diffs (${pending.length} pending, ${resolved.length} resolved)`))
-  console.log(chalk.dim('─'.repeat(70)))
-
-  for (const diff of diffs) {
-    const id     = chalk.cyan(diff.id.slice(0, 8))
-    const date   = new Date(diff.createdAt).toLocaleString()
-    const status = statusLabel(diff.status)
-    const pct    = (diff.confidence * 100).toFixed(0)
-
-    console.log(`  ${id}  ${status}  ${chalk.dim(date)}`)
-    console.log(`    ${chalk.dim('File:')}   ${diff.file}:${diff.errorLine}`)
-    console.log(`    ${chalk.dim('Error:')}  ${diff.errorCode} — ${diff.errorMessage.slice(0, 80)}`)
-    console.log(`    ${chalk.dim('Fix:')}    ${diff.suggestedFix.slice(0, 80)}`)
-    console.log(`    ${chalk.dim('Conf:')}   ${pct}%`)
-
-    if (diff.afterCode) {
-      const lines = diff.afterCode.split('\n').slice(0, 5)
-      console.log(chalk.dim('    Proposed:'))
-      for (const line of lines) {
-        console.log(chalk.hex('#e8edf5')(`      ${line}`))
+    if (options.apply) {
+      const diff = findDiff(session.getPendingDiffs(), options.apply)
+      if (!diff) {
+        console.log(chalk.red(`✗ No pending diff matching "${options.apply}"`))
+        process.exit(1)
       }
-      if (diff.afterCode.split('\n').length > 5) {
-        console.log(chalk.dim('      ...'))
+
+      const spinner = ora(`Applying diff ${diff.id.slice(0, 8)}...`).start()
+      try {
+        await applyDiff(diff, session)
+        spinner.succeed(chalk.green(`✓ Applied diff ${diff.id.slice(0, 8)} → ${diff.file}`))
+      } catch (err) {
+        if (spinner.isSpinning) spinner.stop()
+        handleCommandError(err, 'Failed to apply diff')
       }
+      return
+    }
+
+    if (options.reject) {
+      const diff = findDiff(session.getPendingDiffs(), options.reject)
+      if (!diff) {
+        console.log(chalk.red(`✗ No pending diff matching "${options.reject}"`))
+        process.exit(1)
+      }
+      session.resolveDiff(diff.id, 'rejected')
+      console.log(chalk.yellow(`✗ Rejected diff ${diff.id.slice(0, 8)} (${diff.file}:${diff.errorLine})`))
+      return
+    }
+
+    if (options.clear) {
+      session.clearResolvedDiffs()
+      console.log(chalk.dim('Resolved diffs cleared.'))
+      return
+    }
+
+    const diffs = session.getPendingDiffs()
+
+    if (diffs.length === 0) {
+      console.log('')
+      console.log(chalk.yellow('No pending diffs.'))
+      console.log(chalk.dim('  Pending diffs appear when Uneven runs with autoFix: false'))
+      console.log(chalk.dim('  and detects an error it can fix.'))
+      console.log('')
+      return
+    }
+
+    const pending  = diffs.filter(d => d.status === 'pending')
+    const resolved = diffs.filter(d => d.status !== 'pending')
+
+    console.log('')
+    console.log(chalk.bold(`Pending diffs (${pending.length} pending, ${resolved.length} resolved)`))
+    console.log(chalk.dim('─'.repeat(70)))
+
+    for (const diff of diffs) {
+      const id     = chalk.cyan(diff.id.slice(0, 8))
+      const date   = new Date(diff.createdAt).toLocaleString()
+      const status = statusLabel(diff.status)
+      const pct    = (diff.confidence * 100).toFixed(0)
+      const sanitizedMsg = sanitizeEngineError(diff.errorMessage)
+
+      console.log(`  ${id}  ${status}  ${chalk.dim(date)}`)
+      console.log(`    ${chalk.dim('File:')}   ${diff.file}:${diff.errorLine}`)
+      console.log(`    ${chalk.dim('Error:')}  ${diff.errorCode} — ${sanitizedMsg.slice(0, 80)}`)
+      console.log(`    ${chalk.dim('Fix:')}    ${diff.suggestedFix.slice(0, 80)}`)
+      console.log(`    ${chalk.dim('Conf:')}   ${pct}%`)
+
+      if (diff.afterCode) {
+        const lines = diff.afterCode.split('\n').slice(0, 5)
+        console.log(chalk.dim('    Proposed:'))
+        for (const line of lines) {
+          console.log(chalk.hex('#e8edf5')(`      ${line}`))
+        }
+        if (diff.afterCode.split('\n').length > 5) {
+          console.log(chalk.dim('      ...'))
+        }
+      }
+      console.log('')
+    }
+
+    if (pending.length > 0) {
+      console.log(chalk.dim('Apply:  uneven-ai diff --apply <id>'))
+      console.log(chalk.dim('Reject: uneven-ai diff --reject <id>'))
+      console.log(chalk.dim('Clear:  uneven-ai diff --clear'))
     }
     console.log('')
+  } catch (error) {
+    handleCommandError(error, 'Diff command failed')
   }
-
-  if (pending.length > 0) {
-    console.log(chalk.dim('Apply:  uneven-ai diff --apply <id>'))
-    console.log(chalk.dim('Reject: uneven-ai diff --reject <id>'))
-    console.log(chalk.dim('Clear:  uneven-ai diff --clear'))
-  }
-  console.log('')
 }
 
 export function findDiff(diffs: PendingDiff[], idPrefix: string): PendingDiff | undefined {

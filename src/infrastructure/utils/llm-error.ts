@@ -1,28 +1,39 @@
-export function sanitizeLlmError(error: unknown): string {
+/**
+ * sanitizeEngineError — Sanitizes internal errors to hide sensitive details 
+ * while preserving UE-XXXXXXXX error codes for professional reporting.
+ */
+export function sanitizeEngineError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
 
+  // 1. Extract UE-Code if present (e.g. [UE-05000001])
+  const codeMatch = raw.match(/\[UE-[0-9]{8}\]/)
+  const code = codeMatch ? codeMatch[0] : '[UE-01999999]'
+
+  // 2. Hide absolute paths in the raw message even in debug mode if possible
+  // (but here we focus on the user-facing message)
+
+  // 3. Specialized user-friendly messages for common failures
   if (/model.*not found|cannot open.*models|no such file/i.test(raw))
-    return 'Local model not found. Run `uneven init` to download it.'
+    return `${code} Local model not found. Run \`uneven init\` to download it.`
 
   if (/tokenizer not found/i.test(raw))
-    return 'Model tokenizer missing. Run `uneven init` to reinstall.'
-
-  if (/model not loaded/i.test(raw))
-    return 'Local model is not loaded. Run `uneven init` to set up.'
+    return `${code} Model tokenizer missing. Run \`uneven init\` to reinstall.`
 
   if (/out of memory|insufficient memory|oom/i.test(raw))
-    return 'Not enough memory for local inference. Try a smaller model.'
+    return `${code} Not enough memory for local inference. Try a smaller model.`
 
   if (/timed out|timeout/i.test(raw))
-    return 'Inference timed out. The model may be too slow for your hardware.'
+    return `${code} Operation timed out. The hardware may be under too much load.`
 
   if (/interrupted/i.test(raw))
-    return 'Inference was interrupted.'
+    return `${code} Operation was interrupted.`
+  
+  if (/permission denied|eacces/i.test(raw))
+    return `${code} Permission denied. Check your file system permissions.`
 
-  if (/context window.*too small|unavailable/i.test(raw))
-    return raw
+  // 4. Return the code with a generic message for other errors to avoid leaking paths/details
+  if (process.env.UNEVEN_DEBUG === '1') return raw
 
-  if (process.env.UNEVEN_DEBUG) return raw
-
-  return 'Local inference failed. Set UNEVEN_DEBUG=1 for technical details.'
+  // Default fallback that masks technical details
+  return `${code} Internal engine error. See .uneven/log.md for details.`
 }

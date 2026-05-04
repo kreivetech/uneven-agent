@@ -4,6 +4,8 @@ import {
 } from '../../../../infrastructure/adapters/bridge.js'
 import { ExternalProviders } from '../../../../infrastructure/adapters/providers/index.js'
 import { detectTemplate, applyTemplate, stripThinkingTokens } from './chat-template.js'
+import { ProtocolLoader } from '../../../../infrastructure/utils/protocol-loader.js'
+import { ROUTER_SYSTEM } from './prompts.js'
 import type { EngineCtx } from '../context.js'
 import type { ChatTurn } from './chat-template.js'
 
@@ -33,11 +35,17 @@ export class EngineBrain {
         ),
       ])
 
+    // Load implicit protocols (UNEVEN_*.md) to ensure the AI always follows project laws.
+    // We skip this for routing calls to save tokens and avoid confusing the router.
+    const isRouter = system === ROUTER_SYSTEM
+    const protocols = isRouter ? '' : await ProtocolLoader.loadAll(this.ctx.projectRoot)
+    const effectiveSystem = (system || '') + protocols
+
     if (provider === 'local') {
       const threads = brainConfig?.local?.threads ?? 4
       const template = detectTemplate(model)
-      const prompt = system
-        ? applyTemplate(template, system, history, user)
+      const prompt = effectiveSystem
+        ? applyTemplate(template, effectiveSystem, history, user)
         : user
 
       const isDeepSeek = model.toLowerCase().startsWith('deepseek')
@@ -55,7 +63,7 @@ export class EngineBrain {
     } else {
       const extProviders = new ExternalProviders(this.ctx.logger)
       const apiKey = brainConfig?.apiKey
-      const result = await withTimeout(extProviders.infer(user, provider as any, model, maxTokens, onToken, apiKey, system, history))
+      const result = await withTimeout(extProviders.infer(user, provider as any, model, maxTokens, onToken, apiKey, effectiveSystem, history))
       return result.content
     }
   }

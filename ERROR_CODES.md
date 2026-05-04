@@ -28,6 +28,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-01000004` | `bridge.ts` | Native bridge loading failed. | Failed to load the `.node` binary or resolve native symbols. |
 | `UE-01000005` | `gate.ts` | Pro license required. | Attempted to use a Pro feature on a free-tier license. |
 | `UE-01000006` | `gate.ts` | Team license required. | Attempted to use a Team feature without the required license tier. |
+| `UE-01000007` | `process-lock.ts` | Uneven is already running. | Another Uneven process holds the file lock for this project. |
 | `UE-01999999` | `error.rs` | An unknown internal error occurred. | Catch-all for `UnevenError::Unknown`. |
 
 ### [02] Config & Security

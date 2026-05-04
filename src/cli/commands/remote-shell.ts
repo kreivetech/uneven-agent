@@ -1,6 +1,7 @@
 import chalk from 'chalk'
 import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import { startRemoteShellServer }      from '../../application/remote-shell/server.js'
+import { handleCommandError } from '../errors.js'
 
 const A = (s: string) => chalk.hex('#a8c8ff')(s)
 const D = (s: string) => chalk.hex('#6b7a96')(s)
@@ -65,7 +66,6 @@ export async function remoteShellCommand(): Promise<void> {
     await new Promise(() => {})
 
   } catch (error) {
-    console.error(chalk.red(`\n  ✗ ${error instanceof Error ? error.message : String(error)}\n`))
-    process.exit(1)
+    handleCommandError(error, 'Remote shell server failed')
   }
 }

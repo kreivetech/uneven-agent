@@ -10,6 +10,7 @@ import {
   HARD_SKIP_BYTES,
   type IndexPlan,
 } from '../../domain/index.js'
+import { handleCommandError } from '../errors.js'
 
 export interface IndexOptions {
   dir?:         string
@@ -115,8 +116,7 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
       }
       console.log(chalk.dim('  Your project is ready for querying\n'))
     } catch (error) {
-      console.error(chalk.red(`\n  ✗ Indexing failed: ${error instanceof Error ? error.message : String(error)}`))
-      throw error
+      handleCommandError(error, 'Indexing failed')
     }
   } finally {
     releaseLock()

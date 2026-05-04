@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import chalk from 'chalk'
 import { findProjectRoot } from '../../infrastructure/index.js'
+import { handleCommandError } from '../errors.js'
 
 export async function logCommand(): Promise<void> {
   const root = await findProjectRoot()
@@ -22,7 +23,6 @@ export async function logCommand(): Promise<void> {
     })
     process.stdout.write('\n')
   } catch (error) {
-    console.error(chalk.red(`  Failed to read log: ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Failed to read log')
   }
 }

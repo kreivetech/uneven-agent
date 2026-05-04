@@ -4,6 +4,7 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, brainLabel, GitManager, Logger } from '../../infrastructure/index.js'
+import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
 
 export const MAX_DIFF_CHARS = 12_000
@@ -113,9 +114,8 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
       diffLabel = 'working tree vs HEAD'
     }
   } catch (error) {
-    spinner.fail(chalk.red('✗ Failed to read diff'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Review failed (diff)')
   }
 
   if (!diff.trim()) {
@@ -142,8 +142,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   try {
     await uneven.init()
   } catch (error) {
-    console.error(chalk.red(`  ✗ Failed to initialize LLM: ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Review failed (init)')
   }
 
   blank()
@@ -168,8 +167,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   } catch (error) {
     process.stdout.write('\n')
     console.log(t.dim('  └─ Error'))
-    console.error(t.rust(`  ✗ ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Review failed (inference)')
   }
 
   process.stdout.write('\n')

@@ -5,45 +5,49 @@ import ora from 'ora'
 import { findProjectRoot } from '../../infrastructure/index.js'
 import { SessionManager } from '../../domain/index.js'
 import { IncrementalIndex } from '../../application/index.js'
+import { handleCommandError } from '../errors.js'
 
 export async function resetCommand(): Promise<void> {
-  const spinner = ora('Resetting Uneven...').start()
-
   try {
-    const root = await findProjectRoot()
-    const timroDir = path.join(root, '.uneven')
-
-    const session = new SessionManager(root)
-    session.emergencyReleaseLock()
-
-    new IncrementalIndex(root).clear()
+    const spinner = ora('Resetting Uneven...').start()
 
     try {
-      await fs.rm(path.join(timroDir, 'cache'), { recursive: true, force: true })
-      spinner.text = 'Cleared embeddings cache'
-    } catch {
-      // ignore
+      const root = await findProjectRoot()
+      const timroDir = path.join(root, '.uneven')
+
+      const session = new SessionManager(root)
+      session.emergencyReleaseLock()
+
+      new IncrementalIndex(root).clear()
+
+      try {
+        await fs.rm(path.join(timroDir, 'cache'), { recursive: true, force: true })
+        spinner.text = 'Cleared embeddings cache'
+      } catch {
+        // ignore
+      }
+
+      try {
+        await fs.rm(path.join(timroDir, 'vectors.json'), { force: true })
+        spinner.text = 'Cleared vector store'
+      } catch {
+        // ignore
+      }
+
+      session.destroy()
+
+      const logPath = path.join(timroDir, 'log.md')
+      const header = `# Uneven Log — ${new Date().toISOString().split('T')[0]}\n\n`
+      await fs.writeFile(logPath, header)
+      spinner.text = 'Reset log file'
+
+      spinner.succeed(chalk.green('✓ Uneven reset successfully'))
+      console.log(chalk.dim('\nNext step: uneven-ai index\n'))
+    } catch (error) {
+      if (spinner.isSpinning) spinner.stop()
+      handleCommandError(error, 'Reset failed')
     }
-
-    try {
-      await fs.rm(path.join(timroDir, 'vectors.json'), { force: true })
-      spinner.text = 'Cleared vector store'
-    } catch {
-      // ignore
-    }
-
-    session.destroy()
-
-    const logPath = path.join(timroDir, 'log.md')
-    const header = `# Uneven Log — ${new Date().toISOString().split('T')[0]}\n\n`
-    await fs.writeFile(logPath, header)
-    spinner.text = 'Reset log file'
-
-    spinner.succeed(chalk.green('✓ Uneven reset successfully'))
-    console.log(chalk.dim('\nNext step: uneven-ai index\n'))
   } catch (error) {
-    spinner.fail(chalk.red('✗ Reset failed'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Reset command failed')
   }
 }

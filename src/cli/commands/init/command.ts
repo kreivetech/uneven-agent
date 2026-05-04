@@ -13,171 +13,176 @@ import { defaultModelFor, makeConfig } from './config-builder.js'
 import { downloadFile, swapToCudaBinary, fileExists } from './downloader.js'
 import { promptLocalModel } from './model-selector.js'
 import type { LocalModelEntry } from './types.js'
+import { handleCommandError } from '../../errors.js'
 
 export async function initCommand(): Promise<void> {
-  const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
-    .then(s => (JSON.parse(s) as { version: string }).version)
-    .catch(() => '')
-
-  box.header(version ? `v${version}` : '')
-
-  const diagnosticDir = path.join(process.cwd(), '.uneven')
-  const diagnosticLogger = new Logger(path.join(diagnosticDir, 'logs', 'init.md'))
-  const detector = new HardwareDetector(diagnosticLogger)
-  const hardware = await detector.detectSystem()
-
-  const recommendedThreads = Math.max(2, Math.min(hardware.cpuCores, 8))
-  const recommendedGpuLayers = hardware.gpu.detected ? hardware.gpu.recommendation.gpuLayers : 0
-
-  if (hardware.isWeakSystem) {
-    warn('Low hardware detected!')
-    info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB`)
-    hint(hardware.recommendation)
-    blank()
-  } else {
-    ok('Hardware diagnostic: System meets recommended standards.')
-    info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB | GPU: ${hardware.gpu.detected ? hardware.gpu.name : 'None detected'}`)
-    blank()
-  }
-
-  if (hardware.gpu.detected && version) await swapToCudaBinary(version)
-
-  console.log(t.crystal('  Welcome! Let\'s set up Uneven for your project.'))
-  console.log(t.dim('  This will only take a moment.'))
-  console.log()
-
-  const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
-  await Promise.all([
-    fs.mkdir('.uneven/cache',   { recursive: true }),
-    fs.mkdir('.uneven/models',  { recursive: true }),
-    fs.mkdir('.uneven/logs',    { recursive: true }),
-    fs.mkdir('uneven-reports',  { recursive: true }),
-  ])
-  spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
-
-  section('Which brain should power Uneven?')
-  type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
-  const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
-    { key: '1', id: 'local',  label: 'Snatchy', note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
-    { key: '2', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
-    { key: '3', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cheapest cloud:')} Google AI — API Key required` },
-    { key: '4', id: 'openai', label: 'OpenAI',  note: 'Paid cloud — requires API Key' },
-    { key: '5', id: 'claude', label: 'Claude',  note: 'Premium cloud — requires API Key' },
-  ]
-  providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
-  blank()
-
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  let choice: string
   try {
-    choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
-  } finally {
-    rl.close()
-  }
+    const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
+      .then(s => (JSON.parse(s) as { version: string }).version)
+      .catch(() => '')
 
-  const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
-  const provider = providerMap[choice] ?? 'local'
-  if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Snatchy (Local & Offline)`)
+    box.header(version ? `v${version}` : '')
 
-  blank()
-  ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
+    const diagnosticDir = path.join(process.cwd(), '.uneven')
+    const diagnosticLogger = new Logger(path.join(diagnosticDir, 'logs', 'init.md'))
+    const detector = new HardwareDetector(diagnosticLogger)
+    const hardware = await detector.detectSystem()
 
-  let selectedLocalModel: LocalModelEntry | undefined
-  if (provider === 'local') {
-    blank()
-    section('Choose your local model')
-    selectedLocalModel = await promptLocalModel()
-    blank()
-    ok(`Model set to ${t.bright(selectedLocalModel.label)}`)
-  }
+    const recommendedThreads = Math.max(2, Math.min(hardware.cpuCores, 8))
+    const recommendedGpuLayers = hardware.gpu.detected ? hardware.gpu.recommendation.gpuLayers : 0
 
-  const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
-
-  if (!(await fileExists(newConfigPath))) {
-    await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers, selectedLocalModel?.id))
-    ok('uneven.config.ts created')
-  } else {
-    info('uneven.config.ts already exists — skipping creation')
-  }
-
-  await saveConfig({
-    brain: {
-      provider,
-      model: defaultModelFor(provider, selectedLocalModel?.id),
-      temperature: 0.3,
-      maxTokens: 2048,
-      local: { threads: recommendedThreads, gpuLayers: recommendedGpuLayers, unloadTimeout: 10 },
-    },
-    knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
-    watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
-    log: { path: './.uneven/logs/main.md' },
-  })
-  ok('Runtime config saved to .uneven/config.json')
-
-  const gitignorePath = path.join(process.cwd(), '.gitignore')
-  try {
-    const existing = await fs.readFile(gitignorePath, 'utf-8')
-    const needsBlock = !existing.includes('.uneven')
-    const needsReports = !existing.includes('uneven-reports')
-    if (needsBlock) await fs.appendFile(gitignorePath, '\n# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
-    else if (needsReports) await fs.appendFile(gitignorePath, 'uneven-reports/\n')
-  } catch {
-    await fs.writeFile(gitignorePath, '# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
-  }
-  ok('.gitignore updated')
-
-  section('Embedding model  (all-MiniLM-L6-v2, 384-dim)')
-  info('Used for semantic search across your codebase — always required.')
-  blank()
-  for (const f of EMBEDDING_FILES) {
-    if (await fileExists(f.dest)) {
-      info(`${path.basename(f.dest)} already present — skipping`)
-      continue
+    if (hardware.isWeakSystem) {
+      warn('Low hardware detected!')
+      info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB`)
+      hint(hardware.recommendation)
+      blank()
+    } else {
+      ok('Hardware diagnostic: System meets recommended standards.')
+      info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB | GPU: ${hardware.gpu.detected ? hardware.gpu.name : 'None detected'}`)
+      blank()
     }
-    await downloadFile(f.url, f.dest, path.basename(f.dest), version)
-  }
 
-  if (provider === 'local' && selectedLocalModel) {
-    section(`Snatchy Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
-    info('Runs 100% on your machine, totally offline.')
+    if (hardware.gpu.detected && version) await swapToCudaBinary(version)
+
+    console.log(t.crystal('  Welcome! Let\'s set up Uneven for your project.'))
+    console.log(t.dim('  This will only take a moment.'))
+    console.log()
+
+    const spinner = ora({ text: t.dim('Preparing workspace...'), color: 'blue' }).start()
+    await Promise.all([
+      fs.mkdir('.uneven/cache',   { recursive: true }),
+      fs.mkdir('.uneven/models',  { recursive: true }),
+      fs.mkdir('.uneven/logs',    { recursive: true }),
+      fs.mkdir('uneven-reports',  { recursive: true }),
+    ])
+    spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
+
+    section('Which brain should power Uneven?')
+    type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
+    const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
+      { key: '1', id: 'local',  label: 'Snatchy', note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
+      { key: '2', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
+      { key: '3', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cheapest cloud:')} Google AI — API Key required` },
+      { key: '4', id: 'openai', label: 'GPT',    note: 'Paid cloud — requires API Key' },
+      { key: '5', id: 'claude', label: 'Claude',  note: 'Premium cloud — requires API Key' },
+    ]
+    providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
     blank()
-    for (const f of selectedLocalModel.files) {
+
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+    let choice: string
+    try {
+      choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
+    } finally {
+      rl.close()
+    }
+
+    const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
+    const provider = providerMap[choice] ?? 'local'
+    if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Snatchy (Local & Offline)`)
+
+    blank()
+    ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
+
+    let selectedLocalModel: LocalModelEntry | undefined
+    if (provider === 'local') {
+      blank()
+      section('Choose your local model')
+      selectedLocalModel = await promptLocalModel()
+      blank()
+      ok(`Model set to ${t.bright(selectedLocalModel.label)}`)
+    }
+
+    const newConfigPath = path.join(process.cwd(), 'uneven.config.ts')
+
+    if (!(await fileExists(newConfigPath))) {
+      await fs.writeFile(newConfigPath, makeConfig(provider, recommendedThreads, recommendedGpuLayers, selectedLocalModel?.id))
+      ok('uneven.config.ts created')
+    } else {
+      info('uneven.config.ts already exists — skipping creation')
+    }
+
+    await saveConfig({
+      brain: {
+        provider,
+        model: defaultModelFor(provider, selectedLocalModel?.id),
+        temperature: 0.3,
+        maxTokens: 2048,
+        local: { threads: recommendedThreads, gpuLayers: recommendedGpuLayers, unloadTimeout: 10 },
+      },
+      knowledge: { dirs: ['./src'], files: ['./README.md'], urls: [] },
+      watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
+      log: { path: './.uneven/logs/main.md' },
+    })
+    ok('Runtime config saved to .uneven/config.json')
+
+    const gitignorePath = path.join(process.cwd(), '.gitignore')
+    try {
+      const existing = await fs.readFile(gitignorePath, 'utf-8')
+      const needsBlock = !existing.includes('.uneven')
+      const needsReports = !existing.includes('uneven-reports')
+      if (needsBlock) await fs.appendFile(gitignorePath, '\n# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
+      else if (needsReports) await fs.appendFile(gitignorePath, 'uneven-reports/\n')
+    } catch {
+      await fs.writeFile(gitignorePath, '# Uneven\n.uneven/\nmodels/\nuneven-reports/\n')
+    }
+    ok('.gitignore updated')
+
+    section('Embedding model  (all-MiniLM-L6-v2, 384-dim)')
+    info('Used for semantic search across your codebase — always required.')
+    blank()
+    for (const f of EMBEDDING_FILES) {
       if (await fileExists(f.dest)) {
         info(`${path.basename(f.dest)} already present — skipping`)
         continue
       }
-      try {
-        await downloadFile(f.url, f.dest, path.basename(f.dest), version)
-      } catch {
-        blank()
-        warn(`Could not download ${path.basename(f.dest)} automatically.`)
-        hint('If the model requires a HuggingFace token, set HF_TOKEN env var.')
-        blank()
+      await downloadFile(f.url, f.dest, path.basename(f.dest), version)
+    }
+
+    if (provider === 'local' && selectedLocalModel) {
+      section(`Snatchy Local Engine  (${selectedLocalModel.label} — ${selectedLocalModel.storage})`)
+      info('Runs 100% on your machine, totally offline.')
+      blank()
+      for (const f of selectedLocalModel.files) {
+        if (await fileExists(f.dest)) {
+          info(`${path.basename(f.dest)} already present — skipping`)
+          continue
+        }
+        try {
+          await downloadFile(f.url, f.dest, path.basename(f.dest), version)
+        } catch {
+          blank()
+          warn(`Could not download ${path.basename(f.dest)} automatically.`)
+          hint('If the model requires a HuggingFace token, set HF_TOKEN env var.')
+          blank()
+        }
       }
     }
-  }
 
-  if (provider !== 'local') {
-    section('One more thing — provider setup')
-    const instructions: Record<string, Array<[string, string]>> = {
-      ollama: [['Install Ollama', 'https://ollama.com'], ['Pull a model', 'ollama pull llama3.2'], ['Start server', 'ollama serve']],
-      claude: [['Set your API key', 'export ANTHROPIC_API_KEY=sk-ant-...']],
-      openai: [['Set your API key', 'export OPENAI_API_KEY=sk-...']],
-      gemini: [['Set your API key', 'export GOOGLE_API_KEY=AI...']],
+    if (provider !== 'local') {
+      section('One more thing — provider setup')
+      const instructions: Record<string, Array<[string, string]>> = {
+        ollama: [['Install Ollama', 'https://ollama.com'], ['Pull a model', 'ollama pull llama3.2'], ['Start server', 'ollama serve']],
+        claude: [['Set your API key', 'export ANTHROPIC_API_KEY=sk-ant-...']],
+        openai: [['Set your API key', 'export OPENAI_API_KEY=sk-...']],
+        gemini: [['Set your API key', 'export GOOGLE_API_KEY=AI...']],
+      }
+      for (const [label, cmd] of instructions[provider] ?? []) console.log(`  ${t.dim(label.padEnd(20))}  ${t.accent(cmd)}`)
+      blank()
+      info('Manage your Pro license:  uneven-ai license activate <key>')
     }
-    for (const [label, cmd] of instructions[provider] ?? []) console.log(`  ${t.dim(label.padEnd(20))}  ${t.accent(cmd)}`)
-    blank()
-    info('Manage your Pro license:  uneven-ai license activate <key>')
-  }
 
-  blank()
-  console.log(t.dim(`  ${'─'.repeat(52)}`))
-  blank()
-  console.log(t.bright('  ◈  You\'re all set! Here\'s what to do next:'))
-  blank()
-  cmdLine('uneven-ai index',        '— index your codebase for semantic search')
-  cmdLine('uneven-ai ask "hello"',  '— test the brain')
-  cmdLine('uneven-ai start',        '— launch the full autonomous agent')
-  cmdLine('uneven-ai pentest',      '— run a security analysis')
-  blank()
+    blank()
+    console.log(t.dim(`  ${'─'.repeat(52)}`))
+    blank()
+    console.log(t.bright('  ◈  You\'re all set! Here\'s what to do next:'))
+    blank()
+    cmdLine('uneven-ai index',        '— index your codebase for semantic search')
+    cmdLine('uneven-ai ask "hello"',  '— test the brain')
+    cmdLine('uneven-ai start',        '— launch the full autonomous agent')
+    cmdLine('uneven-ai pentest',      '— run a security analysis')
+    blank()
+  } catch (error) {
+    handleCommandError(error, 'Initialization failed')
+  }
 }

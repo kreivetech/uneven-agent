@@ -8,6 +8,7 @@ import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classif
 import { classify, type BrainTurn }                from '../shell/brain-classifier.js'
 
 import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/utils/config-loader.js'
+import { handleCommandError } from '../errors.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
@@ -270,72 +271,76 @@ function printWelcome(brain: string): void {
 }
 
 export async function shellCommand(): Promise<void> {
-  const root = await findProjectRoot()
-  const config = await loadConfig(undefined, root)
-  const activeBrain = brainLabel(config.brain.provider, config.brain.model)
+  try {
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, root)
+    const activeBrain = brainLabel(config.brain.provider, config.brain.model)
 
-  // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
-  // Individual subcommands manage their own SIGINT while they are running.
-  // Save existing listeners so we can restore them on exit.
-  const prevSigintListeners = process.rawListeners('SIGINT').slice() as ((...a: any[]) => void)[]
-  process.removeAllListeners('SIGINT')
-  const shellSigint = () => { console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n')) }
-  process.on('SIGINT', shellSigint)
+    // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
+    // Individual subcommands manage their own SIGINT while they are running.
+    // Save existing listeners so we can restore them on exit.
+    const prevSigintListeners = process.rawListeners('SIGINT').slice() as ((...a: any[]) => void)[]
+    process.removeAllListeners('SIGINT')
+    const shellSigint = () => { console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n')) }
+    process.on('SIGINT', shellSigint)
 
-  printWelcome(activeBrain)
+    printWelcome(activeBrain)
 
-  // Short rolling history sent to the brain for context (last 3 exchanges = 6 turns).
-  const history: BrainTurn[] = []
-  const MAX_HISTORY = 6
+    // Short rolling history sent to the brain for context (last 3 exchanges = 6 turns).
+    const history: BrainTurn[] = []
+    const MAX_HISTORY = 6
 
-  for (;;) {
-    // Fresh readline each iteration so stdin is free for child processes between prompts.
-    const rl = createInterface({ input: process.stdin, output: process.stdout })
-    let input: string
+    for (;;) {
+      // Fresh readline each iteration so stdin is free for child processes between prompts.
+      const rl = createInterface({ input: process.stdin, output: process.stdout })
+      let input: string
 
-    try {
-      input = await rl.question(PROMPT)
-    } catch {
-      // EOF (Ctrl+D) — exit cleanly
-      console.log(D('\n  Goodbye!\n'))
-      process.removeListener('SIGINT', shellSigint)
-      for (const fn of prevSigintListeners) process.on('SIGINT', fn)
-      break
-    } finally {
-      rl.close()
-    }
+      try {
+        input = await rl.question(PROMPT)
+      } catch {
+        // EOF (Ctrl+D) — exit cleanly
+        console.log(D('\n  Goodbye!\n'))
+        process.removeListener('SIGINT', shellSigint)
+        for (const fn of prevSigintListeners) process.on('SIGINT', fn)
+        break
+      } finally {
+        rl.close()
+      }
 
-    input = input.trim()
-    if (!input) continue
+      input = input.trim()
+      if (!input) continue
 
-    const { intent, message } = await classify(input, history)
+      const { intent, message } = await classify(input, history)
 
-    // Update history before execution so the brain has context for the next turn.
-    history.push({ role: 'user', content: input })
-    if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
+      // Update history before execution so the brain has context for the next turn.
+      history.push({ role: 'user', content: input })
+      if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
 
-    if (intent.action === 'exit') {
-      console.log(D('\n  Goodbye!\n'))
-      process.removeListener('SIGINT', shellSigint)
-      for (const fn of prevSigintListeners) process.on('SIGINT', fn)
-      break
-    }
+      if (intent.action === 'exit') {
+        console.log(D('\n  Goodbye!\n'))
+        process.removeListener('SIGINT', shellSigint)
+        for (const fn of prevSigintListeners) process.on('SIGINT', fn)
+        break
+      }
 
-    // Print brain's conversational reply when available; skip if it's just a hint repeat.
-    if (message) {
-      console.log('')
-      console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
-    }
-
-    const code = await execute(intent, shellSigint)
-
-    if (code === 0) {
-      const hint = HINTS[intent.action]
-      if (hint) {
+      // Print brain's conversational reply when available; skip if it's just a hint repeat.
+      if (message) {
         console.log('')
-        console.log(G('  ◈ ') + D(hint))
-        console.log('')
+        console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
+      }
+
+      const code = await execute(intent, shellSigint)
+
+      if (code === 0) {
+        const hint = HINTS[intent.action]
+        if (hint) {
+          console.log('')
+          console.log(G('  ◈ ') + D(hint))
+          console.log('')
+        }
       }
     }
+  } catch (error) {
+    handleCommandError(error, 'Shell failed')
   }
 }

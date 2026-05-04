@@ -2,24 +2,30 @@ import ora from 'ora'
 import { license } from '../../infrastructure/index.js'
 const { LicenseManager } = license
 import { t, box, section, ok, fail, info, hint, blank } from '../theme.js'
+import { handleCommandError } from '../errors.js'
 
 export async function licenseActivateCommand(key: string): Promise<void> {
   const spinner = ora({ text: t.dim('Activating license...'), color: 'blue' }).start()
 
-  const result = await LicenseManager.activate(key.trim())
+  try {
+    const result = await LicenseManager.activate(key.trim())
 
-  if (result.success) {
-    spinner.succeed(t.green('✓ ') + t.crystal(result.message))
-    blank()
-    info('Run any Uneven command to start using Pro features.')
-    blank()
-  } else {
-    spinner.fail(t.rust('Activation failed'))
-    console.error(t.rust(`  ${result.message}`))
-    blank()
-    hint(`Upgrade at  uneven.dev/pricing`)
-    blank()
-    process.exit(1)
+    if (result.success) {
+      spinner.succeed(t.green('✓ ') + t.crystal(result.message))
+      blank()
+      info('Run any Uneven command to start using Pro features.')
+      blank()
+    } else {
+      spinner.fail(t.rust('Activation failed'))
+      console.error(t.rust(`  ${result.message}`))
+      blank()
+      hint(`Upgrade at  uneven.dev/pricing`)
+      blank()
+      process.exit(1)
+    }
+  } catch (error) {
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'License activation failed')
   }
 }
 

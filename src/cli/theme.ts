@@ -97,6 +97,6 @@ export const PROVIDER_LABELS: Record<string, string> = {
   local:  'Snatchy (Local Agent)',
   ollama: 'Ollama (local server)',
   claude: 'Claude — Anthropic',
-  openai: 'OpenAI — GPT',
+  openai: 'GPT — OpenAI',
   gemini: 'Gemini — Google',
 }

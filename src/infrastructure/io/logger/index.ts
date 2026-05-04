@@ -30,13 +30,15 @@ export class Logger {
 
   async info(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
-    const entry = `## [${timestamp}] ℹ️ Info\n\n${message}\n\n---\n\n`
+    const sanitized = this.sanitize(message)
+    const entry = `## [${timestamp}] ℹ️ Info\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
   }
 
   async warn(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
-    const entry = `## [${timestamp}] ⚠️ Warning\n\n${message}\n\n---\n\n`
+    const sanitized = this.sanitize(message)
+    const entry = `## [${timestamp}] ⚠️ Warning\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
   }
 
@@ -47,24 +49,51 @@ export class Logger {
 
   // Also printed to stdout when UNEVEN_DEBUG=1.
   async debug(message: string): Promise<void> {
+    const sanitized = this.sanitize(message)
     if (process.env.UNEVEN_DEBUG === '1') {
-      console.debug(`[DEBUG] ${message}`)
+      console.debug(`[DEBUG] ${sanitized}`)
     }
     const timestamp = this.getTimestamp()
-    const entry = `## [${timestamp}] 🔎 Debug\n\n${message}\n\n---\n\n`
+    const entry = `## [${timestamp}] 🔎 Debug\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
   }
 
   async error(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
-    const entry = `## [${timestamp}] ❌ Error\n\n${message}\n\n---\n\n`
+    const sanitized = this.sanitize(message)
+    const entry = `## [${timestamp}] ❌ Error\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
   }
 
   async critical(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
-    const entry = `## [${timestamp}] 🚨 CRITICAL ALERT\n\n${message}\n\n---\n\n`
+    const sanitized = this.sanitize(message)
+    const entry = `## [${timestamp}] 🚨 CRITICAL ALERT\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
+  }
+
+  /**
+   * Sanitizes messages to hide absolute paths and other internal details.
+   */
+  private sanitize(message: string): string {
+    if (!message) return ""
+    
+    // Convert absolute paths to relative ones to avoid leaking system structure
+    const projectRoot = path.resolve(path.dirname(this.logPath), "..")
+    let sanitized = message
+    
+    // Replace project root with "."
+    if (projectRoot.length > 5) {
+      const escapedRoot = projectRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const regex = new RegExp(escapedRoot, 'g')
+      sanitized = sanitized.replace(regex, '.')
+    }
+
+    // Hide user home directory if still present (generic unix/mac pattern)
+    sanitized = sanitized.replace(/\/home\/[^/]+\//g, '~/')
+    sanitized = sanitized.replace(/\/Users\/[^/]+\//g, '~/')
+
+    return sanitized
   }
 
   async errorDetected(file: string, line: number, column: number, message: string): Promise<void> {

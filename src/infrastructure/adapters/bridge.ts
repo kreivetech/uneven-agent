@@ -3,8 +3,8 @@ import { createRequire } from 'module'
 import { resolve, dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import { withTimeout, TimeoutError } from '../utils/timeout.js'
-import { sanitizeLlmError } from '../utils/llm-error.js'
-export { sanitizeLlmError }
+import { sanitizeEngineError } from '../utils/llm-error.js'
+export { sanitizeEngineError }
 
 // Embedding: fast pass through the model — 2 min covers cold-start on CPU
 const LLM_EMBED_TIMEOUT_MS  = 120_000
@@ -290,7 +290,7 @@ export async function llmInfer(
     return safeParseNativeJson(raw, 'llmInfer')
   } catch (error) {
     if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
-    throw new Error(sanitizeLlmError(error))
+    throw new Error(sanitizeEngineError(error))
   }
 }
 
@@ -315,7 +315,7 @@ export async function llmInferStream(
     return safeParseNativeJson(raw, 'llmInferStream')
   } catch (error) {
     if (error instanceof TimeoutError) nativeBinding.interruptLocalInference()
-    throw new Error(sanitizeLlmError(error))
+    throw new Error(sanitizeEngineError(error))
   }
 }
 

@@ -3,6 +3,8 @@ import ora from 'ora'
 import { Uneven, UnevenEvent }        from '../../index.js'
 import { loadConfig, brainLabel }     from '../../infrastructure/index.js'
 import { startRemoteShellServer }     from '../../application/remote-shell/server.js'
+import { handleCommandError } from '../errors.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Uneven...').start()
@@ -30,7 +32,8 @@ export async function startCommand(): Promise<void> {
 
     uneven.on('error-detected', (event: UnevenEvent) => {
       const e = event.data as any
-      console.log(chalk.red(`\n  ✗ Error detected: ${e.message ?? String(e)}`))
+      const sanitized = sanitizeEngineError(e)
+      console.log(chalk.red(`\n  ✗ Error detected: ${sanitized}`))
       if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
     })
 
@@ -58,8 +61,7 @@ export async function startCommand(): Promise<void> {
 
     await uneven.watch()
   } catch (error) {
-    spinner.fail(chalk.red('✗ Failed to start Uneven'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Failed to start Uneven')
   }
 }

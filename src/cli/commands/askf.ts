@@ -6,6 +6,7 @@ import ora from 'ora'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import { t, blank, info } from '../theme.js'
+import { handleCommandError } from '../errors.js'
 
 function isSafeFilename(name: string): boolean {
   // second check is in the write loop; filtering here prevents unsafe ParsedFile objects reaching callers that skip it
@@ -194,8 +195,7 @@ export async function askfCommand(
       blank()
     }
   } catch (error) {
-    if (spinner.isSpinning) spinner.fail(t.rust('Askf failed'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Askf failed')
   }
 }

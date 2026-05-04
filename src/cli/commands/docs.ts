@@ -5,6 +5,7 @@ import ora from 'ora'
 import { Uneven } from '../../index.js'
 import { loadConfig, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
+import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
 
 export type DocsFormat = 'md' | 'jsdoc'
@@ -89,9 +90,8 @@ export async function docsCommand(
     absPath = path.resolve(filePath)
     content = await fs.readFile(absPath, 'utf-8')
   } catch (error) {
-    spinner.fail(chalk.red('✗ Could not read file'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Could not read file')
   }
 
   const lines = content.split('\n').length
@@ -143,8 +143,7 @@ export async function docsCommand(
   } catch (error) {
     process.stdout.write('\n')
     console.log(t.dim('  └─ Error'))
-    console.error(t.rust(`  ✗ ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Documentation failed')
   } finally {
     guardian?.stop()
   }

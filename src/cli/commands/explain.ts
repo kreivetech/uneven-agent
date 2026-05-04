@@ -5,6 +5,8 @@ import ora from 'ora'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
+import { handleCommandError } from '../errors.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 import { t, blank } from '../theme.js'
 
 export const MAX_FILE_CHARS = 15_000
@@ -65,9 +67,9 @@ export async function explainCommand(
     absPath = path.resolve(filePath)
     content = await fs.readFile(absPath, 'utf-8')
   } catch (error) {
-    spinner.fail(chalk.red('✗ Could not read file'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Could not read file')
+    return
   }
 
   const lines = content.split('\n').length
@@ -115,10 +117,8 @@ export async function explainCommand(
     console.log(t.dim('  └─ Done'))
     blank()
   } catch (error) {
-    process.stdout.write('\n')
-    console.log(t.dim('  └─ Error'))
-    console.error(t.rust(`  ✗ ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Explanation failed')
   } finally {
     guardian?.stop()
   }

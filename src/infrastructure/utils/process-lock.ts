@@ -173,11 +173,18 @@ export async function acquireLock(command: string, projectRoot?: string): Promis
   if (owner) {
     const chalk = (await import('chalk')).default
     const started = new Date(owner.startedAt).toLocaleTimeString()
-    console.error(chalk.red(`\n  ✗ Uneven is already running`))
-    console.error(chalk.dim(`    Command : uneven ${owner.command}`))
-    console.error(chalk.dim(`    PID     : ${owner.pid}`))
-    console.error(chalk.dim(`    Started : ${started}`))
-    console.error(chalk.dim(`\n  Wait for it to finish, or run: kill ${owner.pid}\n`))
+    
+    console.error(chalk.red(`\n  [UE-01000007] ✗ Uneven is already running`))
+    
+    if (process.env.UNEVEN_DEBUG === '1') {
+      console.error(chalk.dim(`    Command : uneven ${owner.command}`))
+      console.error(chalk.dim(`    PID     : ${owner.pid}`))
+      console.error(chalk.dim(`    Started : ${started}`))
+      console.error(chalk.dim(`\n  Wait for it to finish, or run: kill ${owner.pid}\n`))
+    } else {
+      console.error(chalk.dim('    Another Uneven operation is in progress on this project.'))
+      console.error(chalk.dim('    Run with UNEVEN_DEBUG=1 to see technical details.\n'))
+    }
     process.exit(1)
   }
 

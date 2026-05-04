@@ -42,8 +42,9 @@ impl ProjectScanner {
                         }
                     }
                 }
-                Err(e) => {
-                    eprintln!("Scanner warning: {e}");
+                Err(_e) => {
+                    // Silent fail for individual file scan warnings to avoid information leakage.
+                    // The overall scan will still return a Result.
                 }
             }
         }

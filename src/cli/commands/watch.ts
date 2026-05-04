@@ -3,8 +3,10 @@ import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
 import { loadConfig, brainLabel, findProjectRoot, acquireLock } from '../../infrastructure/index.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 import type { WatchConfig } from '../../index.js'
 import { WebhookNotifier } from '../../application/index.js'
+import { handleCommandError } from '../errors.js'
 
 export function labelFromCommand(cmd: string): string {
   const parts = cmd.trim().split(/\s+/)
@@ -96,7 +98,8 @@ export async function watchCommand(
   uneven.on('error-detected', (event: UnevenEvent) => {
     const e = event.data as any
     const proc = e.process ? chalk.cyan(`[${e.process}] `) : ''
-    console.log(chalk.red(`\n  ✗ ${proc}Error detected: ${e.message ?? e}`))
+    const sanitized = sanitizeEngineError(e)
+    console.log(chalk.red(`\n  ✗ ${proc}Error detected: ${sanitized}`))
     if (e.file) console.log(chalk.dim(`    at ${e.file}:${e.line ?? '?'}`))
   })
 
@@ -122,9 +125,10 @@ export async function watchCommand(
   if (notifier) {
     uneven.on('error-detected', (event: UnevenEvent) => {
       const e = event.data as any
+      const sanitized = sanitizeEngineError(e)
       notifier!.notify({
         type: 'error',
-        errorMessage: e.message ?? String(e),
+        errorMessage: sanitized,
         file: e.file,
         line: e.line,
         processLabel: e.process,
@@ -157,9 +161,8 @@ export async function watchCommand(
     await uneven.watch()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ERR_USE_AFTER_CLOSE') return
-    spinner.fail(chalk.red('✗ Watch failed'))
-    console.error(chalk.red(`  ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Watch failed')
   } finally {
     releaseLock()
   }

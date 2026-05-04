@@ -2,8 +2,10 @@ import * as path from 'path'
 import * as readline from 'readline/promises'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, brainLabel, Logger } from '../../infrastructure/index.js'
+import { handleCommandError } from '../errors.js'
 import { ResourceGuardian } from '../../domain/index.js'
 import { t, blank } from '../theme.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export interface ConversationTurn {
   role: 'user' | 'assistant'
@@ -37,8 +39,7 @@ export async function chatCommand(
   try {
     await uneven.init()
   } catch (error) {
-    console.error(t.rust(`  ✗ Failed to initialize: ${error instanceof Error ? error.message : String(error)}`))
-    process.exit(1)
+    handleCommandError(error, 'Chat failed')
   }
 
   const { provider, model } = config.brain
@@ -105,7 +106,8 @@ export async function chatCommand(
       } catch (error) {
         process.stdout.write('\n')
         console.log(t.dim('  └─ Error'))
-        console.log(t.rust(`  ✗ ${error instanceof Error ? error.message : String(error)}`))
+        const sanitized = sanitizeEngineError(error)
+        console.log(t.rust(`  ✗ ${sanitized}`))
         blank()
         continue
       }
