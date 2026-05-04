@@ -16,15 +16,15 @@
 
 - **💬 Snatchy Shell** — Run `uneven-ai` to talk with **Snatchy**, your local senior agent. She understands your intent in any language and dispatches commands automatically.
 - **🧠 Local Sovereignty** — Powered by **Snatchy**, our built-in offline brain. Runs entirely on your machine — no API key, no cloud, no data leaving your environment.
-- **⚡ Selective Knowledge Retrieval** — New **Knowledge Map Strategy** for massive projects. The AI identifies relevant files from a compact project map before reading content, reducing token costs by up to 90% and eliminating "context noise".
-- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery in v1.1.1.
+- **🛡️ Zero-Trust Security Hardening** — Integrated privacy layer that sanitizes all engine outputs. Internal technical details and environment paths are automatically masked to ensure absolute confidentiality in any workspace.
+- **⚡ Zero-Leak Context Orchestration** — Advanced retrieval strategy for massive projects. The AI identifies relevant context surgically, reducing token costs by up to 90% while maintaining absolute data privacy.
+- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery.
 - **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
 - **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
 - **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
 - **📊 Intelligence Analyst** — Natural-language data exploration with secure executive report exports.
 - **🔐 Privacy Pentester** — Scoped security assessment with strict authorization enforcement.
 - **🚦 CI/CD Automation** — Headless validation pipeline for production readiness.
-- **📝 Forensic Logging** — Detailed activity review with secure timestamps and code diffs.
 - **⚡ GPU Acceleration** — Automatically detects your GPU on `init` and installs the optimized binary. No manual steps.
 
 ---
@@ -157,7 +157,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.3.0
+  ◈  Uneven AI  v1.7.0
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)
@@ -532,15 +532,11 @@ Uneven AI is proprietary software. All intellectual property rights — includin
 
 Read the full [LICENSE](./LICENSE) file.
 
-> This is not an open-source project. Contributions, forks, and redistributions are subject to the terms of the BSL license above.
+## Learning & Documentation
 
----
+Want to master Uneven AI? Visit our official learning center for tutorials, guides, and best practices:
 
-## Testing Guide
-
-New to Uneven AI? Follow the step-by-step guide to verify each feature works correctly:
-
-**[TESTING_GUIDE.md](./TESTING_GUIDE.md)** — covers init, indexing, shell, ask, error detection, malware scanner, data analyst, pentest, CI pipeline, log review, and reset.
+👉 **[uneven.dev/docs/learn](https://uneven.dev/docs/learn)**
 
 ---
 
