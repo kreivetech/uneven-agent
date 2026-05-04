@@ -88,19 +88,21 @@ export interface NativeEngine {
   activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]>
   dbConnect(url: string): Promise<string>
   dbListTables(): Promise<string[]>
-  git_get_history(repoPath: string, limit: number): Promise<NapiGitCommit[]>
-  git_get_staged_diff(repoPath: string): Promise<NapiGitDiff>
-  git_get_status(repoPath: string): Promise<string[]>
-  snapshot_take(filePath: string, reason: string): Promise<NapiSnapshot>
-  snapshot_restore(snapshotId: string): Promise<NapiSnapshot>
-  snapshot_list(): Promise<NapiSnapshot[]>
-  snapshot_delete(snapshotId: string): Promise<void>
-  scan_project(dirs: string[], maxFiles: number): Promise<NapiScanResult>
-  chunk_document_native(content: string, docId: string, maxTokens: number, overlapTokens: number, fileType: string, metadata: Record<string, string>, tokenizerPath?: string): NapiChunk[]
+  gitGetHistory(repoPath: string, limit: number): Promise<NapiGitCommit[]>
+  gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff>
+  gitGetStatus(repoPath: string): Promise<string[]>
+  snapshotTake(filePath: string, reason: string): Promise<NapiSnapshot>
+  snapshotRestore(snapshotId: string): Promise<NapiSnapshot>
+  snapshotList(): Promise<NapiSnapshot[]>
+  snapshotDelete(snapshotId: string): Promise<void>
+  scanProject(dirs: string[], maxFiles: number): Promise<NapiScanResult>
+  chunkDocumentNative(content: string, docId: string, maxTokens: number, overlapTokens: number, fileType: string, metadata: Record<string, string>, tokenizerPath?: string): NapiChunk[]
   NativeRouter: { new(): NativeRouterInstance }
-  cache_clear(): void
-  cache_set_file(path: string, content: string, ttlSecs: number): void
-  cache_get_file(path: string): string | null
+  cacheClear(): void
+  cacheSetFile(path: string, content: string, ttlSecs: number): void
+  cacheGetFile(path: string): string | null
+  supplyChainAudit(projectRoot: string): Promise<NapiSecurityFinding[]>
+  generateSbom(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string>
 }
 
 export interface NativeRouterInstance {
@@ -143,18 +145,22 @@ function toNativeConfig(config: any): any {
       auto_fix: config.watch?.autoFix ?? true,
       confirm_before_fix: config.watch?.confirmBeforeFix ?? false,
       dirs: config.watch?.dirs || [],
+    },
+    security: {
+      blocked_columns: config.security?.blockedColumns || [],
+      blocked_tables: config.security?.blockedTables || [],
     }
   }
   return native
 }
 
 export async function initNativeEngine(config: object, threads: number = 4): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000004] Native binding not available')
   try {
     const nativeConfig = toNativeConfig(config)
     await nativeBinding.initEngine(JSON.stringify(nativeConfig), threads)
   } catch (error) {
-    throw new Error(`Failed to initialize native engine: ${error}`)
+    throw new Error(`[UE-01000003] Failed to initialize native engine: ${error}`)
   }
 }
 
@@ -402,6 +408,24 @@ export async function activeTesting(targetUrl: string): Promise<NapiSecurityFind
   }
 }
 
+export async function supplyChainAudit(projectRoot: string): Promise<NapiSecurityFinding[]> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.supplyChainAudit(projectRoot)
+  } catch (error) {
+    throw new Error(`Supply chain audit failed: ${error}`)
+  }
+}
+
+export async function generateSBOM(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.generateSbom(projectRoot, findings)
+  } catch (error) {
+    throw new Error(`SBOM generation failed: ${error}`)
+  }
+}
+
 export async function loadFileContent(path: string): Promise<string> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
@@ -430,12 +454,14 @@ export async function dbListTables(): Promise<string[]> {
 }
 
 export interface NapiSecurityFinding {
-  severity: 'low' | 'medium' | 'high' | 'critical'
-  finding_type: string
+  severity: 'info' | 'low' | 'medium' | 'high' | 'critical'
+  findingType: string
   file?: string
   line?: number
   description: string
   recommendation: string
+  cvss?: number
+  matchContent?: string
 }
 
 export interface NapiGitCommit {
@@ -453,7 +479,7 @@ export interface NapiGitDiff {
 export async function gitGetHistory(repoPath: string, limit: number = 10): Promise<NapiGitCommit[]> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return await nativeBinding.git_get_history(repoPath, limit)
+    return await nativeBinding.gitGetHistory(repoPath, limit)
   } catch (error) {
     throw new Error(`Git history failed: ${error instanceof Error ? error.message : error}`)
   }
@@ -462,7 +488,7 @@ export async function gitGetHistory(repoPath: string, limit: number = 10): Promi
 export async function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return await nativeBinding.git_get_staged_diff(repoPath)
+    return await nativeBinding.gitGetStagedDiff(repoPath)
   } catch (error) {
     throw new Error(`Git staged diff failed: ${error instanceof Error ? error.message : error}`)
   }
@@ -471,7 +497,7 @@ export async function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff> {
 export async function gitGetStatus(repoPath: string): Promise<string[]> {
   if (!nativeBinding) throw new Error('Native binding not available')
   try {
-    return await nativeBinding.git_get_status(repoPath)
+    return await nativeBinding.gitGetStatus(repoPath)
   } catch (error) {
     throw new Error(`Git status failed: ${error instanceof Error ? error.message : error}`)
   }
@@ -494,27 +520,27 @@ export interface NapiScanResult {
 
 export async function snapshotTake(filePath: string, reason: string): Promise<NapiSnapshot> {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return await nativeBinding.snapshot_take(filePath, reason)
+  return await nativeBinding.snapshotTake(filePath, reason)
 }
 
 export async function snapshotRestore(snapshotId: string): Promise<NapiSnapshot> {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return await nativeBinding.snapshot_restore(snapshotId)
+  return await nativeBinding.snapshotRestore(snapshotId)
 }
 
 export async function snapshotList(): Promise<NapiSnapshot[]> {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return await nativeBinding.snapshot_list()
+  return await nativeBinding.snapshotList()
 }
 
 export async function snapshotDelete(snapshotId: string): Promise<void> {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return await nativeBinding.snapshot_delete(snapshotId)
+  return await nativeBinding.snapshotDelete(snapshotId)
 }
 
 export async function scanProject(dirs: string[], maxFiles: number = 800): Promise<NapiScanResult> {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return await nativeBinding.scan_project(dirs, maxFiles)
+  return await nativeBinding.scanProject(dirs, maxFiles)
 }
 
 export interface NapiChunk {
@@ -535,7 +561,7 @@ export function chunkDocumentNative(
   tokenizerPath?: string,
 ): NapiChunk[] {
   if (!nativeBinding) throw new Error('Native binding not available')
-  return nativeBinding.chunk_document_native(content, docId, maxTokens, overlapTokens, fileType, metadata, tokenizerPath)
+  return nativeBinding.chunkDocumentNative(content, docId, maxTokens, overlapTokens, fileType, metadata, tokenizerPath)
 }
 
 export function createNativeRouter(): NativeRouterInstance {
@@ -544,14 +570,14 @@ export function createNativeRouter(): NativeRouterInstance {
 }
 
 export function cacheClear(): void {
-  if (nativeBinding) nativeBinding.cache_clear()
+  if (nativeBinding) nativeBinding.cacheClear()
 }
 
 export function cacheSetFile(path: string, content: string, ttlSecs: number = 3600): void {
-  if (nativeBinding) nativeBinding.cache_set_file(path, content, ttlSecs)
+  if (nativeBinding) nativeBinding.cacheSetFile(path, content, ttlSecs)
 }
 
 export function cacheGetFile(path: string): string | null {
   if (!nativeBinding) return null
-  return nativeBinding.cache_get_file(path)
+  return nativeBinding.cacheGetFile(path)
 }

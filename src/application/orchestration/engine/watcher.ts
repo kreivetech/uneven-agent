@@ -59,7 +59,7 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     )
 
     const retriever = new KnowledgeRetriever(ctx.logger)
-    const fixEngine = new FixEngine(ctx.logger, ctx.projectRoot, retriever, {
+    const fixEngine = new FixEngine(ctx.logger, ctx.config, ctx.projectRoot, retriever, {
       acquire: (name: string)   => ctx.session.acquireLock(name),
       release: (lockId: string) => ctx.session.releaseLock(lockId),
     })

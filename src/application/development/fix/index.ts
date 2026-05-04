@@ -10,6 +10,9 @@ import type { FixSuggestion, FixOptions, FixApplyResult, LockCallbacks, FixCtx }
 import { doSuggestFix } from './suggest.js'
 import { doApplyFix } from './apply.js'
 
+import type { UnevenConfig } from '../../../../types/index.js'
+import { EngineBrain } from '../../orchestration/engine/ask/brain.js'
+
 export type { FixSuggestion, FixOptions, FixApplyResult, LockCallbacks }
 
 /**
@@ -18,6 +21,7 @@ export type { FixSuggestion, FixOptions, FixApplyResult, LockCallbacks }
  */
 export class FixEngine implements FixCtx {
   logger: Logger
+  config: UnevenConfig
   checkpoints: CheckpointService
   snapshots: SnapshotManager
   git: GitManager
@@ -30,8 +34,15 @@ export class FixEngine implements FixCtx {
 
   projectRoot: string
 
-  constructor(logger: Logger, projectRoot: string = process.cwd(), retriever?: KnowledgeRetriever, lock?: LockCallbacks) {
+  constructor(
+    logger: Logger, 
+    config: UnevenConfig,
+    projectRoot: string = process.cwd(), 
+    retriever?: KnowledgeRetriever, 
+    lock?: LockCallbacks
+  ) {
     this.logger = logger
+    this.config = config
     this.projectRoot = projectRoot
     this.checkpoints = new CheckpointService(logger as any, projectRoot)
     this.snapshots = new SnapshotManager(projectRoot)

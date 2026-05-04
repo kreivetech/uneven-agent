@@ -8,6 +8,8 @@ import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
 import { StrategyRegistry } from './strategy-registry.js'
 
+import { EngineBrain } from '../../orchestration/engine/ask/brain.js'
+
 /**
  * Suggests a fix for a given error using heuristics, project context (RAF), or LLM fallback.
  */
@@ -101,8 +103,9 @@ FIX: <specific change required>
 AFTER_CODE: <the corrected version of the code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
-  const response = await llmInfer(prompt, 512)
-  const text = response.content.trim()
+  const brain = new EngineBrain(ctx as any)
+  const response = await brain.infer(prompt, undefined, 512)
+  const text = response.trim()
 
   const explanation = extractField(text, 'EXPLANATION') ?? ''
   const suggestedFix = extractField(text, 'FIX') ?? ''
@@ -151,8 +154,9 @@ AFTER_CODE: <the corrected version of the affected code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
   try {
-    const response = await llmInfer(prompt, 512)
-    const text = response.content.trim()
+    const brain = new EngineBrain(ctx as any)
+    const response = await brain.infer(prompt, undefined, 512)
+    const text = response.trim()
 
     if (text.includes('NO_ISSUES_FOUND')) {
       return null
@@ -237,8 +241,9 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
   }
 
   try {
-    const response = await llmInfer(prompt, 256)
-    const text = response.content.trim()
+    const brain = new EngineBrain(ctx as any)
+    const response = await brain.infer(prompt, undefined, 256)
+    const text = response.trim()
 
     if (text.includes('INSUFFICIENT_CONTEXT')) {
       ctx.logger.debug?.('Fix: RAF — LLM reported insufficient context, falling back')

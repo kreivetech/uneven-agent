@@ -16,13 +16,13 @@ export async function requirePro(): Promise<void> {
   const license = await check()
 
   if (license.tier === 'free' || !license.active) {
-    console.log()
-    console.log(chalk.yellow('  This feature requires Uneven Pro.'))
-    console.log()
-    console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://uneven.dev/pricing'))
-    console.log(chalk.dim('  Activate:    ') + chalk.cyan('uneven-ai license activate <your-key>'))
-    console.log()
-    process.exit(1)
+    const msg = `
+  [UE-01000005] This feature requires Uneven Pro.
+
+  Upgrade at:  https://uneven.dev/pricing
+  Activate:    uneven-ai license activate <your-key>
+    `
+    throw new Error(msg)
   }
 }
 
@@ -36,12 +36,12 @@ export async function requireTeam(): Promise<void> {
   const license = await check()
 
   if (license.tier !== 'team' || !license.active) {
-    console.log()
-    console.log(chalk.hex('#FFD700')('  This feature requires Uneven Team.'))
-    console.log()
-    console.log(chalk.dim('  Upgrade at:  ') + chalk.cyan('https://uneven.dev/pricing'))
-    console.log(chalk.dim('  Activate:    ') + chalk.cyan('uneven-ai license activate <your-key>'))
-    console.log()
-    process.exit(1)
+    const msg = `
+  [UE-01000006] This feature requires Uneven Team.
+
+  Upgrade at:  https://uneven.dev/pricing
+  Activate:    uneven-ai license activate <your-key>
+    `
+    throw new Error(msg)
   }
 }

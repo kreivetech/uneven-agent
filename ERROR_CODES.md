@@ -1,0 +1,84 @@
+# Uneven Engine Error Codes Master Dictionary
+
+This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes and user-facing messages.
+
+## Category Overview
+
+| Range | Category | Description |
+|-------|----------|-------------|
+| `01` | Core & Lifecycle | Engine initialization, shutdowns, and unknown internal failures. |
+| `02` | Config & Security | Configuration errors and security policy violations. |
+| `03` | Infrastructure | IO, Serialization, Git, and Database operations. |
+| `04` | Knowledge Base | Document loading, chunking, and semantic retrieval. |
+| `05` | AI & LLM | Inference failures, timeouts, OOM, and model management. |
+| `06` | Automation | Agent loops, auto-fix, and file system watchers. |
+| `07` | Pentester | Security scanning, SBOM, and vulnerability analysis. |
+
+---
+
+## Active Error Codes
+
+### [01] Core & Lifecycle
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-01000001` | `engine.rs` | Engine already initialized. | Attempted to initialize the native engine while it was already running. |
+| `UE-01000002` | `engine.rs` | Engine not initialized. | Attempted to use engine features before calling `init_engine`. |
+| `UE-01000003` | `engine.rs` | Engine initialization failed. | Generic failure during the native engine startup sequence. |
+| `UE-01000004` | `bridge.ts` | Native bridge loading failed. | Failed to load the `.node` binary or resolve native symbols. |
+| `UE-01000005` | `gate.ts` | Pro license required. | Attempted to use a Pro feature on a free-tier license. |
+| `UE-01000006` | `gate.ts` | Team license required. | Attempted to use a Team feature without the required license tier. |
+| `UE-01999999` | `error.rs` | An unknown internal error occurred. | Catch-all for `UnevenError::Unknown`. |
+
+### [02] Config & Security
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-02000001` | `error.rs` | Configuration error. | Invalid or missing configuration parameters. |
+| `UE-02000002` | `error.rs` | Security policy violation. | Action blocked by security rules (e.g., blocked columns). |
+
+### [03] Infrastructure
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-03000001` | `error.rs` | IO error. | File system or network IO failure. |
+| `UE-03000002` | `error.rs` | Serialization error. | JSON parsing or serialization failure. |
+| `UE-03000003` | `error.rs` | Git error. | Failure during Git operations (diff, log, status). |
+
+### [04] Knowledge Base
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-04000001` | `error.rs` | Knowledge base error. | Failure loading or processing knowledge documents. |
+| `UE-04000002` | `error.rs` | Retrieval error. | Semantic search or context retrieval failure. |
+
+### [05] AI & LLM
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-05000001` | `error.rs` | LLM error. | General failure during LLM inference. |
+| `UE-05000002` | `error.rs` | Model not found. | Requested LLM model is missing or not downloaded. |
+| `UE-05000003` | `error.rs` | Out of memory (OOM). | Insufficient memory to load the model or perform inference. |
+| `UE-05000004` | `error.rs` | Inference interrupted by user. | The inference process was manually stopped. |
+| `UE-05000005` | `error.rs` | Inference timed out. | The inference took longer than the configured timeout. |
+
+### [06] Automation
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-06000001` | `error.rs` | Watcher error. | Failure in the file system watcher (inotify/fsevents). |
+| `UE-06000002` | `error.rs` | Agent error. | Failure in the autonomous agent logic or fix loop. |
+
+### [07] Pentester
+
+| Code | File | User Message | Technical Detail |
+|------|------|--------------|------------------|
+| `UE-07000001` | `pentest.ts` | Supply chain audit failed. | Generic failure in the supply chain module bridge. |
+| `UE-07000002` | `sbom.rs` | SBOM generation failed. | Error during CycloneDX JSON serialization or file write. |
+| `UE-07000003` | `error.rs` | Pentester error. | General failure in security scanning or analysis. |
+| `UE-07000004` | `pentester.rs` | Active testing failed. | Failure during active security probing or network scanning. |
+| `UE-07000005` | `pentester.rs` | Report packaging failed. | Failure when converting reports to standalone EXE or other formats. |
+| `UE-07000006` | `pentest.ts (CLI)` | Scope authorization required. | Active pentesting attempted without a valid authorized scope. |
+| `UE-07000007` | `pentest.ts (CLI)` | Scope declaration failed. | Failure during the interactive scope declaration process. |
+| `UE-07000008` | `pentest.ts (CLI)` | Team license required. | Attempted to use active mode without a valid Team/Pro license. |
+

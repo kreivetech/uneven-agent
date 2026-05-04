@@ -11,7 +11,9 @@ export const AI_MARKERS = {
   CANNOT_GENERATE: 'CANNOT_GENERATE',
   /** Returned when the user request violates security policies */
   SECURITY_BLOCKED: 'SECURITY_BLOCKED',
-  /** Used to split SQL from the human-readable explanation */
+  /** Used to split SQL from visual suggestions */
+  VISUAL_SPLIT: /VISUAL:/i,
+  /** Used to split SQL/Visuals from the human-readable explanation */
   EXPLANATION_SPLIT: /EXPLANATION:/i,
   /** Matches SQL code fences for cleaning up LLM output */
   SQL_FENCE: /```sql\n?|```/gi
@@ -56,7 +58,16 @@ Additional rules:
 - If the request is ambiguous, make reasonable assumptions and note them.
 - If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE}
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
-- Return the SQL first, then one sentence of explanation after "EXPLANATION:"
+- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:"
+
+Format for VISUAL:
+VISUAL: title=<Report Title> | layout=<component_list> | colors=<comma_separated_hex_colors>
+
+Component List Rules:
+- kpi:column_name -> creates a summary card for a numeric column
+- chart:type:label_col:value_col -> creates a chart (type can be area, bar, line, donut, pie)
+- table -> adds the data explorer table
+Example: layout=<kpi:total_sales, chart:area:month:total_sales, table>
 
 SQL:`.trim();
 

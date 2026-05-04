@@ -29,6 +29,11 @@ export interface SecurityPolicy {
   blockedTables?: string[]
 
   /**
+   * Column name patterns that are visible to AI but redacted in final results.
+   */
+  maskedColumns?: string[]
+
+  /**
    * Value patterns (Regex) — if a result cell matches these patterns it is redacted.
    */
   sensitiveValuePatterns?: RegExp[]

@@ -20,4 +20,6 @@ pub struct NapiSecurityFinding {
     pub line: Option<u32>,
     pub description: String,
     pub recommendation: String,
+    pub cvss: Option<f64>,
+    pub match_content: Option<String>,
 }

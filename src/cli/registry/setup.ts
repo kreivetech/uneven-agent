@@ -119,12 +119,20 @@ export function registerSetupCommands(program: Command): void {
 
   program
     .command('analyze')
-    .description('Database analysis')
+    .description('Database analysis and BI dashboard generation')
     .option('--db <url>', 'Database URL')
+    .option('--request <query>', 'Non-interactive analysis request')
+    .option('--report [format]', 'Generate report (md, html, both)', 'html')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
+    .option('--clear-cache', 'Clear analysis cache')
     .action(async (options) => {
       const { analyzeCommand } = await import('../commands/analyze/index.js')
-      await analyzeCommand({ db: options.db, packageExe: options.packageExe })
+      await analyzeCommand({ 
+        db: options.db, 
+        request: options.request, 
+        packageExe: options.packageExe,
+        clearCache: options.clearCache
+      })
     })
 
   program

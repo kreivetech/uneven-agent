@@ -18,7 +18,7 @@ export class ContextAssembler {
 
   constructor(private ctx: EngineCtx, fixEngineOverride?: FixEngine) {
     this.retriever = new KnowledgeRetriever(ctx.logger)
-    this.fixEngine = fixEngineOverride ?? new FixEngine(ctx.logger, ctx.projectRoot, this.retriever)
+    this.fixEngine = fixEngineOverride ?? new FixEngine(ctx.logger, ctx.config, ctx.projectRoot, this.retriever)
   }
   /**
    * Assembles the full context block for a given question.

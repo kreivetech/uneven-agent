@@ -26,7 +26,21 @@ export function timestamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 }
 
-export type ChartType = 'line' | 'bar' | 'doughnut' | 'scatter' | 'table'
+export type ChartType = 'line' | 'bar' | 'doughnut' | 'scatter' | 'table' | 'pie'
+
+/**
+ * Converts snake_case or technical names into human-readable titles.
+ * Example: 'order_total' -> 'Order Total'
+ */
+export function humanize(s: string): string {
+  if (!s) return ''
+  return s
+    .replace(/^u\.|^o\.|^i\./g, '') // Remove common SQL aliases
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b\w/g, l => l.toUpperCase())
+    .trim()
+}
 
 /**
  * Detects the best chart type based on the data shape and types.
@@ -46,6 +60,37 @@ export function detectChartType(columns: string[], rows: Record<string, unknown>
   if (numericCols.length >= 2) return 'scatter'
 
   return 'table'
+}
+
+/**
+ * Detects if a column is likely to contain currency values.
+ */
+export function isMoneyCol(name: string): boolean {
+  return /price|total|revenue|salary|amount|tax|cost|fee|sum|balance|vlr|valor|pagamento/i.test(name)
+}
+
+/**
+ * Formats a numeric value for professional display, including currency support.
+ */
+export function formatValue(v: unknown, colName?: string): string {
+  if (v === null || v === undefined) return '-'
+  if (typeof v !== 'number') {
+    const num = Number(v)
+    if (isNaN(num) || v === '') return String(v)
+    v = num
+  }
+  
+  const n = v as number
+  const isMoney = colName && isMoneyCol(colName)
+
+  if (isMoney) {
+    // Basic auto-detection for R$ vs $ (if it were real app we'd use locale)
+    const isBRL = /vlr|valor|real|brl|pagamento/i.test(colName!)
+    const symbol = isBRL ? 'R$' : '$'
+    return `${symbol} ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  }
+
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
 
 /**

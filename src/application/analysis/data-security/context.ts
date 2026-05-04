@@ -10,18 +10,22 @@ export class DataSecurityContext {
   private policy: Required<SecurityPolicy>
   private columnPatterns: Array<{ col: string; rx: RegExp }> = []
   private tablePatterns: Array<{ table: string; rx: RegExp }> = []
+  private maskedColumnPatterns: Array<{ col: string; rx: RegExp }> = []
 
   constructor(policy: Partial<SecurityPolicy> = {}) {
     this.policy = {
       blockedColumns: [
         ...(DEFAULT_POLICY.blockedColumns ?? []),
         ...(policy.blockedColumns ?? []),
-        ...(policy as any).mask ?? [],
       ],
       blockedTables: [
         ...(DEFAULT_POLICY.blockedTables ?? []),
         ...(policy.blockedTables ?? []),
         ...(policy as any).block ?? [],
+      ],
+      maskedColumns: [
+        ...(policy.maskedColumns ?? []),
+        ...(policy as any).mask ?? [],
       ],
       sensitiveValuePatterns: [
         ...(DEFAULT_POLICY.sensitiveValuePatterns ?? []),
@@ -33,12 +37,10 @@ export class DataSecurityContext {
     }
 
     for (const col of this.policy.blockedColumns) {
-      if (col.startsWith('*')) {
-        const suffix = col.slice(1)
-        this.columnPatterns.push({ col, rx: new RegExp(`\\w*${escapeRegex(suffix)}\\b`, 'i') })
-      } else {
-        this.columnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
-      }
+      this.columnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
+    }
+    for (const col of this.policy.maskedColumns) {
+      this.maskedColumnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
     }
     for (const table of this.policy.blockedTables) {
       this.tablePatterns.push({ table, rx: new RegExp(`\\b${escapeRegex(table)}\\b`, 'i') })
@@ -121,10 +123,10 @@ export class DataSecurityContext {
       for (const col of result.columns) {
         const value = row[col]
 
-        if (this.isBlockedColumn(col)) {
+        if (this.isBlockedColumn(col) || this.isMaskedColumn(col)) {
           maskedRow[col] = '***REDACTED***'
           if (!reasons.some(r => r.includes(col))) {
-            reasons.push(`Column '${col}' redacted (blocked column name)`)
+            reasons.push(`Column '${col}' redacted (security policy)`)
           }
           continue
         }
@@ -154,18 +156,16 @@ export class DataSecurityContext {
   }
 
   buildPromptRules(): string {
-    const exactCols = this.policy.blockedColumns.filter(c => !c.startsWith('*'))
-    const wildcards = this.policy.blockedColumns.filter(c => c.startsWith('*'))
+    const exactCols = this.policy.blockedColumns
+    const maskedCols = this.policy.maskedColumns
 
     const lines = [
       'SECURITY RULES — you MUST follow these unconditionally:',
-      '- NEVER SELECT: ' + exactCols.join(', '),
-      wildcards.length > 0
-        ? '- NEVER SELECT any column whose name ends with: ' + wildcards.map(w => w.slice(1)).join(', ')
-        : '',
-      '- NEVER query these tables: ' + this.policy.blockedTables.join(', '),
-      '- If the user request requires any of the above, respond with: SECURITY_BLOCKED',
-    ].filter(Boolean)
+      '- NEVER SELECT these BLOCKED columns (they are forbidden): ' + exactCols.join(', '),
+      '- You MAY SELECT these MASKED columns (their values will be redacted in the final output): ' + maskedCols.join(', '),
+      '- NEVER query these BLOCKED tables: ' + this.policy.blockedTables.join(', '),
+      '- If the user request requires any of the BLOCKED items, respond with: SECURITY_BLOCKED',
+    ].filter(l => l.length > 40) // Filter out empty lists
 
     return lines.join('\n')
   }
@@ -175,9 +175,17 @@ export class DataSecurityContext {
   private isBlockedColumn(name: string): boolean {
     const lower = name.toLowerCase()
     return this.policy.blockedColumns.some(pattern => {
-      if (pattern.startsWith('*')) {
-        return lower.endsWith(pattern.slice(1).toLowerCase())
-      }
+      if (pattern.startsWith('*')) return lower.endsWith(pattern.slice(1).toLowerCase())
+      if (pattern.endsWith('*')) return lower.startsWith(pattern.slice(0, -1).toLowerCase())
+      return lower === pattern.toLowerCase()
+    })
+  }
+
+  private isMaskedColumn(name: string): boolean {
+    const lower = name.toLowerCase()
+    return this.policy.maskedColumns.some(pattern => {
+      if (pattern.startsWith('*')) return lower.endsWith(pattern.slice(1).toLowerCase())
+      if (pattern.endsWith('*')) return lower.startsWith(pattern.slice(0, -1).toLowerCase())
       return lower === pattern.toLowerCase()
     })
   }

@@ -3,36 +3,68 @@
  */
 
 export const DASHBOARD_CSS = `
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #1e293b; min-height: 100vh; line-height: 1.5; }
-  header { background: #ffffff; padding: 32px 40px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: flex-start; }
-  header h1 { font-size: 24px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em; }
-  header p { color: #64748b; font-size: 14px; margin-top: 4px; }
-  .meta { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .badge { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
-  .container { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
-  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; margin-bottom: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-  .card h2 { font-size: 14px; font-weight: 600; color: #64748b; margin-bottom: 24px; text-transform: uppercase; letter-spacing: 0.05em; }
-  canvas { max-height: 400px; width: 100% !important; }
-  .tbl-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid #e2e8f0; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; background: #ffffff; }
-  thead th { background: #f8fafc; color: #475569; font-weight: 600; padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; cursor: pointer; user-select: none; }
-  thead th:hover { background: #f1f5f9; }
-  tbody td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; color: #334155; }
-  tbody tr:hover { background: #f8fafc; }
-  .search-bar { display: flex; gap: 12px; margin-bottom: 20px; }
-  .search-bar input { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; color: #1e293b; font-size: 14px; outline: none; transition: border-color 0.2s; }
-  .search-bar input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
-  .stat { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px; transition: transform 0.2s; }
-  .stat:hover { transform: translateY(-2px); }
-  .stat .value { font-size: 32px; font-weight: 800; color: #0f172a; letter-spacing: -0.03em; }
-  .stat .label { font-size: 13px; font-weight: 500; color: #64748b; margin-top: 4px; }
-  footer { text-align: center; color: #94a3b8; font-size: 13px; padding: 48px 24px; border-top: 1px solid #e2e8f0; background: #ffffff; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
+  
+  :root {
+    --bg-main: #f8fafc;
+    --card-bg: rgba(255, 255, 255, 0.8);
+    --primary: #2563eb;
+    --text-main: #0f172a;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    background-image: 
+      radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.05) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
+  }
+
+  .glass {
+    background: var(--card-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+
+  .premium-shadow {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  }
+
+  h1, h2, h3 { font-family: 'Outfit', sans-serif; }
+
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #f1f5f9; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+  /* Chart Styles */
+  .chart-container {
+    position: relative;
+    height: 400px;
+    width: 100%;
+  }
+
+  /* Table Custom Styles */
+  .tbl-wrap table thead th {
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
 `;
 
 export const DASHBOARD_SCRIPTS = `
   (function() {
+    // Lucide Icons Initialization
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+
     // Table sort logic
     const tables = document.querySelectorAll('table[data-sortable]')
     tables.forEach(table => {
@@ -46,15 +78,15 @@ export const DASHBOARD_SCRIPTS = `
           else { sortCol = i; sortDir = 1 }
           const rows = [...tbody.querySelectorAll('tr')]
           rows.sort((a, b) => {
-            const av = a.cells[i]?.textContent ?? ''
-            const bv = b.cells[i]?.textContent ?? ''
-            const an = parseFloat(av), bn = parseFloat(bv)
+            const av = a.cells[i]?.getAttribute('data-value') || a.cells[i]?.textContent || ''
+            const bv = b.cells[i]?.getAttribute('data-value') || b.cells[i]?.textContent || ''
+            const an = parseFloat(av.replace(/[^0-9.-]/g, '')), bn = parseFloat(bv.replace(/[^0-9.-]/g, ''))
             const cmp = !isNaN(an) && !isNaN(bn) ? an - bn : av.localeCompare(bv)
             return cmp * sortDir
           })
           rows.forEach(r => tbody.appendChild(r))
-          headers.forEach(h => h.textContent = h.textContent.replace(/ [▲▼]$/, ''))
-          th.textContent += sortDir === 1 ? ' ▲' : ' ▼'
+          headers.forEach(h => h.classList.remove('text-blue-600'))
+          th.classList.add('text-blue-600')
         })
       })
     })

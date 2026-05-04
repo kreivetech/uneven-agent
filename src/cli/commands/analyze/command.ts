@@ -47,7 +47,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   const reportDir = path.join(process.cwd(), 'uneven-reports', 'analysis', sessionId)
   await fs.mkdir(reportDir, { recursive: true })
 
-  const analyst = new DataAnalyst(logger, config.security)
+  const analyst = new DataAnalyst(logger, config)
   const exporter = new ExcelExporter()
   const dashGen = new DashboardGenerator()
   const packager = new ReportPackager()
@@ -57,6 +57,38 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   let analystDisconnected = false
 
   try {
+    // Automated flow if request is provided
+    if (options.request) {
+      console.log(chalk.hex('#a8c8ff')(`\n  🚀 Automated Analysis: "${options.request}"`))
+      const dbType = await analyst.connect(dbUrl)
+      console.log(chalk.dim(`  Connected to ${dbType}`))
+
+      const schema = await analyst.introspectSchema()
+      const generated = await analyst.generateSQL(options.request)
+
+      if (generated.cannotGenerate) {
+        console.log(chalk.red(`\n  ✗ Could not generate query: ${generated.explanation}`))
+        return
+      }
+
+      console.log(chalk.dim('  Executing generated query…'))
+      const result = await analyst.executeQuery(generated.sql)
+      result.metadata = {
+        sql: generated.sql,
+        explanation: generated.explanation,
+        visualSuggestions: generated.visualSuggestions
+      }
+
+      const label = options.request.slice(0, 40).replace(/\W+/g, '_')
+      const dash = await dashGen.generate(result, { 
+        outputDir: reportDir, 
+        fileName: `auto-report-${label}.html` 
+      })
+      
+      console.log(chalk.green(`\n  ✓ Dashboard generated: ${path.relative(process.cwd(), dash.filePath)}`))
+      return
+    }
+
     console.log(chalk.yellow('\n  ⚠  SECURE CONNECTION PROTOCOL'))
     const netConfirm = (await rl.question(chalk.cyan('  Confirm network stability? [Y/n] > '))).trim().toLowerCase()
     if (netConfirm === 'n') return
@@ -145,6 +177,11 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
       try {
         process.stdout.write(chalk.dim('  Executing…'))
         const result = await analyst.executeQuery(sqlToRun)
+        result.metadata = {
+          sql: generated.sql,
+          explanation: generated.explanation,
+          visualSuggestions: generated.visualSuggestions
+        }
         process.stdout.write(chalk.green(` ${result.rowCount} rows in ${result.durationMs}ms\n\n`))
         if (result.rowCount === 0) continue
 
@@ -161,7 +198,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
         }
 
         if (choice === 'D' || choice === 'B') {
-          const dash = await dashGen.generate(result, { outputDir: reportDir, fileName: `Q${queryIndex}-${label}.html`, title: effectiveRequest })
+          const dash = await dashGen.generate(result, { outputDir: reportDir, fileName: `Q${queryIndex}-${label}.html` })
           console.log(chalk.green(`  🌐 Dashboard saved: ${path.relative(process.cwd(), dash.filePath)}`))
 
           if (options.packageExe) {

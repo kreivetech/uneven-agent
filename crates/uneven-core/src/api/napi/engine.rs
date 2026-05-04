@@ -19,21 +19,21 @@ pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
     }
 
     if ENGINE.get().is_some() {
-        return Err(Error::new(Status::GenericFailure, "engine already initialized"));
+        return Err(Error::new(Status::GenericFailure, "[UE-01000001] engine already initialized"));
     }
 
     let config: UnevenConfig = serde_json::from_str(&config_json)
-        .map_err(|e| Error::new(Status::InvalidArg, format!("init_engine: invalid config JSON: {}", e)))?;
+        .map_err(|e| Error::new(Status::InvalidArg, format!("[UE-03000002] init_engine: invalid config JSON: {}", e)))?;
 
     let engine = Arc::new(UnevenEngine::new(config));
     engine
         .initialize()
         .await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("engine init failed: {}", e)))?;
+        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-01000003] engine init failed: {}", e)))?;
 
     ENGINE
         .set(engine)
-        .map_err(|_| Error::new(Status::GenericFailure, "engine already initialized (concurrent call)"))?;
+        .map_err(|_| Error::new(Status::GenericFailure, "[UE-01000001] engine already initialized (concurrent call)"))?;
 
     Ok("Engine initialized successfully".to_string())
 }
@@ -47,14 +47,14 @@ pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
     } else {
         return Err(Error::new(
             Status::GenericFailure,
-            "init_llm_engine: engine not initialized — call init_engine first",
+            "[UE-01000002] init_llm_engine: engine not initialized — call init_engine first",
         ));
     };
 
     llm::init(&provider, &model, threads).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("LLM init failed: {}", e)))?;
+        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-05000001] LLM init failed: {}", e)))?;
     retrieval::init_store().await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Vector store init failed: {}", e)))?;
+        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-04000001] Vector store init failed: {}", e)))?;
     Ok(format!("LLM engine initialized (provider={}, model={})", provider, model))
 }
 

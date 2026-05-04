@@ -64,8 +64,21 @@ export async function inferGemini(
           const jsonStr = trimmed.startsWith(',') ? trimmed.slice(1).trim() : trimmed
           try {
             const data = JSON.parse(jsonStr)
-            const token = data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
-            if (token) { fullContent += token; onToken(token) }
+            const candidate = data.candidates?.[0]
+            const token = candidate?.content?.parts?.[0]?.text ?? ''
+            
+            if (token) { 
+              fullContent += token
+              onToken(token) 
+            } else if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+              logger.warn(`Gemini: stream stopped prematurely (reason=${candidate.finishReason})`)
+              if (candidate.safetyRatings) {
+                const triggered = candidate.safetyRatings.filter((r: any) => r.probability !== 'NEGLIGIBLE')
+                if (triggered.length > 0) {
+                  logger.warn(`Gemini: safety ratings: ${JSON.stringify(triggered)}`)
+                }
+              }
+            }
           } catch { /* incomplete line — wait for next chunk */ }
         }
       }

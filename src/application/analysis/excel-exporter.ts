@@ -88,8 +88,18 @@ export class ExcelExporter {
 
     // Data rows
     for (const row of result.rows) {
-      const values = result.columns.map(col => formatValueForExcel(row[col]))
-      ws.addRow(values)
+      const values = result.columns.map(col => formatValueForExcel(row[col], col))
+      const addedRow = ws.addRow(values)
+      
+      // Apply cell formatting for money
+      result.columns.forEach((col, idx) => {
+        const isMoney = /price|total|revenue|salary|amount|tax|cost|fee|sum|balance|vlr|valor|pagamento/i.test(col)
+        if (isMoney) {
+          const isBRL = /vlr|valor|real|brl|pagamento/i.test(col)
+          const cell = addedRow.getCell(idx + 1)
+          cell.numFmt = isBRL ? '"R$" #,##0.00' : '"$" #,##0.00'
+        }
+      })
     }
 
     // Alternating row background (zebra stripes)

@@ -7,6 +7,35 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-04 · Modular BI Dashboard, FixEngine Synchronization & Interactive Auto-fix (v1.6.0)
+
+### Contexto
+Finalização da arquitetura modular para o motor de BI (Dashboard) e sincronização do `FixEngine` com o `EngineBrain`. O sistema agora suporta múltiplos provedores de IA para correções automáticas e análises proativas, eliminando dependências de modelos locais quando provedores externos (como Gemini) estão configurados.
+
+### O que foi feito
+
+**1. Modular BI Dashboard Engine**
+- **Refatoração do Dashboard**: Decomposição do `DashboardGenerator` em componentes independentes (`ApexCharts`, `StatCards`, `DataTable`).
+- **AI Designer**: Implementação de orquestração visual via LLM, permitindo que a IA defina layouts, cores e tipos de gráficos dinamicamente.
+- **Security War Room**: Integração do `SecurityReporter` com o novo motor visual para relatórios de pentest interativos com gráficos de risco (Donut, RadialBar).
+
+**2. FixEngine Synchronization**
+- **EngineBrain Integration**: O `FixEngine` agora utiliza a abstração `EngineBrain` para inferência, respeitando o provedor configurado (`gemini`, `openai`, etc.) em vez de forçar o uso de modelos locais.
+- **Proactive Fix**: Sincronização do fluxo de "save triggers" (File Watcher) com a nova arquitetura de inferência.
+- **Fallback de Heurística**: Refinamento das heurísticas de TypeScript (TS1005) para oferecer correções rápidas mesmo em cenários de exaustão de cota de API.
+
+**3. Interactive Auto-fix Flow**
+- **Autorização de Diff**: Validação do fluxo `confirmBeforeFix: true`. O sistema agora propõe o diff e aguarda a autorização explícita do usuário (`[A]pply / [S]kip`) no terminal.
+- **Process Persistence**: Ajuste no ciclo de vida do watcher para suportar processos de curta duração (como `tsc`), garantindo que o debounce de correção não seja descartado prematuramente.
+
+### Commits
+- `feat(bi): implement modular dashboard engine with AI designer and security integration`
+- `fix(fix-engine): sync FixEngine with EngineBrain for multi-provider support`
+- `feat(watch): implement interactive diff approval flow and persistence fixes`
+- `refactor(types): unify QueryResult and DashboardComponent interfaces`
+
+---
+
 ## Sessão — 2026-05-03 · Intelligence Upgrade: Context Router, Dependency Graph & Session Cache (v1.5.0)
 
 ### Contexto

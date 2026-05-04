@@ -39,6 +39,7 @@ sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 git2 = { version = "0.20", features = ["vendored-libgit2", "vendored-openssl"] }
+toml = "0.8"
 
 # LLM and embeddings
 candle-core = { version = "0.10", optional = true }

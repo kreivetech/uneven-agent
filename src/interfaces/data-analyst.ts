@@ -34,6 +34,11 @@ export interface QueryResult {
   rows: Record<string, unknown>[]
   rowCount: number
   durationMs: number
+  metadata?: {
+    sql: string
+    explanation: string
+    visualSuggestions?: GeneratedQuery['visualSuggestions']
+  }
 }
 
 /**
@@ -44,6 +49,14 @@ export interface GeneratedQuery {
   explanation: string
   /** True when LLM flagged it cannot generate a reliable query for the request */
   cannotGenerate: boolean
+  /** AI-suggested visualization parameters for professional reports */
+  visualSuggestions?: {
+    title: string
+    explanation?: string
+    layout?: any[]
+    colors?: string[]
+    [key: string]: any
+  }
 }
 
 /**

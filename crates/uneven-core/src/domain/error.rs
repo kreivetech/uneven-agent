@@ -2,58 +2,58 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum UnevenError {
-    #[error("Initialization error: {0}")]
+    #[error("[UE-01000003] Initialization error: {0}")]
     InitFailed(String),
 
-    #[error("Security policy violation: {0}")]
+    #[error("[UE-02000002] Security policy violation: {0}")]
     SecurityError(String),
 
-    #[error("IO error: {0}")]
+    #[error("[UE-03000001] IO error: {0}")]
     IoError(#[from] std::io::Error),
 
-    #[error("Serialization error: {0}")]
+    #[error("[UE-03000002] Serialization error: {0}")]
     SerializationError(#[from] serde_json::Error),
 
-    #[error("Knowledge base error: {0}")]
+    #[error("[UE-04000001] Knowledge base error: {0}")]
     KnowledgeError(String),
 
-    #[error("Retrieval error: {0}")]
+    #[error("[UE-04000002] Retrieval error: {0}")]
     RetrievalError(String),
 
-    #[error("LLM error: {0}")]
+    #[error("[UE-05000001] LLM error: {0}")]
     LlmError(String),
 
-    #[error("Model not found: {0}")]
+    #[error("[UE-05000002] Model not found: {0}")]
     ModelNotFound(String),
 
-    #[error("Out of memory (OOM): {0}")]
+    #[error("[UE-05000003] Out of memory (OOM): {0}")]
     OutOfMemory(String),
 
-    #[error("Inference interrupted by user")]
+    #[error("[UE-05000004] Inference interrupted by user")]
     Interrupted,
 
-    #[error("Inference timed out: {0}")]
+    #[error("[UE-05000005] Inference timed out: {0}")]
     Timeout(String),
 
-    #[error("Watcher error: {0}")]
+    #[error("[UE-06000001] Watcher error: {0}")]
     WatcherError(String),
 
-    #[error("Agent error: {0}")]
+    #[error("[UE-06000002] Agent error: {0}")]
     AgentError(String),
 
-    #[error("Pentester error: {0}")]
+    #[error("[UE-07000003] Pentester error: {0}")]
     PentesterError(String),
 
-    #[error("Git error: {0}")]
+    #[error("[UE-03000003] Git error: {0}")]
     GitError(String),
 
-    #[error("Configuration error: {0}")]
+    #[error("[UE-02000001] Configuration error: {0}")]
     ConfigError(String),
 
-    #[error("Not initialized")]
+    #[error("[UE-01000002] Not initialized")]
     NotInitialized,
 
-    #[error("Unknown error: {0}")]
+    #[error("[UE-01999999] Unknown error: {0}")]
     Unknown(String),
 }
 

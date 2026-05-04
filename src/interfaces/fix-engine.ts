@@ -40,6 +40,7 @@ export interface FixApplyResult {
 
 export interface FixCtx {
   logger: Logger
+  config: any
   checkpoints: any
   snapshots: any
   git: any

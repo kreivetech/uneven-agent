@@ -31,7 +31,13 @@ class KnexAdapter implements DbAdapter {
   async connect(url: string): Promise<void> {
     const knex = (await import('knex')).default
     const config = this.type === 'sqlite' 
-      ? { client: this.client, connection: { filename: url.replace(/^sqlite:\/\/\//, '') }, useNullAsDefault: true }
+      ? { 
+          client: this.client, 
+          connection: { 
+            filename: url.replace(/^sqlite:\/\//, '').replace(/^\/+/, '') 
+          }, 
+          useNullAsDefault: true 
+        }
       : { client: this.client, connection: url }
     
     this.connection = knex(config)
@@ -133,9 +139,12 @@ export class DataAnalyst {
   private _connectingPromise: Promise<DbType> | null = null
   readonly security: DataSecurityContext
 
-  constructor(logger: Logger, securityPolicy?: Partial<SecurityPolicy>) {
+  private config?: any
+
+  constructor(logger: Logger, config?: any) {
     this.logger = logger
-    this.security = new DataSecurityContext(securityPolicy)
+    this.config = config
+    this.security = new DataSecurityContext(config?.security)
   }
 
   async connect(url: string): Promise<DbType> {
@@ -211,11 +220,11 @@ export class DataAnalyst {
   }
 
   async suggestAnalyses(): Promise<string[]> {
-    return suggestAnalyses(this.schema)
+    return suggestAnalyses(this.schema, this.config, this.logger)
   }
 
   async generateSQL(userRequest: string): Promise<GeneratedQuery> {
-    return generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules())
+    return generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules(), this.config, this.logger)
   }
 
   async executeQuery(sql: string): Promise<QueryResult & { securityAudit?: string[] }> {
