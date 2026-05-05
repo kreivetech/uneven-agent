@@ -123,6 +123,7 @@ export function registerSetupCommands(program: Command): void {
     .option('--db <url>', 'Database URL')
     .option('--request <query>', 'Non-interactive analysis request')
     .option('--report [format]', 'Generate report (md, html, both)', 'html')
+    .option('--theme <name>', 'Dashboard theme (dark, light)', 'dark')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
     .option('--clear-cache', 'Clear analysis cache')
     .action(async (options) => {
@@ -131,7 +132,8 @@ export function registerSetupCommands(program: Command): void {
         db: options.db, 
         request: options.request, 
         packageExe: options.packageExe,
-        clearCache: options.clearCache
+        clearCache: options.clearCache,
+        theme: options.theme as any
       })
     })
 

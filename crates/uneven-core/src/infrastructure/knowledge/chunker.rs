@@ -2,7 +2,7 @@
 //!
 //! Implements high-performance recursive splitting based on token counts.
 
-use crate::UnevenError;
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

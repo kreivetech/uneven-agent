@@ -72,7 +72,7 @@ export class ReportPackager {
         `<script>
           window.__CHARTJS_OFFLINE_FALLBACK = true;
           window.Chart = function() { return { destroy: function(){} }; };
-          console.warn('Uneven: Chart.js unavailable offline.');
+          console.warn('[UE-03000014] Uneven: Chart.js unavailable offline.');
         </script>`
       )
       return { html: patched, offline: false }

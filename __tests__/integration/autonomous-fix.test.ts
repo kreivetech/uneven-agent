@@ -85,7 +85,7 @@ describe('Integration: Autonomous Fix Cycle', () => {
     engine.on('warning', (ev: any) => { if (ev.message.includes('suspended')) { fixFailed = true; failureMsg = ev.message } })
 
     // 4. Setup FixEngine with Mocked Retriever
-    const mockFixEngine = new FixEngine(engine.logger, helper.workspace)
+    const mockFixEngine = new FixEngine(engine.logger, engine.config, helper.workspace)
     
     mockFixEngine.retriever = {
         retrieveForError: jest.fn(() => Promise.resolve({

@@ -43,6 +43,29 @@ pub async fn db_list_tables() -> Result<Vec<String>> {
 }
 
 #[napi]
+pub async fn db_introspect() -> Result<Vec<super::types::NapiTableSchema>> {
+    let analyst = get_analyst().await?;
+    let analyst = analyst.read().await;
+    let schema = analyst.introspect().await
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Introspection failed: {}", e)))?;
+    
+    Ok(schema.into_iter().map(|s| {
+        super::types::NapiTableSchema {
+            name: s.name,
+            columns: s.columns.into_iter().map(|c| {
+                super::types::NapiColumnInfo {
+                    name: c.name,
+                    r#type: c.r#type,
+                    nullable: c.nullable,
+                }
+            }).collect(),
+            row_count: s.row_count,
+            samples_json: s.samples.map(|v| serde_json::to_string(&v).unwrap_or_default()),
+        }
+    }).collect())
+}
+
+#[napi]
 pub async fn db_execute_query(sql: String) -> Result<String> {
     let analyst = get_analyst().await?;
     let analyst = analyst.read().await;

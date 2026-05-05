@@ -26,11 +26,13 @@ const MAX_SNAPSHOTS = 50
 export class SnapshotManager {
   private snapshotsDir: string
   private manifestPath: string
+  private projectRoot: string
   private queue: Promise<any> = Promise.resolve()
 
   constructor(projectRoot: string = process.cwd()) {
-    this.snapshotsDir = path.join(projectRoot, SNAPSHOTS_DIR)
-    this.manifestPath = path.join(projectRoot, MANIFEST_FILE)
+    this.projectRoot = path.resolve(projectRoot)
+    this.snapshotsDir = path.join(this.projectRoot, SNAPSHOTS_DIR)
+    this.manifestPath = path.join(this.projectRoot, MANIFEST_FILE)
     mkdirSync(this.snapshotsDir, { recursive: true })
   }
 
@@ -56,6 +58,8 @@ export class SnapshotManager {
 
     return this.enqueue(async () => {
       const absolutePath = path.resolve(filePath)
+      this.validatePath(absolutePath)
+
       const content = await fs.readFile(absolutePath)
         .catch(() => { throw new Error(`Snapshot: file not found: ${absolutePath}`) })
 
@@ -110,6 +114,8 @@ export class SnapshotManager {
       if (!snapshot) throw new Error(`Snapshot not found: ${snapshotId}`)
 
       const resolvedTarget = path.resolve(snapshot.originalPath)
+      this.validatePath(resolvedTarget)
+
       const backup = await fs.readFile(snapshot.backupPath)
         .catch(() => { throw new Error(`Backup file missing: ${snapshot.backupPath}`) })
 
@@ -214,6 +220,14 @@ export class SnapshotManager {
     for (const snapshot of toRemove) {
       fs.unlink(snapshot.backupPath).catch(() => {})
     }
-    manifest.snapshots = manifest.snapshots.filter(s => !removeIds.has(s.id))
+  manifest.snapshots = manifest.snapshots.filter(s => !removeIds.has(s.id))
+  }
+
+  private validatePath(filePath: string): void {
+    const resolved = path.resolve(filePath)
+    const root = this.projectRoot
+    if (!resolved.startsWith(root + path.sep) && resolved !== root) {
+      throw new Error(`Snapshot: target path is outside project root: ${resolved}`)
+    }
   }
 }

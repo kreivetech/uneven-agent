@@ -9,6 +9,12 @@ jest.unstable_mockModule('fs/promises', () => ({
   rm: jest.fn<any>().mockResolvedValue(undefined),
 }))
 
+jest.unstable_mockModule('fs', () => ({
+  existsSync: jest.fn<any>().mockReturnValue(true),
+  mkdirSync: jest.fn<any>(),
+  writeFileSync: jest.fn<any>(),
+}))
+
 jest.unstable_mockModule('../src/infrastructure/adapters/bridge.js', () => ({
   isNativeAvailable: () => true,
   llmEmbed: jest.fn<any>().mockResolvedValue([0.1, 0.2]),
@@ -28,6 +34,11 @@ jest.unstable_mockModule('../src/infrastructure/adapters/bridge.js', () => ({
   storeDocument: jest.fn<any>().mockResolvedValue(undefined),
   interruptLocalInference: jest.fn<any>(),
   resetLocalInterrupt: jest.fn<any>(),
+  scanProject: jest.fn<any>().mockResolvedValue({ 
+    map: 'src/index.ts', 
+    files: ['src/index.ts'] 
+  }),
+  chunkDocumentNative: jest.fn<any>().mockReturnValue([]),
 }))
 
 jest.unstable_mockModule('../src/application/development/fix/index.js', () => ({

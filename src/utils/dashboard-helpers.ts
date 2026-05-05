@@ -23,7 +23,10 @@ export function esc(s: string): string {
 }
 
 export function timestamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const d = new Date()
+  const offset = d.getTimezoneOffset() * 60000
+  const local = new Date(d.getTime( ) - offset)
+  return local.toISOString().replace(/[:.]/g, '-').slice(0, 19)
 }
 
 export type ChartType = 'line' | 'bar' | 'doughnut' | 'scatter' | 'table' | 'pie'

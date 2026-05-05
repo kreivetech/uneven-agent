@@ -52,7 +52,9 @@ export function printHelp(version: string): void {
   console.log(w('askf "<task>"', 'Ask Uneven to create or edit files for a given task'))
 
   section('Data analysis  ' + O('◈ Pro'))
-  console.log(w('analyze --db <url>', 'Query your database in plain English → Excel / Dashboard'))
+  console.log(w('analyze [--db <url>]', 'Natural-language BI: query DB → Excel / HTML Dashboards'))
+  console.log(w('  --theme <light|dark>', 'Set visual theme for dashboards (default: dark)'))
+  console.log(w('  --package-exe', 'Bundle dashboards as portable Windows executables'))
 
   section('Security')
   console.log(w('pentest [-m static|active]', 'Scan code for OWASP flaws, CVEs and leaked secrets'))

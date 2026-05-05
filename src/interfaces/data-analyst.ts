@@ -24,6 +24,8 @@ export interface TableSchema {
   columns: ColumnInfo[]
   /** Estimated row count from stats (may be approximate) */
   rowCount?: number
+  /** Sample rows for data-aware analysis */
+  samples?: Record<string, any>[]
 }
 
 /**
@@ -37,6 +39,7 @@ export interface QueryResult {
   metadata?: {
     sql: string
     explanation: string
+    executiveReport?: string
     visualSuggestions?: GeneratedQuery['visualSuggestions']
   }
 }
@@ -47,6 +50,7 @@ export interface QueryResult {
 export interface GeneratedQuery {
   sql: string
   explanation: string
+  executiveReport?: string
   /** True when LLM flagged it cannot generate a reliable query for the request */
   cannotGenerate: boolean
   /** AI-suggested visualization parameters for professional reports */

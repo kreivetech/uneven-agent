@@ -30,7 +30,7 @@ export class FileWatcher {
   // Resolves when the initial scan is complete.
   async start(): Promise<void> {
     if (this.running) {
-      throw new Error('FileWatcher already running')
+      throw new Error('[UE-03000011] FileWatcher already running')
     }
 
     const ignored: (string | RegExp)[] = [
@@ -82,7 +82,7 @@ export class FileWatcher {
 
     const startupTimeout = setTimeout(() => {
       if (!startupDone) {
-        rejectReady(new Error('FileWatcher: timed out waiting for initial scan (30s)'))
+        rejectReady(new Error('[UE-03000012] FileWatcher: timed out waiting for initial scan (30s)'))
       }
     }, 30_000)
 

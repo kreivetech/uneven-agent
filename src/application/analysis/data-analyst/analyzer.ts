@@ -1,4 +1,12 @@
+import * as path from 'path'
 import { Logger, withTimeout, TimeoutError } from '../../../infrastructure/index.js'
+import { 
+  dbConnect, 
+  dbListTables, 
+  dbExecuteQuery, 
+  dbIntrospect,
+  isNativeAvailable 
+} from '../../../infrastructure/adapters/bridge.js'
 import { DataSecurityContext, SecurityPolicy } from '../data-security/index.js'
 import { DbType, TableSchema, QueryResult, GeneratedQuery, DbAdapter } from '../../../interfaces/data-analyst.js'
 import { 
@@ -129,6 +137,46 @@ class MongoAdapter implements DbAdapter {
 }
 
 /**
+ * Strategy for Native Rust Database Access
+ */
+class NativeDbAdapter implements DbAdapter {
+  type: DbType = 'postgresql' // Default, will be updated on connect
+  connection: any = null
+
+  async connect(url: string): Promise<void> {
+    await dbConnect(url)
+    // Infer type for local state
+    if (url.startsWith('mongodb')) this.type = 'mongodb'
+    else if (url.startsWith('postgres') || url.startsWith('pg')) this.type = 'postgresql'
+    else if (url.startsWith('mysql')) this.type = 'mysql'
+    else if (url.startsWith('sqlite')) this.type = 'sqlite'
+  }
+
+  async disconnect(): Promise<void> {
+    // Rust handles connection pooling/closing internally or on drop
+  }
+
+  async introspect(): Promise<TableSchema[]> {
+    const raw = await dbIntrospect()
+    return raw.map(s => ({
+      name: s.name,
+      columns: s.columns,
+      rowCount: s.rowCount,
+      samples: s.samplesJson ? JSON.parse(s.samplesJson) : undefined
+    }))
+  }
+
+  async discoverTables(): Promise<string[]> {
+    return await dbListTables()
+  }
+
+  async execute(sql: string): Promise<Record<string, unknown>[]> {
+    const raw = await dbExecuteQuery(sql)
+    return JSON.parse(raw)
+  }
+}
+
+/**
  * DataAnalyst — connects to a database, introspects schema, and executes
  * user-approved SELECT queries.
  */
@@ -157,6 +205,14 @@ export class DataAnalyst {
   }
 
   private async _doConnect(url: string): Promise<DbType> {
+    // Normalize SQLite relative paths to absolute paths
+    if (url.startsWith('sqlite://')) {
+      const relPath = url.replace('sqlite://', '')
+      if (!path.isAbsolute(relPath) && relPath !== ':memory:') {
+        url = `sqlite://${path.resolve(process.cwd(), relPath)}`
+      }
+    }
+
     this.logger.info(`DataAnalyst: Connecting to ${sanitizeUrl(url)}`)
     
     const dbType = this._inferDbType(url)
@@ -204,7 +260,18 @@ export class DataAnalyst {
       }
 
       const { filtered } = this.security.filterSchema(raw)
-      this.schema = filtered
+      
+      // Mask sample rows in the filtered schema
+      this.schema = filtered.map(table => {
+        if (table.samples?.length) {
+          return { 
+            ...table, 
+            samples: table.samples.map(s => this.security.maskRow(s, table.name)) 
+          }
+        }
+        return table
+      })
+
       return this.schema
     } catch (err) {
       if (err instanceof TimeoutError) {
@@ -267,6 +334,11 @@ export class DataAnalyst {
   }
 
   private _createAdapter(type: DbType): DbAdapter {
+    if (isNativeAvailable() && type !== 'mongodb') { 
+        // Only use native for SQL for now as Mongo is not fully implemented in Rust yet
+        return new NativeDbAdapter()
+    }
+
     switch (type) {
       case 'postgresql': return new KnexAdapter('postgresql', 'pg')
       case 'mysql':      return new KnexAdapter('mysql', 'mysql2')

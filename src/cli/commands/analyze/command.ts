@@ -24,11 +24,17 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     const { license, findProjectRoot } = await import('../../../infrastructure/index.js')
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
+    const { initNativeEngine, isNativeAvailable } = await import('../../../infrastructure/index.js')
+    
+    if (isNativeAvailable()) {
+      await initNativeEngine(config)
+    }
+    
     const dbUrl = options.db ?? config.knowledge?.db?.url ?? process.env.DATABASE_URL ?? process.env.UNEVEN_DB_URL
     
     const logPath = path.resolve(root, '.uneven/logs/analyze.log.md')
-    
     const logger = new Logger(logPath)
+    
     await license.requirePro()
     const jobManager = new AnalystJobManager(logger)
 
@@ -74,7 +80,30 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
         }
 
         console.log(chalk.dim('  Executing generated query…'))
-        const result = await analyst.executeQuery(generated.sql)
+        let result: QueryResult
+        try {
+          result = await analyst.executeQuery(generated.sql)
+        } catch (err: any) {
+          console.log(chalk.yellow(`  ⚠  Query failed: ${err.message || String(err)}`))
+          console.log(chalk.dim('  Attempting self-healing…'))
+          
+          const fixPrompt = `The previous SQL query failed with error: "${err.message || String(err)}". \nOriginal request: "${options.request}"\nQuery to fix: ${generated.sql}`
+          const fixed = await analyst.generateSQL(fixPrompt)
+          
+          if (fixed.cannotGenerate) {
+            console.log(chalk.red('\n  ✗ Self-healing failed: AI could not resolve the error.'))
+            return
+          }
+
+          console.log(chalk.dim('  Executing fixed query…'))
+          result = await analyst.executeQuery(fixed.sql)
+          
+          // Update generated metadata with the fixed version
+          generated.sql = fixed.sql
+          generated.explanation = fixed.explanation
+          generated.visualSuggestions = fixed.visualSuggestions
+        }
+
         result.metadata = {
           sql: generated.sql,
           explanation: generated.explanation,
@@ -84,7 +113,8 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
         const label = options.request.slice(0, 40).replace(/\W+/g, '_')
         const dash = await dashGen.generate(result, { 
           outputDir: reportDir, 
-          fileName: `auto-report-${label}.html` 
+          fileName: `auto-report-${label}.html`,
+          theme: options.theme
         })
         
         console.log(chalk.green(`\n  ✓ Dashboard generated: ${path.relative(process.cwd(), dash.filePath)}`))
@@ -178,7 +208,36 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
 
         try {
           process.stdout.write(chalk.dim('  Executing…'))
-          const result = await analyst.executeQuery(sqlToRun)
+          let result: QueryResult
+          try {
+            result = await analyst.executeQuery(sqlToRun)
+          } catch (err: any) {
+            process.stdout.write(chalk.yellow(` failed: ${err.message || String(err)}\n`))
+            console.log(chalk.dim('  Attempting self-healing…'))
+            
+            const fixPrompt = `The previous SQL query failed with error: "${err.message || String(err)}". \nOriginal request: "${effectiveRequest}"\nQuery to fix: ${sqlToRun}`
+            const fixed = await analyst.generateSQL(fixPrompt)
+            
+            if (fixed.cannotGenerate) {
+              console.log(chalk.red('  ✗ Self-healing failed: AI could not resolve the error.'))
+              continue
+            }
+
+            console.log(chalk.bold('  Fixed SQL:'))
+            printSQLBox(fixed.sql)
+            
+            const reApprove = (await rl.question(chalk.yellow('  Confirm execution of fixed query? [Y/n] > '))).trim()
+            if (reApprove.toLowerCase() === 'n') continue
+
+            process.stdout.write(chalk.dim('  Executing fixed query…'))
+            result = await analyst.executeQuery(fixed.sql)
+            
+            // Update generated metadata for report
+            generated.sql = fixed.sql
+            generated.explanation = fixed.explanation
+            generated.visualSuggestions = fixed.visualSuggestions
+          }
+
           result.metadata = {
             sql: generated.sql,
             explanation: generated.explanation,
@@ -200,7 +259,11 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
           }
 
           if (choice === 'D' || choice === 'B') {
-            const dash = await dashGen.generate(result, { outputDir: reportDir, fileName: `Q${queryIndex}-${label}.html` })
+            const dash = await dashGen.generate(result, { 
+              outputDir: reportDir, 
+              fileName: `Q${queryIndex}-${label}.html`,
+              theme: options.theme
+            })
             console.log(chalk.green(`  🌐 Dashboard saved: ${path.relative(process.cwd(), dash.filePath)}`))
 
             if (options.packageExe) {

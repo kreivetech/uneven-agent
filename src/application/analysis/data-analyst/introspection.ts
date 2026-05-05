@@ -30,10 +30,17 @@ export async function introspectSQLite(connection: any): Promise<TableSchema[]> 
     const cols = await connection.raw(`PRAGMA table_info(${quotedName})`)
     const countRes = await connection.raw(`SELECT COUNT(*) AS cnt FROM "${name}"`)
     const rowCount = countRes[0]?.cnt ?? 0
+    
+    let sample: any = null
+    if (rowCount > 0) {
+      const sampleRes = await connection.raw(`SELECT * FROM "${name}" LIMIT 2`)
+      sample = sampleRes
+    }
 
     result.push({
       name,
       rowCount,
+      samples: sample,
       columns: (cols as any[]).map(c => ({
         name: c.name,
         type: c.type || 'TEXT',

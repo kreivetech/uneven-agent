@@ -12,7 +12,7 @@ export interface LocalBrainConfig {
 }
 
 export interface BrainConfig {
-  provider: 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
+  provider: 'local' | 'openai' | 'claude' | 'gemini' | 'ollama' | 'deepseek' | 'mistral' | 'groq'
   model: string
   apiKey?: string
   temperature?: number
@@ -302,7 +302,7 @@ export interface ProviderResponse {
   provider: string
 }
 
-export type ExternalProvider = 'openai' | 'claude' | 'gemini' | 'ollama'
+export type ExternalProvider = 'openai' | 'claude' | 'gemini' | 'ollama' | 'deepseek' | 'mistral' | 'groq'
 
 // ─── LLM Response ─────────────────────────────────────────────────────────────
 

@@ -12,7 +12,7 @@ export async function testCommand(options: { file?: string }): Promise<void> {
     const { framework, command } = runner.detect()
 
     if (framework === 'unknown') {
-      console.log(chalk.yellow('⚠ No test framework detected.'))
+      console.log(chalk.yellow('  [UE-01000010] ⚠ No test framework detected.'))
       console.log(chalk.dim('  Supported: Jest, Vitest, Mocha, Jasmine, Pytest, Cargo test, Go test, PHPUnit, RSpec'))
       process.exit(1)
     }

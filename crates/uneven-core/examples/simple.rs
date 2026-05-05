@@ -29,6 +29,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             confirm_before_fix: false,
             dirs: vec!["./src".to_string()],
         },
+        security: uneven_core::SecurityConfig::default(),
     };
 
     println!("Configuration created:");

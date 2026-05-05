@@ -3,6 +3,9 @@ export const DEFAULT_MODELS: Record<string, string> = {
   claude: 'claude-sonnet-4-6',
   gemini: 'gemini-2.5-flash',
   ollama: 'llama4',
+  deepseek: 'deepseek-chat',
+  mistral: 'mistral-large-latest',
+  groq: 'llama-3.3-70b-versatile',
 }
 
 export function extractErrorMessage(raw: string): string {
@@ -29,15 +32,15 @@ export function humanizeError(provider: string, status: number, rawBody: string)
   const p = DISPLAY_NAMES[provider] ?? (provider.charAt(0).toUpperCase() + provider.slice(1))
 
   switch (status) {
-    case 429: return `Your API quota or rate limit for ${p} has been reached. Please try again later or switch to Local mode (run \`uneven init\` and select option 1).`
-    case 401: return `Invalid API key for ${p}. Please check your environment variables or your \`uneven.config.ts\` file.`
-    case 404: return `The requested model was not found on ${p}. Check the model name in your \`uneven.config.ts\`.`
-    case 503: return `${p} servers are currently overloaded due to high demand. Please wait a few seconds and try again.`
+    case 429: return `[UE-06000004] Your API quota or rate limit for ${p} has been reached. Please try again later or switch to Local mode (run \`uneven init\` and select option 1).`
+    case 401: return `[UE-06000005] Invalid API key for ${p}. Please check your environment variables or your \`uneven.config.ts\` file.`
+    case 404: return `[UE-06000006] The requested model was not found on ${p}. Check the model name in your \`uneven.config.ts\`.`
+    case 503: return `[UE-06000007] ${p} servers are currently overloaded due to high demand. Please wait a few seconds and try again.`
     case 400:
       if (rawBody.toLowerCase().includes('safety') || rawBody.toLowerCase().includes('filter')) {
-        return `The request was blocked by ${p}'s safety filters.`
+        return `[UE-06000008] The request was blocked by ${p}'s safety filters.`
       }
-      return `${p} HTTP ${status}: ${technical}`
-    default: return `${p} HTTP ${status}: ${technical}`
+      return `[UE-06000008] ${p} HTTP ${status}: ${technical}`
+    default: return `[UE-06000001] ${p} HTTP ${status}: ${technical}`
   }
 }

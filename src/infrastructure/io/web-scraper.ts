@@ -27,7 +27,7 @@ export class WebScraper {
       const parsed = new URL(url)
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         throw new Error(
-          `Unsupported URL scheme "${parsed.protocol}" — only http:// and https:// can be fetched. ` +
+          `[UE-06000002] Unsupported URL scheme "${parsed.protocol}" — only http:// and https:// can be fetched. ` +
           `Database URLs (${parsed.protocol}//) belong in the "db" config section, not "urls".`
         )
       }
@@ -35,7 +35,7 @@ export class WebScraper {
       const response = await this.fetch(url)
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+        throw new Error(`[UE-06000003] HTTP ${response.status}: ${response.statusText}`)
       }
 
       const contentType = response.headers.get('content-type') || ''
@@ -62,7 +62,7 @@ export class WebScraper {
       return doc
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Web scrape failed for ${url}: ${message}`)
+      throw new Error(`[UE-06000001] Web scrape failed for ${url}: ${message}`)
     }
   }
 

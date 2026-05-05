@@ -3,4 +3,5 @@ export interface AnalyzeOptions {
   request?: string
   packageExe?: boolean
   clearCache?: boolean
+  theme?: 'dark' | 'light'
 }

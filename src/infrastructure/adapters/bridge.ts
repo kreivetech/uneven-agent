@@ -88,6 +88,9 @@ export interface NativeEngine {
   activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]>
   dbConnect(url: string): Promise<string>
   dbListTables(): Promise<string[]>
+  dbIntrospect(): Promise<NapiTableSchema[]>
+  dbExecuteQuery(sql: string): Promise<string>
+  dbExportResults(resultsJson: string, outputDir: string, format: string, title?: string): Promise<string>
   gitGetHistory(repoPath: string, limit: number): Promise<NapiGitCommit[]>
   gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff>
   gitGetStatus(repoPath: string): Promise<string[]>
@@ -121,24 +124,24 @@ export function isNativeAvailable(): boolean {
 // Converts camelCase TS config to the snake_case format expected by Rust UnevenConfig.
 function toNativeConfig(config: any): any {
   const native: any = {
-    project_root: config.projectRoot,
+    project_root: config.projectRoot || process.cwd(),
     brain: {
-      provider: config.brain?.provider,
-      model: config.brain?.model,
-      api_key: config.brain?.apiKey,
-      temperature: config.brain?.temperature,
-      max_tokens: config.brain?.maxTokens || config.brain?.max_tokens,
+      provider: config.brain?.provider || 'local',
+      model: config.brain?.model || '',
+      api_key: config.brain?.apiKey || '',
+      temperature: config.brain?.temperature ?? 0.7,
+      max_tokens: config.brain?.maxTokens || config.brain?.max_tokens || 1024,
       local: config.brain?.local ? {
-        threads: config.brain.local.threads,
-        gpu_layers: config.brain.local.gpuLayers,
-        unload_timeout: config.brain.local.unloadTimeout,
+        threads: config.brain.local.threads || 4,
+        gpu_layers: config.brain.local.gpuLayers || 0,
+        unload_timeout: config.brain.local.unloadTimeout || 300,
       } : undefined
     },
     knowledge: {
       dirs: config.knowledge?.dirs || [],
       files: config.knowledge?.files || [],
       urls: config.knowledge?.urls || [],
-      external_project: config.knowledge?.externalProject,
+      external_project: config.knowledge?.externalProject || null,
     },
     watch: {
       terminal: config.watch?.terminal || 'npm run dev',
@@ -155,7 +158,7 @@ function toNativeConfig(config: any): any {
 }
 
 export async function initNativeEngine(config: object, threads: number = 4): Promise<void> {
-  if (!nativeBinding) throw new Error('[UE-01000004] Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const nativeConfig = toNativeConfig(config)
     await nativeBinding.initEngine(JSON.stringify(nativeConfig), threads)
@@ -181,11 +184,11 @@ export function getDeviceInfo(): string {
 }
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     await nativeBinding.initLlmEngine(provider, threads)
   } catch (error) {
-    throw new Error(`Failed to initialize LLM engine: ${error}`)
+    throw new Error(`[UE-01000005] Failed to initialize LLM engine: ${error}`)
   }
 }
 
@@ -199,7 +202,7 @@ export async function unloadLocalModel(): Promise<void> {
 }
 
 export async function llmEmbed(text: string): Promise<number[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     // Rust now returns Vec<f64> directly — no JSON round-trip
     return await withTimeout(
@@ -208,12 +211,12 @@ export async function llmEmbed(text: string): Promise<number[]> {
       'llmEmbed',
     )
   } catch (error) {
-    throw new Error(`Failed to generate embedding: ${error}`)
+    throw new Error(`[UE-04000002] Failed to generate embedding: ${error}`)
   }
 }
 
 export async function llmBatchEmbed(texts: string[]): Promise<number[][]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   if (texts.length === 0) return []
   try {
     // Rust runs all embeddings in parallel on the rayon thread pool.
@@ -226,7 +229,7 @@ export async function llmBatchEmbed(texts: string[]): Promise<number[][]> {
       'llmBatchEmbed',
     )
   } catch (error) {
-    throw new Error(`Failed to batch generate embeddings: ${error}`)
+    throw new Error(`[UE-04000003] Failed to batch generate embeddings: ${error}`)
   }
 }
 
@@ -237,7 +240,7 @@ export async function storeDocumentsBatch(
   docTypes:    string[],
   embeddings:  number[][],
 ): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   if (docIds.length === 0) return
   try {
     // Single NAPI round-trip + single RwLock::write() for all chunks.
@@ -249,7 +252,7 @@ export async function storeDocumentsBatch(
       'storeDocumentsBatch',
     )
   } catch (error) {
-    throw new Error(`Failed to batch store documents: ${error}`)
+    throw new Error(`[UE-04000004] Failed to batch store documents: ${error}`)
   }
 }
 
@@ -280,7 +283,7 @@ export async function llmInfer(
   temperature: number = 0.0,   // 0.0 = greedy; 0.7 = mild sampling
   repeatPenalty: number = 1.1, // 1.0 = off; 1.1 = mild penalty
 ): Promise<{ content: string; tokens_used: number; model: string }> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const raw = await withTimeout(
       nativeBinding.llmInfer(prompt, maxTokens, threads, temperature, repeatPenalty) as Promise<string>,
@@ -302,7 +305,7 @@ export async function llmInferStream(
   temperature: number = 0.0,
   repeatPenalty: number = 1.1,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const raw = await withTimeout(
       nativeBinding.llmInferStream(
@@ -320,11 +323,11 @@ export async function llmInferStream(
 }
 
 export async function flushVectorStore(): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     await nativeBinding.flushVectorStore()
   } catch (error) {
-    throw new Error(`Failed to flush vector store: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000005] Failed to flush vector store: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -335,11 +338,11 @@ export async function storeDocument(
   docType: string,
   embedding: number[]
 ): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
   } catch (error) {
-    throw new Error(`Failed to store document: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000006] Failed to store document: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -347,7 +350,7 @@ export async function retrievalSearch(
   embedding: number[],
   topK: number
 ): Promise<{ documents: string[]; scores: number[] }> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await withTimeout(
       nativeBinding.retrievalSearch(embedding, topK) as Promise<{ documents: string[]; scores: number[] }>,
@@ -355,7 +358,7 @@ export async function retrievalSearch(
       'retrievalSearch',
     )
   } catch (error) {
-    throw new Error(`Failed to search vector store: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000007] Failed to search vector store: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -365,7 +368,7 @@ export async function externalInfer(
   model: string,
   maxTokens: number = 512,
 ): Promise<{ content: string; tokens_used: number; model: string; provider: string }> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const raw = await withTimeout(
       nativeBinding.externalInfer(prompt, provider, model, maxTokens) as Promise<string>,
@@ -374,7 +377,7 @@ export async function externalInfer(
     )
     return safeParseNativeJson(raw, `externalInfer(${provider})`)
   } catch (error) {
-    throw new Error(`Failed to call external provider: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-01000006] Failed to call external provider: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -391,66 +394,88 @@ export function resetLocalInterrupt(): void {
 }
 
 export async function staticAnalysis(dirs: string[]): Promise<NapiSecurityFinding[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.staticAnalysis(dirs)
   } catch (error) {
-    throw new Error(`Static analysis failed: ${error}`)
+    throw new Error(`[UE-07000003] Static analysis failed: ${error}`)
   }
 }
 
 export async function activeTesting(targetUrl: string): Promise<NapiSecurityFinding[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.activeTesting(targetUrl)
   } catch (error) {
-    throw new Error(`Active testing failed: ${error}`)
+    throw new Error(`[UE-07000004] Active testing failed: ${error}`)
   }
 }
 
 export async function supplyChainAudit(projectRoot: string): Promise<NapiSecurityFinding[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.supplyChainAudit(projectRoot)
   } catch (error) {
-    throw new Error(`Supply chain audit failed: ${error}`)
+    throw new Error(`[UE-07000005] Supply chain audit failed: ${error}`)
   }
 }
 
 export async function generateSBOM(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.generateSbom(projectRoot, findings)
   } catch (error) {
-    throw new Error(`SBOM generation failed: ${error}`)
+    throw new Error(`[UE-07000006] SBOM generation failed: ${error}`)
   }
 }
 
 export async function loadFileContent(path: string): Promise<string> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.loadFileContent(path)
   } catch (error) {
-    throw new Error(`Failed to load file content: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000005] Failed to load file content: ${error instanceof Error ? error.message : error}`)
   }
 }
 
 export async function dbConnect(url: string): Promise<string> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.dbConnect(url)
   } catch (error) {
-    throw new Error(`Database connect failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000006] Database connect failed: ${error instanceof Error ? error.message : error}`)
   }
 }
 
 export async function dbListTables(): Promise<string[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.dbListTables()
   } catch (error) {
-    throw new Error(`Failed to list tables: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000007] Failed to list tables: ${error instanceof Error ? error.message : error}`)
   }
+}
+
+export async function dbIntrospect(): Promise<NapiTableSchema[]> {
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  try {
+    return await nativeBinding.dbIntrospect()
+  } catch (error) {
+    throw new Error(`[UE-03000010] Native introspection failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export interface NapiColumnInfo {
+  name: string
+  type: string
+  nullable: boolean
+}
+
+export interface NapiTableSchema {
+  name: string
+  columns: NapiColumnInfo[]
+  rowCount?: number
+  samplesJson?: string
 }
 
 export interface NapiSecurityFinding {
@@ -477,29 +502,29 @@ export interface NapiGitDiff {
 }
 
 export async function gitGetHistory(repoPath: string, limit: number = 10): Promise<NapiGitCommit[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.gitGetHistory(repoPath, limit)
   } catch (error) {
-    throw new Error(`Git history failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000002] Git history failed: ${error instanceof Error ? error.message : error}`)
   }
 }
 
 export async function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.gitGetStagedDiff(repoPath)
   } catch (error) {
-    throw new Error(`Git staged diff failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000003] Git staged diff failed: ${error instanceof Error ? error.message : error}`)
   }
 }
 
 export async function gitGetStatus(repoPath: string): Promise<string[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     return await nativeBinding.gitGetStatus(repoPath)
   } catch (error) {
-    throw new Error(`Git status failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000004] Git status failed: ${error instanceof Error ? error.message : error}`)
   }
 }
 
@@ -519,27 +544,27 @@ export interface NapiScanResult {
 }
 
 export async function snapshotTake(filePath: string, reason: string): Promise<NapiSnapshot> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return await nativeBinding.snapshotTake(filePath, reason)
 }
 
 export async function snapshotRestore(snapshotId: string): Promise<NapiSnapshot> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return await nativeBinding.snapshotRestore(snapshotId)
 }
 
 export async function snapshotList(): Promise<NapiSnapshot[]> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return await nativeBinding.snapshotList()
 }
 
 export async function snapshotDelete(snapshotId: string): Promise<void> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return await nativeBinding.snapshotDelete(snapshotId)
 }
 
 export async function scanProject(dirs: string[], maxFiles: number = 800): Promise<NapiScanResult> {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return await nativeBinding.scanProject(dirs, maxFiles)
 }
 
@@ -560,12 +585,12 @@ export function chunkDocumentNative(
   metadata: Record<string, string> = {},
   tokenizerPath?: string,
 ): NapiChunk[] {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return nativeBinding.chunkDocumentNative(content, docId, maxTokens, overlapTokens, fileType, metadata, tokenizerPath)
 }
 
 export function createNativeRouter(): NativeRouterInstance {
-  if (!nativeBinding) throw new Error('Native binding not available')
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   return new nativeBinding.NativeRouter()
 }
 
@@ -580,4 +605,22 @@ export function cacheSetFile(path: string, content: string, ttlSecs: number = 36
 export function cacheGetFile(path: string): string | null {
   if (!nativeBinding) return null
   return nativeBinding.cacheGetFile(path)
+}
+
+export async function dbExecuteQuery(sql: string): Promise<string> {
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  try {
+    return await nativeBinding.dbExecuteQuery(sql)
+  } catch (error) {
+    throw new Error(`[UE-03000008] Database query failed: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+export async function dbExportResults(resultsJson: string, outputDir: string, format: string, title?: string): Promise<string> {
+  if (!nativeBinding) throw new Error('Native binding not available')
+  try {
+    return await nativeBinding.dbExportResults(resultsJson, outputDir, format, title)
+  } catch (error) {
+    throw new Error(`[UE-03000009] Database export failed: ${error instanceof Error ? error.message : error}`)
+  }
 }

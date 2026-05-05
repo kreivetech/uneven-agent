@@ -301,9 +301,14 @@ async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex as StdMutex;
+    use once_cell::sync::Lazy;
+
+    static TEST_MUTEX: Lazy<StdMutex<()>> = Lazy::new(|| StdMutex::new(()));
 
     #[tokio::test]
     async fn test_hnsw_lifecycle() {
+        let _guard = TEST_MUTEX.lock().unwrap();
         // Start clean
         clear().await.unwrap();
         
@@ -341,6 +346,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_hnsw_multi_add() {
+        let _guard = TEST_MUTEX.lock().unwrap();
         clear().await.unwrap();
         
         let docs = (0..5).map(|i| {

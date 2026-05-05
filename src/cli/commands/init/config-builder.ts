@@ -1,11 +1,14 @@
 export function defaultModelFor(provider: string, localModelId?: string): string {
   if (provider === 'local' && localModelId) return localModelId
   const MAP: Record<string, string> = {
-    local:  'llama-3.2-1b-q4',
-    ollama: 'llama3.2',
-    claude: 'claude-sonnet-4-6',
-    openai: 'gpt-4o-mini',
-    gemini: 'gemini-2.5-flash',
+    local:    'llama-3.2-1b-q4',
+    ollama:   'llama4',
+    claude:   'claude-sonnet-4-6',
+    openai:   'gpt-4o-mini',
+    gemini:   'gemini-2.5-flash',
+    deepseek: 'deepseek-chat',
+    mistral:  'mistral-large-latest',
+    groq:     'llama-3.3-70b-versatile',
   }
   return MAP[provider] ?? 'gemini-2.5-flash'
 }
@@ -14,9 +17,12 @@ export function makeConfig(provider: string, threads: number, gpuLayers: number,
   const model = defaultModelFor(provider, localModelId)
 
   const envVar =
-    provider === 'claude' ? 'ANTHROPIC_API_KEY' :
-    provider === 'openai' ? 'OPENAI_API_KEY' :
-    provider === 'gemini' ? 'GOOGLE_API_KEY' :
+    provider === 'claude'   ? 'ANTHROPIC_API_KEY' :
+    provider === 'openai'   ? 'OPENAI_API_KEY' :
+    provider === 'gemini'   ? 'GOOGLE_API_KEY' :
+    provider === 'deepseek' ? 'DEEPSEEK_API_KEY' :
+    provider === 'mistral'  ? 'MISTRAL_API_KEY' :
+    provider === 'groq'     ? 'GROQ_API_KEY' :
     null
 
   const apiKeyLine = envVar

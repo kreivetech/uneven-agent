@@ -17,7 +17,10 @@ export async function startCommand(): Promise<void> {
     if (config.remoteShell) {
       startRemoteShellServer(config.remoteShell)
         .then(()  => spinner.text = 'Starting Uneven...')
-        .catch(err => console.error(chalk.yellow(`\n  ⚠ Remote shell failed to start: ${err instanceof Error ? err.message : err}`)))
+        .catch(err => {
+          const msg = sanitizeEngineError(err)
+          console.error(chalk.yellow(`\n  [UE-01000008] ⚠ Remote shell failed to start: ${msg}`))
+        })
     }
 
     uneven.on('brain-ready', (event: UnevenEvent) => {

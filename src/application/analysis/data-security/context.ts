@@ -32,15 +32,27 @@ export class DataSecurityContext {
         ...(policy.sensitiveValuePatterns ?? []),
       ],
       reportRedactions: policy.reportRedactions ?? DEFAULT_POLICY.reportRedactions ?? true,
-      maxRowsPerAnalysis: policy.maxRowsPerAnalysis ?? DEFAULT_POLICY.maxRowsPerAnalysis ?? 1000,
+      maxRowsPerAnalysis: policy.maxRowsPerAnalysis ?? DEFAULT_POLICY.maxRowsPerAnalysis ?? 1,
       maxAnalysisDurationMs: policy.maxAnalysisDurationMs ?? DEFAULT_POLICY.maxAnalysisDurationMs ?? 30000,
     }
 
     for (const col of this.policy.blockedColumns) {
-      this.columnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
+      let pattern = escapeRegex(col)
+      if (col.startsWith('*')) {
+        pattern = `[a-z0-9_]*${escapeRegex(col.slice(1))}`
+      } else if (col.endsWith('*')) {
+        pattern = `${escapeRegex(col.slice(0, -1))}[a-z0-9_]*`
+      }
+      this.columnPatterns.push({ col, rx: new RegExp(`\\b${pattern}\\b`, 'i') })
     }
     for (const col of this.policy.maskedColumns) {
-      this.maskedColumnPatterns.push({ col, rx: new RegExp(`\\b${escapeRegex(col)}\\b`, 'i') })
+      let pattern = escapeRegex(col)
+      if (col.startsWith('*')) {
+        pattern = `[a-z0-9_]*${escapeRegex(col.slice(1))}`
+      } else if (col.endsWith('*')) {
+        pattern = `${escapeRegex(col.slice(0, -1))}[a-z0-9_]*`
+      }
+      this.maskedColumnPatterns.push({ col, rx: new RegExp(`\\b${pattern}\\b`, 'i') })
     }
     for (const table of this.policy.blockedTables) {
       this.tablePatterns.push({ table, rx: new RegExp(`\\b${escapeRegex(table)}\\b`, 'i') })
@@ -153,6 +165,27 @@ export class DataSecurityContext {
       masked: { ...result, rows: maskedRows },
       audit: { wasBlocked: reasons.length > 0, reasons },
     }
+  }
+
+  maskRow(row: Record<string, any>, _tableName?: string): Record<string, any> {
+    const masked: Record<string, any> = {}
+    for (const [col, value] of Object.entries(row)) {
+      if (this.isBlockedColumn(col) || this.isMaskedColumn(col)) {
+        masked[col] = '***REDACTED***'
+        continue
+      }
+
+      if (value !== null && value !== undefined) {
+        const str = String(value)
+        const matchedPattern = this.policy.sensitiveValuePatterns.find(p => p.test(str))
+        if (matchedPattern) {
+          masked[col] = '***REDACTED***'
+          continue
+        }
+      }
+      masked[col] = value
+    }
+    return masked
   }
 
   buildPromptRules(): string {

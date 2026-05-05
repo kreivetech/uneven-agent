@@ -104,7 +104,7 @@ export async function check(): Promise<LicenseResult> {
 export async function activate(key: string): Promise<ActivationResult> {
   const parsed = parseKey(key)
   if (!parsed.valid) {
-    return { success: false, message: `Invalid key: ${parsed.reason}` }
+    return { success: false, message: `[UE-02000004] Invalid key: ${parsed.reason}` }
   }
 
   const machineId = getMachineId()
@@ -119,7 +119,7 @@ export async function activate(key: string): Promise<ActivationResult> {
     })
     data = await res.json()
   } catch {
-    return { success: false, message: 'Could not reach license server. Check your connection.' }
+    return { success: false, message: '[UE-02000003] Could not reach license server. Check your connection.' }
   }
 
   if (!data.valid) {
@@ -129,7 +129,7 @@ export async function activate(key: string): Promise<ActivationResult> {
       expired:    'This license has expired.',
       seat_limit: data.message ?? 'Machine limit reached. Deactivate another machine first.',
     }
-    return { success: false, message: messages[data.reason] ?? `Activation failed: ${data.reason}` }
+    return { success: false, message: `[UE-02000005] ${messages[data.reason] ?? `Activation failed: ${data.reason}`}` }
   }
 
   // Validate server-supplied fields before persisting — a schema change or

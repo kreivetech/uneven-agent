@@ -44,4 +44,26 @@ export const generateSBOM = jest.fn(async () => '/tmp/sbom.json')
 export const loadFileContent = jest.fn(async () => 'mock content')
 export const dbConnect = jest.fn(async () => 'Connected')
 export const dbListTables = jest.fn(async () => [])
+export const dbExecuteQuery = jest.fn(async () => '[]')
+export const dbExportResults = jest.fn(async () => '/tmp/report.html')
 export const gitGetHistory = jest.fn(async () => [])
+export const gitGetStagedDiff = jest.fn(async () => ({ files: [], patch: '' }))
+export const gitGetStatus = jest.fn(async () => [])
+
+export const snapshotTake = jest.fn(async () => ({ id: '1', created_at: '', original_path: '', backup_path: '', reason: '', size: 0, checksum: '' }))
+export const snapshotRestore = jest.fn(async () => ({ id: '1', created_at: '', original_path: '', backup_path: '', reason: '', size: 0, checksum: '' }))
+export const snapshotList = jest.fn(async () => [])
+export const snapshotDelete = jest.fn(async () => {})
+
+export const scanProject = jest.fn(async () => ({ map: '{}', files: [] }))
+export const chunkDocumentNative = jest.fn((content: string, docId: string) => [{
+  id: `${docId}-chunk-0`,
+  content,
+  start_line: 1,
+  end_line: 1,
+  metadata: {}
+}])
+
+export const cacheClear = jest.fn(() => {})
+export const cacheSetFile = jest.fn(() => {})
+export const cacheGetFile = jest.fn(() => null)

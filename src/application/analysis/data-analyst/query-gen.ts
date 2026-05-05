@@ -52,6 +52,11 @@ export async function generateSQL(
   
   try {
     const prompt = buildSQLGenPrompt(dbType, schemaText, userRequest, promptRules)
+    
+    if (logger) {
+      logger.debug(`[PROMPT_INSPECTION] Full prompt being sent to LLM:\n\n${prompt}\n\n---`)
+    }
+
     const { content } = await unifiedInfer(prompt, 500, config, logger)
     const text = content.trim()
 
@@ -64,8 +69,11 @@ export async function generateSQL(
       return createEmptyResponse('Request blocked by security policy — it would require access to sensitive data')
     }
 
-    // 2. Parse SQL, Visuals, and Explanation
-    const [sqlAndVisuals, ...expParts] = text.split(AI_MARKERS.EXPLANATION_SPLIT)
+    // 2. Parse SQL, Visuals, Explanation, and Report
+    const [mainPart, ...reportParts] = text.split(AI_MARKERS.REPORT_SPLIT)
+    const executiveReport = reportParts.join(' ').trim()
+
+    const [sqlAndVisuals, ...expParts] = mainPart.split(AI_MARKERS.EXPLANATION_SPLIT)
     const explanation = expParts.join(' ').trim() || 'Query generated from schema context'
 
     const [sqlPart, ...visualParts] = sqlAndVisuals.split(AI_MARKERS.VISUAL_SPLIT)
@@ -88,15 +96,25 @@ export async function generateSQL(
       const layout: any[] = []
 
       if (layoutStr) {
-        const parts = layoutStr.split(',').map(p => p.trim())
-        for (const p of parts) {
-          if (p.startsWith('kpi:')) {
-            layout.push({ type: 'card', config: { metricCol: p.split(':')[1], colors } })
-          } else if (p.startsWith('chart:')) {
-            const [_, type, label, value] = p.split(':')
-            layout.push({ type: 'chart', config: { chartType: type, labelCol: label, valueCols: [value], colors, title: humanize(value) } })
-          } else if (p === 'table') {
-            layout.push({ type: 'table', config: { title: 'Detailed Explorer' } })
+        if (layoutStr.trim().startsWith('[')) {
+          try {
+            const parsed = JSON.parse(layoutStr)
+            if (Array.isArray(parsed)) layout.push(...parsed)
+          } catch (e) { /* ignore parse error, fallback to legacy if possible */ }
+        }
+
+        if (layout.length === 0) {
+          const parts = layoutStr.split(',').map(p => p.trim())
+          for (const p of parts) {
+            if (p.startsWith('kpi:')) {
+              layout.push({ type: 'card', config: { metricCol: p.split(':')[1], colors, colSpan: 3 } })
+            } else if (p.startsWith('chart:')) {
+              const [_, type, label, value, size] = p.split(':')
+              layout.push({ type: 'chart', config: { chartType: type, labelCol: label, valueCols: [value], colors, title: humanize(value), colSpan: size ? parseInt(size) : 6 } })
+            } else if (p.startsWith('table')) {
+              const size = p.split(':')[1]
+              layout.push({ type: 'table', config: { title: 'Detailed Explorer', colSpan: size ? parseInt(size) : 12 } })
+            }
           }
         }
       }
@@ -108,7 +126,7 @@ export async function generateSQL(
       }
     }
 
-    return { sql, explanation, cannotGenerate: false, visualSuggestions }
+    return { sql, explanation, executiveReport, cannotGenerate: false, visualSuggestions }
   } catch (err: any) {
     return createEmptyResponse(err.message || String(err))
   }
@@ -132,13 +150,18 @@ async function unifiedInfer(prompt: string, maxTokens: number, config?: any, log
  * Helper to format schema tables and columns for the AI prompt
  */
 function formatSchemaForAI(schema: TableSchema[]): string {
-  return schema
-    .slice(0, GENERATE_TABLE_LIMIT)
-    .map(t => {
-      const cols = t.columns.map(c => `    ${c.name} ${c.type}${c.nullable ? '' : ' NOT NULL'}`).join(',\n')
-      return `  Table: ${t.name}${t.rowCount != null ? ` (~${t.rowCount} rows)` : ''}\n${cols}`
-    })
-    .join('\n\n')
+  if (schema.length === 0) return 'No tables available'
+  
+  const tables = schema.slice(0, GENERATE_TABLE_LIMIT)
+  const details = tables.map(t => {
+    const cols = t.columns.map(c => `${c.name}`).join(',')
+    const samplesStr = t.samples?.length 
+      ? ` | SAMPLES: ${JSON.stringify(t.samples)}` 
+      : ''
+    return `${t.name}{${cols}}${samplesStr}`
+  }).join('\n')
+
+  return `CONTEXT (Tables & Samples):\n${details}`
 }
 
 /**

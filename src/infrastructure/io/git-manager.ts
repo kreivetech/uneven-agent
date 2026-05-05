@@ -145,7 +145,7 @@ export class GitManager {
 
     if (!lastMessage.includes('fix(uneven):')) {
       throw new Error(
-        `Last commit does not appear to be an Uneven fix:\n"${lastMessage.slice(0, 80)}"\n` +
+        `[UE-05000005] Last commit does not appear to be an Uneven fix:\n"${lastMessage.slice(0, 80)}"\n` +
         `Use 'git revert' manually if you still want to undo it.`
       )
     }
@@ -225,7 +225,7 @@ export class GitManager {
       return await execFileAsync('git', args, { cwd: this.projectRoot, timeout: 30_000 })
     } catch (err: any) {
       const msg = err.stderr || err.message || String(err)
-      throw new Error(`Git error: ${msg.trim()}`)
+      throw new Error(`[UE-05000001] Git error: ${msg.trim()}`)
     }
   }
 

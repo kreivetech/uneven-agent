@@ -56,30 +56,60 @@ export async function inferGemini(
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
-        for (const line of lines) {
-          const trimmed = line.trim()
-          if (!trimmed || trimmed === '[' || trimmed === ']') continue
-          const jsonStr = trimmed.startsWith(',') ? trimmed.slice(1).trim() : trimmed
-          try {
-            const data = JSON.parse(jsonStr)
-            const candidate = data.candidates?.[0]
-            const token = candidate?.content?.parts?.[0]?.text ?? ''
-            
-            if (token) { 
-              fullContent += token
-              onToken(token) 
-            } else if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
-              logger.warn(`Gemini: stream stopped prematurely (reason=${candidate.finishReason})`)
-              if (candidate.safetyRatings) {
-                const triggered = candidate.safetyRatings.filter((r: any) => r.probability !== 'NEGLIGIBLE')
-                if (triggered.length > 0) {
-                  logger.warn(`Gemini: safety ratings: ${JSON.stringify(triggered)}`)
+
+        let bracketCount = 0
+        let startIdx = -1
+        let inString = false
+        let escaped = false
+
+        for (let i = 0; i < buffer.length; i++) {
+          const char = buffer[i]
+
+          if (escaped) {
+            escaped = false
+            continue
+          }
+
+          if (char === '\\') {
+            escaped = true
+            continue
+          }
+
+          if (char === '"') {
+            inString = !inString
+            continue
+          }
+
+          if (!inString) {
+            if (char === '{') {
+              if (bracketCount === 0) startIdx = i
+              bracketCount++
+            } else if (char === '}') {
+              bracketCount--
+              if (bracketCount === 0 && startIdx !== -1) {
+                const jsonStr = buffer.substring(startIdx, i + 1)
+                try {
+                  const data = JSON.parse(jsonStr)
+                  const candidate = data.candidates?.[0]
+                  const token = candidate?.content?.parts?.[0]?.text ?? ''
+                  
+                  if (token) { 
+                    fullContent += token
+                    onToken(token) 
+                  } else if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+                    logger.warn(`Gemini: stream stopped prematurely (reason=${candidate.finishReason})`)
+                  }
+                } catch (e) {
+                  // If parse fails, it might be an incomplete object despite bracket count
+                  // (e.g. nested structures we didn't account for perfectly)
+                  // but usually this means we should keep accumulating.
                 }
+                buffer = buffer.substring(i + 1)
+                i = -1
+                startIdx = -1
               }
             }
-          } catch { /* incomplete line — wait for next chunk */ }
+          }
         }
       }
     } finally { reader.cancel() }

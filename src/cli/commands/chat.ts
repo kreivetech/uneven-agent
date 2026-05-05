@@ -1,16 +1,21 @@
-import * as path from 'path'
 import * as readline from 'readline/promises'
+import { readFileSync } from 'fs'
+import { resolve, join, dirname } from 'path'
+import { fileURLToPath } from 'url'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, brainLabel, Logger } from '../../infrastructure/index.js'
 import { handleCommandError } from '../errors.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { t, blank } from '../theme.js'
+import { t, blank, center, box } from '../theme.js'
 import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export interface ConversationTurn {
   role: 'user' | 'assistant'
   content: string
 }
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 
 export const MAX_HISTORY_TURNS = 10
 
@@ -33,7 +38,7 @@ export async function chatCommand(
   if (options.model) config.brain.model = options.model
 
   const uneven = new Uneven(config, root)
-  const logPath = path.resolve(root, '.uneven/logs/guardian.md')
+  const logPath = resolve(root, '.uneven/logs/guardian.md')
   const guardian = new ResourceGuardian(new Logger(logPath))
 
   try {
@@ -44,11 +49,9 @@ export async function chatCommand(
 
   const { provider, model } = config.brain
   blank()
-  console.log(t.dim('  ┌────────────────────────────────────────────────────┐'))
-  console.log(t.dim('  │  ') + t.accentBold('Uneven AI — Chat Mode') + t.dim('                          │'))
-  console.log(t.dim('  │  ') + t.dim(`brain: ${brainLabel(provider, model)}`.padEnd(51)) + t.dim('│'))
-  console.log(t.dim('  │  ') + t.dim("Type your question. 'exit' or Ctrl+C to quit.".padEnd(51)) + t.dim('│'))
-  console.log(t.dim('  └────────────────────────────────────────────────────┘'))
+  box.welcome(pkg.version, brainLabel(provider, model))
+  console.log('\n'.repeat(5))
+  console.log(t.dim('  How can I help you today? (type "help" or "exit")'))
   blank()
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
@@ -78,7 +81,7 @@ export async function chatCommand(
     for (;;) {
       let question: string
       try {
-        question = (await rl.question(t.accent('  You › '))).trim()
+        question = (await rl.question(t.accent('  › '))).trim()
       } catch {
         // readline closed (Ctrl+D)
         break

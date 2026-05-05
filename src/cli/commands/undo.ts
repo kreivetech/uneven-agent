@@ -12,7 +12,7 @@ export async function undoCommand(options: {
     const git = new GitManager(logger)
 
     if (!git.isGitRepo()) {
-      console.log(chalk.red('✗ Not a Git repository. uneven-ai undo requires Git.'))
+      console.log(chalk.red('  [UE-01000002] ✗ Not a Git repository. uneven-ai undo requires Git.'))
       process.exit(1)
     }
 

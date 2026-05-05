@@ -15,6 +15,8 @@ export const AI_MARKERS = {
   VISUAL_SPLIT: /VISUAL:/i,
   /** Used to split SQL/Visuals from the human-readable explanation */
   EXPLANATION_SPLIT: /EXPLANATION:/i,
+  /** Used to split everything from the detailed executive report */
+  REPORT_SPLIT: /REPORT:/i,
   /** Matches SQL code fences for cleaning up LLM output */
   SQL_FENCE: /```sql\n?|```/gi
 };
@@ -58,16 +60,29 @@ Additional rules:
 - If the request is ambiguous, make reasonable assumptions and note them.
 - If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE}
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
-- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:"
+- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a highly formal and descriptive executive report in the user's language after "REPORT:".
+- The REPORT MUST follow this specific structure (DO NOT USE NUMBERS IN TITLES):
+  1. TITLE: RELATÓRIO DE ANÁLISE DE BUSINESS INTELLIGENCE (or equivalent in user's language).
+  2. SUBTITLE: Documento Oficial - Departamento de Controladoria e Estratégia.
+  3. SUMÁRIO EXECUTIVO: Brief overview of performance and valid data.
+  4. PRINCIPAIS INDICADORES DE DESEMPENHO (KPIS): Tabular or descriptive analysis of metrics.
+  5. ANÁLISE DETALHADA: Deep dive into dimensions and observations.
+  6. CONCLUSÕES E RECOMENDAÇÕES: Final conclusions and strategic advice.
+- Use ultra-formal terminology (e.g., "constatou-se", "doravante", "conclusividade").
+- Include specific data percentages and professional business implications.
+- MUST BE DESCRIBED AS A FORMAL DOCUMENT.
 
 Format for VISUAL:
-VISUAL: title=<Report Title> | layout=<component_list> | colors=<comma_separated_hex_colors>
-
-Component List Rules:
-- kpi:column_name -> creates a summary card for a numeric column
-- chart:type:label_col:value_col -> creates a chart (type can be area, bar, line, donut, pie)
-- table -> adds the data explorer table
-Example: layout=<kpi:total_sales, chart:area:month:total_sales, table>
+VISUAL: title=<Report Title> | layout=<{ "type": "card|chart|table", "config": { "chartType": "bar|line|area|donut|pie|radialBar", "metricCol": "...", "labelCol": "...", "valueCols": ["..."], "colSpan": 1-12, "height": 100-500, "title": "...", "icon": "..." } }, ...]> | colors=<comma_separated_hex_colors>
+- The AI is the "Lead Architect" of the dashboard.
+- COLOR RULE: If the user requests a specific style or color palette (e.g. "preto e dourado"), YOU MUST translate this into a high-end palette of 3-5 hex codes in the "colors=<...>" tag. DO NOT use generic color names.
+- CHART RULE: If the user specifies which charts they want (e.g. "quero um gráfico de pizza e dois cards"), YOU MUST prioritize those specific components in the layout.
+- Standard Executive Window: ~1600px width (12 columns) and ~750px vertical height.
+- YOU must calculate the "colSpan" and "height" for every component to create a high-end, balanced mosaic.
+- If components exceed the 750px vertical limit, the system will automatically move them to a new tab.
+- Priority rule: Key metrics and main charts MUST fit in the first tab ("Executive View").
+- Bento Grid aesthetic: Mix small cards (colSpan 3, height 120), compact charts (colSpan 4-6, height 200), and large deep-dives (colSpan 8-12, height 300-400).
+- NEVER leave a single chart as colSpan 12 unless it is a very complex timeline.
 
 SQL:`.trim();
 

@@ -57,29 +57,47 @@ export async function initCommand(): Promise<void> {
     ])
     spinner.succeed(t.crystal('Workspace ready') + t.dim('  (.uneven/ and uneven-reports/)'))
 
-    section('Which brain should power Uneven?')
-    type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama'
-    const providers: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
-      { key: '1', id: 'local',  label: 'Snatchy', note: `${chalk.green('Recommended:')} Local & Offline — choose your model` },
-      { key: '2', id: 'ollama', label: 'Ollama',  note: 'Customizable local — requires Ollama API' },
-      { key: '3', id: 'gemini', label: 'Gemini',  note: `${chalk.cyan('Cheapest cloud:')} Google AI — API Key required` },
-      { key: '4', id: 'openai', label: 'GPT',    note: 'Paid cloud — requires API Key' },
-      { key: '5', id: 'claude', label: 'Claude',  note: 'Premium cloud — requires API Key' },
-    ]
-    providers.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
+    section('Which brain type should power Uneven?')
+    console.log(`${t.dim('  1')}${t.accent('  Snatchy')}         ${t.dim('— Native engine, local & offline, runs on your hardware')}`)
+    console.log(`${t.dim('  2')}${t.accent('  Cloud Connection')} ${t.dim('— Remote models or Ollama, requires API/network')}`)
     blank()
 
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-    let choice: string
+    let typeChoice: string
     try {
-      choice = (await rl.question(t.accent('  Brain [1-5]: '))).trim()
+      typeChoice = (await rl.question(t.accent('  Selection [1-2]: '))).trim()
     } finally {
       rl.close()
     }
 
-    const providerMap = Object.fromEntries(providers.map(p => [p.key, p.id])) as Record<string, ProviderKey>
-    const provider = providerMap[choice] ?? 'local'
-    if (!providerMap[choice]) warn(`Invalid choice "${choice}" — defaulting to Snatchy (Local & Offline)`)
+    type ProviderKey = 'local' | 'openai' | 'claude' | 'gemini' | 'ollama' | 'deepseek' | 'mistral' | 'groq'
+    let provider: ProviderKey = 'local'
+
+    if (typeChoice === '2') {
+      section('Select your Provider')
+      const remoteProviders: Array<{ key: string; id: ProviderKey; label: string; note: string }> = [
+        { key: '1', id: 'gemini',   label: 'Gemini',   note: 'Google AI — Best value' },
+        { key: '2', id: 'openai',   label: 'GPT',      note: 'OpenAI — Industry standard' },
+        { key: '3', id: 'claude',   label: 'Claude',   note: 'Anthropic — High intelligence' },
+        { key: '4', id: 'deepseek', label: 'DeepSeek', note: 'Advanced efficiency' },
+        { key: '5', id: 'mistral',  label: 'Mistral',  note: 'European open-weight' },
+        { key: '6', id: 'groq',     label: 'Groq',     note: 'Ultra-fast inference' },
+        { key: '7', id: 'ollama',   label: 'Ollama',   note: 'Local API server' },
+      ]
+      remoteProviders.forEach(p => console.log(`${t.dim(`  ${p.key}`)}${t.accent(`  ${p.label.padEnd(12)}`)}  ${t.dim(`— ${p.note}`)}`))
+      blank()
+      
+      const rl2 = readline.createInterface({ input: process.stdin, output: process.stdout })
+      try {
+        const choice = (await rl2.question(t.accent('  Selection [1-7]: '))).trim()
+        const map = Object.fromEntries(remoteProviders.map(p => [p.key, p.id])) as Record<string, ProviderKey>
+        provider = map[choice] ?? 'gemini'
+      } finally {
+        rl2.close()
+      }
+    } else {
+      provider = 'local'
+    }
 
     blank()
     ok(`Brain set to ${t.bright(PROVIDER_LABELS[provider] ?? provider)}`)
@@ -162,10 +180,13 @@ export async function initCommand(): Promise<void> {
     if (provider !== 'local') {
       section('One more thing — provider setup')
       const instructions: Record<string, Array<[string, string]>> = {
-        ollama: [['Install Ollama', 'https://ollama.com'], ['Pull a model', 'ollama pull llama3.2'], ['Start server', 'ollama serve']],
-        claude: [['Set your API key', 'export ANTHROPIC_API_KEY=sk-ant-...']],
-        openai: [['Set your API key', 'export OPENAI_API_KEY=sk-...']],
-        gemini: [['Set your API key', 'export GOOGLE_API_KEY=AI...']],
+        ollama:   [['Install Ollama', 'https://ollama.com'], ['Pull a model', 'ollama pull llama4'], ['Start server', 'ollama serve']],
+        claude:   [['Set your API key', 'export ANTHROPIC_API_KEY=sk-ant-...']],
+        openai:   [['Set your API key', 'export OPENAI_API_KEY=sk-...']],
+        gemini:   [['Set your API key', 'export GOOGLE_API_KEY=AI...']],
+        deepseek: [['Set your API key', 'export DEEPSEEK_API_KEY=sk-...']],
+        mistral:  [['Set your API key', 'export MISTRAL_API_KEY=...']],
+        groq:     [['Set your API key', 'export GROQ_API_KEY=gsk_...']],
       }
       for (const [label, cmd] of instructions[provider] ?? []) console.log(`  ${t.dim(label.padEnd(20))}  ${t.accent(cmd)}`)
       blank()

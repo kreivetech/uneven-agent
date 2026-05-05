@@ -33,6 +33,7 @@ export async function inferOpenAI(
       max_tokens: maxTokens,
       temperature: 0.3,
       stream: !!onToken,
+      ...(onToken ? { stream_options: { include_usage: true } } : {}),
     }),
   })
 
@@ -44,7 +45,7 @@ export async function inferOpenAI(
   if (onToken && res.body) {
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
-    let fullContent = '', buffer = ''
+    let fullContent = '', buffer = '', tokensUsed = 0
     try {
       outer: for (;;) {
         const { done, value } = await reader.read()
@@ -58,13 +59,19 @@ export async function inferOpenAI(
           if (dataStr === '[DONE]') break outer
           try {
             const data = JSON.parse(dataStr)
-            const token = data.choices[0]?.delta?.content ?? ''
+            
+            // Check for usage chunk (new in late 2024/2026)
+            if (data.usage) {
+              tokensUsed = data.usage.total_tokens
+            }
+
+            const token = data.choices?.[0]?.delta?.content ?? ''
             if (token) { fullContent += token; onToken(token) }
           } catch { /* ignore partial JSON */ }
         }
       }
     } finally { reader.cancel() }
-    return { content: fullContent, tokensUsed: 0, model, provider: 'openai' }
+    return { content: fullContent, tokensUsed, model, provider: 'openai' }
   }
 
   const data = await res.json() as OpenAIResponse

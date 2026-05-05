@@ -23,6 +23,7 @@ function makeCtx(provider: string, model: string, apiKey?: string) {
       },
     },
     logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    projectRoot: '/tmp/test-project',
   } as any
 }
 
@@ -77,7 +78,7 @@ describe('EngineBrain — Claude external path', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(claudeResp('ok'))
     const brain = new EngineBrain(makeCtx('claude', 'claude-sonnet-4-6'))
     await brain.infer('hello', undefined, undefined, 'You are Snatchy.')
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     expect(body.system).toBe('You are Snatchy.')
   })
 
@@ -89,7 +90,7 @@ describe('EngineBrain — Claude external path', () => {
       { role: 'assistant', content: 'first answer' },
     ]
     await brain.infer('second question', undefined, undefined, undefined, history)
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     expect(body.messages).toHaveLength(3)
     expect(body.messages[0].content).toBe('first question')
     expect(body.messages[1].content).toBe('first answer')
@@ -100,7 +101,7 @@ describe('EngineBrain — Claude external path', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(claudeResp('ok'))
     const brain = new EngineBrain(makeCtx('claude', 'claude-sonnet-4-6', 'config-key'))
     await brain.infer('hello')
-    const headers = (global.fetch as jest.Mock).mock.calls[0][1].headers
+    const headers = ((global.fetch as jest.Mock).mock.calls[0][1] as any).headers
     expect(headers['x-api-key']).toBe('config-key')
   })
 
@@ -133,7 +134,7 @@ describe('EngineBrain — OpenAI external path', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(openaiResp('ok'))
     const brain = new EngineBrain(makeCtx('openai', 'gpt-4o-mini'))
     await brain.infer('hello', undefined, undefined, 'You are Snatchy.')
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     expect(body.messages[0]).toEqual({ role: 'system', content: 'You are Snatchy.' })
   })
 
@@ -142,7 +143,7 @@ describe('EngineBrain — OpenAI external path', () => {
     const brain = new EngineBrain(makeCtx('openai', 'gpt-4o-mini'))
     const history: HistoryTurn[] = [{ role: 'user', content: 'prev' }, { role: 'assistant', content: 'ans' }]
     await brain.infer('now', undefined, undefined, 'sys', history)
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     // system, prev-user, prev-assistant, current
     expect(body.messages).toHaveLength(4)
     expect(body.messages[0].role).toBe('system')
@@ -168,7 +169,7 @@ describe('EngineBrain — Gemini external path', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(geminiResp('ok'))
     const brain = new EngineBrain(makeCtx('gemini', 'gemini-2.5-flash'))
     await brain.infer('q', undefined, undefined, 'be concise')
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     expect(body.systemInstruction).toEqual({ parts: [{ text: 'be concise' }] })
   })
 
@@ -180,7 +181,7 @@ describe('EngineBrain — Gemini external path', () => {
       { role: 'assistant', content: 'a1' },
     ]
     await brain.infer('u2', undefined, undefined, undefined, history)
-    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body as string)
+    const body = JSON.parse(((global.fetch as jest.Mock).mock.calls[0][1] as any).body as string) as any
     expect(body.contents[1].role).toBe('model')
   })
 })
@@ -188,7 +189,7 @@ describe('EngineBrain — Gemini external path', () => {
 // ─── Ollama ──────────────────────────────────────────────────────────────────
 
 describe('EngineBrain — Ollama external path', () => {
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => { jest.restoreAllMocks() })
 
   it('returns content from Ollama response', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(ollamaResp('Ollama reply'))
@@ -201,9 +202,9 @@ describe('EngineBrain — Ollama external path', () => {
     const brain = new EngineBrain(makeCtx('ollama', 'llama4'))
     const history: HistoryTurn[] = [{ role: 'user', content: 'prev' }]
     await brain.infer('now', undefined, undefined, 'be direct', history)
-    const [url, init] = (global.fetch as jest.Mock).mock.calls[0] as [string, RequestInit]
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0] as [string, any]
     expect(url).toContain('/api/chat')
-    const body = JSON.parse(init.body as string)
+    const body = JSON.parse(init.body as string) as any
     expect(body.messages[0]).toEqual({ role: 'system', content: 'be direct' })
     expect(body.messages[1]).toEqual({ role: 'user', content: 'prev' })
     expect(body.messages[2]).toEqual({ role: 'user', content: 'now' })

@@ -58,7 +58,7 @@ napi-build = "2"
 tempfile = "3"
 
 [features]
-default = ["llm", "vector-store"]
+default = ["llm", "vector-store", "pentester"]
 llm        = ["candle-core", "candle-nn", "candle-transformers", "tokenizers"]
 cuda       = ["llm", "candle-core/cuda",       "candle-nn/cuda",       "candle-transformers/cuda"]
 metal      = ["llm", "candle-core/metal",      "candle-nn/metal",      "candle-transformers/metal"]

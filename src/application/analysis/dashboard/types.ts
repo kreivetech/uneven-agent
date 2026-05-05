@@ -5,7 +5,7 @@ export interface DashboardComponent {
   type: 'chart' | 'card' | 'table' | 'explanation' | 'kpi-grid'
   data?: QueryResult
   config: {
-    chartType?: 'area' | 'bar' | 'donut' | 'line' | 'radar' | 'pie' | 'radialBar'
+    chartType?: 'area' | 'bar' | 'donut' | 'line' | 'radar' | 'pie' | 'radialBar' | 'heatmap' | 'treemap' | 'candlestick'
     title?: string
     subtitle?: string
     metricCol?: string
@@ -13,6 +13,9 @@ export interface DashboardComponent {
     valueCols?: string[]
     colors?: string[]
     icon?: string
+    colSpan?: number // 1 to 12
+    rowSpan?: number
+    height?: number
   }
 }
 
@@ -22,6 +25,7 @@ export interface DashboardOptions {
   title?: string
   layout?: DashboardComponent[]
   forceChartType?: ChartType
+  theme?: 'dark' | 'light'
 }
 
 export interface DashboardResult {

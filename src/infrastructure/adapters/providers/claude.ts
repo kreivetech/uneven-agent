@@ -47,7 +47,7 @@ export async function inferClaude(
   if (onToken && res.body) {
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
-    let fullContent = '', buffer = ''
+    let fullContent = '', buffer = '', tokensUsed = 0
     try {
       for (;;) {
         const { done, value } = await reader.read()
@@ -60,6 +60,17 @@ export async function inferClaude(
           const dataStr = line.slice(6).trim()
           try {
             const data = JSON.parse(dataStr)
+            
+            // Capture usage from message_start or message_delta (cumulative)
+            if (data.message?.usage) {
+              tokensUsed = (data.message.usage.input_tokens ?? 0) + (data.message.usage.output_tokens ?? 0)
+            } else if (data.usage) {
+              // message_delta style usage
+              // In 2026, message_delta usage is often cumulative total
+              tokensUsed = (data.usage.input_tokens ?? tokensUsed) + (data.usage.output_tokens ?? 0)
+              // Note: if input_tokens is missing in delta, keep the one from start
+            }
+
             if (data.type === 'content_block_delta') {
               const token = data.delta?.text ?? ''
               if (token) { fullContent += token; onToken(token) }
@@ -68,7 +79,7 @@ export async function inferClaude(
         }
       }
     } finally { reader.cancel() }
-    return { content: fullContent, tokensUsed: 0, model, provider: 'claude' }
+    return { content: fullContent, tokensUsed, model, provider: 'claude' }
   }
 
   const data = await res.json() as ClaudeResponse

@@ -17,7 +17,7 @@ export async function licenseActivateCommand(key: string): Promise<void> {
       blank()
     } else {
       spinner.fail(t.rust('Activation failed'))
-      console.error(t.rust(`  ${result.message}`))
+      console.error(t.rust(`  [UE-01000004] ${result.message}`))
       blank()
       hint(`Upgrade at  uneven.dev/pricing`)
       blank()

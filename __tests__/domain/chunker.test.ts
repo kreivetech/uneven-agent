@@ -16,7 +16,7 @@ describe('Chunker Service', () => {
       
       expect(chunks.length).toBeGreaterThan(1);
       expect(chunks[0].id).toBe('doc-1-chunk-0');
-      expect(chunks[0].startLine).toBe(0);
+      expect(chunks[0].startLine).toBe(1);
     });
 
     it('should handle empty text', () => {

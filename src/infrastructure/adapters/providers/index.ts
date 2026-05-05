@@ -5,6 +5,9 @@ import { inferOpenAI } from './openai.js'
 import { inferClaude } from './claude.js'
 import { inferGemini } from './gemini.js'
 import { inferOllama } from './ollama.js'
+import { inferDeepSeek } from './deepseek.js'
+import { inferMistral } from './mistral.js'
+import { inferGroq } from './groq.js'
 
 export type { ProviderResponse }
 
@@ -17,7 +20,7 @@ export class ExternalProviders {
 
   async infer(
     prompt: string,
-    provider: 'openai' | 'claude' | 'gemini' | 'ollama',
+    provider: 'openai' | 'claude' | 'gemini' | 'ollama' | 'deepseek' | 'mistral' | 'groq',
     model: string,
     maxTokens: number = 512,
     onToken?: (token: string) => void,
@@ -30,10 +33,13 @@ export class ExternalProviders {
 
     try {
       switch (provider) {
-        case 'openai': return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'claude': return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'gemini': return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'ollama': return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken, system, history)
+        case 'openai':   return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'claude':   return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'gemini':   return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'ollama':   return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken, system, history)
+        case 'deepseek': return await inferDeepSeek(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'mistral':  return await inferMistral(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'groq':     return await inferGroq(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
         default:       throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {
@@ -46,9 +52,12 @@ export class ExternalProviders {
   async checkProviderAvailability(provider: string): Promise<boolean> {
     try {
       switch (provider) {
-        case 'openai': return !!process.env.OPENAI_API_KEY
-        case 'claude': return !!process.env.ANTHROPIC_API_KEY
-        case 'gemini': return !!process.env.GOOGLE_API_KEY
+        case 'openai':   return !!process.env.OPENAI_API_KEY
+        case 'claude':   return !!process.env.ANTHROPIC_API_KEY
+        case 'gemini':   return !!process.env.GOOGLE_API_KEY
+        case 'deepseek': return !!process.env.DEEPSEEK_API_KEY
+        case 'mistral':  return !!process.env.MISTRAL_API_KEY
+        case 'groq':     return !!process.env.GROQ_API_KEY
         case 'ollama': {
           const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
           const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(2000) })
@@ -61,7 +70,7 @@ export class ExternalProviders {
 
   async getAvailableProviders(): Promise<string[]> {
     const checks = await Promise.all(
-      ['openai', 'claude', 'gemini', 'ollama'].map(async p => ({
+      ['openai', 'claude', 'gemini', 'ollama', 'deepseek', 'mistral', 'groq'].map(async p => ({
         p, ok: await this.checkProviderAvailability(p),
       }))
     )

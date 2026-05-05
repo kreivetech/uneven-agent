@@ -28,7 +28,7 @@ export class DatabaseLoader {
     const url = this.dbConfig.url || process.env.DATABASE_URL
 
     if (!url) {
-      throw new Error('Database URL not provided in config or DATABASE_URL env var')
+      throw new Error('[UE-03000001] Database URL not provided in config or DATABASE_URL env var')
     }
 
     this.logger.info(`Database: Connecting to ${this.sanitizeUrl(url)}`)
@@ -82,17 +82,19 @@ export class DatabaseLoader {
         await this.connection.raw('SELECT 1')
         this.logger.debug('MySQL connected')
       } else {
-        throw new Error(`Unsupported database URL: ${this.sanitizeUrl(url)}`)
+        throw new Error(`[UE-03000003] Unsupported database URL: ${this.sanitizeUrl(url)}`)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Database connection failed: ${message}`)
+      // Mask any potential leaked connection string in the driver error message
+      const maskedMessage = message.replace(/[a-zA-Z0-9+_.-]+:\/\/[^@]+@[^/]+/, '***://***@***')
+      throw new Error(`[UE-03000002] Database connection failed: ${maskedMessage}`)
     }
   }
 
   async loadDocuments(tables?: string[]): Promise<DatabaseDocument[]> {
     if (!this.connection) {
-      throw new Error('Database not initialized')
+      throw new Error('[UE-03000004] Database not initialized')
     }
 
     this.logger.info(`Database: Loading from ${this.dbType} (tables: ${tables?.join(', ') || 'all'})`)
@@ -205,7 +207,7 @@ export class DatabaseLoader {
       return documents
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Database load failed: ${message}`)
+      throw new Error(`[UE-03000010] Database load failed: ${message}`)
     }
   }
 

@@ -1,10 +1,9 @@
 use crate::UnevenError;
 use std::path::Path;
-use calamine::{Reader, Xlsx, RangeDeserializerBuilder};
+use calamine::{Reader, Xlsx};
 use pdf_extract::extract_text;
-use std::io::Cursor;
 
-use crate::infrastructure::security::{mask_value, SecurityContext};
+use crate::infrastructure::security::SecurityContext;
 use std::sync::Arc;
 
 pub struct DocumentLoader {

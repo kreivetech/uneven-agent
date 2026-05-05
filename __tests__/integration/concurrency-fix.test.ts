@@ -67,6 +67,18 @@ describe('Integration: Concurrency & Logic Preservation', () => {
       searchSimilarDocuments: jest.fn(async () => []),
       flushVectorStore: jest.fn(async () => {}),
       externalInfer: jest.fn(async () => ({ content: '{}' })),
+      scanProject: jest.fn(async () => ({ map: '{}', files: [] })),
+      chunkDocumentNative: jest.fn(() => []),
+      snapshotTake:        jest.fn(async () => ({ id: '1' })),
+      snapshotRestore:     jest.fn(async () => ({ id: '1' })),
+      snapshotList:        jest.fn(async () => []),
+      snapshotDelete:      jest.fn(async () => {}),
+      gitGetHistory:       jest.fn(async () => []),
+      gitGetStagedDiff:    jest.fn(async () => ({ files: [], patch: '' })),
+      gitGetStatus:        jest.fn(async () => []),
+      cacheClear:          jest.fn(() => {}),
+      cacheSetFile:        jest.fn(() => {}),
+      cacheGetFile:        jest.fn(() => null),
     }))
 
     const modEngine = await import('../../src/application/orchestration/engine/index.js')
@@ -102,11 +114,11 @@ describe('Integration: Concurrency & Logic Preservation', () => {
     
     await engine.init()
     ;(engine as any).running = true
-    const fixEngine = new FixEngine(engine.logger, helper.workspace, { retrieveForError: jest.fn(async () => ({ hasRelevantDocs: true, avgScore: 0.9, chunks: [{content: 'fix', source: 'kb', score: 0.9}], sources: ['kb'] })) } as any)
+    const fixEngine = new FixEngine(engine.logger, engine.config, helper.workspace, { retrieveForError: jest.fn(async () => ({ hasRelevantDocs: true, avgScore: 0.9, chunks: [{content: 'fix', source: 'kb', score: 0.9}], sources: ['kb'] })) } as any)
 
     // 2. Simulate 2 concurrent errors on DIFFERENT files
-    const err1 = { file: path.join(helper.workspace, 'src/add.ts'), line: 1, code: 'X01', message: 'err', type: 'compiler' as const, context: [], severity: 'error' as const }
-    const err2 = { file: path.join(helper.workspace, 'src/sub.ts'), line: 1, code: 'X02', message: 'err', type: 'compiler' as const, context: [], severity: 'error' as const }
+    const err1 = { file: path.join(helper.workspace, 'src/add.ts'), line: 1, column: 0, code: 'X01', message: 'err', type: 'compiler' as const, context: [], severity: 'error' as const, fullOutput: 'err' }
+    const err2 = { file: path.join(helper.workspace, 'src/sub.ts'), line: 1, column: 0, code: 'X02', message: 'err', type: 'compiler' as const, context: [], severity: 'error' as const, fullOutput: 'err' }
 
     fs.writeFileSync(err1.file, code1 + ' @@@')
     fs.writeFileSync(err2.file, code2 + ' @@@')

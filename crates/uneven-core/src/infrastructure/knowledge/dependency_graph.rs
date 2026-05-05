@@ -3,7 +3,7 @@
 //! Parses source files to extract import/export relationships and
 //! builds a directed graph of project dependencies.
 
-use crate::UnevenError;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ pub struct DependencyGraph {
 }
 
 static RE_TS_IMPORT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r#"(?m)^(?:import|export)\s+.*?\s+from\s+['"](.*?)['"]"#).unwrap()
+    Regex::new(r#"(?m)^\s*(?:import|export)\s+.*?\s+from\s+['"](.*?)['"]"#).unwrap()
 });
 
 static RE_JS_REQUIRE: Lazy<Regex> = Lazy::new(|| {

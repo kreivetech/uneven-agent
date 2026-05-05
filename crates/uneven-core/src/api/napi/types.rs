@@ -1,6 +1,21 @@
 use napi_derive::napi;
 
 #[napi(object)]
+pub struct NapiColumnInfo {
+    pub name: String,
+    pub r#type: String,
+    pub nullable: bool,
+}
+
+#[napi(object)]
+pub struct NapiTableSchema {
+    pub name: String,
+    pub columns: Vec<NapiColumnInfo>,
+    pub row_count: Option<i64>,
+    pub samples_json: Option<String>,
+}
+
+#[napi(object)]
 pub struct NapiRetrievalResult {
     pub documents: Vec<String>,
     pub scores: Vec<f64>,

@@ -6,11 +6,29 @@ export const DASHBOARD_CSS = `
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
   
   :root {
+    --bg-main: #0f172a;
+    --card-bg: rgba(15, 23, 42, 0.7);
+    --primary: #3b82f6;
+    --text-main: #f1f5f9;
+    --text-muted: #64748b;
+    --border: #1e293b;
+  }
+
+  body.light-mode {
     --bg-main: #f8fafc;
     --card-bg: rgba(255, 255, 255, 0.8);
     --primary: #2563eb;
     --text-main: #0f172a;
-    --text-muted: #64748b;
+    --text-muted: #475569;
+    --border: #e2e8f0;
+  }
+
+  body.light-mode {
+    --bg-main: #f8fafc;
+    --card-bg: rgba(255, 255, 255, 0.8);
+    --primary: #2563eb;
+    --text-main: #0f172a;
+    --text-muted: #475569;
     --border: #e2e8f0;
   }
 
@@ -19,40 +37,58 @@ export const DASHBOARD_CSS = `
     background-color: var(--bg-main);
     color: var(--text-main);
     background-image: 
-      radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.05) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%);
+      radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.03) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.03) 0px, transparent 50%);
   }
 
   .glass {
     background: var(--card-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .premium-shadow {
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   }
 
   h1, h2, h3 { font-family: 'Outfit', sans-serif; }
 
   /* Custom Scrollbar */
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: #f1f5f9; }
-  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-  /* Chart Styles */
-  .chart-container {
-    position: relative;
-    height: 400px;
-    width: 100%;
+  /* Print Styles */
+  @media print {
+    @page { margin: 0.5cm; }
+    body { background: #fff !important; color: #000 !important; overflow: visible !important; height: auto !important; }
+    .fixed, nav, button, .no-print, footer { display: none !important; }
+    .lg\:pl-16, .lg\:pl-20 { padding-left: 0 !important; }
+    main { overflow: visible !important; padding: 0 !important; }
+    .bg-slate-900\/50, .bg-slate-900\/20, .bg-slate-800 { background: #fff !important; border: 1px solid #eee !important; box-shadow: none !important; }
+    .text-white, .text-slate-300, .text-slate-400, .text-slate-500 { color: #000 !important; }
+    .border-slate-800, .border-slate-700 { border-color: #eee !important; }
+    section { break-inside: avoid; page-break-inside: avoid; display: block !important; width: 100% !important; margin-bottom: 1rem !important; }
+    .grid { display: flex !important; flex-wrap: wrap !important; gap: 10px !important; }
+    .grid > div { width: calc(50% - 10px) !important; min-width: 0 !important; margin-bottom: 10px !important; padding: 10px !important; }
+    .grid-cols-4 > div { width: calc(25% - 10px) !important; }
+    
+    /* Table Print Fixes */
+    table { width: 100% !important; border-collapse: collapse !important; }
+    th, td { padding: 4px !important; font-size: 8px !important; border: 1px solid #eee !important; }
+    .overflow-x-auto, .overflow-hidden { overflow: visible !important; border: none !important; }
+    
+    /* Header Print */
+    header { padding: 0 0 10px 0 !important; border-bottom: 2px solid #000 !important; margin-bottom: 20px !important; }
+    h1 { font-size: 18px !important; }
   }
 
   /* Table Custom Styles */
   .tbl-wrap table thead th {
     font-family: 'Outfit', sans-serif;
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
@@ -64,6 +100,78 @@ export const DASHBOARD_SCRIPTS = `
     if (window.lucide) {
       lucide.createIcons();
     }
+
+    // Tab Switching Logic
+    window.switchTab = function(tabId) {
+      document.querySelectorAll('section[data-tab]').forEach(section => {
+        section.classList.add('hidden');
+      });
+      const activeSection = document.getElementById(tabId);
+      if (activeSection) {
+        activeSection.classList.remove('hidden');
+      }
+
+      // Update Sidebar UI
+      document.querySelectorAll('nav a').forEach(a => {
+        a.classList.remove('text-blue-500', 'bg-blue-500/10');
+        a.classList.add('text-slate-500');
+      });
+      const activeLink = document.querySelector('nav a[data-target="' + tabId + '"]');
+      if (activeLink) {
+        activeLink.classList.remove('text-slate-500');
+        activeLink.classList.add('text-blue-500', 'bg-blue-500/10');
+      }
+    };
+
+    // Download Executive Report as PDF
+    window.downloadExecutiveReport = function() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      
+      const report = window.EXECUTIVE_REPORT || "No report generated.";
+      const title = document.querySelector('h1')?.textContent || "Analysis Report";
+      const date = new Date().toLocaleDateString();
+      
+      // PDF Styling
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(20);
+      doc.text("EXECUTIVE ANALYSIS REPORT", 105, 20, { align: "center" });
+      
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text("Generated by Uneven AI Engine v1.8.0", 105, 28, { align: "center" });
+      
+      doc.setDrawColor(200, 200, 200);
+      doc.line(20, 35, 190, 35);
+      
+      doc.setFontSize(12);
+      doc.setFont("helvetica", "bold");
+      doc.text("Title: " + title, 20, 45);
+      doc.text("Date: " + date, 20, 52);
+      
+      doc.line(20, 58, 190, 58);
+      
+      // Report Content
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(11);
+      
+      const splitText = doc.splitTextToSize(report, 170);
+      doc.text(splitText, 20, 70);
+      
+      // Footer
+      const pageCount = doc.internal.getNumberOfPages();
+      for(let i = 1; i <= pageCount; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8);
+        doc.text("Confidential - Internal Use Only", 105, 285, { align: "center" });
+        doc.text("Page " + i + " of " + pageCount, 190, 285, { align: "right" });
+      }
+      
+      doc.save("executive-report-" + new Date().getTime() + ".pdf");
+    };
+
+    // Initialize first tab
+    switchTab('summary-view');
 
     // Table sort logic
     const tables = document.querySelectorAll('table[data-sortable]')

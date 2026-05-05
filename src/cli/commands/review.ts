@@ -89,7 +89,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   const git = new GitManager(logger)
 
   if (!git.isGitRepo()) {
-    console.error(chalk.red('  ✗ Not a git repository.'))
+    console.error(chalk.red('  [UE-01000002] ✗ Not a git repository.'))
     process.exit(1)
   }
 
@@ -119,7 +119,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   }
 
   if (!diff.trim()) {
-    spinner.warn(chalk.yellow('  No changes found in diff — nothing to review.'))
+    spinner.warn(chalk.yellow('  [UE-01000003] ⚠ No changes found in diff — nothing to review.'))
     process.exit(0)
   }
 

@@ -30,6 +30,12 @@ jest.unstable_mockModule('../../src/infrastructure/adapters/bridge.js', () => ({
   searchSimilarDocuments: jest.fn(async () => []),
   flushVectorStore: jest.fn(async () => {}),
   externalInfer: jest.fn(async () => ({ content: '{}' })),
+  scanProject: jest.fn(async () => ({ map: '{}', files: [] })),
+  chunkDocumentNative: jest.fn(() => []),
+  snapshotTake: jest.fn(async () => ({ id: '1' })),
+  snapshotRestore: jest.fn(async () => ({ id: '1' })),
+  snapshotList: jest.fn(async () => []),
+  snapshotDelete: jest.fn(async () => {}),
 }))
 
 describe('Integration: Knowledge Map Routing (Simple)', () => {

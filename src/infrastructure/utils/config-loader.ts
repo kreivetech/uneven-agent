@@ -361,7 +361,7 @@ export function validateConfig(config: any): UnevenConfig {
   const c = { ...DEFAULTS, ...config }
 
   // brain
-  if (!['local', 'openai', 'claude', 'gemini', 'ollama'].includes(c.brain.provider)) {
+  if (!['local', 'openai', 'claude', 'gemini', 'ollama', 'deepseek', 'mistral', 'groq'].includes(c.brain.provider)) {
     c.brain.provider = DEFAULTS.brain.provider
   }
   c.brain.model = typeof c.brain.model === 'string' ? c.brain.model : DEFAULTS.brain.model

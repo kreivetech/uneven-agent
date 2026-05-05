@@ -67,14 +67,16 @@ mod tests {
     fn init_failed_message_contains_detail() {
         let e = UnevenError::InitFailed("engine not ready".into());
         assert!(e.to_string().contains("engine not ready"));
-        assert!(e.to_string().starts_with("Initialization error:"));
+        assert!(e.to_string().contains("Initialization error:"));
+        assert!(e.to_string().starts_with("[UE-01000003]"));
     }
 
     #[test]
     fn llm_error_message_contains_detail() {
         let e = UnevenError::LlmError("context too long".into());
         assert!(e.to_string().contains("context too long"));
-        assert!(e.to_string().starts_with("LLM error:"));
+        assert!(e.to_string().contains("LLM error:"));
+        assert!(e.to_string().starts_with("[UE-05000001]"));
     }
 
     #[test]
@@ -86,20 +88,21 @@ mod tests {
     #[test]
     fn interrupted_has_fixed_message() {
         let e = UnevenError::Interrupted;
-        assert_eq!(e.to_string(), "Inference interrupted by user");
+        assert_eq!(e.to_string(), "[UE-05000004] Inference interrupted by user");
     }
 
     #[test]
     fn not_initialized_has_fixed_message() {
         let e = UnevenError::NotInitialized;
-        assert_eq!(e.to_string(), "Not initialized");
+        assert_eq!(e.to_string(), "[UE-01000002] Not initialized");
     }
 
     #[test]
     fn timeout_message_contains_detail() {
         let e = UnevenError::Timeout("300000ms elapsed".into());
         assert!(e.to_string().contains("300000ms elapsed"));
-        assert!(e.to_string().starts_with("Inference timed out:"));
+        assert!(e.to_string().contains("Inference timed out:"));
+        assert!(e.to_string().starts_with("[UE-05000005]"));
     }
 
     #[test]
@@ -111,32 +114,37 @@ mod tests {
     #[test]
     fn knowledge_error_message_contains_detail() {
         let e = UnevenError::KnowledgeError("dir not found".into());
-        assert!(e.to_string().starts_with("Knowledge base error:"));
+        assert!(e.to_string().contains("Knowledge base error:"));
+        assert!(e.to_string().starts_with("[UE-04000001]"));
     }
 
     #[test]
     fn retrieval_error_message_contains_detail() {
         let e = UnevenError::RetrievalError("empty query".into());
-        assert!(e.to_string().starts_with("Retrieval error:"));
+        assert!(e.to_string().contains("Retrieval error:"));
+        assert!(e.to_string().starts_with("[UE-04000002]"));
     }
 
     #[test]
     fn out_of_memory_message_contains_detail() {
         let e = UnevenError::OutOfMemory("4 GiB requested".into());
-        assert!(e.to_string().starts_with("Out of memory (OOM):"));
+        assert!(e.to_string().contains("Out of memory (OOM):"));
+        assert!(e.to_string().starts_with("[UE-05000003]"));
         assert!(e.to_string().contains("4 GiB"));
     }
 
     #[test]
     fn agent_error_message_prefix() {
         let e = UnevenError::AgentError("fix loop diverged".into());
-        assert!(e.to_string().starts_with("Agent error:"));
+        assert!(e.to_string().contains("Agent error:"));
+        assert!(e.to_string().starts_with("[UE-06000002]"));
     }
 
     #[test]
     fn pentester_error_message_prefix() {
         let e = UnevenError::PentesterError("host cannot be empty".into());
-        assert!(e.to_string().starts_with("Pentester error:"));
+        assert!(e.to_string().contains("Pentester error:"));
+        assert!(e.to_string().starts_with("[UE-07000003]"));
     }
 
     // ── From conversions ──────────────────────────────────────────────────────
@@ -146,7 +154,8 @@ mod tests {
         let io = std::io::Error::new(std::io::ErrorKind::NotFound, "no such file");
         let e: UnevenError = io.into();
         assert!(matches!(e, UnevenError::IoError(_)));
-        assert!(e.to_string().starts_with("IO error:"));
+        assert!(e.to_string().contains("IO error:"));
+        assert!(e.to_string().starts_with("[UE-03000001]"));
     }
 
     #[test]
@@ -154,20 +163,23 @@ mod tests {
         let serde_err = serde_json::from_str::<serde_json::Value>("not-json").unwrap_err();
         let e: UnevenError = serde_err.into();
         assert!(matches!(e, UnevenError::SerializationError(_)));
-        assert!(e.to_string().starts_with("Serialization error:"));
+        assert!(e.to_string().contains("Serialization error:"));
+        assert!(e.to_string().starts_with("[UE-03000002]"));
     }
 
     #[test]
     fn watcher_error_message_contains_detail() {
         let e = UnevenError::WatcherError("inotify failed".into());
-        assert!(e.to_string().starts_with("Watcher error:"));
+        assert!(e.to_string().contains("Watcher error:"));
+        assert!(e.to_string().starts_with("[UE-06000001]"));
         assert!(e.to_string().contains("inotify"));
     }
 
     #[test]
     fn unknown_error_message_contains_detail() {
         let e = UnevenError::Unknown("strange behavior".into());
-        assert!(e.to_string().starts_with("Unknown error:"));
+        assert!(e.to_string().contains("Unknown error:"));
+        assert!(e.to_string().starts_with("[UE-01999999]"));
         assert!(e.to_string().contains("strange behavior"));
     }
 }

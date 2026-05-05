@@ -94,6 +94,71 @@ impl DatabaseAnalyst {
         }
     }
 
+    pub async fn introspect(&self) -> Result<Vec<crate::domain::database::TableSchema>, UnevenError> {
+        let tables = self.list_tables().await?;
+        let mut result = Vec::new();
+
+        for table in tables {
+            let columns = self.get_columns(&table).await?;
+            let row_count = self.get_row_count(&table).await?;
+            
+            let samples = if row_count > 0 {
+                let sql = format!("SELECT * FROM \"{}\" LIMIT 2", table.replace("\"", "\"\""));
+                let raw_samples = self.execute_query(&sql).await?;
+                Some(raw_samples)
+            } else {
+                None
+            };
+
+            result.push(crate::domain::database::TableSchema {
+                name: table,
+                columns,
+                row_count: Some(row_count),
+                samples,
+            });
+        }
+
+        Ok(result)
+    }
+
+    async fn get_columns(&self, table: &str) -> Result<Vec<crate::domain::database::ColumnInfo>, UnevenError> {
+        let conn = self.connection.as_ref()
+            .ok_or_else(|| UnevenError::KnowledgeError("Not connected".to_string()))?;
+
+        match conn {
+            DbConnection::Sqlite(pool) => {
+                let sql = format!("PRAGMA table_info(\"{}\")", table.replace("\"", "\"\""));
+                let rows = sqlx::query(&sql).fetch_all(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("SQLite columns failed: {}", e)))?;
+                
+                use sqlx::Row;
+                Ok(rows.into_iter().map(|row| {
+                    crate::domain::database::ColumnInfo {
+                        name: row.get("name"),
+                        r#type: row.try_get("type").unwrap_or_else(|_| "TEXT".to_string()),
+                        nullable: row.get::<i32, _>("notnull") == 0,
+                    }
+                }).collect())
+            }
+            _ => Ok(vec![])
+        }
+    }
+
+    async fn get_row_count(&self, table: &str) -> Result<i64, UnevenError> {
+        let conn = self.connection.as_ref()
+            .ok_or_else(|| UnevenError::KnowledgeError("Not connected to database".to_string()))?;
+
+        match conn {
+            DbConnection::Sqlite(pool) => {
+                let sql = format!("SELECT COUNT(*) FROM \"{}\"", table.replace("\"", "\"\""));
+                let row: (i64,) = sqlx::query_as(&sql).fetch_one(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("SQLite count failed: {}", e)))?;
+                Ok(row.0)
+            }
+            _ => Ok(0),
+        }
+    }
+
     pub async fn execute_query(&self, sql: &str) -> Result<Vec<serde_json::Value>, UnevenError> {
         let conn = self.connection.as_ref()
             .ok_or_else(|| UnevenError::KnowledgeError("Not connected to database".to_string()))?;
@@ -105,7 +170,7 @@ impl DatabaseAnalyst {
         // 2. Enforce Row Limit (Global security rule)
         let sql_upper = sql.to_uppercase();
         let final_sql = if !sql_upper.contains("LIMIT") {
-            format!("{} LIMIT 1000", sql)
+            format!("{} LIMIT 1", sql)
         } else {
             sql.to_string()
         };

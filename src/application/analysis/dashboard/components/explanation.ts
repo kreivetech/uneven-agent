@@ -1,15 +1,19 @@
+import { QueryResult } from '../../data-analyst/index.js'
+import { DashboardComponent } from '../types.js'
 import { esc } from '../../../../utils/dashboard-helpers.js'
 
-export function renderExplanation(text?: string): string {
+export function renderExplanation(result: QueryResult, config?: DashboardComponent['config']): string {
+  const text = result.metadata?.explanation
   if (!text) return ''
+  const span = config?.colSpan ?? 12
+
   return `
-  <div class="bg-blue-600/10 border border-blue-500/20 rounded-[2rem] p-8 flex items-start space-x-6">
-    <div class="bg-blue-600 p-3 rounded-2xl text-white shadow-lg shadow-blue-500/20">
-      <i data-lucide="sparkles" class="w-6 h-6"></i>
+  <div class="bg-blue-600/5 border border-blue-500/10 rounded-xl p-4 flex items-center space-x-4 mb-4 col-span-12 lg:col-span-${span}">
+    <div class="bg-blue-600/20 p-2 rounded-lg text-blue-400">
+      <i data-lucide="sparkles" class="w-4 h-4"></i>
     </div>
-    <div>
-      <h3 class="text-blue-400 text-xs font-black uppercase tracking-widest mb-2">AI Summary</h3>
-      <p class="text-white text-lg font-medium leading-relaxed italic opacity-90">"${esc(text)}"</p>
+    <div class="flex-1">
+      <p class="text-white text-xs font-semibold leading-snug opacity-90 italic">"${esc(text)}"</p>
     </div>
   </div>`
 }

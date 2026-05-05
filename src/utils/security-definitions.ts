@@ -8,7 +8,7 @@ export const HTTP_TIMEOUT_MS = 10000
  * and redact sensitive information during analysis.
  */
 export const DEFAULT_POLICY: SecurityPolicy = {
-  maxRowsPerAnalysis: 1000,
+  maxRowsPerAnalysis: 1,
   maxAnalysisDurationMs: 30000,
   
   // Sensitive column name patterns (case-insensitive fuzzy match)

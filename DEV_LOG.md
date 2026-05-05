@@ -5,6 +5,36 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-04 · Native Database Introspection, Masking & Self-Healing (v1.7.0)
+
+### Contexto
+Migração do pipeline de análise de dados para uma arquitetura nativa em Rust, focando em segurança ("Zero-Leak"), performance e resiliência (Self-Healing). O sistema agora realiza toda a descoberta de esquema e amostragem de dados no núcleo nativo, garantindo que dados sensíveis nunca toquem a camada de aplicação sem mascaramento.
+
+### O que foi feito
+
+**1. Motor de Introspecção Nativa (Rust)**
+- **Descoberta de Esquema**: Implementada lógica nativa via `sqlx` para listar tabelas, colunas, tipos e contagem de linhas.
+- **Amostragem Inteligente**: O motor agora captura automaticamente 2 linhas de exemplo por tabela para guiar a geração de SQL pela IA.
+- **Mascaramento Nativo**: Integração do `SecurityContext` diretamente no fluxo de leitura. Colunas sensíveis (emails, salários, etc.) são substituídas por `***REDACTED***` antes de serem enviadas ao TypeScript.
+
+**2. Fluxo de Self-Healing SQL**
+- **Ciclo de Recuperação**: Implementado loop de auto-correção no comando `analyze`. Se uma query gerada pela IA falhar, o sistema captura o erro, alimenta-o de volta para a IA e tenta uma nova geração automaticamente.
+- **Robustez**: Redução drástica de falhas de "coluna inexistente" ou erros de sintaxe SQL.
+
+**3. Otimização de Prompt e Quota**
+- **Prompt Compacto**: Refatoração da formatação do esquema para um formato ultra-reduzido, economizando tokens preciosos em modelos de nuvem (Gemini/GPT).
+- **Gestão de Quota**: Desativação de módulos redundantes e limitação estrita de amostragem para evitar erros de `429 RESOURCE_EXHAUSTED`.
+
+**4. Estabilização da Ponte NAPI**
+- **Inicialização Automática**: Correção do fluxo de partida do motor nativo no CLI, garantindo que a configuração e o contexto de segurança sejam carregados antes de qualquer operação de banco de dados.
+- **Consistência de Tipos**: Unificação das interfaces `TableSchema` e `ColumnInfo` entre Rust e TypeScript.
+
+### Commits
+- `feat(native): implement secure schema introspection and row masking in rust`
+- `feat(cli): add self-healing sql retry loop for data analysis`
+- `fix(bridge): ensure native engine initialization before database operations`
+- `refactor(types): unify table schema interfaces and pluralize samples`
+
 ---
 
 ## Sessão — 2026-05-04 · Zero-Trust Security Hardening, Error Sanitization & CLI Polish
@@ -6011,3 +6041,17 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - **CI Pipeline Victory**: Achieved full "PASSED" status in test-project with zero security findings and successful test execution.
 - **Hardware Sync**: Confirmed info command accurately reports CPU-only mode for constrained hardware.
 - **Stable Pro Baseline**: Verified that CI, Scan, and Info commands are reliable in local-offline mode.
+
+### v1.8.0 (2026-05-04) — Enterprise BI Gold Edition & Theme Sovereignty
+- **High-Fidelity Theme Engine**: Implemented universal CSS variables for all dashboard components. Verified seamless Light/Dark mode transitions with perfect legibility for Headers, Cards, and Tables.
+- **Advanced Visualization Portfolio**: Integrated and tested a massive mosaic of 8+ chart types including Candlestick, Treemap, Heatmap, Radar, and RadialBar.
+- **CLI Intelligence**: Added the `--theme <light|dark>` flag to the `analyze` command, allowing dynamic theme selection directly from the terminal.
+- **Engine Hardening**: Fixed a critical absolute path resolution bug in the SQLite adapter, improving engine reliability for deep filesystem integration.
+- **Executive Reporting**: Standardized the "Executive Summary" as the mandatory landing page for all AI-generated BI dashboards.
+- **Unexplored Territories (Pending Test)**:
+  - `pentest`: High-severity vulnerability scan.
+  - `scan`: In-depth dependency auditing for supply chain attacks.
+  - `docs`: Automatic API documentation generation.
+  - `review`: AI-powered code review on git diffs.
+  - `ci`: End-to-end pipeline validation.
+  - `analyze --package-exe`: Portable Windows executable generation.

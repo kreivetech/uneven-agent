@@ -1,7 +1,7 @@
 use crate::UnevenError;
 use notify::{Watcher, RecursiveMode, Config, EventKind, event::ModifyKind};
 use std::path::Path;
-use tokio::sync::mpsc;
+
 
 pub struct FileWatcher {
     watcher: notify::RecommendedWatcher,
@@ -14,7 +14,7 @@ impl FileWatcher {
     {
         let (tx, rx) = std::sync::mpsc::channel();
 
-        let mut watcher = notify::RecommendedWatcher::new(tx, Config::default())
+        let watcher = notify::RecommendedWatcher::new(tx, Config::default())
             .map_err(|e| UnevenError::WatcherError(format!("Failed to create watcher: {}", e)))?;
 
         std::thread::spawn(move || {

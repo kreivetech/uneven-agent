@@ -44,7 +44,7 @@ export class ProcessWatcher {
     this.logger.info(`Process: Starting watcher for "${this.options.command}"`)
 
     if (this.isRunning) {
-      throw new Error('Watcher already running')
+      throw new Error('[UE-01000011] Watcher already running')
     }
 
     this.isRunning = true

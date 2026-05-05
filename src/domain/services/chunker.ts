@@ -198,7 +198,7 @@ export function chunkDocument(
         metadata: c.metadata,
       }))
     } catch (e) {
-      console.warn(`[uneven-ai] Native chunking failed, falling back to TS: ${e}`)
+      console.warn(`[UE-01000014] Native chunking failed, falling back to TS: ${e}`)
     }
   }
 

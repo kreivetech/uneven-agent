@@ -51,6 +51,18 @@ describe('Integration: Lifecycle Resilience', () => {
       searchSimilarDocuments: jest.fn(async () => []),
       flushVectorStore: jest.fn(async () => {}),
       externalInfer: jest.fn(async () => ({ content: '{}' })),
+      scanProject: jest.fn(async () => ({ map: '{}', files: [] })),
+      chunkDocumentNative: jest.fn(() => []),
+      snapshotTake:        jest.fn(async () => ({ id: '1' })),
+      snapshotRestore:     jest.fn(async () => ({ id: '1' })),
+      snapshotList:        jest.fn(async () => []),
+      snapshotDelete:      jest.fn(async () => {}),
+      gitGetHistory:       jest.fn(async () => []),
+      gitGetStagedDiff:    jest.fn(async () => ({ files: [], patch: '' })),
+      gitGetStatus:        jest.fn(async () => []),
+      cacheClear:          jest.fn(() => {}),
+      cacheSetFile:        jest.fn(() => {}),
+      cacheGetFile:        jest.fn(() => null),
     }))
 
     const modEngine = await import('../../src/application/orchestration/engine/index.js')
@@ -73,7 +85,7 @@ describe('Integration: Lifecycle Resilience', () => {
 
     const { handleErrorFix } = await import('../../src/application/orchestration/engine/error-handler.js')
     const { FixEngine } = await import('../../src/application/development/fix/index.js')
-    const fixEngine = new FixEngine(engine.logger, helper.workspace)
+    const fixEngine = new FixEngine(engine.logger, engine.config, helper.workspace)
 
     const mathPath = path.resolve(helper.workspace, 'res.ts')
     await helper.createFile('res.ts', 'export const x = 1;')
@@ -83,8 +95,11 @@ describe('Integration: Lifecycle Resilience', () => {
         line: 1, 
         message: 'foo', 
         type: 'compiler' as const, 
+        column: 0,
+        code: 'RES-001',
         context: [], 
-        severity: 'error' as const 
+        severity: 'error' as const,
+        fullOutput: 'foo'
     }
 
     // Start fix

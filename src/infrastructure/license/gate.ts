@@ -17,7 +17,7 @@ export async function requirePro(): Promise<void> {
 
   if (license.tier === 'free' || !license.active) {
     const msg = `
-  [UE-01000005] This feature requires Uneven Pro.
+  [UE-02000001] This feature requires Uneven Pro.
 
   Upgrade at:  https://uneven.dev/pricing
   Activate:    uneven-ai license activate <your-key>
@@ -37,7 +37,7 @@ export async function requireTeam(): Promise<void> {
 
   if (license.tier !== 'team' || !license.active) {
     const msg = `
-  [UE-01000006] This feature requires Uneven Team.
+  [UE-02000002] This feature requires Uneven Team.
 
   Upgrade at:  https://uneven.dev/pricing
   Activate:    uneven-ai license activate <your-key>

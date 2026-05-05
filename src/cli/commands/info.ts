@@ -1,8 +1,12 @@
 import * as path from 'path'
+import { readFileSync } from 'fs'
+import { fileURLToPath } from 'url'
 import chalk from 'chalk'
 import { getNativeVersion, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { HardwareDetector } from '../../domain/index.js'
 import { handleCommandError } from '../errors.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export async function infoAction() {
   try {
@@ -13,8 +17,11 @@ export async function infoAction() {
     const logger = new Logger(logPath)
     const detector = new HardwareDetector(logger)
 
+    const pkgPath = path.resolve(__dirname, '../../../package.json')
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
+
     console.log(`${chalk.white('  Engine Version :')} ${chalk.green(getNativeVersion())}`)
-    console.log(`${chalk.white('  CLI Version    :')} ${chalk.green('0.11.0')}`)
+    console.log(`${chalk.white('  CLI Version    :')} ${chalk.green(pkg.version)}`)
 
     process.stdout.write(chalk.white('  Hardware Scan  : ') + chalk.dim('Scanning...'))
     const gpu = await detector.detectGPU()

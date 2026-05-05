@@ -1,4 +1,3 @@
-use crate::UnevenError;
 use crate::infrastructure::reporting::MarkdownLogger;
 use crate::infrastructure::pentester::dossier::{self, AttackerDossier};
 use regex::Regex;

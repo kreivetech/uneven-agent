@@ -49,6 +49,18 @@ describe('Integration: Complex Formats & Data Security', () => {
       searchSimilarDocuments: jest.fn(async () => []),
       flushVectorStore: jest.fn(async () => {}),
       externalInfer: jest.fn(async () => ({ content: '{}' })),
+      scanProject: jest.fn(async () => ({ map: '{}', files: [] })),
+      chunkDocumentNative: jest.fn(() => []),
+      snapshotTake:        jest.fn(async () => ({ id: '1' })),
+      snapshotRestore:     jest.fn(async () => ({ id: '1' })),
+      snapshotList:        jest.fn(async () => []),
+      snapshotDelete:      jest.fn(async () => {}),
+      gitGetHistory:       jest.fn(async () => []),
+      gitGetStagedDiff:    jest.fn(async () => ({ files: [], patch: '' })),
+      gitGetStatus:        jest.fn(async () => []),
+      cacheClear:          jest.fn(() => {}),
+      cacheSetFile:        jest.fn(() => {}),
+      cacheGetFile:        jest.fn(() => null),
     }))
 
     const modEngine = await import('../../src/application/orchestration/engine/index.js')
