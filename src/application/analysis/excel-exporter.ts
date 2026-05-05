@@ -78,13 +78,21 @@ export class ExcelExporter {
     ws.addRow(result.columns)
     const headerRow = ws.getRow(1)
     headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-    headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF1F4E79' }, // Dark Blue
-    }
     headerRow.alignment = { vertical: 'middle', horizontal: 'center' }
     headerRow.height = 20
+
+    // Apply header background only to columns with data
+    for (let c = 1; c <= result.columns.length; c++) {
+      const cell = headerRow.getCell(c)
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1F4E79' }, // Dark Blue
+      }
+      cell.border = {
+        bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
+      }
+    }
 
     // Data rows
     for (const row of result.rows) {
@@ -102,13 +110,16 @@ export class ExcelExporter {
       })
     }
 
-    // Alternating row background (zebra stripes)
+    // Alternating row background (zebra stripes) - column restricted
     for (let i = 2; i <= result.rows.length + 1; i++) {
       if (i % 2 === 0) {
-        ws.getRow(i).fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'FFF0F4F8' }, // Light Grey-Blue
+        const row = ws.getRow(i)
+        for (let c = 1; c <= result.columns.length; c++) {
+          row.getCell(c).fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF0F4F8' }, // Light Grey-Blue
+          }
         }
       }
     }
@@ -133,11 +144,5 @@ export class ExcelExporter {
       to: { row: result.rows.length + 1, column: result.columns.length },
     }
 
-    // Border on header
-    for (let c = 1; c <= result.columns.length; c++) {
-      ws.getCell(1, c).border = {
-        bottom: { style: 'medium', color: { argb: 'FF1F4E79' } },
-      }
-    }
   }
 }
