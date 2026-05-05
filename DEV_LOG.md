@@ -5,7 +5,7 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
-## Sessão — 2026-05-04 · Native Database Introspection, Masking & Self-Healing (v1.7.0)
+## Sessão — 2026-05-04 · Native Database Introspection, Masking & Self-Healing (v1.8.0)
 
 ### Contexto
 Migração do pipeline de análise de dados para uma arquitetura nativa em Rust, focando em segurança ("Zero-Leak"), performance e resiliência (Self-Healing). O sistema agora realiza toda a descoberta de esquema e amostragem de dados no núcleo nativo, garantindo que dados sensíveis nunca toquem a camada de aplicação sem mascaramento.
