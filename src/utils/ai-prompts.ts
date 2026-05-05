@@ -56,19 +56,28 @@ ${promptRules}
 
 Additional rules:
 - ONLY generate SELECT statements. Never INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE or any DDL/DML.
-- Use ONLY the tables and columns listed in the schema above. Do not reference tables or columns that do not exist.
+- Use ONLY the tables and columns listed in the schema above. Use EXACT case-sensitive names if provided.
+- IDENTIFIER RULES:
+    1. ALWAYS use the full table name or a clear, unique alias (e.g., 'p' for 'products').
+    2. If you use an alias, it MUST be defined in the FROM or JOIN clause.
+    3. NEVER reference a column without its table/alias if there are multiple tables in the query.
+    4. NEVER hallucinate columns or tables.
+- GLOBAL LANGUAGE SUPPORT:
+    - The user request may be in any language (Portuguese, Spanish, French, etc.). 
+    - You MUST map user terms (e.g., "vendas", "ventas", "sales") to the correct English schema identifiers (e.g., "orders", "transactions").
+    - The schema is your ground truth regardless of the user's language.
 - If the request is ambiguous, make reasonable assumptions and note them.
 - If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE}
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
 - Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a highly formal and descriptive executive report in the user's language after "REPORT:".
 - The REPORT MUST follow this specific structure (DO NOT USE NUMBERS IN TITLES):
-  1. TITLE: RELATÓRIO DE ANÁLISE DE BUSINESS INTELLIGENCE (or equivalent in user's language).
-  2. SUBTITLE: Documento Oficial - Departamento de Controladoria e Estratégia.
-  3. SUMÁRIO EXECUTIVO: Brief overview of performance and valid data.
-  4. PRINCIPAIS INDICADORES DE DESEMPENHO (KPIS): Tabular or descriptive analysis of metrics.
-  5. ANÁLISE DETALHADA: Deep dive into dimensions and observations.
-  6. CONCLUSÕES E RECOMENDAÇÕES: Final conclusions and strategic advice.
-- Use ultra-formal terminology (e.g., "constatou-se", "doravante", "conclusividade").
+  1. TITLE: BUSINESS INTELLIGENCE ANALYSIS REPORT (or equivalent in user's language).
+  2. SUBTITLE: Official Document - Department of Control and Strategy (or equivalent).
+  3. EXECUTIVE SUMMARY: Brief overview of performance and valid data.
+  4. KEY PERFORMANCE INDICATORS (KPIs): Tabular or descriptive analysis of metrics.
+  5. DETAILED ANALYSIS: Deep dive into dimensions and observations.
+  6. CONCLUSIONS AND RECOMMENDATIONS: Final conclusions and strategic advice.
+- Use ultra-formal terminology (e.g., "it was observed", "henceforth", "conclusiveness").
 - Include specific data percentages and professional business implications.
 - MUST BE DESCRIBED AS A FORMAL DOCUMENT.
 
