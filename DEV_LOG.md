@@ -5,6 +5,35 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-05 · CLI Refactor, Token Economy & BI Dashboard Polish (v1.9.0)
+
+### Contexto
+Otimização do pipeline de análise de dados para reduzir o consumo de tokens, melhoria da usabilidade da CLI com novas flags e correção de fluxos de dados e estilização no motor de BI. Foco em arquitetura limpa e robustez nos testes ESM.
+
+### O que foi feito
+
+**1. Refatoração de CLI e Economia de Tokens**
+- **Renomeação de Flag**: `--request` foi renomeada para `--prompt` para maior clareza semântica em todos os componentes (`setup.ts`, `types.ts`, `command.ts`).
+- **Remoção de Self-Healing**: Eliminado o loop de correção automática de SQL falho que causava exaustão de cota de API (Gemini). Agora, erros são reportados ao usuário para intervenção manual via UI.
+- **Engenharia de Prompt Estrita**: Adicionadas regras de identificadores SQL (aliases obrigatórios) e suporte global a idiomas, garantindo que pedidos em qualquer língua sejam mapeados para o schema em inglês.
+
+**2. Polimento do Motor de BI (Dashboard & Excel)**
+- **Relatório Executivo**: Corrigido o mapeamento do `executiveReport` gerado pela IA para os metadados do dashboard, habilitando a visualização de insights detalhados e o download de PDF.
+- **Excel Premium Styling**: Refatoração do `ExcelExporter` para aplicar cores de fundo e bordas apenas nas células com dados, eliminando o vazamento de cor por toda a linha da planilha.
+- **Multi-format Support**: Habilitação da flag `--report` (html, excel, both) no fluxo automatizado.
+
+**3. Estabilização da Suíte de Testes**
+- **ESM Mocking**: Implementação de `unstable_mockModule` no Jest para suportar testes de integração em ambiente ESM puro.
+- **Correção de Tipagem**: Resolução de erros de tipo `never` e propriedades `read-only` em mocks de infraestrutura e aplicação.
+
+### Commits
+- `feat(cli): rename --request to --prompt and remove automated self-healing loop`
+- `feat(bi): fix executive report data flow and premium excel styling`
+- `feat(prompts): add strict SQL identifier rules and global language mapping`
+- `test(cli): implement ESM-compatible integration tests for analyze command`
+
+---
+
 ## Sessão — 2026-05-04 · Native Database Introspection, Masking & Self-Healing (v1.8.0)
 
 ### Contexto
