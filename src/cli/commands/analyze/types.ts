@@ -1,7 +1,8 @@
 export interface AnalyzeOptions {
   db?: string
-  request?: string
+  prompt?: string
   packageExe?: boolean
   clearCache?: boolean
   theme?: 'dark' | 'light'
+  report?: string
 }

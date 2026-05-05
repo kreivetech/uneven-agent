@@ -121,7 +121,7 @@ export function registerSetupCommands(program: Command): void {
     .command('analyze')
     .description('Database analysis and BI dashboard generation')
     .option('--db <url>', 'Database URL')
-    .option('--request <query>', 'Non-interactive analysis request')
+    .option('--prompt <query>', 'Non-interactive analysis request')
     .option('--report [format]', 'Generate report (md, html, both)', 'html')
     .option('--theme <name>', 'Dashboard theme (dark, light)', 'dark')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
@@ -130,10 +130,11 @@ export function registerSetupCommands(program: Command): void {
       const { analyzeCommand } = await import('../commands/analyze/index.js')
       await analyzeCommand({ 
         db: options.db, 
-        request: options.request, 
+        prompt: options.prompt, 
         packageExe: options.packageExe,
         clearCache: options.clearCache,
-        theme: options.theme as any
+        theme: options.theme as any,
+        report: options.report
       })
     })
 
