@@ -57,7 +57,7 @@ impl UnevenEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::BrainConfig;
+    use crate::BrainConfig;
 
     fn mock_config() -> UnevenConfig {
         UnevenConfig {

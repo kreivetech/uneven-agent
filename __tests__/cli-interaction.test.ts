@@ -22,6 +22,11 @@ const mockInfra = {
     warning: jest.fn(),
     error: jest.fn(),
   })),
+  FileWatcher: jest.fn().mockImplementation(() => ({
+    start: jest.fn(),
+    stop: jest.fn(),
+    on: jest.fn(),
+  })),
 };
 
 const mockApp = {
@@ -127,11 +132,12 @@ describe('analyzeCommand Interaction', () => {
 
     (mockRl.question as any)
       .mockResolvedValueOnce('y')      // netConfirm
-      .mockResolvedValueOnce('users')  // table selection
+      .mockResolvedValueOnce('1')      // table selection
       .mockResolvedValueOnce('n')      // auto-dash
       .mockResolvedValueOnce('1')      // userRequest (suggestion)
       .mockResolvedValueOnce('A')      // approval
-      .mockResolvedValueOnce('Q');     // final choice
+      .mockResolvedValueOnce('Q')      // final choice
+      .mockResolvedValueOnce('n');     // export all
 
     await analyzeCommand({ db: 'sqlite://test.db' });
 

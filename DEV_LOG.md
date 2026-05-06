@@ -25,10 +25,16 @@ Extensão da política de "Cegueira Técnica" para a camada nativa em Rust e rem
 **3. Governança de Erros**
 - **Master Dictionary**: Atualização do `ERROR_CODES.md` com 15+ novos códigos cobrindo a camada nativa de banco de dados e LLM.
 
+**4. Validação e Estabilização**
+- **Testes TS**: 839 testes validados. Corrigidos mocks do bridge e sincronização de prompts no `cli-interaction.test.ts`.
+- **Testes Rust**: 140 testes validados. Corrigido erro de importação de `BrainConfig` no `engine_service.rs`.
+- **Integridade de Build**: Verificada a compatibilidade ESM/CJS na fronteira N-API.
+
 ### Commits
 - `feat(native): implement strict N-API error sanitization in Rust core`
 - `security: remove public UNEVEN_DEBUG and implement internal dev secret`
 - `docs: update error codes dictionary with native layer mappings`
+- `test: fix TS mocks and Rust imports for CI stability`
 
 ---
 

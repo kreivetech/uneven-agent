@@ -67,3 +67,10 @@ export const chunkDocumentNative = jest.fn((content: string, docId: string) => [
 export const cacheClear = jest.fn(() => {})
 export const cacheSetFile = jest.fn(() => {})
 export const cacheGetFile = jest.fn(() => null)
+
+export const dbIntrospect = jest.fn(async () => [])
+export const sanitizeEngineError = jest.fn((e: any) => String(e))
+export const createNativeRouter = jest.fn(() => ({
+  refresh_graph: jest.fn(async () => {}),
+  route: jest.fn(() => []),
+}))
