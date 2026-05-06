@@ -33,3 +33,6 @@ uneven-reports/
 coverage/
 lock_test_output.txt
 test_output.txt
+
+# Internal Logic Documentation
+UNEVEN_LOGIC.md
