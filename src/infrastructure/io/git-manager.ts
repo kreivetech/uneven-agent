@@ -3,6 +3,7 @@ import * as path from 'path'
 import * as crypto from 'crypto'
 import { promisify } from 'util'
 import { Logger } from './logger/index.js'
+import { sanitizeEngineError } from '../utils/llm-error.js'
 
 // execFile passes args as an OS-level array — no shell involved, no injection surface.
 const execFileAsync = promisify(execFile)
@@ -224,8 +225,7 @@ export class GitManager {
     try {
       return await execFileAsync('git', args, { cwd: this.projectRoot, timeout: 30_000 })
     } catch (err: any) {
-      const msg = err.stderr || err.message || String(err)
-      throw new Error(`[UE-05000001] Git error: ${msg.trim()}`)
+      throw new Error(`[UE-05000001] Git error: ${sanitizeEngineError(err)}`)
     }
   }
 

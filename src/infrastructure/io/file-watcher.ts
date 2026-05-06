@@ -1,6 +1,7 @@
 // Replaces inotify (Linux-only, unmaintained) — chokidar 5 is cross-platform and uses no native addons.
 import { watch as chokidarWatch, FSWatcher } from 'chokidar'
 import { Logger } from './logger/index.js'
+import { sanitizeEngineError } from '../utils/llm-error.js'
 
 export type FileEvent = 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir' | 'ready' | 'error'
 
@@ -88,7 +89,7 @@ export class FileWatcher {
 
     this.watcher.on('error', (err: unknown) => {
       const error = err instanceof Error ? err : new Error(String(err))
-      this.logger.error(`FileWatcher error: ${error.message}`)
+      this.logger.error(`FileWatcher error: ${sanitizeEngineError(error)}`)
       this.handleEvent('error', '', error)
       // Reject the startup promise if the error arrives before 'ready'.
       if (!startupDone) rejectReady(error)

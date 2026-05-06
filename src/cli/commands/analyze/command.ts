@@ -11,7 +11,7 @@ import {
   ReportPackager, 
   AnalystJobManager 
 } from '../../../application/index.js'
-import { Logger, acquireLock, loadConfig } from '../../../infrastructure/index.js'
+import { Logger, acquireLock, loadConfig, FileWatcher } from '../../../infrastructure/index.js'
 import type { QueryResult } from '../../../interfaces/index.js'
 import { AnalyzeOptions } from './types.js'
 import { printHeader, printSchema, printSQLBox, printPreview } from './ui.js'
@@ -61,7 +61,14 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     const packager = new ReportPackager()
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
     const sessionResults: Array<{ result: QueryResult; label: string }> = []
-    const releaseLock = await acquireLock('analyze', root)
+    let releaseLock = await acquireLock('analyze', root)
+    let pendingIndex = false
+    const fw = new FileWatcher({ paths: [path.join(root, 'uneven.config.ts')] }, logger)
+    fw.on('change', () => {
+      pendingIndex = true
+      console.log(chalk.yellow('\n  [Config] uneven.config.ts modificado. O index será atualizado após a consulta atual.'))
+    })
+    await fw.start()
     let analystDisconnected = false
 
     try {
@@ -163,6 +170,22 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
 
       let queryIndex = 0
       while (true) {
+        if (pendingIndex) {
+          pendingIndex = false
+          console.log(chalk.cyan('\n  [Config] Sincronizando novas configurações (executando index)...'))
+          releaseLock()
+          try {
+            const { spawnSync } = await import('child_process')
+            spawnSync(process.execPath, [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
+          } catch (err: unknown) {
+            const { sanitizeEngineError } = await import('../../../infrastructure/utils/llm-error.js')
+            console.log(chalk.red(`\n  ✗ Falha ao sincronizar: ${sanitizeEngineError(err)}\n`))
+          } finally {
+            releaseLock = await acquireLock('analyze', root)
+            console.log(chalk.dim('  Retomando sessão de análise...\n'))
+          }
+        }
+
         const userRequest = (await rl.question(chalk.cyan('  > '))).trim()
         if (!userRequest || userRequest.toLowerCase() === 'quit' || userRequest.toLowerCase() === 'q') break
         if (userRequest.toLowerCase() === 'schema') { printSchema(schema); continue }
@@ -234,10 +257,33 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
           }
 
           if (choice === 'D' || choice === 'B') {
+            const stylePrompt = (await rl.question(chalk.hex('#a8c8ff')('\n  [Visual] Como deseja o visual do relatório? (Enter para usar o padrão) > '))).trim()
+            
+            let finalTheme = options.theme
+            if (stylePrompt) {
+              const spinner = setInterval(() => process.stdout.write('.'), 500)
+              process.stdout.write(chalk.dim('  Extraindo customização visual...'))
+              const customStyle = await analyst.extractVisualTheme(stylePrompt, result.columns).finally(() => clearInterval(spinner))
+              process.stdout.write('\n')
+
+              if (customStyle) {
+                if (!result.metadata.visualSuggestions) {
+                  result.metadata.visualSuggestions = { title: customStyle.title || 'Custom Dashboard' }
+                }
+                if (customStyle.title) result.metadata.visualSuggestions.title = customStyle.title
+                if (customStyle.layout) result.metadata.visualSuggestions.layout = customStyle.layout
+                if (customStyle.colors) result.metadata.visualSuggestions.colors = customStyle.colors
+
+                if (customStyle.themeMode) {
+                  finalTheme = customStyle.themeMode
+                }
+              }
+            }
+
             const dash = await dashGen.generate(result, { 
               outputDir: reportDir, 
               fileName: `Q${queryIndex}-${label}.html`,
-              theme: options.theme
+              theme: finalTheme
             })
             console.log(chalk.green(`  🌐 Dashboard saved: ${path.relative(process.cwd(), dash.filePath)}`))
 
@@ -267,6 +313,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     } finally {
       rl.close()
       if (!analystDisconnected) await analyst.disconnect()
+      await fw.stop()
       releaseLock()
       console.log(chalk.dim('\n  Session ended.\n'))
     }

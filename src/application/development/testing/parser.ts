@@ -1,4 +1,5 @@
 import type { TestFramework, Logger } from '../../../interfaces/index.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 
 export interface ParsedSummary {
   total: number
@@ -32,7 +33,7 @@ export class OutputParser {
           return this.parseGeneric(output)
       }
     } catch (err) {
-      logger.warn?.(`TestRunner: Failed to parse ${framework} output: ${err instanceof Error ? err.message : String(err)}`)
+      logger.warn?.(`TestRunner: Failed to parse ${framework} output: ${sanitizeEngineError(err)}`)
       return defaults
     }
   }

@@ -93,6 +93,29 @@ VISUAL: title=<Report Title> | layout=[{ "type": "card", "config": { "title": "T
 
 SQL:`.trim();
 
+/**
+ * Prompt for extracting visual configuration from a post-query style request.
+ */
+export const buildStyleExtractionPrompt = (
+  userStylePrompt: string,
+  columns: string[]
+): string => `
+You are the Lead Architect for a BI Dashboard. Translate the following user style request into dashboard configuration.
+
+User request: "${userStylePrompt}"
+
+Available Data Columns from the executed query: ${columns.join(', ')}
+
+Format your response EXACTLY like this (and nothing else):
+VISUAL: title=<Report Title> | theme=<dark|light> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
+
+- ALWAYS use the exact column names from the Available Data Columns list in "metricCol", "labelCol", and "valueCols".
+- COLOR RULE: Translate user style requests into a list of hex codes. The order MUST be: [primary, accent, background, text]. If the user doesn't specify background/text, provide only [primary, accent]. These colors define the GLOBAL theme via CSS variables.
+- CHART RULE: Prioritize user-requested components (e.g. "2 cards, 1 bars").
+- Standard Executive Window: 12 columns width. Use "colSpan" (1-12) to balance the grid.
+- Bento Grid aesthetic: Mix small cards (colSpan 3, height 120), charts (colSpan 6-9, height 300), and tables (type: "table", colSpan 12).
+`.trim();
+
 /* ── MALWARE ANALYSIS PROMPTS ────────────────────────────────────────────── */
 
 /**

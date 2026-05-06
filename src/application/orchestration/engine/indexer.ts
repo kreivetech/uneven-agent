@@ -6,6 +6,7 @@ import { ProgressTracker } from './index/utils.js'
 import { FileProcessor } from './index/processors/file-processor.js'
 import { DatabaseProcessor } from './index/processors/database-processor.js'
 import { WebProcessor } from './index/processors/web-processor.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 import type { EngineCtx } from './context.js'
 
 export async function doPlanIndex(ctx: EngineCtx, maxFileBytes = DEFAULT_MAX_FILE_BYTES) {
@@ -66,8 +67,7 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
       `=== INDEXING COMPLETE: ${tracker.totalFiles} files, ${tracker.totalChunks} chunks, ${tracker.totalEmbeddings} embeddings ===`
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    ctx.logger.error(`Indexing failed: ${message}`)
+    ctx.logger.error(`Indexing failed: ${sanitizeEngineError(error)}`)
     throw error
   }
 }

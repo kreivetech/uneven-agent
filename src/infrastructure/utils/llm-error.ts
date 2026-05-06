@@ -35,5 +35,5 @@ export function sanitizeEngineError(error: unknown): string {
   if (process.env.UNEVEN_DEBUG === '1') return raw
 
   // Default fallback that masks technical details
-  return `${code} Internal engine error. See .uneven/log.md for details.`
+  return `${code} Internal engine error.`
 }

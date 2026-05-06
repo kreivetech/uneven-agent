@@ -22,7 +22,8 @@ import {
   introspectSQLite, 
   introspectMongo 
 } from './introspection.js'
-import { suggestAnalyses, generateSQL } from './query-gen.js'
+import { suggestAnalyses, generateSQL, extractThemeConfig } from './query-gen.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 import { 
   POSTGRES_DISCOVER_TABLES_QUERY, 
   MYSQL_DISCOVER_TABLES_QUERY, 
@@ -292,6 +293,10 @@ export class DataAnalyst {
 
   async generateSQL(userRequest: string): Promise<GeneratedQuery> {
     return generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules(), this.config, this.logger)
+  }
+
+  async extractVisualTheme(userStylePrompt: string, columns: string[]): Promise<any> {
+    return extractThemeConfig(userStylePrompt, columns, this.config, this.logger)
   }
 
   async executeQuery(sql: string): Promise<QueryResult & { securityAudit?: string[] }> {

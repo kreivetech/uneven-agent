@@ -4,6 +4,7 @@ import * as path from 'path'
 import { promisify } from 'util'
 import { DepAuditResult } from '../../interfaces/dependency-audit.js'
 import { parseNpmAudit } from '../../utils/dependency-helpers.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -39,7 +40,7 @@ export class DepAuditor {
       return {
         vulnerabilities: [],
         skipped: true,
-        error: String(err.message ?? err),
+        error: sanitizeEngineError(err),
       }
     }
   }

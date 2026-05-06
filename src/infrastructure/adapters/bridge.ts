@@ -61,7 +61,7 @@ if (nativeBinding) {
 } else {
   console.warn(
     `[uneven-ai] Native binding not found for ${platformKey}. ` +
-    `Last error: ${loadError instanceof Error ? loadError.message : loadError}. ` +
+    `Last error: ${sanitizeEngineError(loadError)}. ` +
     `Run 'cargo build --release -p uneven-core' to build locally, ` +
     `or check https://github.com/kreivesler/uneven/releases for prebuilds.`
   )
@@ -327,7 +327,7 @@ export async function flushVectorStore(): Promise<void> {
   try {
     await nativeBinding.flushVectorStore()
   } catch (error) {
-    throw new Error(`[UE-04000005] Failed to flush vector store: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000005] Failed to flush vector store: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -342,7 +342,7 @@ export async function storeDocument(
   try {
     await nativeBinding.storeDocument(docId, docPath, docContent, docType, embedding)
   } catch (error) {
-    throw new Error(`[UE-04000006] Failed to store document: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000006] Failed to store document: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -358,7 +358,7 @@ export async function retrievalSearch(
       'retrievalSearch',
     )
   } catch (error) {
-    throw new Error(`[UE-04000007] Failed to search vector store: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-04000007] Failed to search vector store: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -377,7 +377,7 @@ export async function externalInfer(
     )
     return safeParseNativeJson(raw, `externalInfer(${provider})`)
   } catch (error) {
-    throw new Error(`[UE-01000006] Failed to call external provider: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-01000006] Failed to call external provider: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -434,7 +434,7 @@ export async function loadFileContent(path: string): Promise<string> {
   try {
     return await nativeBinding.loadFileContent(path)
   } catch (error) {
-    throw new Error(`[UE-03000005] Failed to load file content: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000005] Failed to load file content: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -443,7 +443,7 @@ export async function dbConnect(url: string): Promise<string> {
   try {
     return await nativeBinding.dbConnect(url)
   } catch (error) {
-    throw new Error(`[UE-03000006] Database connect failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000006] Database connect failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -452,7 +452,7 @@ export async function dbListTables(): Promise<string[]> {
   try {
     return await nativeBinding.dbListTables()
   } catch (error) {
-    throw new Error(`[UE-03000007] Failed to list tables: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000007] Failed to list tables: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -461,7 +461,7 @@ export async function dbIntrospect(): Promise<NapiTableSchema[]> {
   try {
     return await nativeBinding.dbIntrospect()
   } catch (error) {
-    throw new Error(`[UE-03000010] Native introspection failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000010] Native introspection failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -506,7 +506,7 @@ export async function gitGetHistory(repoPath: string, limit: number = 10): Promi
   try {
     return await nativeBinding.gitGetHistory(repoPath, limit)
   } catch (error) {
-    throw new Error(`[UE-05000002] Git history failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000002] Git history failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -515,7 +515,7 @@ export async function gitGetStagedDiff(repoPath: string): Promise<NapiGitDiff> {
   try {
     return await nativeBinding.gitGetStagedDiff(repoPath)
   } catch (error) {
-    throw new Error(`[UE-05000003] Git staged diff failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000003] Git staged diff failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -524,7 +524,7 @@ export async function gitGetStatus(repoPath: string): Promise<string[]> {
   try {
     return await nativeBinding.gitGetStatus(repoPath)
   } catch (error) {
-    throw new Error(`[UE-05000004] Git status failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-05000004] Git status failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -612,7 +612,7 @@ export async function dbExecuteQuery(sql: string): Promise<string> {
   try {
     return await nativeBinding.dbExecuteQuery(sql)
   } catch (error) {
-    throw new Error(`[UE-03000008] Database query failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000008] Database query failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -621,6 +621,6 @@ export async function dbExportResults(resultsJson: string, outputDir: string, fo
   try {
     return await nativeBinding.dbExportResults(resultsJson, outputDir, format, title)
   } catch (error) {
-    throw new Error(`[UE-03000009] Database export failed: ${error instanceof Error ? error.message : error}`)
+    throw new Error(`[UE-03000009] Database export failed: ${sanitizeEngineError(error)}`)
   }
 }

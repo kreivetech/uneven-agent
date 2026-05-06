@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { Logger, AnalystJob, AnalystTask } from '../../interfaces/index.js';
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js';
 
 /**
  * AnalystJobManager — Manages persistence and state for Data Analyst jobs.
@@ -52,8 +53,7 @@ export class AnalystJobManager {
     try {
       serialized = JSON.stringify(result, null, 2);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`AnalystJobManager: result for '${tableName}' is not JSON-serializable: ${msg}`);
+      this.logger.error(`AnalystJobManager: result for '${tableName}' is not JSON-serializable: ${sanitizeEngineError(err)}`);
       throw new Error(`saveTaskResult: serialization failed for ${tableName}`);
     }
 
@@ -71,7 +71,7 @@ export class AnalystJobManager {
       return JSON.parse(content);
     } catch (err) {
       // If file doesn't exist, it's not necessarily an error to log at high level
-      this.logger.debug?.(`AnalystJobManager: could not load job ${jobId}: ${err}`);
+      this.logger.debug?.(`AnalystJobManager: could not load job ${jobId}: ${sanitizeEngineError(err)}`);
       return null;
     }
   }
@@ -88,7 +88,7 @@ export class AnalystJobManager {
       try {
         await fs.writeFile(filePath, JSON.stringify(job, null, 2), 'utf-8');
       } catch (err) {
-        this.logger.error(`AnalystJobManager: failed to save job state ${job.id}: ${err}`);
+        this.logger.error(`AnalystJobManager: failed to save job state ${job.id}: ${sanitizeEngineError(err)}`);
         throw err;
       }
     });
@@ -109,7 +109,7 @@ export class AnalystJobManager {
         .filter(f => f.startsWith('job_') && f.endsWith('.json'))
         .map(f => f.replace('job_', '').replace('.json', ''));
     } catch (err) {
-      this.logger.warn(`AnalystJobManager: failed to list incomplete jobs: ${err}`);
+      this.logger.warn(`AnalystJobManager: failed to list incomplete jobs: ${sanitizeEngineError(err)}`);
       return [];
     }
   }
@@ -126,13 +126,13 @@ export class AnalystJobManager {
           await fs.unlink(path.join(this.cacheDir, file));
           count++;
         } catch (err) {
-          this.logger.debug?.(`AnalystJobManager: could not delete ${file}: ${err}`);
+          this.logger.debug?.(`AnalystJobManager: could not delete ${file}: ${sanitizeEngineError(err)}`);
         }
       }
       this.logger.info(`AnalystJobManager: Cleared ${count} cache files`);
       return count;
     } catch (err) {
-      this.logger.error(`AnalystJobManager: failed to clear cache: ${err}`);
+      this.logger.error(`AnalystJobManager: failed to clear cache: ${sanitizeEngineError(err)}`);
       return 0;
     }
   }

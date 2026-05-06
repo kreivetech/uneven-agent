@@ -6102,3 +6102,8 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `feat(security): validate 4-table join integrity with strict PII masking`
 - `fix(engine): implement dynamic maxTokens based on configuration and improve error feedback`
 - `chore(tests): migrate brutal stress-test suite to project structure`
+
+### v1.9.1 (2026-05-06) — Global Engine Error Sanitization
+- **Strict Error Masking Policy**: All internal infrastructure crashes (database drivers, Rust N-API bridge panics, FileWatcher errors, LLM provider fallbacks) are now strictly masked from users.
+- **UE-Code System Enforcement**: The `sanitizeEngineError` utility enforces that raw error `.message` outputs are never returned to UI or written to `.uneven/log.md`. Users only see the `[UE-XXXXXX] Internal engine error.` code, completely hiding system paths, connection strings, or technical stack traces.
+- **Audit Log Integrity**: `.uneven/log.md` is strictly reserved for user-project auditing (e.g. tracking security fixes applied to their codebase) and never polluted with internal Uneven engine crashes.

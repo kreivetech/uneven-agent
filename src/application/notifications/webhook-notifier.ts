@@ -8,6 +8,7 @@
 
 import type { NotificationPayload } from '../../interfaces/index.js'
 import { FormatterRegistry } from './formatter-registry.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export class WebhookNotifier {
   constructor(private readonly webhookUrl: string) {}
@@ -35,8 +36,7 @@ export class WebhookNotifier {
       }
     } catch (err) {
       // We rethrow but with more context; the caller (orchestrator) decides if it's fatal
-      const msg = err instanceof Error ? err.message : String(err)
-      throw new Error(`WebhookNotifier: Failed to send notification: ${msg}`)
+      throw new Error(`WebhookNotifier: Failed to send notification: ${sanitizeEngineError(err)}`)
     }
   }
 }

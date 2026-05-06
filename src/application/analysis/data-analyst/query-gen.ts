@@ -4,6 +4,7 @@ import { GENERATE_TABLE_LIMIT } from './constants.js'
 import { 
   buildAnalysisPrompt, 
   buildSQLGenPrompt, 
+  buildStyleExtractionPrompt,
   AI_MARKERS 
 } from '../../../utils/ai-prompts.js'
 import { humanize } from '../../../utils/dashboard-helpers.js'
@@ -129,6 +130,62 @@ export async function generateSQL(
   } catch (err: any) {
     return createEmptyResponse(err.message || String(err))
   }
+}
+
+/**
+ * Ask the LLM to extract visual theme configuration from user prompt.
+ */
+export async function extractThemeConfig(
+  userStylePrompt: string,
+  columns: string[],
+  config?: any,
+  logger?: Logger
+): Promise<any> {
+  try {
+    const prompt = buildStyleExtractionPrompt(userStylePrompt, columns)
+    const maxTokens = config?.brain?.maxTokens || 1024
+    const { content } = await unifiedInfer(prompt, maxTokens, config, logger)
+    
+    const text = content.trim()
+    const visualParts = text.split(AI_MARKERS.VISUAL_SPLIT).slice(1)
+    if (visualParts.length === 0 && text.includes('colors=')) {
+      visualParts.push(text)
+    }
+    const visualText = visualParts.join(' ').trim()
+    
+    if (visualText) {
+      const titleMatch = visualText.match(/title=<(.*?)>/i) || visualText.match(/title=(.*?)(?=\s*\||$)/i)
+      const themeMatch = visualText.match(/theme=<(.*?)>/i) || visualText.match(/theme=(.*?)(?=\s*\||$)/i)
+      const layoutMatch = visualText.match(/layout=(\[[\s\S]*?\])/i) || visualText.match(/layout=<(.*?)>/i)
+      const colorsMatch = visualText.match(/colors=<(.*?)>/i) || visualText.match(/colors=(.*?)(?=\s*\||$)/i)
+
+      const colors = colorsMatch?.[1] ? colorsMatch[1].split(',').map(c => c.trim()) : undefined
+      const themeMode = themeMatch?.[1] ? themeMatch[1].trim().toLowerCase() : undefined
+      const layoutStr = layoutMatch?.[1] || ''
+      const layout: any[] = []
+
+      if (layoutStr) {
+        if (layoutStr.trim().startsWith('[')) {
+          try {
+            const parsed = JSON.parse(layoutStr)
+            if (Array.isArray(parsed)) layout.push(...parsed)
+          } catch (e) { /* ignore parse error */ }
+        }
+      }
+
+      return {
+        title: titleMatch?.[1],
+        themeMode: themeMode === 'light' || themeMode === 'dark' ? themeMode : undefined,
+        layout: layout.length > 0 ? layout : undefined,
+        colors
+      }
+    }
+    } catch (err: any) {
+      import('../../../infrastructure/utils/llm-error.js').then(({ sanitizeEngineError }) => {
+        if (logger) logger.warn(`[ThemeExtraction] Error: ${sanitizeEngineError(err)}`)
+      }).catch(() => {})
+    }
+  return null
 }
 
 async function unifiedInfer(prompt: string, maxTokens: number, config?: any, logger?: Logger) {

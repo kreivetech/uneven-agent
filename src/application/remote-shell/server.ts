@@ -14,6 +14,7 @@ import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { timingSafeEqual } from 'crypto'
 import { classify, type BrainTurn } from '../../cli/shell/brain-classifier.js'
+import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 import type { RemoteShellConfig }   from '../../../types/index.js'
 
 const MAX_REQUEST_BODY = 64 * 1024  // 64 KB
@@ -191,7 +192,7 @@ function writeJson(res: http.ServerResponse, status: number, body: unknown): voi
 function makeHandler(secret?: string) {
   return function handler(req: http.IncomingMessage, res: http.ServerResponse): void {
     handle(req, res, secret).catch(err => {
-      writeJson(res, 500, { error: 'Internal error', detail: err instanceof Error ? err.message : String(err) })
+      writeJson(res, 500, { error: 'Internal error', detail: sanitizeEngineError(err) })
     })
   }
 }

@@ -6,6 +6,7 @@ import {
   unloadLocalModel,
 } from '../../../infrastructure/adapters/bridge.js'
 import { migrateLegacyStructure } from '../../../infrastructure/utils/migration.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 import type { EngineCtx } from './context.js'
 
 export async function doInit(ctx: EngineCtx): Promise<void> {
@@ -34,8 +35,7 @@ export async function doInit(ctx: EngineCtx): Promise<void> {
 
     await bootstrapSession(ctx, provider, model)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    ctx.logger.error(`Initialization failed: ${message}`)
+    ctx.logger.error(`Initialization failed: ${sanitizeEngineError(error)}`)
     throw error
   }
 }

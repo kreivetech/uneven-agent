@@ -1,5 +1,6 @@
 import type { DbConfig } from '../../../types/index.js'
 import { Logger } from './logger/index.js'
+import { sanitizeEngineError } from '../utils/llm-error.js'
 
 export interface DatabaseDocument {
   id: string
@@ -85,9 +86,9 @@ export class DatabaseLoader {
         throw new Error(`[UE-03000003] Unsupported database URL: ${this.sanitizeUrl(url)}`)
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const msg = sanitizeEngineError(error)
       // Mask any potential leaked connection string in the driver error message
-      const maskedMessage = message.replace(/[a-zA-Z0-9+_.-]+:\/\/[^@]+@[^/]+/, '***://***@***')
+      const maskedMessage = msg.replace(/[a-zA-Z0-9+_.-]+:\/\/[^@]+@[^/]+/, '***://***@***')
       throw new Error(`[UE-03000002] Database connection failed: ${maskedMessage}`)
     }
   }
@@ -206,8 +207,7 @@ export class DatabaseLoader {
       this.logger.info(`Database: Loaded ${documents.length} documents`)
       return documents
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`[UE-03000010] Database load failed: ${message}`)
+      throw new Error(`[UE-03000010] Database load failed: ${sanitizeEngineError(error)}`)
     }
   }
 

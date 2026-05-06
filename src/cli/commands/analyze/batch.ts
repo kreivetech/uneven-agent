@@ -4,6 +4,7 @@ import * as path from 'path'
 import { DataAnalyst, AnalystJobManager, DashboardGenerator, ReportPackager } from '../../../application/index.js'
 import type { QueryResult } from '../../../interfaces/index.js'
 import { AnalyzeOptions } from './types.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 
 type BatchResult = { result: QueryResult; label: string; table: string }
 
@@ -41,7 +42,7 @@ export async function runBatchDashboard(
         if (task) { task.status = 'failed'; task.error = gen.explanation }
       }
     } catch (err: unknown) {
-      if (task) { task.status = 'failed'; task.error = err instanceof Error ? err.message : String(err) }
+      if (task) { task.status = 'failed'; task.error = sanitizeEngineError(err) }
     } finally {
       await analyst.disconnect()
       await jobManager.saveJobState(job)
@@ -77,7 +78,7 @@ export async function runBatchDashboard(
         })
         pkgSpinner.succeed(chalk.green(`  📦 ${r.table}.exe (${pkg.sizeMb}MB)`))
       } catch (err: unknown) {
-        pkgSpinner.fail(chalk.red(`  ✗ exe build failed for ${r.table}: ${err instanceof Error ? err.message : String(err)}`))
+        pkgSpinner.fail(chalk.red(`  ✗ exe build failed for ${r.table}: ${sanitizeEngineError(err)}`))
       }
     }
   }

@@ -8,6 +8,7 @@ import { inferOllama } from './ollama.js'
 import { inferDeepSeek } from './deepseek.js'
 import { inferMistral } from './mistral.js'
 import { inferGroq } from './groq.js'
+import { sanitizeEngineError } from '../../utils/llm-error.js'
 
 export type { ProviderResponse }
 
@@ -43,9 +44,9 @@ export class ExternalProviders {
         default:       throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.logger.error(`External provider ${provider} failed: ${message}`)
-      throw new Error(`Provider ${provider} failed: ${message}`)
+      const msg = sanitizeEngineError(error)
+      this.logger.error(`External provider ${provider} failed: ${msg}`)
+      throw new Error(`Provider ${provider} failed: ${msg}`)
     }
   }
 

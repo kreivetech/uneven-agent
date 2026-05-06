@@ -10,6 +10,7 @@ import type { EngineCtx } from './context.js'
 import { SYSTEM_INSTRUCTIONS_HEADER } from './ask/prompts.js'
 import { EngineBrain } from './ask/brain.js'
 import { ContextAssembler } from './ask/context-assembler.js'
+import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
 
 /**
  * Executes the 'ask' command lifecycle.
@@ -64,8 +65,7 @@ export async function doAsk(
 
     return response
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    ctx.logger.error(`Ask failed: ${message}`)
+    ctx.logger.error(`Ask failed: ${sanitizeEngineError(error)}`)
     throw error
   }
 }

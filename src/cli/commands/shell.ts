@@ -8,6 +8,7 @@ import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classif
 import { classify, type BrainTurn }                from '../shell/brain-classifier.js'
 
 import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/utils/config-loader.js'
+import { FileWatcher } from '../../infrastructure/io/file-watcher.js'
 import { handleCommandError } from '../errors.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -276,6 +277,18 @@ export async function shellCommand(): Promise<void> {
     const config = await loadConfig(undefined, root)
     const activeBrain = brainLabel(config.brain.provider, config.brain.model)
 
+    let subcommandRunning = false
+    let pendingIndex = false
+
+    const fw = new FileWatcher({ paths: [join(root, 'uneven.config.ts')] }, new (await import('../../infrastructure/io/logger/index.js')).Logger('.uneven/logs/main.md'))
+    fw.on('change', () => {
+      if (subcommandRunning) return // Let the subcommand handle it if it's long-running (watch/analyze)
+      pendingIndex = true
+      // Print nicely over the current prompt if readline is waiting
+      process.stdout.write('\n\n' + Y('  [Config] ') + D('uneven.config.ts modificado. Pressione Enter para recarregar o índice.\n') + PROMPT)
+    })
+    await fw.start()
+
     // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
     // Individual subcommands manage their own SIGINT while they are running.
     // Save existing listeners so we can restore them on exit.
@@ -323,13 +336,23 @@ export async function shellCommand(): Promise<void> {
         break
       }
 
+      if (pendingIndex) {
+        pendingIndex = false
+        console.log(A('\n  ◈ ') + D('Sincronizando novas configurações (index)...'))
+        subcommandRunning = true
+        await spawnSubcommand(['index'])
+        subcommandRunning = false
+      }
+
       // Print brain's conversational reply when available; skip if it's just a hint repeat.
       if (message) {
         console.log('')
         console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
       }
 
+      subcommandRunning = true
       const code = await execute(intent, shellSigint)
+      subcommandRunning = false
 
       if (code === 0) {
         const hint = HINTS[intent.action]
@@ -340,6 +363,7 @@ export async function shellCommand(): Promise<void> {
         }
       }
     }
+    await fw.stop()
   } catch (error) {
     handleCommandError(error, 'Shell failed')
   }

@@ -54,7 +54,7 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     const watchDirs = ctx.config.knowledge?.dirs?.length ? ctx.config.knowledge.dirs : [process.cwd()]
 
     const fileWatcher = new FileWatcher(
-      { paths: watchDirs, extensions: Array.from(SUPPORTED_EXTENSIONS) },
+      { paths: [...watchDirs, path.join(ctx.projectRoot, 'uneven.config.ts')], extensions: [...Array.from(SUPPORTED_EXTENSIONS), '.ts'] },
       ctx.logger,
     )
 
@@ -64,14 +64,46 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
       release: (lockId: string) => ctx.session.releaseLock(lockId),
     })
 
-    fileWatcher.on('change', (filePath: string) => {
+    fileWatcher.on('change', async (filePath: string) => {
       ctx.logger.info(`FileWatcher: change detected — ${filePath}`)
+
+      if (filePath.endsWith('uneven.config.ts')) {
+        ctx.logger.info('Configuração alterada. Recarregando e executando uneven-ai index...')
+        const chalk = (await import('chalk')).default
+        console.log(chalk.cyan('\n  [Config] uneven.config.ts modificado. Executando index...\n'))
+
+        await Promise.all(watchers.map(({ watcher }) => watcher.stop()))
+        
+        try {
+          const { spawn } = await import('child_process')
+          const child = spawn(process.execPath, [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
+          
+          await new Promise<void>((resolve) => {
+            child.on('close', () => resolve())
+            child.on('error', async (err) => {
+              const { sanitizeEngineError } = await import('../../../infrastructure/utils/llm-error.js')
+              ctx.logger.error(`[Index Sync] spawn error: ${sanitizeEngineError(err)}`)
+              resolve()
+            })
+          })
+        } catch (err: unknown) {
+          const { sanitizeEngineError } = await import('../../../infrastructure/utils/llm-error.js')
+          ctx.logger.error(`[Index Sync] failed: ${sanitizeEngineError(err)}`)
+        } finally {
+          console.log(chalk.dim('\n  Retomando o watch mode...\n'))
+          await Promise.all(watchers.map(({ watcher }) => watcher.start()))
+        }
+        return
+      }
+
       ctx.emitEvent('file-changed', { path: filePath })
       if (autoFix) {
         try {
           handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
         } catch (err) {
-          ctx.logger.error(`[Watcher] Proactive fix dispatch error: ${err instanceof Error ? err.message : String(err)}`)
+          import('../../../infrastructure/utils/llm-error.js').then(({ sanitizeEngineError }) => {
+            ctx.logger.error(`[Watcher] Proactive fix dispatch error: ${sanitizeEngineError(err)}`)
+          })
         }
       }
     })
@@ -111,7 +143,9 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
                 try {
                   await handleErrorFix(ctx, error, fixEngine, confirmBeforeFix)
                 } catch (fixError) {
-                  ctx.logger.error(`[Watcher] Error during auto-fix attempt: ${fixError instanceof Error ? fixError.message : String(fixError)}`)
+                  import('../../../infrastructure/utils/llm-error.js').then(({ sanitizeEngineError }) => {
+                    ctx.logger.error(`[Watcher] Error during auto-fix attempt: ${sanitizeEngineError(fixError)}`)
+                  })
                 }
               }, 500)
               ctx.debounceTimers.set(fixKey, timer)
@@ -149,8 +183,9 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     await fileWatcher.stop()
     ctx.logger.info('=== TERMINAL WATCHER STOPPED ===')
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    ctx.logger.error(`Watch failed: ${message}`)
+    import('../../../infrastructure/utils/llm-error.js').then(({ sanitizeEngineError }) => {
+      ctx.logger.error(`Watch failed: ${sanitizeEngineError(error)}`)
+    })
     throw error
   }
 }
