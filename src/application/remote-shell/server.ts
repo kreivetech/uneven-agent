@@ -12,9 +12,10 @@ import { spawn }         from 'child_process'
 import { readFileSync }  from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import { timingSafeEqual } from 'crypto'
 import { classify, type BrainTurn } from '../../cli/shell/brain-classifier.js'
 import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
+import { SecurityGuard }       from '../../infrastructure/security/guard.js'
+import { Logger }              from '../../infrastructure/io/logger/index.js'
 import type { RemoteShellConfig }   from '../../../types/index.js'
 
 const MAX_REQUEST_BODY = 64 * 1024  // 64 KB
@@ -189,27 +190,38 @@ function writeJson(res: http.ServerResponse, status: number, body: unknown): voi
   res.end(payload)
 }
 
-function makeHandler(secret?: string) {
-  return function handler(req: http.IncomingMessage, res: http.ServerResponse): void {
-    handle(req, res, secret).catch(err => {
-      writeJson(res, 500, { error: 'Internal error', detail: sanitizeEngineError(err) })
-    })
-  }
-}
-
 async function handle(
   req:    http.IncomingMessage,
   res:    http.ServerResponse,
-  secret: string | undefined,
+  config: RemoteShellConfig,
+  logger: Logger
 ): Promise<void> {
+  const ip = req.socket.remoteAddress || 'unknown'
+
+  // ─── Brute Force Protection ──────────────────────────────────────────────
+  if (SecurityGuard.isIpLocked(ip)) {
+    logger.warn(`[SECURITY] Blocked request from locked IP: ${ip} (Brute-force protection)`)
+    writeJson(res, 423, { error: 'Locked', code: 'UE-02000004', message: 'Too many auth failures. Locked for 5 min.' })
+    return
+  }
+
+  // ─── CORS ──────────────────────────────────────────────────────────────────
+  const origin = req.headers['origin']
+  if (origin && config.cors?.allowedOrigins) {
+    if (!config.cors.allowedOrigins.includes(origin)) {
+      logger.warn(`[SECURITY] CORS violation: Origin ${origin} not allowed.`)
+      writeJson(res, 403, { error: 'Forbidden', code: 'UE-02000006', message: 'CORS policy violation.' })
+      return
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin)
+  }
+
   // ─── Auth ──────────────────────────────────────────────────────────────────
-  if (secret) {
-    const expected = `Bearer ${secret}`
-    const provided = req.headers['authorization'] ?? ''
-    const a = Buffer.from(expected)
-    const b = Buffer.from(provided.padEnd(expected.length))
-    const match = provided.length === expected.length && timingSafeEqual(a, b)
-    if (!match) {
+  if (config.secret) {
+    const provided = (req.headers['authorization'] ?? '').replace('Bearer ', '')
+    if (!SecurityGuard.validateSecret(provided, config.secret)) {
+      SecurityGuard.recordAuthFailure(ip)
+      logger.warn(`[SECURITY] Authentication failure from IP: ${ip}`)
       writeJson(res, 401, { error: 'Unauthorized' })
       return
     }
@@ -224,6 +236,13 @@ async function handle(
   // ─── Message ───────────────────────────────────────────────────────────────
   if (req.method === 'POST' && req.url === '/message') {
     const sessionId = (req.headers['x-session-id'] as string | undefined) ?? 'default'
+
+    // ─── Rate Limiting ───────────────────────────────────────────────────────
+    if (!SecurityGuard.checkRateLimit(sessionId, config.rateLimit)) {
+      logger.warn(`[SECURITY] Rate limit exceeded for session: ${sessionId}`)
+      writeJson(res, 429, { error: 'Too Many Requests', code: 'UE-02000003' })
+      return
+    }
 
     let body = ''
     for await (const chunk of req) {
@@ -266,7 +285,13 @@ export interface RemoteShellServer {
 export async function startRemoteShellServer(
   config: RemoteShellConfig,
 ): Promise<RemoteShellServer> {
-  const handler = makeHandler(config.secret)
+  const logger = new Logger()
+  
+  const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    handle(req, res, config, logger).catch(err => {
+      writeJson(res, 500, { error: 'Internal error', detail: sanitizeEngineError(err) })
+    })
+  }
 
   const server = config.https
     ? https.createServer(
@@ -274,7 +299,7 @@ export async function startRemoteShellServer(
           cert: readFileSync(config.https.cert, 'utf-8'),
           key:  readFileSync(config.https.key,  'utf-8'),
         },
-        handler,
+        handler as any,
       )
     : http.createServer(handler)
 

@@ -37,6 +37,10 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 |------|------|--------------|------------------|
 | `UE-02000001` | `error.rs` | Configuration error. | Invalid or missing configuration parameters. |
 | `UE-02000002` | `error.rs` | Security policy violation. | Action blocked by security rules (e.g., blocked columns). |
+| `UE-02000003` | `guard.ts` | Rate limit exceeded. | Request blocked due to exceeding the configured rate limit (RPM/Burst). |
+| `UE-02000004` | `guard.ts` | Brute-force lockout. | Multiple authentication failures detected; IP or Session temporarily locked. |
+| `UE-02000005` | `guard.ts` | Webhook SSRF protection. | Attempted notification to a private or loopback IP address was blocked. |
+| `UE-02000006` | `server.ts` | CORS policy violation. | Request origin is not allowed by the configured Remote Shell CORS policy. |
 
 ### [03] Infrastructure
 

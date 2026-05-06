@@ -109,6 +109,11 @@ export interface NotificationsConfig {
   webhookUrl?: string
   /** Minimum severity to notify (default: 'error') */
   minSeverity?: 'error' | 'warning'
+  /** 
+   * Maximum notifications per minute (default: 10). 
+   * Prevents spamming webhooks in case of rapid events.
+   */
+  rateLimit?: number
 }
 
 export interface RemoteShellHttpsConfig {
@@ -121,10 +126,23 @@ export interface RemoteShellHttpsConfig {
 export interface RemoteShellConfig {
   /** Local port to listen on (e.g. 4242) */
   port: number
-  /** Bearer token the caller must send in Authorization header. Omit to allow unauthenticated requests. */
+  /** Bearer token the caller must send in Authorization header. */
   secret?: string
   /** Enable HTTPS by providing cert and key paths. Omit for plain HTTP. */
   https?: RemoteShellHttpsConfig
+  /** 
+   * Rate limiting settings (default: 30 requests/min with burst of 5). 
+   */
+  rateLimit?: {
+    requestsPerMinute?: number
+    burst?: number
+  }
+  /** 
+   * CORS settings. Omit to block all cross-origin requests.
+   */
+  cors?: {
+    allowedOrigins?: string[]
+  }
 }
 
 export interface DataSecurityConfig {

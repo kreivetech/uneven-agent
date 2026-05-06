@@ -6149,8 +6149,15 @@ Migração completa do motor de orquestração de segurança e autorização ét
     - Implemented `init-interaction.test.ts` to secure the onboarding flow, model selection, and config creation.
 - **Testing Command Standardization**: Added `npm run test:ui` and `npm run test:all` to `package.json` and documented the full testing matrix in `__tests__/RUNNING_TESTS.md`.
 
+### v2.1.0 (2026-05-06) — Military-Grade Security Hardening
+- **SecurityGuard Engine**: Implemented a centralized security core providing Token Bucket Rate Limiting, IP-based Brute Force protection, and strict SSRF validation for external requests.
+- **Configurable Remote Security**: Exposed `rateLimit` and `cors` settings in `uneven.config.ts`, allowing users to define their own safety thresholds for the Remote Shell.
+- **SSRF & Webhook Blindness**: Enforced mandatory SSRF protection on all notifications, blocking attempts to probe internal network infrastructure via webhooks.
+- **Security Transparency**: Integrated specialized logging into `.uneven/log.md`, tagging all blocked attacks and policy violations with `[SECURITY]` markers and unique `UE-02XXXXXX` error codes.
+- **Validation**: Achieved 100% pass rate in the new `security-logging.test.ts` suite.
+
 ### Commits
-- `feat(test): implement TerminalTester for robust UI interaction testing`
-- `test(ui): add styling and theme verification suite`
-- `test(e2e): implement shell and init interaction flows`
-- `chore(scripts): standardize UI testing commands and documentation`
+- `feat(security): implement SecurityGuard with RateLimit, BruteForce and SSRF protection`
+- `feat(remote-shell): integrate configurable security policies and IP lockout`
+- `feat(notifications): add SSRF validation and throttling to WebhookNotifier`
+- `chore(logging): standardize security event logging and UE error codes`

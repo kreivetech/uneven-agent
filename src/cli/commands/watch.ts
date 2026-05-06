@@ -70,7 +70,7 @@ export async function watchCommand(
     const { license } = await import('../../infrastructure/index.js')
     const isPro = await license.checkPro()
     if (isPro) {
-      notifier = new WebhookNotifier(webhookUrl)
+      notifier = new WebhookNotifier(config.notifications!)
       console.log(chalk.dim(`  ◈ Webhook notifications → ${webhookUrl.slice(0, 60)}`))
     } else {
       console.log(chalk.yellow('  ⚠ webhookUrl is configured but requires Uneven Pro — notifications disabled'))
