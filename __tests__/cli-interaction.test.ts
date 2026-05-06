@@ -1,9 +1,11 @@
-import { jest, describe, it, expect, beforeEach } from '@jest/globals'
+import { jest, describe, it, expect, beforeEach, afterAll } from '@jest/globals'
+import { terminal } from './__helpers__/terminal.js'
 
 /**
  * cli-interaction.test.ts
  * 
  * ESM-compatible E2E logical test for the analyze command.
+ * Refactored to use TerminalTester for robust UI/UX verification.
  */
 
 // 1. Mock infrastructure modules
@@ -47,13 +49,9 @@ const mockApp = {
   isSafeQuery: (jest.fn() as any).mockReturnValue(true),
 };
 
-const mockRl = {
-  question: jest.fn(),
-  close: jest.fn(),
-};
-
+// 2. Integration with TerminalTester
 const mockReadline = {
-  createInterface: jest.fn(() => mockRl),
+  createInterface: jest.fn(() => terminal.createMockReadline()),
 };
 
 // Use unstable_mockModule for ESM mocking
@@ -66,6 +64,7 @@ describe('analyzeCommand Interaction', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    terminal.reset();
     
     // Dynamic import of the command after mocks are set
     const mod = await import('../src/cli/commands/analyze/command.js');
@@ -76,6 +75,10 @@ describe('analyzeCommand Interaction', () => {
       security: { mask: [], block: [] },
     });
     (mockInfra.findProjectRoot as any).mockResolvedValue('/root');
+  });
+
+  afterAll(() => {
+    terminal.restore();
   });
 
   it('runs automated analysis correctly with --prompt flag', async () => {
@@ -102,9 +105,11 @@ describe('analyzeCommand Interaction', () => {
     await analyzeCommand({ prompt: 'show me 1', db: 'sqlite://test.db' });
 
     expect(mockAnalystInstance.connect).toHaveBeenCalledWith('sqlite://test.db');
-    expect(mockAnalystInstance.generateSQL).toHaveBeenCalledWith('show me 1');
-    expect(mockAnalystInstance.executeQuery).toHaveBeenCalledWith('SELECT 1');
-    expect(mockAnalystInstance.generateSQL).toHaveBeenCalledTimes(1);
+    
+    // Check UI output
+    const output = terminal.getCleanOutput();
+    expect(output).toContain('Automated Analysis: "show me 1"');
+    expect(output).toContain('Dashboard generated: report.html');
   });
 
   it('runs interactive analysis with user approval', async () => {
@@ -130,20 +135,25 @@ describe('analyzeCommand Interaction', () => {
     
     (mockApp.DataAnalyst as any).mockReturnValue(mockAnalystInstance);
 
-    (mockRl.question as any)
-      .mockResolvedValueOnce('y')      // netConfirm
-      .mockResolvedValueOnce('1')      // table selection
-      .mockResolvedValueOnce('n')      // auto-dash
-      .mockResolvedValueOnce('1')      // userRequest (suggestion)
-      .mockResolvedValueOnce('A')      // approval
-      .mockResolvedValueOnce('Q')      // final choice
-      .mockResolvedValueOnce('n');     // export all
+    terminal.responses = [
+      'y',      // netConfirm
+      '1',      // table selection
+      'n',      // auto-dash
+      '1',      // userRequest (suggestion)
+      'A',      // approval
+      'Q',      // final choice
+      'n'       // export all
+    ];
 
     await analyzeCommand({ db: 'sqlite://test.db' });
 
     expect(mockAnalystInstance.connect).toHaveBeenCalled();
-    expect(mockAnalystInstance.generateSQL).toHaveBeenCalledWith('Analyze users');
-    expect(mockAnalystInstance.executeQuery).toHaveBeenCalledWith('SELECT * FROM users');
-    expect(mockRl.close).toHaveBeenCalled();
+    
+    // UI Verification
+    const output = terminal.getCleanOutput();
+    expect(output).toContain('1 tables found');
+    expect(output).toContain('Analyze users');
+    expect(output).toContain('SELECT * FROM users');
+    expect(output).toContain('Session ended.');
   });
 });

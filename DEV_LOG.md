@@ -6140,3 +6140,17 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - **Strict Error Masking Policy**: All internal infrastructure crashes (database drivers, Rust N-API bridge panics, FileWatcher errors, LLM provider fallbacks) are now strictly masked from users.
 - **UE-Code System Enforcement**: The `sanitizeEngineError` utility enforces that raw error `.message` outputs are never returned to UI or written to `.uneven/log.md`. Users only see the `[UE-XXXXXX] Internal engine error.` code, completely hiding system paths, connection strings, or technical stack traces.
 - **Audit Log Integrity**: `.uneven/log.md` is strictly reserved for user-project auditing (e.g. tracking security fixes applied to their codebase) and never polluted with internal Uneven engine crashes.
+
+### v2.0.0 (2026-05-06) — TerminalTester & UI/UX Interaction Infrastructure
+- **TerminalTester Utility**: Developed a core testing helper (`__tests__/__helpers__/terminal.ts`) that intercepts and sanitizes ANSI output, simulates synchronous `stdin` responses, and blocks unauthorized `process.exit` calls during testing.
+- **UI Component Verification**: Created `ui-styling.test.ts` to guarantee pixel-perfect rendering (via character-pattern matching) of all `box`, `header`, and `section` components.
+- **E2E Shell & Init Flows**: 
+    - Implemented `shell-interaction.test.ts` to validate the intent dispatcher and command routing in the interactive shell.
+    - Implemented `init-interaction.test.ts` to secure the onboarding flow, model selection, and config creation.
+- **Testing Command Standardization**: Added `npm run test:ui` and `npm run test:all` to `package.json` and documented the full testing matrix in `__tests__/RUNNING_TESTS.md`.
+
+### Commits
+- `feat(test): implement TerminalTester for robust UI interaction testing`
+- `test(ui): add styling and theme verification suite`
+- `test(e2e): implement shell and init interaction flows`
+- `chore(scripts): standardize UI testing commands and documentation`
