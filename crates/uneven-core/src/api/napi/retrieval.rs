@@ -2,12 +2,13 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::{retrieval, knowledge};
 use super::types::NapiRetrievalResult;
+use super::error_utils::{to_napi_error, to_napi_invalid_arg};
 
 #[napi]
 pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<NapiRetrievalResult> {
     let embedding_f32: Vec<f32> = embedding.into_iter().map(|x| x as f32).collect();
     let results = retrieval::semantic_search(embedding_f32, top_k as usize).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Search failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-04000002]"))?;
     Ok(NapiRetrievalResult {
         documents: results.documents,
         scores: results.scores.into_iter().map(|x| x as f64).collect(),
@@ -25,7 +26,7 @@ pub async fn store_document(
     let embedding_f32: Vec<f32> = embedding.into_iter().map(|x| x as f32).collect();
     let doc = retrieval::StoredDocument { id: doc_id, path: doc_path, content: doc_content, doc_type };
     retrieval::add_documents(vec![(doc, embedding_f32)]).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Store failed: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-04000002]"))
 }
 
 #[napi]
@@ -60,13 +61,13 @@ pub async fn store_documents_batch(
         })
         .collect();
     retrieval::add_documents(docs).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Batch store failed: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-04000002]"))
 }
 
 #[napi]
 pub async fn flush_vector_store() -> Result<()> {
     retrieval::flush_store().await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Flush failed: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-04000001]"))
 }
 
 #[napi]
@@ -74,7 +75,7 @@ pub async fn load_file_content(path: String) -> Result<String> {
     let p = std::path::Path::new(&path);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
     
-    let engine = super::ENGINE.get().ok_or_else(|| Error::new(Status::GenericFailure, "Engine not initialized"))?;
+    let engine = super::ENGINE.get().ok_or_else(|| to_napi_error("Engine not initialized", "[UE-01000002]"))?;
     let config = engine.get_config().await;
     
     let security = std::sync::Arc::new(crate::infrastructure::security::SecurityContext::new(
@@ -85,19 +86,19 @@ pub async fn load_file_content(path: String) -> Result<String> {
     match ext.to_lowercase().as_str() {
         "csv" => {
             let loader = knowledge::document_loader::DocumentLoader::new(security);
-            loader.load_csv(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+            loader.load_csv(p).await.map_err(|e| to_napi_error(e, "[UE-04000001]"))
         }
         "xlsx" | "xls" | "ods" => {
             let loader = knowledge::document_loader::DocumentLoader::new(security);
-            loader.load_excel(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+            loader.load_excel(p).await.map_err(|e| to_napi_error(e, "[UE-04000001]"))
         }
         "pdf" => {
             let loader = knowledge::document_loader::DocumentLoader::new(security);
-            loader.load_pdf(p).await.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+            loader.load_pdf(p).await.map_err(|e| to_napi_error(e, "[UE-04000001]"))
         }
         _ => {
             knowledge::file_loader::load_file_content(&path).await
-                .map_err(|e| Error::new(Status::GenericFailure, format!("Load failed: {}", e)))
+                .map_err(|e| to_napi_error(e, "[UE-04000001]"))
         }
     }
 }

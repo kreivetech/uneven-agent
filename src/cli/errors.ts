@@ -15,7 +15,6 @@ export function registerErrorHandlers(): void {
     
     const msg = sanitizeEngineError(reason)
     console.error(chalk.red(`\n  ✗ Unexpected error: ${msg}`))
-    console.error(chalk.dim('  Run with UNEVEN_DEBUG=1 for full details.'))
     process.exit(1)
   })
 
@@ -24,7 +23,6 @@ export function registerErrorHandlers(): void {
 
     const msg = sanitizeEngineError(err)
     console.error(chalk.red(`\n  ✗ Unexpected error: ${msg}`))
-    console.error(chalk.dim('  Run with UNEVEN_DEBUG=1 for full details.'))
     process.exit(1)
   })
 
@@ -47,6 +45,5 @@ export function handleCommandError(error: unknown, label: string = 'Command fail
 
   const msg = sanitizeEngineError(error)
   console.error(chalk.red(`\n  ✗ ${label}: ${msg}`))
-  console.error(chalk.dim('    Run with UNEVEN_DEBUG=1 for full details.'))
   process.exit(1)
 }

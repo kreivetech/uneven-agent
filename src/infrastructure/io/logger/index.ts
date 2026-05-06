@@ -47,10 +47,9 @@ export class Logger {
     return this.warn(message)
   }
 
-  // Also printed to stdout when UNEVEN_DEBUG=1.
   async debug(message: string): Promise<void> {
     const sanitized = this.sanitize(message)
-    if (process.env.UNEVEN_DEBUG === '1') {
+    if (process.env.UNEVEN_INTERNAL_DEV === 'true') {
       console.debug(`[DEBUG] ${sanitized}`)
     }
     const timestamp = this.getTimestamp()
@@ -60,7 +59,11 @@ export class Logger {
 
   async error(message: string): Promise<void> {
     const timestamp = this.getTimestamp()
-    const sanitized = this.sanitize(message)
+    const isDev = process.env.UNEVEN_INTERNAL_DEV === 'true'
+    const msg = (isDev || message.startsWith('[UE-')) 
+      ? message 
+      : 'Internal technical failure. Please report the issue.'
+    const sanitized = this.sanitize(msg)
     const entry = `## [${timestamp}] ❌ Error\n\n${sanitized}\n\n---\n\n`
     await this.write(entry)
   }

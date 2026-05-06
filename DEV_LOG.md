@@ -5,6 +5,33 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-06 · Blindagem N-API (Rust Core), Remoção de UNEVEN_DEBUG e Segredo de Desenvolvimento
+
+### Contexto
+Extensão da política de "Cegueira Técnica" para a camada nativa em Rust e remoção de qualquer rastro público de mecanismos de debug (`UNEVEN_DEBUG`) para aumentar o sigilo das operações internas do motor.
+
+### O que foi feito
+
+**1. Sanitização Nativa no Core (Rust)**
+- **Novo Utilitário**: Criado `error_utils.rs` no Rust para converter erros internos em `napi::Error` sanitizados.
+- **Blindagem da Fronteira**: Refatoração de todos os módulos N-API (`engine`, `database`, `llm`, `git`, `scanner`, `snapshots`, `retrieval`, `router`) para usar `to_napi_error`. Agora, erros técnicos são interceptados antes de cruzarem a fronteira FFI para o JavaScript.
+- **Códigos UE Únicos**: Mapeamento de novos códigos `[UE-XXXXXX]` específicos para cada ponto de falha no Rust, permitindo rastreabilidade sem revelar detalhes.
+
+**2. Eliminação do Modo Debug Público**
+- **Depreciação do `UNEVEN_DEBUG`**: Removida a verificação da variável de ambiente `UNEVEN_DEBUG=1` em toda a base de código (TS e Rust).
+- **Mecanismo de Segredo**: Implementada a variável secreta `UNEVEN_INTERNAL_DEV=true` para uso exclusivo da equipe de desenvolvimento.
+- **Limpeza de UI**: Removidas todas as sugestões "Run with UNEVEN_DEBUG=1" das mensagens de erro da CLI via `sed` e refatoração manual.
+
+**3. Governança de Erros**
+- **Master Dictionary**: Atualização do `ERROR_CODES.md` com 15+ novos códigos cobrindo a camada nativa de banco de dados e LLM.
+
+### Commits
+- `feat(native): implement strict N-API error sanitization in Rust core`
+- `security: remove public UNEVEN_DEBUG and implement internal dev secret`
+- `docs: update error codes dictionary with native layer mappings`
+
+---
+
 ## Sessão — 2026-05-05 · CLI Refactor, Token Economy & BI Dashboard Polish (v1.9.0)
 
 ### Contexto

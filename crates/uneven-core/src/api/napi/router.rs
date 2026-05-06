@@ -2,6 +2,7 @@ use napi_derive::napi;
 use std::collections::HashMap;
 use crate::infrastructure::agent::router::ContextRouter;
 use crate::domain::PROJECT_ROOT;
+use super::error_utils::to_napi_error;
 
 #[napi]
 pub struct NativeRouter {
@@ -13,7 +14,7 @@ impl NativeRouter {
     #[napi(constructor)]
     pub fn new() -> napi::Result<Self> {
         let root = PROJECT_ROOT.get()
-            .ok_or_else(|| napi::Error::new(napi::Status::GenericFailure, "PROJECT_ROOT not initialized"))?;
+            .ok_or_else(|| to_napi_error("PROJECT_ROOT not initialized", "[UE-01000002]"))?;
         
         Ok(Self {
             inner: ContextRouter::new(root.clone()),
@@ -23,7 +24,7 @@ impl NativeRouter {
     #[napi]
     pub async unsafe fn refresh_graph(&mut self, dirs: Vec<String>) -> napi::Result<()> {
         self.inner.refresh_graph(dirs).await
-            .map_err(|e| napi::Error::new(napi::Status::GenericFailure, e.to_string()))
+            .map_err(|e| to_napi_error(e, "[UE-06000002]"))
     }
 
     #[napi]

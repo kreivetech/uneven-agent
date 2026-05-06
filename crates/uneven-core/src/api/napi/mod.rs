@@ -15,6 +15,7 @@ pub mod scanner;
 pub mod chunker;
 pub mod router;
 pub mod session;
+pub mod error_utils;
 
 pub static ENGINE: OnceLock<Arc<UnevenEngine>> = OnceLock::new();
 pub const UNEVEN_VERSION: &str = env!("CARGO_PKG_VERSION");

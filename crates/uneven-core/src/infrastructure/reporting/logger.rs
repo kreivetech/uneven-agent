@@ -44,7 +44,13 @@ impl MarkdownLogger {
     }
 
     pub fn error(&self, message: &str) {
-        let entry = format!("## [{}] ❌ Error\n\n{}\n\n---\n\n", self.get_timestamp(), message);
+        let is_dev = std::env::var("UNEVEN_INTERNAL_DEV").map(|v| v == "true").unwrap_or(false);
+        let msg = if is_dev || message.starts_with("[UE-") {
+            message.to_string()
+        } else {
+            "Internal technical failure. Please report the issue.".to_string()
+        };
+        let entry = format!("## [{}] ❌ Error\n\n{}\n\n---\n\n", self.get_timestamp(), msg);
         self.append(&entry);
     }
 

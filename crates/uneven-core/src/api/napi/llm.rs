@@ -2,6 +2,7 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::llm;
+use super::error_utils::{to_napi_error, to_napi_invalid_arg};
 
 async fn active_model() -> String {
     if let Some(engine) = super::ENGINE.get() {
@@ -21,7 +22,7 @@ pub async fn unload_local_model() -> Result<()> {
 #[napi]
 pub async fn llm_embed(text: String) -> Result<Vec<f64>> {
     let embedding = llm::embed(&text).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Embedding failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-05000006]"))?;
     Ok(embedding.into_iter().map(|x| x as f64).collect())
 }
 
@@ -29,7 +30,7 @@ pub async fn llm_embed(text: String) -> Result<Vec<f64>> {
 pub async fn llm_batch_embed(texts: Vec<String>) -> Result<Vec<Vec<f64>>> {
     let refs: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
     let embeddings = llm::batch_embed(refs).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Batch embedding failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-05000007]"))?;
     Ok(embeddings.into_iter().map(|v| v.into_iter().map(|x| x as f64).collect()).collect())
 }
 
@@ -51,9 +52,9 @@ pub async fn llm_infer(
         max_context:    4096,
     };
     let response = llm::infer_with_params(&prompt, &params).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Inference failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-05000008]"))?;
     serde_json::to_string(&response)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON error: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-03000002]"))
 }
 
 #[napi]
@@ -77,9 +78,9 @@ pub async fn llm_infer_stream(
     let response = llm::infer_with_params_streaming(&prompt, &params, move |token: String| {
         on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);
     }).await
-    .map_err(|e| Error::new(Status::GenericFailure, format!("Streaming failed: {}", e)))?;
+    .map_err(|e| to_napi_error(e, "[UE-05000009]"))?;
     serde_json::to_string(&response)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("JSON error: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-03000002]"))
 }
 
 #[napi]

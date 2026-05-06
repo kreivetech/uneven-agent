@@ -7,12 +7,13 @@ use crate::infrastructure::knowledge::database_loader::DatabaseAnalyst;
 
 static ANALYST: OnceLock<Arc<RwLock<DatabaseAnalyst>>> = OnceLock::new();
 
+use super::error_utils::{to_napi_error, to_napi_invalid_arg};
 async fn get_analyst() -> Result<Arc<RwLock<DatabaseAnalyst>>> {
     if let Some(analyst) = ANALYST.get() {
         return Ok(analyst.clone());
     }
     
-    let engine = super::ENGINE.get().ok_or_else(|| Error::new(Status::GenericFailure, "Engine not initialized"))?;
+    let engine = super::ENGINE.get().ok_or_else(|| to_napi_error("Engine not initialized", "[UE-03000004]"))?;
     let config = engine.get_config().await;
     
     let security = Arc::new(crate::infrastructure::security::SecurityContext::new(
@@ -30,7 +31,7 @@ pub async fn db_connect(url: String) -> Result<String> {
     let analyst = get_analyst().await?;
     let mut analyst = analyst.write().await;
     analyst.connect(&url).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Database connect failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000005]"))?;
     Ok("Connected successfully".to_string())
 }
 
@@ -39,7 +40,7 @@ pub async fn db_list_tables() -> Result<Vec<String>> {
     let analyst = get_analyst().await?;
     let analyst = analyst.read().await;
     analyst.list_tables().await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to list tables: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-03000006]"))
 }
 
 #[napi]
@@ -47,7 +48,7 @@ pub async fn db_introspect() -> Result<Vec<super::types::NapiTableSchema>> {
     let analyst = get_analyst().await?;
     let analyst = analyst.read().await;
     let schema = analyst.introspect().await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Introspection failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000007]"))?;
     
     Ok(schema.into_iter().map(|s| {
         super::types::NapiTableSchema {
@@ -70,10 +71,10 @@ pub async fn db_execute_query(sql: String) -> Result<String> {
     let analyst = get_analyst().await?;
     let analyst = analyst.read().await;
     let results = analyst.execute_query(&sql).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Query failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000008]"))?;
     
     serde_json::to_string(&results)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Serialization failed: {}", e)))
+        .map_err(|e| to_napi_error(e, "[UE-03000002]"))
 }
 
 #[napi]
@@ -86,15 +87,15 @@ pub async fn db_export_results(
     use crate::infrastructure::reporting;
     
     let results: Vec<serde_json::Value> = serde_json::from_str(&results_json)
-        .map_err(|e| Error::new(Status::InvalidArg, format!("Invalid JSON results: {}", e)))?;
+        .map_err(|e| to_napi_invalid_arg(e, "[UE-03000002]"))?;
     
     if results.is_empty() {
-        return Err(Error::new(Status::InvalidArg, "No results to export".to_string()));
+        return Err(to_napi_invalid_arg("No results to export", "[UE-03000009]"));
     }
 
     let out_path = std::path::Path::new(&output_dir);
     if !out_path.exists() {
-        std::fs::create_dir_all(out_path).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        std::fs::create_dir_all(out_path).map_err(|e| to_napi_error(e, "[UE-03000010]"))?;
     }
 
     let report_title = title.unwrap_or_else(|| "Database Analysis Report".to_string());
@@ -103,7 +104,7 @@ pub async fn db_export_results(
         "html" => {
             let html = reporting::generate_html_report(&report_title, "<h1>Database Results</h1>");
             let file_path = out_path.join("results.html");
-            std::fs::write(&file_path, html).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            std::fs::write(&file_path, html).map_err(|e| to_napi_error(e, "[UE-03000010]"))?;
             Ok(file_path.to_string_lossy().to_string())
         }
         "excel" => {
@@ -112,22 +113,22 @@ pub async fn db_export_results(
             let columns: Vec<String> = if let Some(serde_json::Value::Object(map)) = results.get(0) {
                 map.keys().cloned().collect()
             } else {
-                return Err(Error::new(Status::InvalidArg, "Cannot infer columns from results".to_string()));
+                return Err(to_napi_invalid_arg("Cannot infer columns from results", "[UE-03000009]"));
             };
             
             report.add_sheet("Query Results", &columns, &results)
-                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+                .map_err(|e| to_napi_error(e, "[UE-03000009]"))?;
             let file_path = out_path.join("results.xlsx");
-            report.save(&file_path).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            report.save(&file_path).map_err(|e| to_napi_error(e, "[UE-03000010]"))?;
             Ok(file_path.to_string_lossy().to_string())
         }
         "exe" => {
             let html = reporting::generate_html_report(&report_title, "<h1>Database Results</h1>");
             let file_path = out_path.join("results.exe");
             reporting::package_to_exe(&html, &report_title, &file_path)
-                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+                .map_err(|e| to_napi_error(e, "[UE-03000010]"))?;
             Ok(file_path.to_string_lossy().to_string())
         }
-        _ => Err(Error::new(Status::InvalidArg, "Unsupported format".to_string())),
+        _ => Err(to_napi_invalid_arg("Unsupported format", "[UE-03000002]")),
     }
 }

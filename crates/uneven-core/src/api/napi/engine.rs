@@ -6,6 +6,7 @@ use crate::domain::UnevenConfig;
 use crate::infrastructure::{llm, retrieval};
 use super::types::EngineInfo;
 use super::{ENGINE, UNEVEN_VERSION};
+use super::error_utils::{to_napi_error, to_napi_invalid_arg};
 
 #[napi]
 pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
@@ -23,13 +24,13 @@ pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
     }
 
     let config: UnevenConfig = serde_json::from_str(&config_json)
-        .map_err(|e| Error::new(Status::InvalidArg, format!("[UE-03000002] init_engine: invalid config JSON: {}", e)))?;
+        .map_err(|e| to_napi_invalid_arg(e, "[UE-03000002]"))?;
 
     let engine = Arc::new(UnevenEngine::new(config));
     engine
         .initialize()
         .await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-01000003] engine init failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-01000003]"))?;
 
     ENGINE
         .set(engine)
@@ -52,9 +53,9 @@ pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
     };
 
     llm::init(&provider, &model, threads).await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-05000001] LLM init failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-05000001]"))?;
     retrieval::init_store().await
-        .map_err(|e| Error::new(Status::GenericFailure, format!("[UE-04000001] Vector store init failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-04000001]"))?;
     Ok(format!("LLM engine initialized (provider={}, model={})", provider, model))
 }
 

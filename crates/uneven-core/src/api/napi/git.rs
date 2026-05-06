@@ -1,6 +1,7 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::git;
+use super::error_utils::to_napi_error;
 
 #[napi(object)]
 pub struct NapiGitCommit {
@@ -19,7 +20,7 @@ pub struct NapiGitDiff {
 #[napi]
 pub async fn git_get_history(repo_path: String, limit: u32) -> Result<Vec<NapiGitCommit>> {
     let commits = git::get_history(&repo_path, limit as usize)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Git history failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000003]"))?;
     
     Ok(commits.into_iter().map(|c| NapiGitCommit {
         id: c.id,
@@ -32,7 +33,7 @@ pub async fn git_get_history(repo_path: String, limit: u32) -> Result<Vec<NapiGi
 #[napi]
 pub async fn git_get_staged_diff(repo_path: String) -> Result<NapiGitDiff> {
     let diff = git::get_staged_diff(&repo_path)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Git diff failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000003]"))?;
     
     Ok(NapiGitDiff {
         files: diff.files,
@@ -43,7 +44,7 @@ pub async fn git_get_staged_diff(repo_path: String) -> Result<NapiGitDiff> {
 #[napi]
 pub async fn git_get_status(repo_path: String) -> Result<Vec<String>> {
     let files = git::get_status(&repo_path)
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Git status failed: {}", e)))?;
+        .map_err(|e| to_napi_error(e, "[UE-03000003]"))?;
     
     Ok(files)
 }

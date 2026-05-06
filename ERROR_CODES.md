@@ -45,6 +45,13 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-03000001` | `error.rs` | IO error. | File system or network IO failure. |
 | `UE-03000002` | `error.rs` | Serialization error. | JSON parsing or serialization failure. |
 | `UE-03000003` | `error.rs` | Git error. | Failure during Git operations (diff, log, status). |
+| `UE-03000004` | `database.rs` | Database not initialized. | Attempted to use database features before call `db_connect`. |
+| `UE-03000005` | `database.rs` | Database connect failed. | Failed to establish connection with the database URL. |
+| `UE-03000006` | `database.rs` | Failed to list tables. | Error retrieving table metadata from the connected database. |
+| `UE-03000007` | `database.rs` | Introspection failed. | Error analyzing table schema and column types. |
+| `UE-03000008` | `database.rs` | Query failed. | SQL execution error or result processing failure. |
+| `UE-03000009` | `database.rs` | Serialization failed. | Error converting database results to JSON for export. |
+| `UE-03000010` | `database.rs` | Export failed. | File system error during report generation or packaging. |
 
 ### [04] Knowledge Base
 
@@ -58,6 +65,10 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | Code | File | User Message | Technical Detail |
 |------|------|--------------|------------------|
 | `UE-05000001` | `error.rs` | LLM error. | General failure during LLM inference. |
+| `UE-05000006` | `llm.rs` | Embedding failed. | Error generating semantic embedding for text. |
+| `UE-05000007` | `llm.rs` | Batch embedding failed. | Error generating embeddings for multiple texts. |
+| `UE-05000008` | `llm.rs` | Inference failed. | Native engine failure during text generation. |
+| `UE-05000009` | `llm.rs` | Streaming failed. | Error during token generation or callback execution. |
 | `UE-05000002` | `error.rs` | Model not found. | Requested LLM model is missing or not downloaded. |
 | `UE-05000003` | `error.rs` | Out of memory (OOM). | Insufficient memory to load the model or perform inference. |
 | `UE-05000004` | `error.rs` | Inference interrupted by user. | The inference process was manually stopped. |
