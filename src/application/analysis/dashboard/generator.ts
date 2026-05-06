@@ -137,6 +137,16 @@ export class DashboardGenerator {
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>${DASHBOARD_CSS}</style>
+  ${result.metadata?.visualSuggestions?.colors?.length ? `
+  <style>
+    :root {
+      --primary: ${result.metadata.visualSuggestions.colors[0]};
+      --primary-glow: ${result.metadata.visualSuggestions.colors[0]}80;
+      ${result.metadata.visualSuggestions.colors[1] ? `--accent: ${result.metadata.visualSuggestions.colors[1]};` : ''}
+      ${result.metadata.visualSuggestions.colors[2] ? `--bg-main: ${result.metadata.visualSuggestions.colors[2]};` : ''}
+      ${result.metadata.visualSuggestions.colors[3] ? `--text-main: ${result.metadata.visualSuggestions.colors[3]};` : ''}
+    }
+  </style>` : ''}
 </head>
 <body class="${theme !== 'dark' ? theme + '-mode' : ''} bg-[var(--bg-main)] text-[var(--text-main)] min-h-screen h-screen font-['Inter'] selection:bg-blue-500/30 overflow-hidden flex flex-col">
   

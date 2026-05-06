@@ -19,11 +19,15 @@ export interface ClaudeResponse {
 
 export interface GeminiCandidate {
   content: { parts: Array<{ text: string }> }
+  finishReason?: string
 }
 
 export interface GeminiResponse {
   candidates: GeminiCandidate[]
   usageMetadata?: { totalTokenCount: number }
+  promptFeedback?: {
+    safetyRatings?: Array<{ category: string; probability: string }>
+  }
 }
 
 export interface OllamaResponse {

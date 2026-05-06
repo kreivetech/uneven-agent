@@ -67,7 +67,7 @@ Additional rules:
     - You MUST map user terms (e.g., "vendas", "ventas", "sales") to the correct English schema identifiers (e.g., "orders", "transactions").
     - The schema is your ground truth regardless of the user's language.
 - If the request is ambiguous, make reasonable assumptions and note them.
-- If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE}
+- If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE} followed by a one-sentence explanation of why it cannot be generated (if the response includes ${AI_MARKERS.CANNOT_GENERATE}, the system will parse it as a failure state).
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
 - Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a highly formal and descriptive executive report in the user's language after "REPORT:".
 - The REPORT MUST follow this specific structure (DO NOT USE NUMBERS IN TITLES):
@@ -82,16 +82,14 @@ Additional rules:
 - MUST BE DESCRIBED AS A FORMAL DOCUMENT.
 
 Format for VISUAL:
-VISUAL: title=<Report Title> | layout=<{ "type": "card|chart|table", "config": { "chartType": "bar|line|area|donut|pie|radialBar", "metricCol": "...", "labelCol": "...", "valueCols": ["..."], "colSpan": 1-12, "height": 100-500, "title": "...", "icon": "..." } }, ...]> | colors=<comma_separated_hex_colors>
+VISUAL: title=<Report Title> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
+- ALWAYS use the exact column names from your SQL query in "metricCol", "labelCol", and "valueCols".
 - The AI is the "Lead Architect" of the dashboard.
-- COLOR RULE: If the user requests a specific style or color palette (e.g. "preto e dourado"), YOU MUST translate this into a high-end palette of 3-5 hex codes in the "colors=<...>" tag. DO NOT use generic color names.
-- CHART RULE: If the user specifies which charts they want (e.g. "quero um gráfico de pizza e dois cards"), YOU MUST prioritize those specific components in the layout.
-- Standard Executive Window: ~1600px width (12 columns) and ~750px vertical height.
-- YOU must calculate the "colSpan" and "height" for every component to create a high-end, balanced mosaic.
-- If components exceed the 750px vertical limit, the system will automatically move them to a new tab.
-- Priority rule: Key metrics and main charts MUST fit in the first tab ("Executive View").
-- Bento Grid aesthetic: Mix small cards (colSpan 3, height 120), compact charts (colSpan 4-6, height 200), and large deep-dives (colSpan 8-12, height 300-400).
-- NEVER leave a single chart as colSpan 12 unless it is a very complex timeline.
+- COLOR RULE: Translate user style requests into a list of hex codes. The order MUST be: [primary, accent, background, text]. If the user doesn't specify background/text, provide only [primary, accent]. These colors define the GLOBAL theme via CSS variables.
+- CHART RULE: Prioritize user-requested components (e.g. "2 cards, 1 bars").
+- Standard Executive Window: 12 columns width. Use "colSpan" (1-12) to balance the grid.
+- Bento Grid aesthetic: Mix small cards (colSpan 3, height 120), charts (colSpan 6-9, height 300), and tables (type: "table", colSpan 12).
+- NEVER leave a single chart as colSpan 12 unless it is very complex.
 
 SQL:`.trim();
 

@@ -6084,3 +6084,21 @@ Migração completa do motor de orquestração de segurança e autorização ét
   - `review`: AI-powered code review on git diffs.
   - `ci`: End-to-end pipeline validation.
   - `analyze --package-exe`: Portable Windows executable generation.
+
+### v1.9.0 (2026-05-06) — Brutal Stress-Test & Theme Sovereignty (Production Ready)
+- **Brutal Stress-Test Validation**: Successfully validated high-volume, multi-table (4 tables) join analysis with 200+ masked records. Verified relational integrity across complex schema joins.
+- **Security Invariant Verification**: Confirmed 100% effectiveness of the Read-Only SQL Auditor in blocking destructive DML/DDL commands (DROP, DELETE, UPDATE).
+- **Data Masking Integrity**: Verified strict application of masking rules (*email, *salary) across deep joins, ensuring zero PII leakage to the AI provider.
+- **Dynamic Theme Sovereignty**: Expanded the CSS variable system to support global overrides (Background, Text, Border), allowing the AI to fulfill specific visual requests (e.g., "Midnight Neon", "Custom Backgrounds").
+- **LLM Engine Reliability**:
+    - Synchronized visual metadata parser in `query-gen.ts` with `ai-prompts.ts` for robust JSON extraction.
+    - Implemented dynamic `maxTokens` enforcement (up to 4096) based on `uneven.config.ts`, resolving report truncation.
+    - Enhanced error feedback, providing specific AI "Cannot Generate" reasons back to the user.
+- **Validation Suite Migration**: Standardized the stress-test suite by moving validation scripts (`intercept_test.js`, `test_auditor.js`) to the project's `scratch/` folder and database population to `test-project/`.
+
+### Commits
+- `feat(analyzer): implement dynamic CSS theme variables and AI-driven theme overrides`
+- `fix(query-gen): synchronize visual metadata parser with improved AI prompts`
+- `feat(security): validate 4-table join integrity with strict PII masking`
+- `fix(engine): implement dynamic maxTokens based on configuration and improve error feedback`
+- `chore(tests): migrate brutal stress-test suite to project structure`

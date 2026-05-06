@@ -9,6 +9,8 @@ export const DASHBOARD_CSS = `
     --bg-main: #0f172a;
     --card-bg: rgba(15, 23, 42, 0.7);
     --primary: #3b82f6;
+    --primary-glow: rgba(59, 130, 246, 0.5);
+    --accent: #8b5cf6;
     --text-main: #f1f5f9;
     --text-muted: #64748b;
     --border: #1e293b;
@@ -18,27 +20,21 @@ export const DASHBOARD_CSS = `
     --bg-main: #f8fafc;
     --card-bg: rgba(255, 255, 255, 0.8);
     --primary: #2563eb;
+    --primary-glow: rgba(37, 99, 235, 0.3);
+    --accent: #7c3aed;
     --text-main: #0f172a;
     --text-muted: #475569;
     --border: #e2e8f0;
   }
 
-  body.light-mode {
-    --bg-main: #f8fafc;
-    --card-bg: rgba(255, 255, 255, 0.8);
-    --primary: #2563eb;
-    --text-main: #0f172a;
-    --text-muted: #475569;
-    --border: #e2e8f0;
-  }
 
   body {
     font-family: 'Inter', sans-serif;
     background-color: var(--bg-main);
     color: var(--text-main);
     background-image: 
-      radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.03) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.03) 0px, transparent 50%);
+      radial-gradient(at 0% 0%, var(--primary-glow) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, var(--primary-glow) 0px, transparent 50%);
   }
 
   .glass {

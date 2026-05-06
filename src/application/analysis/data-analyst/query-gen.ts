@@ -53,16 +53,15 @@ export async function generateSQL(
   try {
     const prompt = buildSQLGenPrompt(dbType, schemaText, userRequest, promptRules)
     
-    if (logger) {
-      logger.debug(`[PROMPT_INSPECTION] Full prompt being sent to LLM:\n\n${prompt}\n\n---`)
-    }
 
-    const { content } = await unifiedInfer(prompt, 500, config, logger)
+    const maxTokens = config?.brain?.maxTokens || 1024
+    const { content } = await unifiedInfer(prompt, maxTokens, config, logger)
     const text = content.trim()
 
     // 1. Handle special status markers
     if (text.includes(AI_MARKERS.CANNOT_GENERATE)) {
-      return createEmptyResponse('LLM could not generate a query for this request and schema')
+      const reason = text.replace(AI_MARKERS.CANNOT_GENERATE, '').trim() || 'LLM could not generate a query for this request and schema'
+      return createEmptyResponse(reason)
     }
 
     if (text.includes(AI_MARKERS.SECURITY_BLOCKED)) {
@@ -87,9 +86,9 @@ export async function generateSQL(
     let visualSuggestions: any = undefined
     const visualText = visualParts.join(' ').trim()
     if (visualText) {
-      const titleMatch = visualText.match(/title=<(.*?)>/i)
-      const layoutMatch = visualText.match(/layout=<(.*?)>/i)
-      const colorsMatch = visualText.match(/colors=<(.*?)>/i)
+      const titleMatch = visualText.match(/title=<(.*?)>/i) || visualText.match(/title=(.*?)(?=\s*\||$)/i)
+      const layoutMatch = visualText.match(/layout=(\[[\s\S]*?\])/i) || visualText.match(/layout=<(.*?)>/i)
+      const colorsMatch = visualText.match(/colors=<(.*?)>/i) || visualText.match(/colors=(.*?)(?=\s*\||$)/i)
 
       const colors = colorsMatch?.[1] ? colorsMatch[1].split(',').map(c => c.trim()) : undefined
       const layoutStr = layoutMatch?.[1] || ''
