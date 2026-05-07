@@ -546,11 +546,9 @@ Want to master Uneven AI? Visit our official learning center for tutorials, guid
 
 ---
 
-## Support & Issues
+## Support
 
-- 🐛 [Report issues](https://github.com/kreivesler/uneven/issues)
 - 📧 [Email support](mailto:contato@rileysolucoes.com.br)
-- 💬 [Discussions](https://github.com/kreivesler/uneven/discussions)
 
 ---
 
