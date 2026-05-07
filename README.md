@@ -14,18 +14,10 @@
 
 ## Features
 
-- **💬 Snatchy Shell** — Run `uneven-ai` to talk with **Snatchy**, your local senior agent. She understands your intent in any language and dispatches commands automatically.
-- **🧠 Local Sovereignty** — Powered by **Snatchy**, our built-in offline brain. Runs entirely on your machine — no API key, no cloud, no data leaving your environment.
-- **🛡️ Zero-Trust Security Hardening** — Integrated privacy layer that sanitizes all engine outputs. Internal technical details and environment paths are automatically masked to ensure absolute confidentiality in any workspace.
-- **⚡ Zero-Leak Context Orchestration** — Advanced retrieval strategy for massive projects. The AI identifies relevant context surgically, reducing token costs by up to 90% while maintaining absolute data privacy.
-- **🔍 Semantic Knowledge Base** — Scalable indexing for codebase, databases, and docs. Optimized for surgical context delivery.
-- **👀 Terminal Watcher** — Monitors your dev workflow and catches execution errors in real time.
-- **🤖 Autonomous Correction** — Diagnoses errors using your project's context and applies surgical fixes.
-- **🦠 Security Shield** — Detects malicious patterns, supply chain attacks, and compromised dependencies.
-- **📊 Intelligence Analyst** — Natural-language data exploration with secure executive report exports.
-- **🔐 Privacy Pentester** — Scoped security assessment with strict authorization enforcement.
-- **🚦 CI/CD Automation** — Headless validation pipeline for production readiness.
-- **⚡ GPU Acceleration** — Automatically detects your GPU on `init` and installs the optimized binary. No manual steps.
+- **⚡ High-Efficiency Hybrid Intelligence** — Up to 98% reduction in token consumption. The local engine handles heavy processing while the external AI only finalizes semantic reasoning.
+- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with total data protection (PII).
+- **📶 Remote Intelligence Hub** — Integration interface for external tools via Remote Shell (HTTPS/Bearer).
+- **⚡ Hardware Acceleration** — Automatic GPU detection during `init` with optimized binary installation.
 
 ---
 
@@ -48,7 +40,7 @@
 | `analyze` — data analyst | — | ✅ |
 | `ci` — CI/CD pipeline | — | ✅ |
 
-> Free users using their own API key can chat freely in the shell — including receiving code in responses — with no interaction limits. `askf` (writing files to disk) requires Pro.
+> Free users can use their own API keys and interact via Shell without message limits. Disk writing (`askf`), Security Auditing (`pentest`), and Data Analysis (`analyze`) are exclusive to Pro/Team tiers.
 
 ---
 
@@ -127,8 +119,10 @@ uneven-ai scan
 # 7. Run a code review [Pro]
 uneven-ai review
 
-# 8. Analyze data [Pro]
+# 8. Analyze data & Dashboards [Pro]
 uneven-ai analyze --db postgresql://localhost/mydb
+# Generate a complete sales dashboard for the last month in a single prompt.
+# Uneven processes the data locally and delivers the ready-to-use insight.
 
 # 9. Run security analysis [Pro]
 uneven-ai pentest
@@ -157,7 +151,7 @@ uneven-ai ci
 Run `uneven-ai` with no arguments to open the interactive shell:
 
 ```
-  ◈  Uneven AI  v1.8.0
+  ◈  Uneven AI  v1.9.0
   ────────────────────────────────────────────────────────────
   Olá! O que posso fazer por você hoje?
   (Escreva sua mensagem ou "sair" para encerrar)
@@ -231,6 +225,18 @@ const config: UnevenConfig = {
     enabled: false,
     mode: 'static',             // 'static' | 'active'
     target: 'http://localhost:3000',
+  },
+  notifications: {
+    webhookUrl: 'https://hooks.slack.com/...',
+    minSeverity: 'error',       // Notify only critical errors
+  },
+  remoteShell: {
+    port: 4242,
+    secret: 'your-master-key',  // Bearer Auth
+    https: {
+      cert: './cert.pem',
+      key: './key.pem',
+    }
   },
   log: {
     path: './.uneven/log.md',

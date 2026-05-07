@@ -5,6 +5,27 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-05-07
+
+### Added
+
+- **Cloud Intelligence Stabilization** — Complete alignment with the `gemini-2.5-flash` provider. The engine now handles multi-modal responses and unified usage metadata tracking across all 14 local and cloud models.
+- **Token Economy Engine** — New local-first orchestration that reduces cloud token consumption by up to 98% by surgically selecting context before dispatching to external APIs.
+- **Business Intelligence & Dashboards** — Pro/Team tier now supports natural-language data analysis with automated dashboard generation. All PII data is masked locally before schema reasoning.
+- **Webhook Notifications** — Built-in support for Slack and Discord alerts on critical system errors or successful autonomous fixes.
+- **Remote Shell (Beta)** — Secure HTTPS/Bearer authenticated endpoint to interact with Snatchy from external services.
+- **Technical Blindness Policy** — Standardized error sanitization (UE-XXXX) to prevent internal system architecture leaks in any environment.
+
+### Changed
+
+- **CI/CD Guard** — Default `npm test` now ignores cloud-integration tests to prevent pipeline failures in environments without API credentials.
+- **NAPI Bridge** — Standardized JSON normalization (snake_case to camelCase) for all native return values.
+
+### Fixed
+
+- **Gemini REST Compatibility** — Authentication migrated to query-string parameters to resolve 401/404 errors in legacy headers.
+- **Context Assembler Resiliency** — Fixed a crash scenario when local models were unavailable during hybrid inference.
+
 ## [1.3.0] - 2026-05-02
 
 ### Added
