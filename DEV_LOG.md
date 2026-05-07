@@ -6158,6 +6158,18 @@ Migração completa do motor de orquestração de segurança e autorização ét
 
 ### Commits
 - `feat(security): implement SecurityGuard with RateLimit, BruteForce and SSRF protection`
-- `feat(remote-shell): integrate configurable security policies and IP lockout`
+- `feat(remote-shell): integrate configurable remote security policies and IP lockout`
 - `feat(notifications): add SSRF validation and throttling to WebhookNotifier`
 - `chore(logging): standardize security event logging and UE error codes`
+
+### v2.2.0 (2026-05-07) — Cloud Validation Suite & API Matrix Testing
+- **Multi-Provider Architecture**: Implemented an isolated Cloud Validation Suite (`cloud-tests/`) designed to evaluate the semantic quality of raw LLM outputs by bypassing mocks and hitting production APIs (Gemini, OpenAI, etc.).
+- **Assertion Factories**: Created a DRY testing pattern using generic helper factories (`shared-ask`, `shared-analyze`, `shared-pentest`) that abstract Regex assertions and schema validations.
+- **Surgical Execution**: Enabled granular file-by-file testing (e.g., `npm run test:cloud cloud-tests/gemini/analyze.cloud.test.ts`) to heavily minimize token consumption while validating AI outputs.
+- **Intent Classifier Validation**: Expanded tests to measure accuracy for complex commands like `askf` (autonomous action planning) and `explain` (code comprehension).
+- **Graceful Rate Limit Handling**: Ensured that the cloud tests cleanly catch and log `[UE-06000004]` (HTTP 429) failures when API quotas are exhausted, maintaining pipeline stability.
+
+### Commits
+- `test(cloud): implement Cloud Validation Suite and API matrix testing`
+- `test(cloud): create generic assertion factories for semantic LLM validation`
+- `chore(config): add test:cloud command and extend Jest timeout for external APIs`
