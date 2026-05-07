@@ -5,13 +5,15 @@ export function runAnalyzeTests(provider: string) {
   describe(`[${provider}] CLI: analyze`, () => {
     it('should extract themes and styles into a formal structure', async () => {
       // Ask to analyze a simple fake context to test AI formatting
-      const { stdout, code } = await runCloudCommand(
-        ['analyze', '--prompt', 'I need a dashboard with blue and silver colors for financial data', '--theme', 'dark'],
+      const { stdout, stderr, code } = await runCloudCommand(
+        ['analyze', '--prompt', 'I need a dashboard with blue and silver colors for financial data', '--theme', 'dark', '--db', 'sqlite:test-project/test.db'],
         provider,
         180000
       )
-
-      expect(code).toBe(0)
+  
+      if (code !== 0) {
+        throw new Error(`Command failed with exit code ${code}. Stderr: ${stderr}\nStdout: ${stdout}`)
+      }
       
       const cleanOut = stripAnsi(stdout).toLowerCase()
       

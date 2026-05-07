@@ -126,6 +126,8 @@ export function registerSetupCommands(program: Command): void {
     .option('--theme <name>', 'Dashboard theme (dark, light)', 'dark')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
     .option('--clear-cache', 'Clear analysis cache')
+    .option('--provider <name>', 'AI provider')
+    .option('--model <name>', 'AI model name')
     .action(async (options) => {
       const { analyzeCommand } = await import('../commands/analyze/index.js')
       await analyzeCommand({ 
@@ -134,7 +136,9 @@ export function registerSetupCommands(program: Command): void {
         packageExe: options.packageExe,
         clearCache: options.clearCache,
         theme: options.theme as any,
-        report: options.report
+        report: options.report,
+        provider: options.provider,
+        model: options.model
       })
     })
 

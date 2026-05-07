@@ -5,7 +5,33 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
-## Sessão — 2026-05-06 · Blindagem N-API (Rust Core), Remoção de UNEVEN_DEBUG e Segredo de Desenvolvimento
+## Sessão — 2026-05-07 · Estabilização de Suíte Cloud, Gemini 2.5 & Cegueira Técnica (v2.2.0-rc)
+
+### Contexto
+Finalização da estabilização da suíte de testes em nuvem para o lançamento da v2.2.0. Foco em compatibilidade com provedores externos, blindagem de mensagens de erro internas e ajuste de modelos padrão para contornar instabilidades de infraestrutura.
+
+### O que foi feito
+
+**1. Estabilização do Gemini & Nuvem**
+- **Modelo Padrão**: Restaurado `gemini-2.5-flash` como modelo default para contornar falhas no 1.5.
+- **Autenticação REST**: Migração da API Key para Query String (`?key=`) no provedor Gemini para evitar bloqueios de headers customizados.
+- **Flags de Override**: Implementado suporte a `--provider` e `--model` nos comandos `analyze` e `pentest`, permitindo validação direta em nuvem.
+- **Execução Sequencial**: Configurado `--runInBand` na suíte cloud para eliminar conflitos de Lock de arquivos.
+
+**2. Governança e Sigilo (Cegueira Técnica)**
+- **Blindagem de Contexto**: Implementado tratamento de exceção no `ContextAssembler`. Falhas na busca vetorial local agora retornam o código genérico `[UE-04000002]`, ocultando detalhes sobre a ausência de modelos locais.
+- **Bypass de Licença (Dev Only)**: Criado mecanismo de bypass para `requirePro()` e `requireTeam()` via `UNEVEN_INTERNAL_DEV=true`, facilitando testes headless.
+
+**3. Resiliência do Motor**
+- **Try-Catch de Embedding**: Adicionada proteção contra falhas de modelos de embedding nativos durante a montagem de contexto.
+
+### Commits
+- `feat(cloud): restore gemini-2.5-flash and implement query string auth`
+- `fix(cli): add provider and model overrides to analyze and pentest commands`
+- `security(ux): enforce technical blindness on context retrieval errors [UE-04000002]`
+- `test(cloud): ensure sequential execution and license bypass for CI`
+
+---
 
 ### Contexto
 Extensão da política de "Cegueira Técnica" para a camada nativa em Rust e remoção de qualquer rastro público de mecanismos de debug (`UNEVEN_DEBUG`) para aumentar o sigilo das operações internas do motor.

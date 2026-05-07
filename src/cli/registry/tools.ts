@@ -7,9 +7,16 @@ export function registerToolCommands(program: Command): void {
     .option('-m, --mode <mode>', 'static or active', 'static')
     .option('-r, --report [format]', 'Generate report (md, html, both)', false)
     .option('--declare-scope', 'Declare targets before active testing')
+    .option('--provider <name>', 'AI provider')
+    .option('--model <name>', 'AI model name')
     .action(async (options) => {
       const { pentestCommand } = await import('../commands/pentest.js')
-      await pentestCommand(options.mode, { report: options.report, declareScope: options.declareScope })
+      await pentestCommand(options.mode, { 
+        report: options.report, 
+        declareScope: options.declareScope,
+        provider: options.provider,
+        model: options.model
+      })
     })
 
   program

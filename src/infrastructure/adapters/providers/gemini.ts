@@ -16,7 +16,7 @@ export async function inferGemini(
   if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
 
   const action = onToken ? 'streamGenerateContent' : 'generateContent'
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}`
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}?key=${apiKey}`
   logger.debug(`Gemini: POST models/${model}:${action}`)
 
   // Gemini uses "model" role (not "assistant") for prior AI turns.
@@ -31,7 +31,7 @@ export async function inferGemini(
   const res = await fetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(60_000),
-    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': apiKey },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
       contents,

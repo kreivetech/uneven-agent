@@ -104,14 +104,19 @@ export class ContextAssembler {
 
   private async fallbackToVectorSearch(question: string): Promise<string> {
     this.ctx.logger.debug?.('ContextAssembler: Falling back to vector search...')
-    const embedding = await llmEmbed(question)
-    const searchResults = await retrievalSearch(embedding, 3)
-    
-    if (searchResults.documents.length === 0) return '(No relevant context found)\n\n'
-    
-    return searchResults.documents
-      .map((doc, i) => `**Context Chunk ${i + 1}**\n\n${doc}\n\n---\n\n`)
-      .join('')
+    try {
+      const embedding = await llmEmbed(question)
+      const searchResults = await retrievalSearch(embedding, 3)
+      
+      if (searchResults.documents.length === 0) return '(No relevant context found)\n\n'
+      
+      return searchResults.documents
+        .map((doc, i) => `**Context Chunk ${i + 1}**\n\n${doc}\n\n---\n\n`)
+        .join('')
+    } catch (e) {
+      this.ctx.logger.warn?.(`ContextAssembler: Vector search fallback failed: ${e}`)
+      return '[UE-04000002] Knowledge base retrieval partially degraded.\n\n'
+    }
   }
 
   private async runProactiveAudit(absPath: string): Promise<string> {

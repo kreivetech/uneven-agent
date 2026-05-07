@@ -13,7 +13,7 @@ export function sanitizeEngineError(error: unknown): string {
   // (but here we focus on the user-facing message)
 
   // 3. Specialized user-friendly messages for common failures
-  if (/model.*not (found|loaded)|cannot open.*models|no such file/i.test(raw))
+  if (/(local\s+model|llama|mistral).*not (found|loaded)|cannot open.*models|no such file/i.test(raw))
     return `${code} Local model not found. Run \`uneven init\` to download it.`
 
   if (/tokenizer not found/i.test(raw))

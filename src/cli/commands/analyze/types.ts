@@ -5,4 +5,6 @@ export interface AnalyzeOptions {
   clearCache?: boolean
   theme?: 'dark' | 'light'
   report?: string
+  provider?: string
+  model?: string
 }

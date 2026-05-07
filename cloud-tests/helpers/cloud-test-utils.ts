@@ -22,10 +22,10 @@ export async function runCloudCommand(
   timeoutMs = 60000
 ): Promise<CloudTestResult> {
   return new Promise((resolve, reject) => {
-    // Merge process.env but ensure we set UNEVEN_INTERNAL_DEV=false to avoid debug noise
+    // Merge process.env but allow internal dev mode to see raw errors in tests
     const env = { 
       ...process.env, 
-      UNEVEN_INTERNAL_DEV: 'false'
+      UNEVEN_INTERNAL_DEV: 'true'
     }
 
     let model = ''

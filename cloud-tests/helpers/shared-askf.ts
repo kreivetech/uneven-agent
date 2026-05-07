@@ -5,13 +5,15 @@ export function runAskfTests(provider: string) {
   describe(`[${provider}] CLI: askf`, () => {
     it('should generate an action plan for a simple code task', async () => {
       // Ask to create a basic function
-      const { stdout, code } = await runCloudCommand(
+      const { stdout, stderr, code } = await runCloudCommand(
         ['askf', 'Create a file named math-utils.js with an addition function and export it.'],
         provider,
         150000 // 2.5 minutes timeout
       )
 
-      expect(code).toBe(0)
+      if (code !== 0) {
+        throw new Error(`Command failed with exit code ${code}. Stderr: ${stderr}\nStdout: ${stdout}`)
+      }
       
       const cleanOut = stripAnsi(stdout).toLowerCase()
       

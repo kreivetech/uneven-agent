@@ -16,7 +16,7 @@ describe('sanitizeEngineError', () => {
   })
 
   it('maps model-not-loaded errors to a friendly message', () => {
-    const result = sanitizeEngineError(new Error('Model not loaded'))
+    const result = sanitizeEngineError(new Error('Local model not loaded'))
     expect(result).toContain('uneven init')
   })
 

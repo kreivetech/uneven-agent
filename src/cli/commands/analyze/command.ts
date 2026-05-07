@@ -55,6 +55,9 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
     const reportDir = path.join(process.cwd(), 'uneven-reports', 'analysis', sessionId)
     await fs.mkdir(reportDir, { recursive: true })
 
+    if (options.provider) config.brain.provider = options.provider as any
+    if (options.model) config.brain.model = options.model
+
     const analyst = new DataAnalyst(logger, config)
     const exporter = new ExcelExporter()
     const dashGen = new DashboardGenerator()

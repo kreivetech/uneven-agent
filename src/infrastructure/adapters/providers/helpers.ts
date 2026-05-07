@@ -1,8 +1,8 @@
 export const DEFAULT_MODELS: Record<string, string> = {
   openai: 'gpt-4o-mini',
-  claude: 'claude-sonnet-4-6',
+  claude: 'claude-3-5-sonnet-20240620',
   gemini: 'gemini-2.5-flash',
-  ollama: 'llama4',
+  ollama: 'llama3.2',
   deepseek: 'deepseek-chat',
   mistral: 'mistral-large-latest',
   groq: 'llama-3.3-70b-versatile',
