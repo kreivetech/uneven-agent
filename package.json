@@ -21,7 +21,7 @@
     "build:cuda": "npm run build:rust:cuda && npm run build:prebuild:cuda",
     "build:napi": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' napi build --release -p crates/uneven-core --features pentester",
     "dev": "tsc --watch",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testPathIgnorePatterns='cloud-tests/'",
     "test:ui": "node --experimental-vm-modules node_modules/jest/bin/jest.js __tests__/*interaction.test.ts __tests__/ui-styling.test.ts",
     "test:cloud": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config cloud-tests/jest.cloud.config.cjs --runInBand",
     "test:all": "npm run test && cargo test",
