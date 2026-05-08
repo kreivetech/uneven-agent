@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use crate::infrastructure::llm;
-use super::error_utils::{to_napi_error, to_napi_invalid_arg};
+use super::error_utils::to_napi_error;
 
 async fn active_model() -> String {
     if let Some(engine) = super::ENGINE.get() {

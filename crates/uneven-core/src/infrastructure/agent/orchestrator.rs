@@ -3,8 +3,6 @@ use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::{FixSuggestion, strategies, fix};
 use crate::infrastructure::reporting::MarkdownLogger;
 use crate::infrastructure::llm;
-use serde_json::Value;
-use std::path::Path;
 
 pub struct AgentOrchestrator {
     logger: MarkdownLogger,

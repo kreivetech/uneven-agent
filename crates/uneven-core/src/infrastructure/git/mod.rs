@@ -3,7 +3,7 @@
 //! Provides high-performance access to repository history, diffs, and status.
 
 use crate::UnevenError;
-use git2::{Repository, DiffOptions, Oid, StatusOptions};
+use git2::{Repository, DiffOptions, StatusOptions};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]

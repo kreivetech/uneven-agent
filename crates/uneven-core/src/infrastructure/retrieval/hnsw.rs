@@ -167,7 +167,7 @@ pub async fn add(docs: Vec<(StoredDocument, Vec<f32>)>) -> Result<(), UnevenErro
     let mut store = STORE.write().await;
     {
         let HnswStore { index, meta } = &mut *store;
-        let mut idx = lock_index(index);
+        let idx = lock_index(index);
         let needed = meta.next_key as usize + docs.len();
         idx.reserve(needed)
             .map_err(|e| UnevenError::RetrievalError(format!("reserve: {e}")))?;
@@ -273,8 +273,6 @@ async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
 
 async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
     let usearch_path = get_store_path(STORE_USEARCH);
-    let usearch_str = usearch_path.to_str()
-        .ok_or_else(|| UnevenError::RetrievalError("Invalid usearch path".into()))?;
         
     let usearch_tmp = get_store_path(STORE_USEARCH_TMP);
     let usearch_tmp_str = usearch_tmp.to_str()

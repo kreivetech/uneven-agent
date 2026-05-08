@@ -122,7 +122,6 @@ pub fn try_load(model_name: &str) -> anyhow::Result<LlamaState<AnyModel>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::io::Write;
     use tempfile::tempdir;
 

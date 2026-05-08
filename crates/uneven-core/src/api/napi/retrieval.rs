@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use crate::infrastructure::{retrieval, knowledge};
 use super::types::NapiRetrievalResult;
-use super::error_utils::{to_napi_error, to_napi_invalid_arg};
+use super::error_utils::to_napi_error;
 
 #[napi]
 pub async fn retrieval_search(embedding: Vec<f64>, top_k: u32) -> Result<NapiRetrievalResult> {

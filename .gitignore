@@ -13,7 +13,7 @@ Cargo.lock.bak
 # Uneven AI
 .uneven/
 uneven/
-snapshots/
+/snapshots/
 *.log.md
 
 # OS
