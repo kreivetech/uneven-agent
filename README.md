@@ -14,10 +14,10 @@
 
 ## Features
 
-- **⚡ High-Efficiency Hybrid Intelligence** — Up to 98% reduction in token consumption. The local engine handles heavy processing while the external AI only finalizes semantic reasoning.
-- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with total data protection (PII).
-- **📶 Remote Intelligence Hub** — Integration interface for external tools via Remote Shell (HTTPS/Bearer).
-- **⚡ Hardware Acceleration** — Automatic GPU detection during `init` with optimized binary installation.
+- **⚡ High-Efficiency Intelligence** — Significantly reduces token consumption by processing heavy tasks locally, using AI only for final reasoning.
+- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with total data protection.
+- **📶 Remote Intelligence Hub** — Securely integrate with external tools via a Remote Shell.
+- **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
 
 ---
 
@@ -131,60 +131,14 @@ uneven-ai pentest
 uneven-ai ci
 ```
 
-### Provider Setup
-
-`uneven-ai init` walks you through selecting a provider and downloading required models:
-
-- **Snatchy (Local)** — Downloads an optimized offline model. Detects your hardware automatically and installs the accelerated binary. Just run `init` and Snatchy handles the rest.
-- **Ollama** — Connects to your existing Ollama infrastructure.
-- **Cloud providers** — Requires environment API keys:
-  ```bash
-  export ANTHROPIC_API_KEY=sk-ant-...   # Claude
-  export OPENAI_API_KEY=sk-...          # OpenAI
-  export GOOGLE_API_KEY=AI...           # Gemini
-  ```
-
 ---
 
-## Conversational Shell
+## Setup & Configuration
 
-Run `uneven-ai` with no arguments to open the interactive shell:
+`uneven-ai init` walks you through selecting a provider and configuring your environment:
 
-```
-  ◈  Uneven AI  v1.9.0
-  ────────────────────────────────────────────────────────────
-  Olá! O que posso fazer por você hoje?
-  (Escreva sua mensagem ou "sair" para encerrar)
-
-  ›
-```
-
-Type in any language. Your configured brain understands your intent and responds conversationally — then executes the right command automatically.
-
-**Examples:**
-
-```
-› explain the auth middleware
-› is there anything suspicious in my dependencies?
-› what does the payment service do?
-› write a unit test for the UserService class   ← needs Pro (askf)
-```
-
-The shell uses your configured brain (`maxTokens` from `uneven.config.ts`) so responses are never truncated. Free users can receive full code snippets in chat — the Pro gate applies only to `askf` (writing files to disk).
-
----
-
-## GPU Acceleration
-
-`uneven-ai init` automatically detects your hardware and installs the optimal binary:
-
-| Hardware | What happens |
-|---|---|
-| NVIDIA GPU (Linux / Windows) | CUDA-accelerated binary downloaded and installed silently |
-| Apple Silicon (macOS) | Metal + Accelerate already bundled in the npm package |
-| CPU only | Optimized CPU binary (bundled in npm) — no extra steps |
-
-No manual compilation required. If your GPU is detected after a fresh `npm install`, just run `uneven-ai init` again.
+- **Snatchy (Local)** — Runs everything on your machine. No internet required after setup.
+- **Cloud providers** — Use your existing accounts (OpenAI, Claude, Gemini).
 
 ---
 
@@ -448,13 +402,11 @@ await ai.stop()
 Privacy is not a feature — it's the foundation.
 
 ✅ **Absolute sovereignty** — 100% local execution available  
-✅ **Privacy Sanity** — Development environment paths automatically stripped from distribution binaries  
 ✅ **No telemetry** — zero usage tracking or analytics  
 ✅ **Forensic Audit Logs** — Detailed activity history with secure timestamps and auditable code diffs  
 ✅ **3-layer data protection** — Sensitive schema and results are dynamically filtered and redacted  
-✅ **Scope-enforced pentester** — Active mode requires explicit authorization and digital scope signing  
-✅ **Ethical safety guard** — Built-in protection against generating malicious payloads or exploits  
-✅ **GPU acceleration** — Automatic, transparent, and completely private hardware utilization  
+✅ **Scope-enforced pentester** — Active mode requires explicit authorization  
+✅ **Ethical safety guard** — Built-in protection against generating malicious payloads  
 
 ---
 

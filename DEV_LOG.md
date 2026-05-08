@@ -20,7 +20,6 @@ Finalização da estabilização da suíte de testes em nuvem para o lançamento
 
 **2. Governança e Sigilo (Cegueira Técnica)**
 - **Blindagem de Contexto**: Implementado tratamento de exceção no `ContextAssembler`. Falhas na busca vetorial local agora retornam o código genérico `[UE-04000002]`, ocultando detalhes sobre a ausência de modelos locais.
-- **Bypass de Licença (Dev Only)**: Criado mecanismo de bypass para `requirePro()` e `requireTeam()` via `UNEVEN_INTERNAL_DEV=true`, facilitando testes headless.
 
 **3. Resiliência do Motor**
 - **Try-Catch de Embedding**: Adicionada proteção contra falhas de modelos de embedding nativos durante a montagem de contexto.
@@ -29,7 +28,7 @@ Finalização da estabilização da suíte de testes em nuvem para o lançamento
 - `feat(cloud): restore gemini-2.5-flash and implement query string auth`
 - `fix(cli): add provider and model overrides to analyze and pentest commands`
 - `security(ux): enforce technical blindness on context retrieval errors [UE-04000002]`
-- `test(cloud): ensure sequential execution and license bypass for CI`
+- `test(cloud): ensure sequential execution for CI`
 
 ---
 
@@ -45,7 +44,6 @@ Extensão da política de "Cegueira Técnica" para a camada nativa em Rust e rem
 
 **2. Eliminação do Modo Debug Público**
 - **Depreciação do `UNEVEN_DEBUG`**: Removida a verificação da variável de ambiente `UNEVEN_DEBUG=1` em toda a base de código (TS e Rust).
-- **Mecanismo de Segredo**: Implementada a variável secreta `UNEVEN_INTERNAL_DEV=true` para uso exclusivo da equipe de desenvolvimento.
 - **Limpeza de UI**: Removidas todas as sugestões "Run with UNEVEN_DEBUG=1" das mensagens de erro da CLI via `sed` e refatoração manual.
 
 **3. Governança de Erros**
@@ -58,7 +56,7 @@ Extensão da política de "Cegueira Técnica" para a camada nativa em Rust e rem
 
 ### Commits
 - `feat(native): implement strict N-API error sanitization in Rust core`
-- `security: remove public UNEVEN_DEBUG and implement internal dev secret`
+- `security: remove public UNEVEN_DEBUG mode`
 - `docs: update error codes dictionary with native layer mappings`
 - `test: fix TS mocks and Rust imports for CI stability`
 

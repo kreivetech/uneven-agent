@@ -21,7 +21,7 @@ When Uneven AI is active in a project, there is a strict division of labor:
 | Confirming or rejecting diffs | **The user** |
 
 Do not overlap with Uneven AI's responsibilities. Doing so creates conflicting changes,
-corrupts the diff history in `.uneven-ai/log.md`, and undermines the user's ability to
+corrupts the diff history in `.uneven/log.md`, and undermines the user's ability to
 review what changed and why.
 
 ---

@@ -3,7 +3,6 @@
  * Exits the process with a friendly message if the user is on free tier.
  */
 
-import chalk from 'chalk'
 import { check } from './manager.js'
 
 /** Returns true if the current machine has an active Pro (or Team) license. Never throws. */
@@ -13,7 +12,6 @@ export async function checkPro(): Promise<boolean> {
 }
 
 export async function requirePro(): Promise<void> {
-  if (process.env.UNEVEN_INTERNAL_DEV === 'true') return
   const license = await check()
 
   if (license.tier === 'free' || !license.active) {
@@ -34,7 +32,6 @@ export async function checkTeam(): Promise<boolean> {
 }
 
 export async function requireTeam(): Promise<void> {
-  if (process.env.UNEVEN_INTERNAL_DEV === 'true') return
   const license = await check()
 
   if (license.tier !== 'team' || !license.active) {

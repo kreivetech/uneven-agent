@@ -32,7 +32,6 @@ export function sanitizeEngineError(error: unknown): string {
     return `${code} Permission denied. Check your file system permissions.`
 
   // 4. Return the code with a generic message for other errors to avoid leaking paths/details
-  if (process.env.UNEVEN_INTERNAL_DEV === 'true') return raw
 
   // Default fallback that masks technical details
   return `${code} Internal engine error.`

@@ -26,7 +26,7 @@ uneven-ai init
 Expected output:
 ```
 ✓ Created uneven-ai.config.ts
-✓ Created .uneven-ai/
+✓ Created .uneven/
 ✓ Updated .gitignore
 ```
 
@@ -56,7 +56,7 @@ uneven-ai index
 Expected output:
 ```
 ✓ Indexed 1 file (2 chunks)
-✓ Vector store updated — .uneven-ai/vectors.usearch
+✓ Vector store updated — .uneven/vectors.usearch
 ```
 
 ---
@@ -174,11 +174,11 @@ uneven-ai scan --report
 
 Expected:
 ```
-✓ Report written: .uneven-ai/security-report.html
-✓ Report written: .uneven-ai/security-report.md
+✓ Report written: .uneven/security-report.html
+✓ Report written: .uneven/security-report.md
 ```
 
-Open `.uneven-ai/security-report.html` in a browser to verify the visual report.
+Open `.uneven/security-report.html` in a browser to verify the visual report.
 
 ---
 
@@ -253,7 +253,7 @@ Then:
 [E]xport Excel / [D]ashboard / [S]kip?
 ```
 
-Press `D` to generate the HTML dashboard. Open `.uneven-ai/dashboard-*.html` in a browser — you should see a bar chart.
+Press `D` to generate the HTML dashboard. Open `.uneven/dashboard-*.html` in a browser — you should see a bar chart.
 
 ### 5a — Data security test
 
@@ -312,7 +312,7 @@ Generate a full report:
 uneven-ai pentest --mode static --report html
 ```
 
-Open `.uneven-ai/security-report.html` — should show findings with severity badges.
+Open `.uneven/security-report.html` — should show findings with severity badges.
 
 ---
 
@@ -351,7 +351,7 @@ Exit code: 1
 Check the summary file:
 
 ```bash
-cat .uneven-ai/ci-summary.json
+cat .uneven/ci-summary.json
 ```
 
 ---
@@ -389,7 +389,7 @@ Re-running `uneven-ai ask "..."` after reset should return "no indexed knowledge
 
 After running all scenarios, verify:
 
-- [ ] `uneven-ai index` indexed files and created `.uneven-ai/vectors.usearch`
+- [ ] `uneven-ai index` indexed files and created `.uneven/vectors.usearch`
 - [ ] `uneven-ai ask` returned answers grounded in your source code
 - [ ] `uneven-ai watch` detected a TypeScript error and suggested a fix
 - [ ] `uneven-ai scan` flagged obfuscation and typosquatting

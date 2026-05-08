@@ -205,7 +205,7 @@ export class DashboardGenerator {
     </main>
     
     <footer class="px-6 lg:px-12 py-3 border-t border-[var(--border)] flex justify-between items-center opacity-40 no-print">
-      <div class="text-[8px] font-bold tracking-widest uppercase text-[var(--text-muted)]">Uneven Engine v1.8.0 Gold</div>
+      <div class="text-[8px] font-bold tracking-widest uppercase text-[var(--text-muted)]">Uneven Engine v1.9.0</div>
       <div class="text-[8px] font-bold text-[var(--text-muted)]">Confidential BI Report</div>
     </footer>
   </div>
