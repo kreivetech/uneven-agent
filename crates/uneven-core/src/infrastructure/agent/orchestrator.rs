@@ -64,7 +64,7 @@ impl AgentOrchestrator {
 
     async fn suggest_llm_fix(&self, error: &ErrorEvent) -> Result<FixSuggestion, UnevenError> {
         let content = std::fs::read_to_string(&error.file)
-            .map_err(|e| UnevenError::IoError(e))?;
+            .map_err(UnevenError::IoError)?;
 
         let lines: Vec<&str> = content.lines().collect();
         let start = error.line.saturating_sub(40);

@@ -21,7 +21,7 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
                 after: format!("// Add {} property or use type assertion", prop),
                 confidence: 0.3,
                 explanation: format!("TypeScript: Property '{}' is not defined on this type", prop),
-                suggested_fix: format!("Add property to interface or check type definition"),
+                suggested_fix: "Add property to interface or check type definition".to_string(),
             });
         }
     }

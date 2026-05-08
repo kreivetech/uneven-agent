@@ -42,9 +42,9 @@ static RE_SENSITIVE_VALUES: Lazy<Vec<Regex>> = Lazy::new(|| {
 pub fn is_blocked_column(name: &str) -> bool {
     let lower = name.to_lowercase();
     BLOCKED_COLUMNS.iter().any(|&pattern| {
-        if pattern.starts_with('*') {
-            let suffix = &pattern[1..].to_lowercase();
-            lower.ends_with(suffix)
+        if let Some(stripped) = pattern.strip_prefix('*') {
+            let suffix = stripped.to_lowercase();
+            lower.ends_with(&suffix)
         } else {
             lower == pattern.to_lowercase()
         }
@@ -75,8 +75,8 @@ impl SecurityContext {
         
         // Check user config first
         if self.blocked_columns.iter().any(|p| {
-            if p.starts_with('*') {
-                lower.ends_with(&p[1..].to_lowercase())
+            if let Some(stripped) = p.strip_prefix('*') {
+                lower.ends_with(&stripped.to_lowercase())
             } else {
                 lower == p.to_lowercase()
             }
@@ -86,9 +86,9 @@ impl SecurityContext {
 
         // Fallback to defaults
         BLOCKED_COLUMNS.iter().any(|&pattern| {
-            if pattern.starts_with('*') {
-                let suffix = &pattern[1..].to_lowercase();
-                lower.ends_with(suffix)
+            if let Some(stripped) = pattern.strip_prefix('*') {
+                let suffix = stripped.to_lowercase();
+                lower.ends_with(&suffix)
             } else {
                 lower == pattern.to_lowercase()
             }
@@ -149,8 +149,8 @@ impl SecurityContext {
 
         // Blocked Column Check
         for col in &self.blocked_columns {
-            let pattern = if col.starts_with('*') {
-                format!(r"\w*{}\b", regex::escape(&col[1..].to_lowercase()))
+            let pattern = if let Some(stripped) = col.strip_prefix('*') {
+                format!(r"\w*{}\b", regex::escape(&stripped.to_lowercase()))
             } else {
                 format!(r"\b{}\b", regex::escape(&col.to_lowercase()))
             };

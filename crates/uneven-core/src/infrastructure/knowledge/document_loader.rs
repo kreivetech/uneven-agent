@@ -93,7 +93,7 @@ impl DocumentLoader {
                         markdown.push_str(&masked_row.join(" | "));
                         markdown.push_str(" |\n");
                     }
-                    markdown.push_str("\n");
+                    markdown.push('\n');
                 }
             }
 

@@ -1,4 +1,4 @@
-import type { Logger, SecurityFinding } from './index.js'
+import type { Logger } from './index.js'
 import type { ParsedError } from '../infrastructure/utils/error-parser/index.js'
 
 export interface FixSuggestion {

@@ -17,6 +17,7 @@ pub struct DependencyNode {
     pub exports: Vec<String>,
 }
 
+#[derive(Default)]
 pub struct DependencyGraph {
     pub nodes: HashMap<String, DependencyNode>,
 }
@@ -33,11 +34,10 @@ static RE_RS_USE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r#"(?m)^use\s+crate::(.*?);"#).unwrap()
 });
 
+
 impl DependencyGraph {
     pub fn new() -> Self {
-        Self {
-            nodes: HashMap::new(),
-        }
+        Self::default()
     }
 
     /// Analyze a file and extract its dependencies

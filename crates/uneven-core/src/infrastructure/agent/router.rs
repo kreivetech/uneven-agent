@@ -50,7 +50,7 @@ impl ContextRouter {
             .collect();
 
         // 1. Initial scoring based on file path keywords
-        for (path, _) in &self.graph.nodes {
+        for path in self.graph.nodes.keys() {
             let path_lower = path.to_lowercase();
             let mut score = 0.0;
             
@@ -81,7 +81,7 @@ impl ContextRouter {
         }
 
         // 3. Boost recently accessed files from cache
-        for (path, _) in &self.graph.nodes {
+        for path in self.graph.nodes.keys() {
             if SESSION_CACHE.get_file(path).is_some() {
                 let entry = scores.entry(path.clone()).or_insert(0.0);
                 *entry += 0.5;

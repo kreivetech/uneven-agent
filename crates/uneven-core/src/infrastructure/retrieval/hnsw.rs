@@ -32,12 +32,14 @@ fn lock_index(index: &StdMutex<Index>) -> std::sync::MutexGuard<'_, Index> {
 const DIMS: usize = 384;
 
 fn make_index() -> Result<Index, UnevenError> {
-    let mut opts = IndexOptions::default();
-    opts.dimensions    = DIMS;
-    opts.metric        = MetricKind::Cos;
-    opts.quantization  = ScalarKind::F32;
-    opts.connectivity  = 16;
-    opts.expansion_add = 128;
+    let opts = IndexOptions {
+        dimensions: DIMS,
+        metric: MetricKind::Cos,
+        quantization: ScalarKind::F32,
+        connectivity: 16,
+        expansion_add: 128,
+        ..Default::default()
+    };
     Index::new(&opts)
         .map_err(|e| UnevenError::RetrievalError(format!("usearch Index::new: {e}")))
 }
@@ -48,10 +50,12 @@ pub static STORE: Lazy<RwLock<HnswStore>> = Lazy::new(|| {
         Err(e) => {
             tracing::error!("HNSW index construction failed at startup: {e}");
             // Retry with bare-minimum options before giving up.
-            let mut opts = IndexOptions::default();
-            opts.dimensions   = DIMS;
-            opts.metric       = MetricKind::Cos;
-            opts.quantization = ScalarKind::F32;
+            let opts = IndexOptions {
+                dimensions: DIMS,
+                metric: MetricKind::Cos,
+                quantization: ScalarKind::F32,
+                ..Default::default()
+            };
             Index::new(&opts).expect("fallback usearch Index::new also failed — cannot continue")
         }
     };

@@ -5,11 +5,11 @@ use std::path::Path;
 
 pub fn package_to_exe(html_content: &str, title: &str, output_path: &Path) -> Result<(), UnevenError> {
     let tmp_dir = std::env::temp_dir().join(format!("uneven-pkg-{}", uuid::Uuid::new_v4()));
-    fs::create_dir_all(&tmp_dir).map_err(|e| UnevenError::IoError(e))?;
+    fs::create_dir_all(&tmp_dir).map_err(UnevenError::IoError)?;
 
     let viewer_path = tmp_dir.join("viewer.js");
     let viewer_script = build_viewer_script(html_content, title);
-    fs::write(&viewer_path, viewer_script).map_err(|e| UnevenError::IoError(e))?;
+    fs::write(&viewer_path, viewer_script).map_err(UnevenError::IoError)?;
 
     let status = Command::new("npx")
         .args([

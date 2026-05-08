@@ -137,7 +137,7 @@ impl SnapshotManager {
     pub fn list(&self) -> Result<Vec<Snapshot>, UnevenError> {
         let manifest = self.load_manifest()?;
         let mut list = manifest.snapshots;
-        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        list.sort_by_key(|b| std::cmp::Reverse(b.created_at));
         Ok(list)
     }
 
@@ -184,7 +184,7 @@ impl SnapshotManager {
             return;
         }
 
-        manifest.snapshots.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        manifest.snapshots.sort_by_key(|a| a.created_at);
         let count = manifest.snapshots.len() - manifest.max_snapshots;
         let to_remove: Vec<_> = manifest.snapshots.drain(..count).collect();
 

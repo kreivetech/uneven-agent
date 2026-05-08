@@ -29,13 +29,13 @@ impl ProjectScanner {
         for result in walker {
             match result {
                 Ok(entry) => {
-                    if entry.file_type().map_or(false, |ft| ft.is_file()) {
+                    if entry.file_type().is_some_and(|ft| ft.is_file()) {
                         if let Ok(rel) = entry.path().strip_prefix(&self.root) {
                             let rel_str = rel.to_string_lossy().to_string();
                             
                             // Check if this file is within one of the requested dirs
                             if dirs.iter().any(|d| {
-                                d == "." || d == "" || rel_str.starts_with(d)
+                                d == "." || d.is_empty() || rel_str.starts_with(d)
                             }) {
                                 files.push(rel_str);
                             }

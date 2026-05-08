@@ -110,7 +110,7 @@ pub async fn db_export_results(
         "excel" => {
             let mut report = reporting::ExcelReport::new();
             // Infer columns from first row
-            let columns: Vec<String> = if let Some(serde_json::Value::Object(map)) = results.get(0) {
+            let columns: Vec<String> = if let Some(serde_json::Value::Object(map)) = results.first() {
                 map.keys().cloned().collect()
             } else {
                 return Err(to_napi_invalid_arg("Cannot infer columns from results", "[UE-03000009]"));

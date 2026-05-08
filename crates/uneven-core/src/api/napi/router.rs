@@ -20,6 +20,10 @@ impl NativeRouter {
         })
     }
 
+    /// # Safety
+    ///
+    /// This method is unsafe because it modifies the internal state of the router
+    /// asynchronously from the N-API environment.
     #[napi]
     pub async unsafe fn refresh_graph(&mut self, dirs: Vec<String>) -> napi::Result<()> {
         self.inner.refresh_graph(dirs).await

@@ -165,7 +165,7 @@ impl DatabaseAnalyst {
 
         // 1. Audit SQL (Layer 2)
         self.security.audit_sql(sql)
-            .map_err(|e| UnevenError::SecurityError(e))?;
+            .map_err(UnevenError::SecurityError)?;
 
         // 2. Enforce Row Limit (Global security rule)
         let sql_upper = sql.to_uppercase();

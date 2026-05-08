@@ -9,12 +9,21 @@ pub struct ExcelReport {
 
 impl ExcelReport {
     pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Default for ExcelReport {
+    fn default() -> Self {
         let mut workbook = Workbook::new();
         workbook.set_properties(&DocProperties::new()
             .set_author("Uneven Data Analyst")
             .set_title("Analysis Report"));
         Self { workbook }
     }
+}
+
+impl ExcelReport {
 
     pub fn add_sheet(&mut self, name: &str, columns: &[String], rows: &[Value]) -> Result<(), UnevenError> {
         let worksheet = self.workbook.add_worksheet();
@@ -39,7 +48,7 @@ impl ExcelReport {
         // Data
         for (row_idx, row) in rows.iter().enumerate() {
             let row_num = (row_idx + 1) as u32;
-            let current_format = if row_num % 2 == 0 { Some(&zebra_format) } else { None };
+            let current_format = if row_num.is_multiple_of(2) { Some(&zebra_format) } else { None };
 
             if let Value::Object(map) = row {
                 for (col_idx, col_name) in columns.iter().enumerate() {
