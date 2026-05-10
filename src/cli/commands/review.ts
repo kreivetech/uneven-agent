@@ -7,7 +7,7 @@ import { loadConfig, findProjectRoot, brainLabel, GitManager, Logger } from '../
 import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
 
-export const MAX_DIFF_CHARS = 12_000
+export const MAX_DIFF_CHARS = 32_000
 
 export interface DiffStats {
   filesChanged: number
@@ -102,6 +102,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
       from:   options.from,
       commit: options.commit,
       staged: options.staged,
+      context: options.context ? parseInt(options.context) : 20,
     })
     if (options.commit) {
       const info = await git.getCommitInfo(options.commit)

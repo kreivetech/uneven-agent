@@ -27,13 +27,18 @@ Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero
 - **Formatação Compacta**: Substituído o envio de JSON por uma string compacta no formato `col=val|col=val`, reduzindo drasticamente o overhead de metadados no prompt.
 - **Instrução de Comportamento**: Atualizado o prompt de sistema (`ai-prompts.ts`) para que a IA interprete a amostra como um guia de comportamento das colunas, mantendo a precisão analítica com menos contexto.
 
-**4. Qualidade e Testes**
+**4. Contexto de Vizinhança (Neighborhood Review)**
+- **Ampliador de Visão (Git -U20)**: Atualizado o `GitManager.getDiff` para suportar linhas de contexto configuráveis. O comando `review` agora utiliza **20 linhas de contexto** por padrão, permitindo que a IA veja o código ao redor das alterações.
+- **Expansão de Buffer**: Aumentado o limite `MAX_DIFF_CHARS` de 12k para **32k** no comando de review para comportar o volume extra de dados sem perda de precisão.
+- **Inteligência de Escopo**: Com o contexto ampliado, a IA agora consegue identificar impactos em variáveis locais e fluxos de controle que antes estavam ocultos fora do diff padrão de 3 linhas.
+
+**5. Qualidade e Testes**
 - **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts`.
 - **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso.
 
 ### Pendente para a Próxima Sessão
-- Pilar 4: Contexto de Vizinhança (Unified Context) para o `review`.
 - Pilar 5: Protocolos Blindados (Embedding Law MDs in Rust).
+- Pilar 6: UI Reativa de Streaming (Smooth Token Rendering).
 
 ---
 

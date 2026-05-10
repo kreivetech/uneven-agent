@@ -193,16 +193,19 @@ export class GitManager {
     from?: string
     commit?: string
     staged?: boolean
+    context?: number
   } = {}): Promise<string> {
+    const contextFlag = options.context ? [`-U${options.context}`] : []
     let args: string[]
+    
     if (options.commit) {
-      args = ['show', '--format=', options.commit]
+      args = ['show', '--format=', ...contextFlag, options.commit]
     } else if (options.staged) {
-      args = ['diff', '--staged']
+      args = ['diff', '--staged', ...contextFlag]
     } else if (options.from) {
-      args = ['diff', `${options.from}..HEAD`]
+      args = ['diff', ...contextFlag, `${options.from}..HEAD`]
     } else {
-      args = ['diff', 'HEAD']
+      args = ['diff', ...contextFlag, 'HEAD']
     }
     const { stdout } = await this.git(...args)
     return stdout
