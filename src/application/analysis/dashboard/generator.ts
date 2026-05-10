@@ -68,9 +68,6 @@ export class DashboardGenerator {
     const MAX_TAB_HEIGHT = 550
     const dynamicTabs: { id: string, name: string, components: DashboardComponent[], isSummary?: boolean }[] = []
     
-    // Always start with Summary tab (Landing Page)
-    dynamicTabs.push({ id: 'summary-view', name: 'Executive Summary', components: [], isSummary: true })
-
     let currentTabId = 1
     let currentTabComponents: DashboardComponent[] = []
     let currentTabHeight = 0
@@ -151,7 +148,7 @@ export class DashboardGenerator {
 <body class="${theme !== 'dark' ? theme + '-mode' : ''} bg-[var(--bg-main)] text-[var(--text-main)] min-h-screen h-screen font-['Inter'] selection:bg-blue-500/30 overflow-hidden flex flex-col">
   
   <div class="fixed left-0 top-0 h-full w-16 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-6 z-50 hidden lg:flex no-print">
-    <div onclick="switchTab('summary-view')" class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20 mb-8 cursor-pointer hover:scale-105 transition-transform">U</div>
+    <div onclick="switchTab('view-1')" class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20 mb-8 cursor-pointer hover:scale-105 transition-transform">U</div>
     <nav class="flex flex-col space-y-4">
       ${dynamicTabs.map((tab, idx) => `
         <a href="javascript:void(0)" onclick="switchTab('${tab.id}')" data-target="${tab.id}" title="${tab.name}" class="p-2.5 rounded-xl transition-all ${idx === 0 ? 'text-blue-500 bg-blue-500/10' : 'text-slate-500'}">
@@ -166,35 +163,6 @@ export class DashboardGenerator {
     
     <main class="max-w-[1600px] w-full mx-auto px-6 lg:px-12 flex-1 overflow-y-auto custom-scrollbar pb-6">
       
-      <!-- Summary Tab -->
-      <section id="summary-view" data-tab class="max-w-4xl mx-auto space-y-8 py-8">
-        <div class="space-y-2">
-          <span class="px-3 py-1 bg-blue-500/10 text-blue-400 text-[10px] font-bold uppercase tracking-widest rounded-full border border-blue-500/20">Executive Insights</span>
-          <h1 class="text-4xl font-black text-[var(--text-main)] tracking-tight">${title}</h1>
-          <p class="text-[var(--text-muted)] font-medium">Documento de Auditoria e Inteligência de Negócio</p>
-        </div>
-        
-        <div class="bg-[var(--card-bg)] border border-[var(--border)] p-8 rounded-3xl backdrop-blur-xl shadow-2xl">
-          <div class="whitespace-pre-wrap leading-relaxed text-[var(--text-main)] text-lg font-['Inter']">
-            ${result.metadata?.executiveReport || 'No executive analysis found.'}
-          </div>
-        </div>
-        
-        <div class="grid grid-cols-3 gap-6">
-          <div class="p-6 bg-blue-600/5 border border-blue-500/10 rounded-2xl">
-            <p class="text-blue-400 text-[10px] font-bold uppercase mb-1">Confidencialidade</p>
-            <p class="text-[var(--text-main)] font-bold text-sm">Uso Interno Apenas</p>
-          </div>
-          <div class="p-6 bg-[var(--card-bg)] border border-[var(--border)] rounded-2xl">
-            <p class="text-[var(--text-muted)] text-[10px] font-bold uppercase mb-1">Status</p>
-            <p class="text-[var(--text-main)] font-bold text-sm">Auditado por Uneven AI</p>
-          </div>
-          <div class="p-6 bg-[var(--card-bg)] border border-[var(--border)] rounded-2xl">
-            <p class="text-[var(--text-muted)] text-[10px] font-bold uppercase mb-1">Referência</p>
-            <p class="text-[var(--text-main)] font-bold text-sm">${date.split(' ')[0]}</p>
-          </div>
-        </div>
-      </section>
 
       ${dynamicTabs.filter(t => !t.isSummary).map(tab => `
         <section id="${tab.id}" data-tab class="hidden grid grid-cols-12 gap-4">
@@ -211,7 +179,7 @@ export class DashboardGenerator {
   </div>
 
   <script>
-    window.EXECUTIVE_REPORT = ${JSON.stringify(result.metadata?.executiveReport || 'No report available.')};
+    window.EXECUTIVE_REPORT = "No report available.";
     ${DASHBOARD_SCRIPTS}
   </script>
 </body>

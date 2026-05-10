@@ -14,9 +14,6 @@ export function renderPremiumHeader(title: string, date: string): string {
         </p>
       </div>
       <div class="flex items-center space-x-3 no-print">
-        <button onclick="downloadExecutiveReport()" class="px-5 py-2 bg-blue-600 text-white rounded-xl font-black text-xs hover:bg-blue-500 transition-all shadow-xl shadow-blue-500/20 flex items-center">
-          <i data-lucide="download" class="w-3.5 h-3.5 mr-2"></i> Download Report
-        </button>
       </div>
     </div>
   </header>`

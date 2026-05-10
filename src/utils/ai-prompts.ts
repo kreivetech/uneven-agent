@@ -69,8 +69,7 @@ Additional rules:
 - If the request is ambiguous, make reasonable assumptions and note them.
 - If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE} followed by a one-sentence explanation of why it cannot be generated (if the response includes ${AI_MARKERS.CANNOT_GENERATE}, the system will parse it as a failure state).
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
-- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a concise summary of the analysis (max 500 characters) in the user's language after "REPORT:".
-- The REPORT should be direct, professional, and focus on the key insights discovered.
+- Return the SQL first, then visualization suggestions after "VISUAL:", and finally one sentence of explanation after "EXPLANATION:".
 - MUST BE CONCISE.
 
 Format for VISUAL:

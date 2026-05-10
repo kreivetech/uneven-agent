@@ -17,12 +17,18 @@ Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero
 - **Tipagem de Configuração**: Adicionada a chave `allowedTables` ao `DbConfig` e depreciada a chave `tables` (mantida como fallback para retrocompatibilidade).
 - **Refatoração de Conexão**: Corrigidos escopos de acesso a variáveis de classe e imports de utilitários de UI (`chalk`, `ora`) no `analyzer.ts`.
 
-**2. Qualidade e Testes**
-- **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts` para garantir que o bloqueio de segurança funcione em todos os cenários (vazio, ausente, preenchido e legado).
+**2. Eliminação do Relatório Executivo (UI Clean-up)**
+- **Interface Simplificada**: Removida a aba `summary-view` do Dashboard BI. Agora o sistema abre diretamente na visão analítica de dados.
+- **Remoção de PDF**: Deletado o botão de download de relatório do cabeçalho, focando em uma ferramenta técnica de análise em tempo real.
+- **Otimização de Prompt**: Removida a instrução `REPORT:` do `ai-prompts.ts`. A IA agora economiza tokens de saída ao não gerar resumos de 500 caracteres que eram redundantes ao dashboard.
+
+**3. Qualidade e Testes**
+- **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts`.
+- **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso para garantir que a remoção de abas não quebrou o renderizador HTML.
 
 ### Pendente para a Próxima Sessão
-- Executar o Pilar 2: Remoção do Relatório Executivo e limpeza do Dashboard BI.
-- Implementar o Pilar 3: Compactação de samples para formato CSV/Pipe.
+- Executar o Pilar 3: Compactação de samples para formato de linha única.
+- Pilar 4: Contexto de Vizinhança (Unified Context) para o `review`.
 
 ---
 
