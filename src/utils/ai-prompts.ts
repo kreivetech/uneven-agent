@@ -7,17 +7,20 @@
  * Standard tokens used to identify specific AI responses
  */
 export const AI_MARKERS = {
-  /** Returned when the AI cannot satisfy the request with the given schema */
   CANNOT_GENERATE: 'CANNOT_GENERATE',
-  /** Returned when the user request violates security policies */
   SECURITY_BLOCKED: 'SECURITY_BLOCKED',
-  /** Used to split SQL from visual suggestions */
+  // Tags for strict parsing
+  TAG_SQL: /<sql>([\s\S]*?)<\/sql>/i,
+  TAG_VISUALS: /<visuals>([\s\S]*?)<\/visuals>/i,
+  TAG_EXPLANATION: /<explanation>([\s\S]*?)<\/explanation>/i,
+  TAG_REPORT: /<report>([\s\S]*?)<\/report>/i,
+  TAG_SUGGESTIONS: /<suggestions>([\s\S]*?)<\/suggestions>/i,
+  TAG_REVIEW: /<review>([\s\S]*?)<\/review>/i,
+  TAG_VERDICT: /<verdict>([\s\S]*?)<\/verdict>/i,
+  // Legacy split markers (for fallback)
   VISUAL_SPLIT: /VISUAL:/i,
-  /** Used to split SQL/Visuals from the human-readable explanation */
   EXPLANATION_SPLIT: /EXPLANATION:/i,
-  /** Used to split everything from the detailed executive report */
   REPORT_SPLIT: /REPORT:/i,
-  /** Matches SQL code fences for cleaning up LLM output */
   SQL_FENCE: /```sql\n?|```/gi
 };
 
@@ -27,12 +30,19 @@ export const AI_MARKERS = {
  * Prompt for suggesting business analyses based on the database schema.
  */
 export const buildAnalysisPrompt = (schemaText: string): string => `
-You are a data analyst. Based on the following database schema, suggest exactly 5 concise analysis questions a business user would find valuable. Each on its own line, starting with "•".
+You are a data analyst. Based on the following database schema, suggest exactly 5 concise analysis questions a business user would find valuable.
 
 Schema:
 ${schemaText}
 
-Suggestions:`.trim();
+STRICT OUTPUT FORMAT:
+Respond ONLY with the suggestions wrapped in the following tag. Each suggestion on its own line, starting with "•". No conversational filler.
+
+<suggestions>
+• Suggestion 1
+• Suggestion 2
+...
+</suggestions>`.trim();
 
 /**
  * Prompt for generating safe SQL queries from natural language requests.
@@ -58,32 +68,34 @@ ${promptRules}
 Additional rules:
 - ONLY generate SELECT statements. Never INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE or any DDL/DML.
 - Use ONLY the tables and columns listed in the schema above. Use EXACT case-sensitive names if provided.
-- IDENTIFIER RULES:
-    1. ALWAYS use the full table name or a clear, unique alias (e.g., 'p' for 'products').
-    2. If you use an alias, it MUST be defined in the FROM or JOIN clause.
-    3. NEVER reference a column without its table/alias if there are multiple tables in the query.
-    4. NEVER hallucinate columns or tables.
-- GLOBAL LANGUAGE SUPPORT:
-    - The user request may be in any language (Portuguese, Spanish, French, etc.). 
-    - You MUST map user terms (e.g., "vendas", "ventas", "sales") to the correct English schema identifiers (e.g., "orders", "transactions").
-    - The schema is your ground truth regardless of the user's language.
 - If the request is ambiguous, make reasonable assumptions and note them.
-- If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE} followed by a one-sentence explanation of why it cannot be generated (if the response includes ${AI_MARKERS.CANNOT_GENERATE}, the system will parse it as a failure state).
+- If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE} followed by a one-sentence explanation.
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
-- Return the SQL first, then visualization suggestions after "VISUAL:", and finally one sentence of explanation after "EXPLANATION:".
-- MUST BE CONCISE.
 
-Format for VISUAL:
-VISUAL: title=<Report Title> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
-- ALWAYS use the exact column names from your SQL query in "metricCol", "labelCol", and "valueCols".
-- The AI is the "Lead Architect" of the dashboard.
-- COLOR RULE: Translate user style requests into a list of hex codes. The order MUST be: [primary, accent, background, text]. If the user doesn't specify background/text, provide only [primary, accent]. These colors define the GLOBAL theme via CSS variables.
-- CHART RULE: Prioritize user-requested components (e.g. "2 cards, 1 bars").
+STRICT OUTPUT FORMAT:
+You MUST wrap each part of your response in the following tags. Do NOT write any conversational text outside these tags.
+
+<sql>
+Your valid SQL query here.
+</sql>
+
+<visuals>
+title=<Report Title> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
+</visuals>
+
+<explanation>
+A very brief technical explanation (one sentence).
+</explanation>
+
+<report>
+A high-level executive report of what this query will uncover.
+</report>
+
+- VISUALS RULE: ALWAYS use the exact column names from your SQL query in "metricCol", "labelCol", and "valueCols".
+- COLOR RULE: Translate user style requests into hex codes: [primary, accent, background, text].
 - Standard Executive Window: 12 columns width. Use "colSpan" (1-12) to balance the grid.
 - Bento Grid aesthetic: Mix small cards (colSpan 3, height 120), charts (colSpan 6-9, height 300), and tables (type: "table", colSpan 12).
-- NEVER leave a single chart as colSpan 12 unless it is very complex.
-
-SQL:`.trim();
+`.trim();
 
 /**
  * Prompt for extracting visual configuration from a post-query style request.
@@ -98,8 +110,12 @@ User request: "${userStylePrompt}"
 
 Available Data Columns from the executed query: ${columns.join(', ')}
 
-Format your response EXACTLY like this (and nothing else):
-VISUAL: title=<Report Title> | theme=<dark|light> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
+STRICT OUTPUT FORMAT:
+Wrap your configuration in the following tag. Do NOT write any conversational text.
+
+<visuals>
+title=<Report Title> | theme=<dark|light> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
+</visuals>
 
 - ALWAYS use the exact column names from the Available Data Columns list in "metricCol", "labelCol", and "valueCols".
 - COLOR RULE: Translate user style requests into a list of hex codes. The order MUST be: [primary, accent, background, text]. If the user doesn't specify background/text, provide only [primary, accent]. These colors define the GLOBAL theme via CSS variables.

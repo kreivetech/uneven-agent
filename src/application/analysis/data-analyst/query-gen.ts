@@ -24,7 +24,11 @@ export async function suggestAnalyses(schema: TableSchema[], config?: any, logge
   try {
     const prompt = buildAnalysisPrompt(schemaText)
     const { content } = await unifiedInfer(prompt, 200, config, logger)
-    return content
+    
+    // Extract using new tag system
+    const suggestionsRaw = extractPart(content, AI_MARKERS.TAG_SUGGESTIONS, /•/i) || content;
+    
+    return suggestionsRaw
       .split('\n')
       .map(l => l.replace(/^[•\-\d.]+\s*/, '').trim())
       .filter(l => l.length > 10)
@@ -32,6 +36,35 @@ export async function suggestAnalyses(schema: TableSchema[], config?: any, logge
   } catch {
     return []
   }
+}
+
+/**
+ * Helper to extract content between tags or fallback to legacy markers.
+ */
+function extractPart(text: string, tagRegex: RegExp, fallbackRegex: RegExp): string | null {
+  const tagMatch = text.match(tagRegex);
+  if (tagMatch && tagMatch[1]) return tagMatch[1].trim();
+
+  const parts = text.split(fallbackRegex);
+  if (parts.length > 1) {
+    // For legacy, we take the part after the marker but before any other known marker/tag
+    return parts[1].split(/VISUAL:|EXPLANATION:|REPORT:|<visuals>|<explanation>|<report>/i)[0].trim();
+  }
+  return null;
+}
+
+/**
+ * Cleans SQL from markdown fences and leading "sql" strings.
+ */
+function cleanSQL(sql: string): string {
+  let cleaned = sql.replace(/```sql\n?|```/gi, '').trim();
+  if (cleaned.toLowerCase().startsWith('sql')) {
+    cleaned = cleaned.substring(3).trim();
+  }
+  // Find the first real SQL keyword to discard any leading noise
+  const startIndex = cleaned.search(/\b(SELECT|WITH|PRAGMA)\b/i);
+  if (startIndex !== -1) return cleaned.slice(startIndex).trim();
+  return cleaned;
 }
 
 /**
@@ -45,90 +78,64 @@ export async function generateSQL(
   config?: any,
   logger?: Logger
 ): Promise<GeneratedQuery> {
-  if (schema.length === 0) {
-    return createEmptyResponse('Schema not loaded')
-  }
-
-  const schemaText = formatSchemaForAI(schema)
+  if (schema.length === 0) return createEmptyResponse('Schema not loaded');
+  const schemaText = formatSchemaForAI(schema);
   
   try {
-    const prompt = buildSQLGenPrompt(dbType, schemaText, userRequest, promptRules)
-    
+    const prompt = buildSQLGenPrompt(dbType, schemaText, userRequest, promptRules);
+    const maxTokens = config?.brain?.maxTokens || 1024;
+    const { content } = await unifiedInfer(prompt, maxTokens, config, logger);
+    const text = content.trim();
 
-    const maxTokens = config?.brain?.maxTokens || 1024
-    const { content } = await unifiedInfer(prompt, maxTokens, config, logger)
-    const text = content.trim()
-
-    // 1. Handle special status markers
+    // 1. Handle failure markers
     if (text.includes(AI_MARKERS.CANNOT_GENERATE)) {
-      const reason = text.replace(AI_MARKERS.CANNOT_GENERATE, '').trim() || 'LLM could not generate a query for this request and schema'
-      return createEmptyResponse(reason)
+      const reason = text.split(AI_MARKERS.CANNOT_GENERATE)[1]?.split('<')[0].trim() || 'Could not generate query';
+      return createEmptyResponse(reason);
     }
-
     if (text.includes(AI_MARKERS.SECURITY_BLOCKED)) {
-      return createEmptyResponse('Request blocked by security policy — it would require access to sensitive data')
+      return createEmptyResponse('Request blocked by security policy');
     }
 
-    // 2. Parse SQL, Visuals, Explanation, and Report
-    const [mainPart, ...reportParts] = text.split(AI_MARKERS.REPORT_SPLIT)
-    const executiveReport = reportParts.join(' ').trim()
+    // 2. Robust Extraction
+    let sqlRaw = extractPart(text, AI_MARKERS.TAG_SQL, AI_MARKERS.SQL_FENCE);
+    // Absolute fallback: if no tags/fences, just take everything before the first visual/explanation marker
+    if (!sqlRaw) {
+      sqlRaw = text.split(/VISUAL:|EXPLANATION:|REPORT:|<visuals>|<explanation>|<report>/i)[0].trim();
+    }
+    const sql = cleanSQL(sqlRaw || '');
 
-    const [sqlAndVisuals, ...expParts] = mainPart.split(AI_MARKERS.EXPLANATION_SPLIT)
-    const explanation = expParts.join(' ').trim() || 'Query generated from schema context'
+    const visualsRaw = extractPart(text, AI_MARKERS.TAG_VISUALS, AI_MARKERS.VISUAL_SPLIT);
+    const explanation = extractPart(text, AI_MARKERS.TAG_EXPLANATION, AI_MARKERS.EXPLANATION_SPLIT) || 'Query generated from schema';
+    const executiveReport = extractPart(text, AI_MARKERS.TAG_REPORT, AI_MARKERS.REPORT_SPLIT) || '';
 
-    const [sqlPart, ...visualParts] = sqlAndVisuals.split(AI_MARKERS.VISUAL_SPLIT)
-    
-    // Aggressively clean SQL part: remove fences and find the first real keyword
-    let sql = sqlPart.replace(AI_MARKERS.SQL_FENCE, '').trim()
-    const startIndex = sql.search(/\b(SELECT|WITH|PRAGMA)\b/i)
-    if (startIndex !== -1) sql = sql.slice(startIndex).trim()
+    // 3. Parse Visual Suggestions
+    let visualSuggestions: any = undefined;
+    if (visualsRaw) {
+      const titleMatch = visualsRaw.match(/title=<(.*?)>/i) || visualsRaw.match(/title=(.*?)(?=\s*\||$)/i);
+      const layoutMatch = visualsRaw.match(/layout=(\[[\s\S]*?\])/i) || visualsRaw.match(/layout=<(.*?)>/i);
+      const colorsMatch = visualsRaw.match(/colors=<(.*?)>/i) || visualsRaw.match(/colors=(.*?)(?=\s*\||$)/i);
 
-    // Parse Visual Suggestions
-    let visualSuggestions: any = undefined
-    const visualText = visualParts.join(' ').trim()
-    if (visualText) {
-      const titleMatch = visualText.match(/title=<(.*?)>/i) || visualText.match(/title=(.*?)(?=\s*\||$)/i)
-      const layoutMatch = visualText.match(/layout=(\[[\s\S]*?\])/i) || visualText.match(/layout=<(.*?)>/i)
-      const colorsMatch = visualText.match(/colors=<(.*?)>/i) || visualText.match(/colors=(.*?)(?=\s*\||$)/i)
+      const colors = colorsMatch?.[1] ? colorsMatch[1].split(',').map(c => c.trim()) : undefined;
+      const layoutStr = layoutMatch?.[1] || '';
+      const layout: any[] = [];
 
-      const colors = colorsMatch?.[1] ? colorsMatch[1].split(',').map(c => c.trim()) : undefined
-      const layoutStr = layoutMatch?.[1] || ''
-      const layout: any[] = []
-
-      if (layoutStr) {
-        if (layoutStr.trim().startsWith('[')) {
-          try {
-            const parsed = JSON.parse(layoutStr)
-            if (Array.isArray(parsed)) layout.push(...parsed)
-          } catch (e) { /* ignore parse error, fallback to legacy if possible */ }
-        }
-
-        if (layout.length === 0) {
-          const parts = layoutStr.split(',').map(p => p.trim())
-          for (const p of parts) {
-            if (p.startsWith('kpi:')) {
-              layout.push({ type: 'card', config: { metricCol: p.split(':')[1], colors, colSpan: 3 } })
-            } else if (p.startsWith('chart:')) {
-              const [_, type, label, value, size] = p.split(':')
-              layout.push({ type: 'chart', config: { chartType: type, labelCol: label, valueCols: [value], colors, title: humanize(value), colSpan: size ? parseInt(size) : 6 } })
-            } else if (p.startsWith('table')) {
-              const size = p.split(':')[1]
-              layout.push({ type: 'table', config: { title: 'Detailed Explorer', colSpan: size ? parseInt(size) : 12 } })
-            }
-          }
-        }
+      if (layoutStr && layoutStr.trim().startsWith('[')) {
+        try {
+          const parsed = JSON.parse(layoutStr);
+          if (Array.isArray(parsed)) layout.push(...parsed);
+        } catch (e) {}
       }
 
       visualSuggestions = {
         title: titleMatch?.[1] || 'Strategic Analysis',
         layout: layout.length > 0 ? layout : undefined,
         colors
-      }
+      };
     }
 
-    return { sql, explanation, executiveReport, cannotGenerate: false, visualSuggestions }
+    return { sql, explanation, executiveReport, cannotGenerate: false, visualSuggestions };
   } catch (err: any) {
-    return createEmptyResponse(err.message || String(err))
+    return createEmptyResponse(err.message || String(err));
   }
 }
 
@@ -147,11 +154,9 @@ export async function extractThemeConfig(
     const { content } = await unifiedInfer(prompt, maxTokens, config, logger)
     
     const text = content.trim()
-    const visualParts = text.split(AI_MARKERS.VISUAL_SPLIT).slice(1)
-    if (visualParts.length === 0 && text.includes('colors=')) {
-      visualParts.push(text)
-    }
-    const visualText = visualParts.join(' ').trim()
+    
+    // Robust extraction for theme config using visuals tag
+    const visualText = extractPart(text, AI_MARKERS.TAG_VISUALS, AI_MARKERS.VISUAL_SPLIT) || text;
     
     if (visualText) {
       const titleMatch = visualText.match(/title=<(.*?)>/i) || visualText.match(/title=(.*?)(?=\s*\||$)/i)
