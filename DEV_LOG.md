@@ -37,7 +37,12 @@ Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero
 - **Agent Interoperability**: Implementada a auto-detecção de arquivos de configuração de outros agentes (`.cursorrules`, `.windsurfrules`, etc.). A Uneven AI agora injeta automaticamente suas diretrizes nesses arquivos para garantir uma colaboração sem conflitos.
 - **Ponto de Verdade**: O sistema agora gera automaticamente o arquivo `.uneven/ai-agent-guide.md` durante o setup, servindo como manual de integração para qualquer IA externa.
 
-**6. Qualidade e Testes**
+**6. UI Reativa & Streaming (Smooth Rendering)**
+- **Motor StreamRenderer**: Criado um sistema de renderização fluida que elimina o "stuttering" (engasgos) das respostas da IA. O motor utiliza buffering de caracteres e delays dinâmicos para simular uma digitação constante e agradável.
+- **Interatividade Fluida**: Integrado o novo renderer nos comandos `ask`, `chat` e `review`. A experiência de leitura no terminal agora é contínua, mesmo durante rajadas de tokens provenientes do Core.
+- **Aceleração Dinâmica**: O renderer detecta quando o buffer está ficando cheio (bursts) e acelera automaticamente a velocidade de "digitação" para manter a resposta em tempo real.
+
+**7. Qualidade e Testes**
 - **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts`.
 - **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso.
 

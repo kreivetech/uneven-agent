@@ -97,15 +97,15 @@ export async function chatCommand(
       let streamingStarted = false
       let answer = ''
 
+      const { StreamRenderer } = await import('../utils/stream-renderer.js')
+      const renderer = new StreamRenderer({ color: t.crystal })
+
       try {
         answer = await uneven.ask(question, (token) => {
           streamingStarted = true
-          const parts = token.split('\n')
-          for (let i = 0; i < parts.length; i++) {
-            if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
-            process.stdout.write(t.crystal(parts[i]))
-          }
+          renderer.push(token)
         }, history)
+        await renderer.flush()
       } catch (error) {
         process.stdout.write('\n')
         console.log(t.dim('  └─ Error'))

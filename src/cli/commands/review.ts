@@ -152,17 +152,18 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
     )
     process.stdout.write(t.dim('  │\n  │  '))
 
+    const { StreamRenderer } = await import('../utils/stream-renderer.js')
+    const renderer = new StreamRenderer({ color: t.crystal })
+
     let reviewText = ''
     reviewText = await uneven.ask(
       buildReviewPrompt(diff, options.context ?? ''),
       (token) => {
-        const parts = token.split('\n')
-        for (let i = 0; i < parts.length; i++) {
-          if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
-          process.stdout.write(t.crystal(parts[i]))
-        }
+        renderer.push(token)
       }
     )
+
+    await renderer.flush()
 
     process.stdout.write('\n')
     console.log(t.dim('  └─ Done'))

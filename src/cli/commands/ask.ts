@@ -42,6 +42,9 @@ export async function askCommand(
       process.exit(0)
     })
 
+    const { StreamRenderer } = await import('../utils/stream-renderer.js')
+    const renderer = new StreamRenderer({ color: t.crystal })
+    
     let streamingStarted = false
     const answer = await uneven.ask(question, (token) => {
       if (spinner.isSpinning) {
@@ -51,12 +54,10 @@ export async function askCommand(
         process.stdout.write(t.dim('  │  '))
         streamingStarted = true
       }
-      const parts = token.split('\n')
-      for (let i = 0; i < parts.length; i++) {
-        if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
-        process.stdout.write(t.crystal(parts[i]))
-      }
+      renderer.push(token)
     })
+
+    await renderer.flush()
 
     if (streamingStarted) {
       process.stdout.write('\n')
