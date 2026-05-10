@@ -47,7 +47,8 @@ You are an expert SQL analyst. Generate a SELECT query for the following request
 
 Database type: ${dbType || 'SQL'}
 
-Schema (sensitive columns have already been removed — do not reference any column not listed here):
+Schema (sensitive columns have already been removed — do not reference any column not listed here). 
+Note: Each table includes a "SAMPLE" string showing a real row behavior (col=val|col=val) to help you understand the data format and content:
 ${schemaText}
 
 User request: "${userRequest}"

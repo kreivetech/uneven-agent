@@ -12,8 +12,19 @@ export async function introspectPostgres(connection: any, tables?: string[]): Pr
     query += ` AND table_name IN (${list})`
   }
   const { rows } = await connection.raw(query)
+  const schema = buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 
-  return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
+  // Collect 1 row sample per table
+  for (const table of schema) {
+    if ((table.rowCount ?? 0) > 0) {
+      try {
+        const { rows: sample } = await connection.raw(`SELECT * FROM "${table.name}" LIMIT 1`)
+        table.samples = sample
+      } catch { /* ignore sample errors */ }
+    }
+  }
+
+  return schema
 }
 
 export async function introspectMySQL(connection: any, tables?: string[]): Promise<TableSchema[]> {
@@ -27,8 +38,19 @@ export async function introspectMySQL(connection: any, tables?: string[]): Promi
   }
 
   const [rows] = await connection.raw(query, [db])
+  const schema = buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 
-  return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
+  // Collect 1 row sample per table
+  for (const table of schema) {
+    if ((table.rowCount ?? 0) > 0) {
+      try {
+        const [sample] = await connection.raw(`SELECT * FROM \`${table.name}\` LIMIT 1`)
+        table.samples = sample
+      } catch { /* ignore sample errors */ }
+    }
+  }
+
+  return schema
 }
 
 export async function introspectSQLite(connection: any, tables?: string[]): Promise<TableSchema[]> {
@@ -56,7 +78,7 @@ export async function introspectSQLite(connection: any, tables?: string[]): Prom
     let sample: any = null
     if (rowCount > 0 && columns.length > 0) {
       const colNames = columns.map(c => `"${c.name.replace(/"/g, '""')}"`).join(', ')
-      const sampleRes = await connection.raw(`SELECT ${colNames} FROM "${name}" LIMIT 2`)
+      const sampleRes = await connection.raw(`SELECT ${colNames} FROM "${name}" LIMIT 1`)
       sample = sampleRes
     }
 
@@ -115,7 +137,12 @@ export async function introspectMongo(connection: any, tables?: string[]): Promi
       ? Array.from(fieldMap.entries()).map(([name, type]) => ({ name, type, nullable: true }))
       : [{ name: '_id', type: 'ObjectId', nullable: false }]
 
-    result.push({ name: col.name, columns, rowCount: count })
+    result.push({ 
+      name: col.name, 
+      columns, 
+      rowCount: count,
+      samples: samples.slice(0, 1) // Only send 1 sample to AI
+    })
   }
 
   return result

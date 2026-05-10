@@ -116,7 +116,7 @@ impl DatabaseAnalyst {
                     .map(|c| format!("\"{}\"", c.name.replace("\"", "\"\"")))
                     .collect();
                 
-                let sql = format!("SELECT {} FROM \"{}\" LIMIT 2", col_names.join(", "), table.replace("\"", "\"\""));
+                let sql = format!("SELECT {} FROM \"{}\" LIMIT 1", col_names.join(", "), table.replace("\"", "\"\""));
                 let raw_samples = self.execute_query(&sql).await?;
                 Some(raw_samples)
             } else {

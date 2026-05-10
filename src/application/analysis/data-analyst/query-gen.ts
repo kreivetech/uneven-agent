@@ -215,12 +215,28 @@ function formatSchemaForAI(schema: TableSchema[]): string {
       ? ` | RELATIONSHIPS: ${t.foreignKeys.map(fk => `${fk.column}->${fk.referencedTable}.${fk.referencedColumn}`).join(', ')}`
       : ''
     const samplesStr = t.samples?.length 
-      ? ` | SAMPLES: ${JSON.stringify(t.samples)}` 
+      ? ` | SAMPLE: ${formatSamplesForAI(t.samples)}` 
       : ''
     return `${t.name}{${cols}}${fksStr}${samplesStr}`
   }).join('\n')
 
   return `CONTEXT (Tables & Relationships & Samples):\n${details}`
+}
+
+/**
+ * Formats a single sample row as a compact string (col=val|col=val)
+ */
+function formatSamplesForAI(samples: any[]): string {
+  if (!samples || samples.length === 0) return ''
+  const first = samples[0]
+  if (typeof first !== 'object' || first === null) return String(first)
+  
+  return Object.entries(first)
+    .map(([k, v]) => {
+      const val = typeof v === 'string' && v.length > 30 ? v.substring(0, 30) + '...' : v
+      return `${k}=${val}`
+    })
+    .join('|')
 }
 
 /**

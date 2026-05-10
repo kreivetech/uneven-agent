@@ -22,13 +22,18 @@ Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero
 - **Remoção de PDF**: Deletado o botão de download de relatório do cabeçalho, focando em uma ferramenta técnica de análise em tempo real.
 - **Otimização de Prompt**: Removida a instrução `REPORT:` do `ai-prompts.ts`. A IA agora economiza tokens de saída ao não gerar resumos de 500 caracteres que eram redundantes ao dashboard.
 
-**3. Qualidade e Testes**
+**3. Minimização de Samples (Token Efficiency)**
+- **Dieta de Dados (1 Linha)**: Reduzida a coleta de exemplos de 2 linhas para apenas **1 linha real** por tabela em todos os adaptadores (Postgres, MySQL, SQLite, Mongo) e no **Core nativo em Rust**.
+- **Formatação Compacta**: Substituído o envio de JSON por uma string compacta no formato `col=val|col=val`, reduzindo drasticamente o overhead de metadados no prompt.
+- **Instrução de Comportamento**: Atualizado o prompt de sistema (`ai-prompts.ts`) para que a IA interprete a amostra como um guia de comportamento das colunas, mantendo a precisão analítica com menos contexto.
+
+**4. Qualidade e Testes**
 - **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts`.
-- **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso para garantir que a remoção de abas não quebrou o renderizador HTML.
+- **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso.
 
 ### Pendente para a Próxima Sessão
-- Executar o Pilar 3: Compactação de samples para formato de linha única.
 - Pilar 4: Contexto de Vizinhança (Unified Context) para o `review`.
+- Pilar 5: Protocolos Blindados (Embedding Law MDs in Rust).
 
 ---
 
