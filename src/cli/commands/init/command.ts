@@ -203,6 +203,13 @@ export async function initCommand(): Promise<void> {
     cmdLine('uneven-ai start',        '— launch the full autonomous agent')
     cmdLine('uneven-ai pentest',      '— run a security analysis')
     blank()
+
+    const { syncAgentProtocols } = await import('../../../infrastructure/utils/agent-sync.js')
+    const synced = await syncAgentProtocols()
+    if (synced.length > 0) {
+      ok(`AI Agent Protocols synced: ${synced.join(', ')}`)
+    }
+    blank()
   } catch (error) {
     handleCommandError(error, 'Initialization failed')
   }

@@ -188,7 +188,7 @@ export class DataSecurityContext {
     return masked
   }
 
-  buildPromptRules(): string {
+  buildPromptRules(blindadosLaws?: string): string {
     const exactCols = this.policy.blockedColumns
     const maskedCols = this.policy.maskedColumns
 
@@ -200,7 +200,12 @@ export class DataSecurityContext {
       '- If the user request requires any of the BLOCKED items, respond with: SECURITY_BLOCKED',
     ].filter(l => l.length > 40) // Filter out empty lists
 
-    return lines.join('\n')
+    let finalPrompt = lines.join('\n')
+    if (blindadosLaws) {
+      finalPrompt += `\n\n### GLOBAL SYSTEM PROTOCOLS (BLINDADOS)\n${blindadosLaws}`
+    }
+
+    return finalPrompt
   }
 
   getPolicy(): Required<SecurityPolicy> { return this.policy }

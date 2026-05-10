@@ -106,6 +106,8 @@ export interface NativeEngine {
   cacheGetFile(path: string): string | null
   supplyChainAudit(projectRoot: string): Promise<NapiSecurityFinding[]>
   generateSbom(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string>
+  getBlindadosLaws(): string
+  getAgentProtocols(): string
 }
 
 export interface NativeRouterInstance {
@@ -181,6 +183,16 @@ export function getNativeEngineInfo(): object {
 export function getDeviceInfo(): string {
   if (!nativeBinding) return 'none'
   return nativeBinding.getDeviceInfo()
+}
+
+export function getBlindadosLaws(): string {
+  if (!nativeBinding) return 'No native binding: blindados protocols unavailable in binary mode.'
+  return nativeBinding.getBlindadosLaws()
+}
+
+export function getAgentProtocols(): string {
+  if (!nativeBinding) return 'No native binding: agent protocols unavailable in binary mode.'
+  return nativeBinding.getAgentProtocols()
 }
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {

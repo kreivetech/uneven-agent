@@ -71,3 +71,13 @@ pub fn get_engine_info() -> EngineInfo {
         platform: std::env::consts::OS.to_string(),
     }
 }
+
+#[napi]
+pub fn get_blindados_laws() -> String {
+    crate::infrastructure::security::laws::get_blindados_laws()
+}
+
+#[napi]
+pub fn get_agent_protocols() -> String {
+    crate::infrastructure::security::laws::get_agent_protocols()
+}

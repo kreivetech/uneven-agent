@@ -331,9 +331,19 @@ export class DataAnalyst {
   }
 
   async generateSQL(userRequest: string): Promise<GeneratedQuery> {
+    const { getBlindadosLaws } = await import('../../../infrastructure/adapters/bridge.js');
+    const blindados = getBlindadosLaws();
+    
     console.log('--- AI ANALYSIS START ---');
     console.log('SCHEMA SENT TO AI:', JSON.stringify(this.schema, null, 2));
-    const result = await generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules(), this.config, this.logger);
+    const result = await generateSQL(
+        userRequest, 
+        this.schema, 
+        this.adapter?.type ?? null, 
+        this.security.buildPromptRules(blindados), 
+        this.config, 
+        this.logger
+    );
     console.log('AI GENERATED SQL:', result.sql);
     console.log('--- AI ANALYSIS END ---');
     return result;

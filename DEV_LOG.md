@@ -32,13 +32,18 @@ Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero
 - **Expansão de Buffer**: Aumentado o limite `MAX_DIFF_CHARS` de 12k para **32k** no comando de review para comportar o volume extra de dados sem perda de precisão.
 - **Inteligência de Escopo**: Com o contexto ampliado, a IA agora consegue identificar impactos em variáveis locais e fluxos de controle que antes estavam ocultos fora do diff padrão de 3 linhas.
 
-**5. Qualidade e Testes**
+**5. Protocolos Blindados & Auto-Sync de Agentes**
+- **Core Imutável (Rust)**: As "Leis" de segurança e diretrizes de agentes foram embutidas diretamente no binário Rust via `include_str!`. Isso protege os protocolos contra modificações acidentais e reduz o ruído na raiz do projeto.
+- **Agent Interoperability**: Implementada a auto-detecção de arquivos de configuração de outros agentes (`.cursorrules`, `.windsurfrules`, etc.). A Uneven AI agora injeta automaticamente suas diretrizes nesses arquivos para garantir uma colaboração sem conflitos.
+- **Ponto de Verdade**: O sistema agora gera automaticamente o arquivo `.uneven/ai-agent-guide.md` durante o setup, servindo como manual de integração para qualquer IA externa.
+
+**6. Qualidade e Testes**
 - **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts`.
 - **Integridade de UI**: Testes de interação do Shell e CLI validados com sucesso.
 
 ### Pendente para a Próxima Sessão
-- Pilar 5: Protocolos Blindados (Embedding Law MDs in Rust).
 - Pilar 6: UI Reativa de Streaming (Smooth Token Rendering).
+- Pilar 7: Monitor de Saúde de Memória (Rust Resource Watcher).
 
 ---
 
