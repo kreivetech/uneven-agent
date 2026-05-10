@@ -20,6 +20,7 @@ export interface ClaudeResponse {
 export interface GeminiCandidate {
   content: { parts: Array<{ text: string }> }
   finishReason?: string
+  safetyRatings?: Array<{ category: string; probability: string }>
 }
 
 export interface GeminiResponse {

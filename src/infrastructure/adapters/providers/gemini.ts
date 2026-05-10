@@ -30,7 +30,7 @@ export async function inferGemini(
 
   const res = await fetch(endpoint, {
     method: 'POST',
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(120_000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
@@ -48,6 +48,10 @@ export async function inferGemini(
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let fullContent = '', buffer = ''
+    let bracketCount = 0
+    let startIdx = -1
+    let inString = false
+    let escaped = false
 
     // Gemini streamGenerateContent returns a JSON array; each element arrives as a
     // separate line prefixed with '[' or ','. Parse each line individually.
@@ -57,12 +61,14 @@ export async function inferGemini(
         if (done) break
         buffer += decoder.decode(value, { stream: true })
 
-        let bracketCount = 0
-        let startIdx = -1
-        let inString = false
-        let escaped = false
-
+        let safetyBreaker = 0
         for (let i = 0; i < buffer.length; i++) {
+          if (safetyBreaker++ > 50000) {
+            logger.warn('Gemini: safety breaker triggered, clearing buffer')
+            buffer = ''
+            break
+          }
+
           const char = buffer[i]
 
           if (escaped) {
@@ -96,27 +102,35 @@ export async function inferGemini(
                   if (token) { 
                     fullContent += token
                     onToken(token) 
-                  } else if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
-                    logger.warn(`Gemini: stream stopped prematurely (reason=${candidate.finishReason})`)
                   }
                 } catch (e) {
-                  // If parse fails, it might be an incomplete object despite bracket count
-                  // (e.g. nested structures we didn't account for perfectly)
-                  // but usually this means we should keep accumulating.
+                  // Wait for more data if JSON is incomplete
+                  continue
                 }
                 buffer = buffer.substring(i + 1)
                 i = -1
                 startIdx = -1
+                safetyBreaker = 0
               }
             }
           }
         }
       }
-    } finally { reader.cancel() }
+    } catch (err) {
+      console.error(`[Gemini Stream Error] ${err}`)
+      logger.error(`Gemini Stream Error: ${err}`)
+    } finally {
+      reader.cancel()
+    }
     return { content: fullContent, tokensUsed: 0, model, provider: 'gemini' }
   }
 
   const data = await res.json() as GeminiResponse
+  const candidate = data.candidates?.[0]
+  if (candidate?.finishReason === 'MAX_TOKENS') {
+    throw new Error(humanizeError('gemini', 499, ''))
+  }
+  
   const content = data.candidates.flatMap(c => c.content?.parts ?? []).map(p => p.text ?? '').join('')
   const tokensUsed = data.usageMetadata?.totalTokenCount ?? 0
   return { content, tokensUsed, model, provider: 'gemini' }

@@ -41,6 +41,8 @@ export function humanizeError(provider: string, status: number, rawBody: string)
         return `[UE-06000008] The request was blocked by ${p}'s safety filters.`
       }
       return `[UE-06000008] ${p} HTTP ${status}: ${technical}`
+    case 499: // Custom code for truncation
+      return `[UE-06000009] The analysis was truncated because it reached the token limit. Please increase \`maxTokens\` in your \`uneven.config.ts\`.`
     default: return `[UE-06000001] ${p} HTTP ${status}: ${technical}`
   }
 }

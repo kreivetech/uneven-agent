@@ -211,13 +211,16 @@ function formatSchemaForAI(schema: TableSchema[]): string {
   const tables = schema.slice(0, GENERATE_TABLE_LIMIT)
   const details = tables.map(t => {
     const cols = t.columns.map(c => `${c.name}`).join(',')
+    const fksStr = t.foreignKeys?.length 
+      ? ` | RELATIONSHIPS: ${t.foreignKeys.map(fk => `${fk.column}->${fk.referencedTable}.${fk.referencedColumn}`).join(', ')}`
+      : ''
     const samplesStr = t.samples?.length 
       ? ` | SAMPLES: ${JSON.stringify(t.samples)}` 
       : ''
-    return `${t.name}{${cols}}${samplesStr}`
+    return `${t.name}{${cols}}${fksStr}${samplesStr}`
   }).join('\n')
 
-  return `CONTEXT (Tables & Samples):\n${details}`
+  return `CONTEXT (Tables & Relationships & Samples):\n${details}`
 }
 
 /**

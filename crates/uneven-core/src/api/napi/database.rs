@@ -44,10 +44,10 @@ pub async fn db_list_tables() -> Result<Vec<String>> {
 }
 
 #[napi]
-pub async fn db_introspect() -> Result<Vec<super::types::NapiTableSchema>> {
+pub async fn db_introspect(tables: Option<Vec<String>>) -> Result<Vec<super::types::NapiTableSchema>> {
     let analyst = get_analyst().await?;
     let analyst = analyst.read().await;
-    let schema = analyst.introspect().await
+    let schema = analyst.introspect(tables).await
         .map_err(|e| to_napi_error(e, "[UE-03000007]"))?;
     
     Ok(schema.into_iter().map(|s| {
@@ -62,6 +62,13 @@ pub async fn db_introspect() -> Result<Vec<super::types::NapiTableSchema>> {
             }).collect(),
             row_count: s.row_count,
             samples_json: s.samples.map(|v| serde_json::to_string(&v).unwrap_or_default()),
+            foreign_keys: s.foreign_keys.map(|fks| fks.into_iter().map(|fk| {
+                super::types::NapiForeignKey {
+                    column: fk.column,
+                    referenced_table: fk.referenced_table,
+                    referenced_column: fk.referenced_column,
+                }
+            }).collect()),
         }
     }).collect())
 }

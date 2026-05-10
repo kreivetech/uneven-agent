@@ -39,11 +39,11 @@ class KnexAdapter implements DbAdapter {
 
   async connect(url: string): Promise<void> {
     const knex = (await import('knex')).default
-    const config = this.type === 'sqlite' 
+        const config = this.type === 'sqlite' 
       ? { 
           client: this.client, 
           connection: { 
-            filename: url.replace(/^sqlite:\/\//, '').replace(/^\/+/, '') 
+            filename: url.replace(/^sqlite:(\/\/)?/, '') 
           }, 
           useNullAsDefault: true 
         }
@@ -57,11 +57,11 @@ class KnexAdapter implements DbAdapter {
     await this.connection?.destroy()
   }
 
-  async introspect(): Promise<TableSchema[]> {
+  async introspect(tables?: string[]): Promise<TableSchema[]> {
     switch (this.type) {
-      case 'postgresql': return introspectPostgres(this.connection)
-      case 'mysql':      return introspectMySQL(this.connection)
-      case 'sqlite':     return introspectSQLite(this.connection)
+      case 'postgresql': return introspectPostgres(this.connection, tables)
+      case 'mysql':      return introspectMySQL(this.connection, tables)
+      case 'sqlite':     return introspectSQLite(this.connection, tables)
       default: return []
     }
   }
@@ -108,8 +108,8 @@ class MongoAdapter implements DbAdapter {
     await this.connection?.close()
   }
 
-  async introspect(): Promise<TableSchema[]> {
-    return introspectMongo(this.connection)
+  async introspect(tables?: string[]): Promise<TableSchema[]> {
+    return introspectMongo(this.connection, tables)
   }
 
   async discoverTables(): Promise<string[]> {
@@ -157,13 +157,18 @@ class NativeDbAdapter implements DbAdapter {
     // Rust handles connection pooling/closing internally or on drop
   }
 
-  async introspect(): Promise<TableSchema[]> {
-    const raw = await dbIntrospect()
+  async introspect(tables?: string[]): Promise<TableSchema[]> {
+    const raw = await dbIntrospect(tables)
     return raw.map(s => ({
       name: s.name,
       columns: s.columns,
       rowCount: s.rowCount,
-      samples: s.samplesJson ? JSON.parse(s.samplesJson) : undefined
+      samples: s.samplesJson ? JSON.parse(s.samplesJson) : undefined,
+      foreignKeys: s.foreignKeys?.map(fk => ({
+        column: fk.column,
+        referencedTable: fk.referencedTable,
+        referencedColumn: fk.referencedColumn,
+      }))
     }))
   }
 
@@ -207,10 +212,11 @@ export class DataAnalyst {
 
   private async _doConnect(url: string): Promise<DbType> {
     // Normalize SQLite relative paths to absolute paths
-    if (url.startsWith('sqlite://')) {
-      const relPath = url.replace('sqlite://', '')
+    if (url.startsWith('sqlite:') || url.startsWith('sqlite://')) {
+      const relPath = url.replace(/^sqlite:(\/\/)?/, '')
       if (!path.isAbsolute(relPath) && relPath !== ':memory:') {
-        url = `sqlite://${path.resolve(process.cwd(), relPath)}`
+        const prefix = url.startsWith('sqlite://') ? 'sqlite://' : 'sqlite:'
+        url = `${prefix}${path.resolve(process.cwd(), relPath)}`
       }
     }
 
@@ -249,7 +255,7 @@ export class DataAnalyst {
     this.logger.info(`DataAnalyst: Introspecting ${this.adapter.type} schema...`)
 
     try {
-      let raw = await withTimeout(this.adapter.introspect(), DB_SCHEMA_TIMEOUT_MS, `schema (${this.adapter.type})`)
+      let raw = await withTimeout(this.adapter.introspect(allowedTables), DB_SCHEMA_TIMEOUT_MS, `schema (${this.adapter.type})`)
 
       if (allowedTables?.length) {
         const allowed = new Set(allowedTables.map(t => t.toLowerCase()))
@@ -273,6 +279,15 @@ export class DataAnalyst {
         return table
       })
 
+      // Relationship validation: if multiple tables are selected, they must have at least one relationship
+      if (this.schema.length > 1) {
+        const hasRelationship = this.schema.some(t => (t.foreignKeys?.length ?? 0) > 0)
+        if (!hasRelationship) {
+           const tableList = this.schema.map(t => t.name).join(', ')
+           throw new Error(`[UE-03000011] No relationships found between selected tables: ${tableList}. Analysis requires related data to generate insights.`)
+        }
+      }
+
       return this.schema
     } catch (err) {
       if (err instanceof TimeoutError) {
@@ -292,7 +307,12 @@ export class DataAnalyst {
   }
 
   async generateSQL(userRequest: string): Promise<GeneratedQuery> {
-    return generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules(), this.config, this.logger)
+    console.log('--- AI ANALYSIS START ---');
+    console.log('SCHEMA SENT TO AI:', JSON.stringify(this.schema, null, 2));
+    const result = await generateSQL(userRequest, this.schema, this.adapter?.type ?? null, this.security.buildPromptRules(), this.config, this.logger);
+    console.log('AI GENERATED SQL:', result.sql);
+    console.log('--- AI ANALYSIS END ---');
+    return result;
   }
 
   async extractVisualTheme(userStylePrompt: string, columns: string[]): Promise<any> {

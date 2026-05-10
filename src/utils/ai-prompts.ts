@@ -69,17 +69,9 @@ Additional rules:
 - If the request is ambiguous, make reasonable assumptions and note them.
 - If you cannot generate a valid query for this schema, respond with exactly: ${AI_MARKERS.CANNOT_GENERATE} followed by a one-sentence explanation of why it cannot be generated (if the response includes ${AI_MARKERS.CANNOT_GENERATE}, the system will parse it as a failure state).
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
-- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a highly formal and descriptive executive report in the user's language after "REPORT:".
-- The REPORT MUST follow this specific structure (DO NOT USE NUMBERS IN TITLES):
-  1. TITLE: BUSINESS INTELLIGENCE ANALYSIS REPORT (or equivalent in user's language).
-  2. SUBTITLE: Official Document - Department of Control and Strategy (or equivalent).
-  3. EXECUTIVE SUMMARY: Brief overview of performance and valid data.
-  4. KEY PERFORMANCE INDICATORS (KPIs): Tabular or descriptive analysis of metrics.
-  5. DETAILED ANALYSIS: Deep dive into dimensions and observations.
-  6. CONCLUSIONS AND RECOMMENDATIONS: Final conclusions and strategic advice.
-- Use ultra-formal terminology (e.g., "it was observed", "henceforth", "conclusiveness").
-- Include specific data percentages and professional business implications.
-- MUST BE DESCRIBED AS A FORMAL DOCUMENT.
+- Return the SQL first, then visualization suggestions after "VISUAL:", then one sentence of explanation after "EXPLANATION:", and finally a concise summary of the analysis (max 500 characters) in the user's language after "REPORT:".
+- The REPORT should be direct, professional, and focus on the key insights discovered.
+- MUST BE CONCISE.
 
 Format for VISUAL:
 VISUAL: title=<Report Title> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>

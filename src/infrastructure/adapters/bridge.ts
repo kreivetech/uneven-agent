@@ -456,10 +456,10 @@ export async function dbListTables(): Promise<string[]> {
   }
 }
 
-export async function dbIntrospect(): Promise<NapiTableSchema[]> {
+export async function dbIntrospect(tables?: string[]): Promise<NapiTableSchema[]> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
-    return await nativeBinding.dbIntrospect()
+    return await nativeBinding.dbIntrospect(tables)
   } catch (error) {
     throw new Error(`[UE-03000010] Native introspection failed: ${sanitizeEngineError(error)}`)
   }
@@ -471,11 +471,18 @@ export interface NapiColumnInfo {
   nullable: boolean
 }
 
+export interface NapiForeignKey {
+  column: string
+  referencedTable: string
+  referencedColumn: string
+}
+
 export interface NapiTableSchema {
   name: string
   columns: NapiColumnInfo[]
   rowCount?: number
   samplesJson?: string
+  foreignKeys?: NapiForeignKey[]
 }
 
 export interface NapiSecurityFinding {
@@ -612,6 +619,7 @@ export async function dbExecuteQuery(sql: string): Promise<string> {
   try {
     return await nativeBinding.dbExecuteQuery(sql)
   } catch (error) {
+    console.error(`[DB DEBUG] Raw error:`, error)
     throw new Error(`[UE-03000008] Database query failed: ${sanitizeEngineError(error)}`)
   }
 }

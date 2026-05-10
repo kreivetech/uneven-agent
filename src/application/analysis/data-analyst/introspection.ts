@@ -5,56 +5,95 @@ import {
   SQLITE_TABLES_QUERY
 } from '../../../utils/db-queries.js'
 
-export async function introspectPostgres(connection: any): Promise<TableSchema[]> {
-  const { rows } = await connection.raw(POSTGRES_INTROSPECTION_QUERY)
+export async function introspectPostgres(connection: any, tables?: string[]): Promise<TableSchema[]> {
+  let query = POSTGRES_INTROSPECTION_QUERY
+  if (tables?.length) {
+    const list = tables.map(t => `'${t.replace(/'/g, "''")}'`).join(', ')
+    query += ` AND table_name IN (${list})`
+  }
+  const { rows } = await connection.raw(query)
 
   return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 }
 
-export async function introspectMySQL(connection: any): Promise<TableSchema[]> {
+export async function introspectMySQL(connection: any, tables?: string[]): Promise<TableSchema[]> {
   const dbName = await connection.raw('SELECT DATABASE() AS db')
   const db = dbName[0][0].db
 
-  const [rows] = await connection.raw(MYSQL_INTROSPECTION_QUERY, [db])
+  let query = MYSQL_INTROSPECTION_QUERY
+  if (tables?.length) {
+    const list = tables.map(t => `'${t.replace(/'/g, "''")}'`).join(', ')
+    query += ` AND TABLE_NAME IN (${list})`
+  }
+
+  const [rows] = await connection.raw(query, [db])
 
   return buildTableSchema(rows, 'table_name', 'column_name', 'data_type', 'is_nullable', 'row_count')
 }
 
-export async function introspectSQLite(connection: any): Promise<TableSchema[]> {
-  const tables: { name: string }[] = await connection.raw(SQLITE_TABLES_QUERY)
+export async function introspectSQLite(connection: any, tables?: string[]): Promise<TableSchema[]> {
+  let rawTables: { name: string }[] = await connection.raw(SQLITE_TABLES_QUERY)
+  
+  if (tables?.length) {
+    const allowed = new Set(tables.map(t => t.toLowerCase()))
+    rawTables = rawTables.filter(t => allowed.has(t.name.toLowerCase()))
+  }
 
   const result: TableSchema[] = []
 
-  for (const { name } of tables) {
+  for (const { name } of (rawTables as any[]).filter(t => t.name !== 'sqlite_sequence')) {
     const quotedName = `"${name.replace(/"/g, '""')}"`
     const cols = await connection.raw(`PRAGMA table_info(${quotedName})`)
+    const columns = (cols as any[]).map(c => ({
+      name: c.name,
+      type: c.type || 'TEXT',
+      nullable: c.notnull === 0,
+    }))
+
     const countRes = await connection.raw(`SELECT COUNT(*) AS cnt FROM "${name}"`)
     const rowCount = countRes[0]?.cnt ?? 0
     
     let sample: any = null
-    if (rowCount > 0) {
-      const sampleRes = await connection.raw(`SELECT * FROM "${name}" LIMIT 2`)
+    if (rowCount > 0 && columns.length > 0) {
+      const colNames = columns.map(c => `"${c.name.replace(/"/g, '""')}"`).join(', ')
+      const sampleRes = await connection.raw(`SELECT ${colNames} FROM "${name}" LIMIT 2`)
       sample = sampleRes
     }
+
+    const fkRes = await connection.raw(`PRAGMA foreign_key_list(${quotedName})`)
+    const foreignKeys = (fkRes as any[]).map(fk => {
+      // Find keys case-insensitively
+      const findKey = (target: string) => {
+        const key = Object.keys(fk).find(k => k.toLowerCase() === target.toLowerCase())
+        return key ? fk[key] : undefined
+      }
+      return {
+        column: findKey('from'),
+        referencedTable: findKey('table'),
+        referencedColumn: findKey('to'),
+      }
+    })
 
     result.push({
       name,
       rowCount,
       samples: sample,
-      columns: (cols as any[]).map(c => ({
-        name: c.name,
-        type: c.type || 'TEXT',
-        nullable: c.notnull === 0,
-      })),
+      columns,
+      foreignKeys,
     })
   }
 
   return result
 }
 
-export async function introspectMongo(connection: any): Promise<TableSchema[]> {
+export async function introspectMongo(connection: any, tables?: string[]): Promise<TableSchema[]> {
   const db = connection.db()
-  const collections: { name: string }[] = await db.listCollections().toArray()
+  let collections: { name: string }[] = await db.listCollections().toArray()
+
+  if (tables?.length) {
+    const allowed = new Set(tables.map(t => t.toLowerCase()))
+    collections = collections.filter(c => allowed.has(c.name.toLowerCase()))
+  }
   const result: TableSchema[] = []
 
   for (const col of collections) {

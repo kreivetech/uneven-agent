@@ -17,6 +17,15 @@ export interface ColumnInfo {
 }
 
 /**
+ * Information about a foreign key relationship.
+ */
+export interface ForeignKey {
+  column: string
+  referencedTable: string
+  referencedColumn: string
+}
+
+/**
  * Schema definition for a database table.
  */
 export interface TableSchema {
@@ -26,6 +35,8 @@ export interface TableSchema {
   rowCount?: number
   /** Sample rows for data-aware analysis */
   samples?: Record<string, any>[]
+  /** Relationships to other tables */
+  foreignKeys?: ForeignKey[]
 }
 
 /**
@@ -72,7 +83,7 @@ export interface DbAdapter {
   connection: any
   connect(url: string): Promise<void>
   disconnect(): Promise<void>
-  introspect(): Promise<TableSchema[]>
+  introspect(tables?: string[]): Promise<TableSchema[]>
   discoverTables(): Promise<string[]>
   execute(sql: string): Promise<Record<string, unknown>[]>
 }

@@ -6,7 +6,7 @@ export function runAnalyzeTests(provider: string) {
     it('should extract themes and styles into a formal structure', async () => {
       // Ask to analyze a simple fake context to test AI formatting
       const { stdout, stderr, code } = await runCloudCommand(
-        ['analyze', '--prompt', 'I need a dashboard with blue and silver colors for financial data', '--theme', 'dark', '--db', 'sqlite:test-project/test.db'],
+        ['analyze', '--prompt', 'I need a dashboard with blue and silver colors for financial data', '--theme', 'dark', '--db', 'sqlite:test.db'],
         provider,
         180000
       )

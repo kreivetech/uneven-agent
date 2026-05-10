@@ -116,6 +116,7 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
   } catch (error) {
     if (spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Review failed (diff)')
+    return
   }
 
   if (!diff.trim()) {
@@ -138,22 +139,19 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
     console.log(chalk.yellow(`  ⚠ Diff exceeds ${MAX_DIFF_CHARS.toLocaleString()} chars — truncated for review`))
   }
 
-  const uneven = new Uneven(config, root)
+  let uneven: Uneven | undefined
   try {
+    uneven = new Uneven(config, root)
     await uneven.init()
-  } catch (error) {
-    handleCommandError(error, 'Review failed (init)')
-  }
 
-  blank()
-  console.log(
-    t.dim('  ┌─ Code Review') +
-    chalk.dim(`  [${brainLabel(config.brain.provider, config.brain.model)}]`)
-  )
-  process.stdout.write(t.dim('  │\n  │  '))
+    blank()
+    console.log(
+      t.dim('  ┌─ Code Review') +
+      chalk.dim(`  [${brainLabel(config.brain.provider, config.brain.model)}]`)
+    )
+    process.stdout.write(t.dim('  │\n  │  '))
 
-  let reviewText = ''
-  try {
+    let reviewText = ''
     reviewText = await uneven.ask(
       buildReviewPrompt(diff, options.context ?? ''),
       (token) => {
@@ -164,34 +162,35 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
         }
       }
     )
-  } catch (error) {
+
     process.stdout.write('\n')
-    console.log(t.dim('  └─ Error'))
-    handleCommandError(error, 'Review failed (inference)')
-  }
-
-  process.stdout.write('\n')
-  console.log(t.dim('  └─ Done'))
-  blank()
-
-  if (options.report) {
-    const reportDir = path.join(process.cwd(), 'uneven-reports', 'reviews')
-    await fs.mkdir(reportDir, { recursive: true })
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    const reportPath = path.join(reportDir, `review-${timestamp}.md`)
-
-    const header = [
-      `# Code Review — ${diffLabel}`,
-      `**Date:** ${new Date().toISOString()}`,
-      `**Files:** ${stats.filesChanged}  **+${stats.linesAdded}** / **-${stats.linesRemoved}**`,
-      `**Model:** ${brainLabel(config.brain.provider, config.brain.model)}`,
-      '',
-      '---',
-      '',
-    ].join('\n')
-
-    await fs.writeFile(reportPath, header + reviewText, 'utf-8')
-    console.log(t.accent(`  Report saved: ${path.relative(process.cwd(), reportPath)}`))
+    console.log(t.dim('  └─ Done'))
     blank()
+
+    if (options.report) {
+      const reportDir = path.join(process.cwd(), 'uneven-reports', 'reviews')
+      await fs.mkdir(reportDir, { recursive: true })
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const reportPath = path.join(reportDir, `review-${timestamp}.md`)
+
+      const header = [
+        `# Code Review — ${diffLabel}`,
+        `**Date:** ${new Date().toISOString()}`,
+        `**Files:** ${stats.filesChanged}  **+${stats.linesAdded}** / **-${stats.linesRemoved}**`,
+        `**Model:** ${brainLabel(config.brain.provider, config.brain.model)}`,
+        '',
+        '---',
+        '',
+      ].join('\n')
+
+      await fs.writeFile(reportPath, header + reviewText, 'utf-8')
+      console.log(t.accent(`  Report saved: ${path.relative(process.cwd(), reportPath)}`))
+      blank()
+    }
+  } catch (error) {
+    if (spinner.isSpinning) spinner.stop()
+    handleCommandError(error, 'Review failed')
+  } finally {
+    if (uneven) await uneven.stop()
   }
 }

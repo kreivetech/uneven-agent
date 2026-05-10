@@ -5,6 +5,87 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-10 · Estabilização do Pipeline de Dados e Introspecção Inteligente (v1.9.0)
+
+### Contexto
+Resolução de falhas críticas no pipeline de BI, focando na detecção robusta de relacionamentos (Foreign Keys), prevenção de truncamento de respostas da IA e otimização de performance/segurança na leitura de esquemas.
+
+### O que foi feito
+
+**1. Motor de Introspecção Nativa (Rust)**
+- **Detecção Relacional**: Implementada descoberta de Foreign Keys via `PRAGMA foreign_key_list` com suporte a busca de colunas *case-insensitive*.
+- **Introspecção Direcionada**: Adicionado suporte para filtrar tabelas específicas durante a leitura, evitando o processamento desnecessário de metadados em bancos grandes.
+- **Segurança (Zero SELECT *)**: Substituído o uso de `SELECT *` por colunas nomeadas explicitamente durante a captura de samples, prevenindo vazamento de dados não autorizados e melhorando a performance.
+- **Correção de Sintaxe SQL**: Ajustada a injeção automática de `LIMIT 1` para remover o ponto e vírgula (`;`) final, garantindo compatibilidade total com SQLite.
+
+**2. Inteligência Artificial e Prompt Engineering**
+- **Contexto de Relacionamento**: A função `formatSchemaForAI` agora injeta relacionamentos (FKs) e exemplos de dados no prompt, permitindo que a IA gere JOINs complexos com precisão.
+- **Economia de Tokens**: Relatórios formais extensos foram substituídos por resumos concisos de 500 caracteres, resolvendo o problema de truncamento em modelos como Gemini 2.5 Flash.
+- **Gestão de Erros de Provedor**: Implementado o código `[UE-06000009]` para informar o usuário quando uma análise é interrompida por falta de tokens (`MAX_TOKENS`).
+
+**3. Ponte N-API e Governança**
+- **Sincronização de Tipos**: Atualizada a interface `DbAdapter` e `NativeDbAdapter` para suportar o novo fluxo de filtragem de tabelas.
+- **Cegueira Técnica**: Mascaramento de erros técnicos internos reativado em `error_utils.rs` para ambiente de produção.
+- **Documentação de Erros**: Atualizado o `ERROR_CODES.md` com 7 novos códigos cobrindo falhas de provedores e validação de esquemas.
+
+### Commits
+- `feat(native): implement intelligent case-insensitive FK detection and table filtering`
+- `fix(sql): prevent syntax error with ; LIMIT 1 and remove SELECT * from samples`
+- `feat(prompts): add relationship context and optimize token usage with concise reports`
+- `fix(errors): implement UE-06000009 for truncated responses and restore error masking`
+- `docs: update ERROR_CODES.md and DEV_LOG.md for v1.9.0 stabilization`
+
+---
+
+## Sessão — 2026-05-10 · Estabilização Final v1.9.0 e Infraestrutura de Testes
+
+### Contexto
+Recuperação do ambiente de testes simulado (`test-project`) e otimização da suíte de nuvem para maior vazão de inferência, aproveitando a nova infraestrutura de API.
+
+### O que foi feito
+
+**1. Restauração do Ambiente `test-project`**
+- **Simulação Real**: Recriada a pasta `test-project/` com estrutura de diretórios e arquivos de exemplo.
+- **Vulnerabilidades Propositais**: Adicionados `main.py` (SQL Injection/Secrets) e `utils.ts` (Eval/Weak Types) para validar os comandos `pentest`, `review` e `analyze`.
+- **Integridade Git**: Inicializado repositório Git local para suportar testes de revisão de código e análise de diffs.
+- **Banco de Dados**: Regenerada a base `test.db` no local correto para testes de BI.
+
+**2. Otimização de Performance e Estabilidade**
+- **Execução Sequencial**: Reabilitado `--runInBand` na suíte cloud para eliminar conflitos de Lock (`uneven.lock`) e erros de "Internal engine error".
+- **Timeouts Resilientes**: Aumentado o timeout global do Jest para 180s e os timeouts internos de rede (`fetch`) para 120s, acomodando latências de rede em ambientes de CI/CD.
+- **Parser Gemini Robusto**: Refatoração do processamento de stream do Gemini (`src/infrastructure/adapters/providers/gemini.ts`) para ser stateful e resiliente a chunks malformados ou incompletos, com proteção contra loops infinitos via `safetyBreaker`.
+- **Validação de Modelo**: Confirmada a eficácia do `gemini-2.5-flash` como modelo prioritário para performance e custo na release v1.9.0.
+- **Higiene de Testes**: Implementada limpeza de arquivos de conflito (`math-utils.js`) para evitar travamentos em prompts interativos.
+
+---
+
+## Sessão — 2026-05-08 · Higienização Clippy (v1.9.0-fix) e Estabilização de Testes Cloud
+
+### Contexto
+Resolução sistemática de erros de linting (`clippy`) no núcleo Rust e estabilização dos testes de nuvem (Gemini) para garantir a integridade da release v1.9.0. Foco em eliminar conflitos de linkagem no Windows e interações bloqueantes em ambientes de teste.
+
+### O que foi feito
+
+**1. Conformidade Rust/Clippy**
+- **Refatoração Geral**: Resolvidos 36+ avisos do `clippy` (`-D warnings`), incluindo inicializações de structs, loops redundantes e simplificação de closures em múltiplos módulos (`hnsw.rs`, `auditor.rs`, `sbom.rs`, etc).
+- **N-API & Safety**: Restaurado o marcador `unsafe` em métodos assíncronos do N-API (ex: `refresh_graph`) com a devida documentação `# Safety` exigida pelo Clippy.
+- **Linkagem Windows**: Configurado `target-feature=+crt-static` no `.cargo/config.toml` para o alvo `x86_64-pc-windows-msvc`, resolvendo o erro `LNK2038` (conflito de RuntimeLibrary entre `/MT` e `/MD`).
+
+**2. Estabilização de Testes Cloud**
+- **Timeouts**: Aumentados os timeouts dos testes de nuvem no Jest (`testTimeout: 720000`) e no helper `runCloudCommand` (600s) para suportar a latência de APIs reais.
+- **Modo Não-Interativo**: Implementada a flag `-y, --yes` no comando `askf` para pular confirmações de sobrescrita de arquivos, evitando que os testes fiquem travados em prompts do `readline`.
+
+**3. Infraestrutura de Build**
+- **GitHub Actions**: Desativado o cache do Rust (`rust-cache`) no workflow de release para economizar espaço em disco e evitar cancelamentos de job durante o cleanup.
+- **Consistência de Build**: Sincronização da pasta `dist` via `tsc` e binários nativos via `copy-prebuild.cjs` para validação local dos testes.
+
+### Commits
+- `chore: final production readiness sanitization and clippy fixes v1.9.0`
+- `fix: disable cache and force static CRT on windows`
+- `feat(cli): add --yes flag to askf and increase cloud test timeouts`
+
+---
+
 ## Sessão — 2026-05-07 · Estabilização de Suíte Cloud, Gemini 2.5 & Cegueira Técnica (v2.2.0-rc)
 
 ### Contexto

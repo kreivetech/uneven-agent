@@ -27,13 +27,13 @@ export class EngineBrain {
     const timeoutMs = (brainConfig?.local as any)?.inferTimeoutMs
       ?? Math.max(300_000, maxTokens * 1_200)
 
-    const withTimeout = <T>(p: Promise<T>): Promise<T> =>
-      Promise.race([
-        p,
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`LLM inference timed out after ${timeoutMs}ms`)), timeoutMs)
-        ),
-      ])
+    const withTimeout = <T>(p: Promise<T>): Promise<T> => {
+      let timer: NodeJS.Timeout
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`LLM inference timed out after ${timeoutMs}ms`)), timeoutMs)
+      })
+      return Promise.race([p, timeoutPromise]).finally(() => clearTimeout(timer))
+    }
 
     // Load implicit protocols (UNEVEN_*.md) to ensure the AI always follows project laws.
     // We skip this for routing calls to save tokens and avoid confusing the router.

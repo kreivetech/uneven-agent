@@ -6,7 +6,6 @@ import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
 import { handleCommandError } from '../errors.js'
-import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 import { t, blank } from '../theme.js'
 
 export const MAX_FILE_CHARS = 15_000
@@ -83,13 +82,15 @@ export async function explainCommand(
   )
 
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
+  let uneven: Uneven | undefined
+
   try {
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 
-    const uneven = new Uneven(config, root)
+    uneven = new Uneven(config, root)
     await uneven.init()
 
     const logPath = path.resolve(root, '.uneven/logs/guardian.md')
@@ -120,6 +121,7 @@ export async function explainCommand(
     if (spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Explanation failed')
   } finally {
+    if (uneven) await uneven.stop()
     guardian?.stop()
   }
 }

@@ -94,16 +94,29 @@ impl DatabaseAnalyst {
         }
     }
 
-    pub async fn introspect(&self) -> Result<Vec<crate::domain::database::TableSchema>, UnevenError> {
-        let tables = self.list_tables().await?;
+    pub async fn introspect(&self, only_tables: Option<Vec<String>>) -> Result<Vec<crate::domain::database::TableSchema>, UnevenError> {
+        let tables = if let Some(t) = only_tables {
+            t
+        } else {
+            self.list_tables().await?
+        };
+        
         let mut result = Vec::new();
 
         for table in tables {
+            if table == "sqlite_sequence" { continue; }
+            
             let columns = self.get_columns(&table).await?;
             let row_count = self.get_row_count(&table).await?;
+            let foreign_keys = self.get_foreign_keys(&table).await?;
             
-            let samples = if row_count > 0 {
-                let sql = format!("SELECT * FROM \"{}\" LIMIT 2", table.replace("\"", "\"\""));
+            let samples = if row_count > 0 && !columns.is_empty() {
+                // Securely fetch samples by explicitly naming columns instead of using SELECT *
+                let col_names: Vec<String> = columns.iter()
+                    .map(|c| format!("\"{}\"", c.name.replace("\"", "\"\"")))
+                    .collect();
+                
+                let sql = format!("SELECT {} FROM \"{}\" LIMIT 2", col_names.join(", "), table.replace("\"", "\"\""));
                 let raw_samples = self.execute_query(&sql).await?;
                 Some(raw_samples)
             } else {
@@ -115,6 +128,7 @@ impl DatabaseAnalyst {
                 columns,
                 row_count: Some(row_count),
                 samples,
+                foreign_keys: Some(foreign_keys),
             });
         }
 
@@ -131,14 +145,78 @@ impl DatabaseAnalyst {
                 let rows = sqlx::query(&sql).fetch_all(pool).await
                     .map_err(|e| UnevenError::KnowledgeError(format!("SQLite columns failed: {}", e)))?;
                 
-                use sqlx::Row;
+                use sqlx::{Row, Column};
                 Ok(rows.into_iter().map(|row| {
+                    /* OLD LOGIC (Keep for reference):
                     crate::domain::database::ColumnInfo {
-                        name: row.get("name"),
-                        r#type: row.try_get("type").unwrap_or_else(|_| "TEXT".to_string()),
-                        nullable: row.get::<i32, _>("notnull") == 0,
+                        name: row.get(1),
+                        r#type: row.get(2),
+                        nullable: row.try_get::<i32, _>(3).unwrap_or(0) == 0,
+                    }
+                    */
+                    let get_val = |target: &str| -> String {
+                        row.columns().iter()
+                            .find(|c| c.name().to_lowercase() == target.to_lowercase())
+                            .and_then(|c| row.try_get::<String, _>(c.ordinal()).ok())
+                            .unwrap_or_default()
+                    };
+                    
+                    crate::domain::database::ColumnInfo {
+                        name: get_val("name"),
+                        r#type: get_val("type"),
+                        nullable: row.try_get::<i32, _>(
+                            row.columns().iter()
+                                .find(|c| c.name().to_lowercase() == "notnull")
+                                .map(|c| c.ordinal())
+                                .unwrap_or(0)
+                        ).unwrap_or(0) == 0,
                     }
                 }).collect())
+            }
+            _ => Ok(vec![])
+        }
+    }
+
+    async fn get_foreign_keys(&self, table: &str) -> Result<Vec<crate::domain::database::ForeignKey>, UnevenError> {
+        let conn = self.connection.as_ref()
+            .ok_or_else(|| UnevenError::KnowledgeError("Not connected".to_string()))?;
+
+        match conn {
+            DbConnection::Sqlite(pool) => {
+                let sql = format!("PRAGMA foreign_key_list(\"{}\")", table.replace("\"", "\"\""));
+                let rows = sqlx::query(&sql).fetch_all(pool).await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("SQLite foreign keys failed: {}", e)))?;
+                
+                use sqlx::{Row, Column};
+                let mut fks = Vec::new();
+                for row in rows {
+                    /* OLD LOGIC (Keep for reference):
+                    fks.push(crate::domain::database::ForeignKey {
+                        column: row.get(3),
+                        referenced_table: row.get(2),
+                        referenced_column: row.get(4),
+                    });
+                    */
+                    let get_val = |target: &str| -> String {
+                        row.columns().iter()
+                            .find(|c| c.name().to_lowercase() == target.to_lowercase())
+                            .and_then(|c| row.try_get::<String, _>(c.ordinal()).ok())
+                            .unwrap_or_default()
+                    };
+
+                    let from = get_val("from");
+                    let table_name = get_val("table");
+                    let to = get_val("to");
+                    
+                    if !from.is_empty() && !table_name.is_empty() {
+                         fks.push(crate::domain::database::ForeignKey {
+                            column: from,
+                            referenced_table: table_name,
+                            referenced_column: to,
+                        });
+                    }
+                }
+                Ok(fks)
             }
             _ => Ok(vec![])
         }
@@ -168,11 +246,12 @@ impl DatabaseAnalyst {
             .map_err(UnevenError::SecurityError)?;
 
         // 2. Enforce Row Limit (Global security rule)
-        let sql_upper = sql.to_uppercase();
+        let sql_trimmed = sql.trim().trim_end_matches(';');
+        let sql_upper = sql_trimmed.to_uppercase();
         let final_sql = if !sql_upper.contains("LIMIT") {
-            format!("{} LIMIT 1", sql)
+            format!("{} LIMIT 1", sql_trimmed)
         } else {
-            sql.to_string()
+            sql_trimmed.to_string()
         };
 
         // 3. Execute

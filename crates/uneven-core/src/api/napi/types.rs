@@ -8,11 +8,19 @@ pub struct NapiColumnInfo {
 }
 
 #[napi(object)]
+pub struct NapiForeignKey {
+    pub column: String,
+    pub referenced_table: String,
+    pub referenced_column: String,
+}
+
+#[napi(object)]
 pub struct NapiTableSchema {
     pub name: String,
     pub columns: Vec<NapiColumnInfo>,
     pub row_count: Option<i64>,
     pub samples_json: Option<String>,
+    pub foreign_keys: Option<Vec<NapiForeignKey>>,
 }
 
 #[napi(object)]

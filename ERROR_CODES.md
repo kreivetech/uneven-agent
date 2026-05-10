@@ -56,6 +56,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-03000008` | `database.rs` | Query failed. | SQL execution error or result processing failure. |
 | `UE-03000009` | `database.rs` | Serialization failed. | Error converting database results to JSON for export. |
 | `UE-03000010` | `database.rs` | Export failed. | File system error during report generation or packaging. |
+| `UE-03000011` | `analyzer.ts` | No relationships found. | Analysis requires at least one relationship between selected tables. |
 
 ### [04] Knowledge Base
 
@@ -84,6 +85,12 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 |------|------|--------------|------------------|
 | `UE-06000001` | `error.rs` | Watcher error. | Failure in the file system watcher (inotify/fsevents). |
 | `UE-06000002` | `error.rs` | Agent error. | Failure in the autonomous agent logic or fix loop. |
+| `UE-06000004` | `helpers.ts` | API Quota exceeded. | LLM provider rate limit or quota reached. |
+| `UE-06000005` | `helpers.ts` | Invalid API key. | Provided LLM credentials were rejected. |
+| `UE-06000006` | `helpers.ts` | Model not found. | Requested model ID is invalid or unavailable for this provider. |
+| `UE-06000007` | `helpers.ts` | Provider overloaded. | LLM provider servers are currently too busy to handle the request. |
+| `UE-06000008` | `helpers.ts` | Safety filter blocked. | Response blocked by provider's safety or content filtering policies. |
+| `UE-06000009` | `helpers.ts` | Analysis truncated. | Response cut off because it reached the maximum token limit. |
 
 ### [07] Pentester
 

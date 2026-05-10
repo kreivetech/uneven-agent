@@ -22,9 +22,8 @@ export async function runCloudCommand(
   timeoutMs = 60000
 ): Promise<CloudTestResult> {
   return new Promise((resolve, reject) => {
-    const env = { 
-      ...process.env
-    }
+    const binPath = join(process.cwd(), 'test-project/dist/cli/index.js')
+    const env = { ...process.env }
 
     let model = ''
     if (provider === 'gemini') model = 'gemini-2.5-flash'
@@ -33,7 +32,8 @@ export async function runCloudCommand(
     const cliArgs = [...args, '--provider', provider]
     if (model) cliArgs.push('--model', model)
 
-    const child = spawn('node', [BIN_PATH, ...cliArgs], { env })
+    const cwd = join(process.cwd(), 'test-project')
+    const child = spawn('node', [binPath, ...cliArgs], { env, cwd })
 
     let stdout = ''
     let stderr = ''

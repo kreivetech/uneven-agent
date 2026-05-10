@@ -14,7 +14,7 @@ module.exports = {
     ],
   },
   // Cloud tests require high timeout since they hit real LLM APIs
-  testTimeout: 90000, 
+  testTimeout: 180000, 
   testMatch: ['**/cloud-tests/**/*.cloud.test.ts'],
   verbose: true,
 }

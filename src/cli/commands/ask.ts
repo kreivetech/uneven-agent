@@ -13,13 +13,15 @@ export async function askCommand(
 ): Promise<void> {
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
+  let uneven: Uneven | undefined
 
   try {
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
-    const uneven = new Uneven(config, root)
+    
+    uneven = new Uneven(config, root)
     await uneven.init()
 
     const logPath = path.resolve(root, '.uneven/logs/guardian.md')
@@ -77,6 +79,7 @@ export async function askCommand(
     if (spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Ask failed')
   } finally {
+    if (uneven) await uneven.stop()
     guardian?.stop()
   }
 }

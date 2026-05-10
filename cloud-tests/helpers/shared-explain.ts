@@ -6,7 +6,7 @@ export function runExplainTests(provider: string) {
     it('should correctly explain the purpose of a specified file', async () => {
       // Ask to explain the application's own index file
       const { stdout, code } = await runCloudCommand(
-        ['explain', 'src/cli/index.ts'],
+        ['explain', 'src/main.py'],
         provider,
         120000
       )
@@ -16,8 +16,8 @@ export function runExplainTests(provider: string) {
       const cleanOut = stripAnsi(stdout).toLowerCase()
       
       expect(cleanOut).not.toBe('')
-      // Expect the explanation to mention 'commander' or 'program' or 'cli'
-      expect(cleanOut).toMatch(/cli|commander|command|program|setup|main/)
+      // Expect the explanation to mention common programming or security terms
+      expect(cleanOut).toMatch(/python|sqlite|database|sql|injection|secret|aws|key|code|function/)
     })
   })
 }

@@ -9,7 +9,6 @@ import { t, blank, info } from '../theme.js'
 import { handleCommandError } from '../errors.js'
 
 function isSafeFilename(name: string): boolean {
-  // second check is in the write loop; filtering here prevents unsafe ParsedFile objects reaching callers that skip it
   if (path.isAbsolute(name)) return false
   const normalized = path.normalize(name)
   if (normalized.startsWith('..')) return false
@@ -25,7 +24,6 @@ interface ParsedFile {
 export function parseFiles(response: string): ParsedFile[] {
   const files: ParsedFile[] = []
 
-  // Pattern 1: explicit FILE: / END_FILE markers with code fences
   const markerPattern = /FILE:\s*(\S+)\n```[\w]*\n([\s\S]*?)```\s*END_FILE/g
   let match: RegExpExecArray | null
   while ((match = markerPattern.exec(response)) !== null) {
@@ -34,7 +32,6 @@ export function parseFiles(response: string): ParsedFile[] {
   }
   if (files.length > 0) return files
 
-  // Pattern 2: FILE: / END_FILE without code fences
   const plainMarker = /FILE:\s*(\S+)\n([\s\S]*?)END_FILE/g
   while ((match = plainMarker.exec(response)) !== null) {
     const name = match[1].trim()
@@ -42,7 +39,6 @@ export function parseFiles(response: string): ParsedFile[] {
   }
   if (files.length > 0) return files
 
-  // Pattern 3: markdown code block with filename comment on first line only
   const codeBlockPattern = /```(\w+)?\n(?:(?:\/\/|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```/g
   while ((match = codeBlockPattern.exec(response)) !== null) {
     const filenameHint = match[2]
@@ -97,6 +93,7 @@ export async function askfCommand(
 
   const sessionId = Math.random().toString(36).substring(2, 8).toUpperCase()
   const spinner = ora({ text: t.dim('Thinking...'), color: 'blue' }).start()
+  let uneven: Uneven | undefined
 
   try {
     const root = await findProjectRoot()
@@ -104,7 +101,7 @@ export async function askfCommand(
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 
-    const uneven = new Uneven(config, root)
+    uneven = new Uneven(config, root)
     await uneven.init()
 
     let streamingStarted = false
@@ -179,7 +176,7 @@ export async function askfCommand(
       blank()
 
       const explanation = answer
-        .replace(new RegExp(`FILE_${sessionId}:\\s*\\S+\\n\`\`\`[\\w]*\\n[\\s\\S]*?\`\`\`\\s*END_FILE_${sessionId}\\n?`, 'g'), '')
+        .replace(new RegExp(`FILE_${sessionId}:\\s*\\S+\\n\`\`\`[\\w]*\\n[\\s\\S]*?\\n\`\`\`\\s*END_FILE_${sessionId}\\n?`, 'g'), '')
         .trim()
 
       if (explanation) {
@@ -197,5 +194,7 @@ export async function askfCommand(
   } catch (error) {
     if (spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Askf failed')
+  } finally {
+    if (uneven) await uneven.stop()
   }
 }
