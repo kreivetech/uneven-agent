@@ -23,6 +23,9 @@ export interface BrainConfig {
 
 export interface DbConfig {
   url?: string
+  /** Explicit list of tables allowed for introspection and analysis (Zero-Trust) */
+  allowedTables?: string[]
+  /** @deprecated use allowedTables instead */
   tables?: string[]
 }
 

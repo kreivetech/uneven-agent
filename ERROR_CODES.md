@@ -57,6 +57,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-03000009` | `database.rs` | Serialization failed. | Error converting database results to JSON for export. |
 | `UE-03000010` | `database.rs` | Export failed. | File system error during report generation or packaging. |
 | `UE-03000011` | `analyzer.ts` | No relationships found. | Analysis requires at least one relationship between selected tables. |
+| `UE-03000012` | `analyzer.ts` | Database access restricted. | No whitelisted tables found in uneven.config.ts. |
 
 ### [04] Knowledge Base
 

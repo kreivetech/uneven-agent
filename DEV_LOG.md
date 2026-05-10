@@ -5,6 +5,27 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-10 · Início da v2.0.0: Governança e Whitelist Estrita (Pilar 1)
+
+### Contexto
+Início da execução do roadmap estratégico v2.0.0, focando em segurança Zero-Trust e otimização agressiva de tokens.
+
+### O que foi feito
+
+**1. Whitelist Estrita (Zero-Trust)**
+- **Bloqueio de Segurança [UE-03000012]**: Implementada validação mandatória de `allowedTables` no `DataAnalyst`. O sistema agora interrompe a execução se não houver permissão explícita de acesso ao banco.
+- **Tipagem de Configuração**: Adicionada a chave `allowedTables` ao `DbConfig` e depreciada a chave `tables` (mantida como fallback para retrocompatibilidade).
+- **Refatoração de Conexão**: Corrigidos escopos de acesso a variáveis de classe e imports de utilitários de UI (`chalk`, `ora`) no `analyzer.ts`.
+
+**2. Qualidade e Testes**
+- **Suite de Validação**: Criado o arquivo `__tests__/application/analysis/whitelist.test.ts` para garantir que o bloqueio de segurança funcione em todos os cenários (vazio, ausente, preenchido e legado).
+
+### Pendente para a Próxima Sessão
+- Executar o Pilar 2: Remoção do Relatório Executivo e limpeza do Dashboard BI.
+- Implementar o Pilar 3: Compactação de samples para formato CSV/Pipe.
+
+---
+
 ## Sessão — 2026-05-10 · Estabilização do Pipeline de Dados e Introspecção Inteligente (v1.9.0)
 
 ### Contexto

@@ -1,4 +1,6 @@
 import * as path from 'path'
+import ora from 'ora'
+import chalk from 'chalk'
 import { Logger, withTimeout, TimeoutError } from '../../../infrastructure/index.js'
 import { 
   dbConnect, 
@@ -190,7 +192,7 @@ export class DataAnalyst {
   private logger: Logger
   private adapter: DbAdapter | null = null
   private schema: TableSchema[] = []
-  private _connectingPromise: Promise<DbType> | null = null
+  private _connectingPromise: Promise<DbType | undefined> | null = null
   readonly security: DataSecurityContext
 
   private config?: any
@@ -201,7 +203,7 @@ export class DataAnalyst {
     this.security = new DataSecurityContext(config?.security)
   }
 
-  async connect(url: string): Promise<DbType> {
+  async connect(url: string): Promise<DbType | undefined> {
     if (this._connectingPromise) return this._connectingPromise
     
     this._connectingPromise = this._doConnect(url).finally(() => {
@@ -210,7 +212,7 @@ export class DataAnalyst {
     return this._connectingPromise
   }
 
-  private async _doConnect(url: string): Promise<DbType> {
+  private async _doConnect(url: string): Promise<DbType | undefined> {
     // Normalize SQLite relative paths to absolute paths
     if (url.startsWith('sqlite:') || url.startsWith('sqlite://')) {
       const relPath = url.replace(/^sqlite:(\/\/)?/, '')
@@ -220,10 +222,32 @@ export class DataAnalyst {
       }
     }
 
-    this.logger.info(`DataAnalyst: Connecting to ${sanitizeUrl(url)}`)
-    
     const dbType = this._inferDbType(url)
-    this.adapter = this._createAdapter(dbType)
+    const adapter = this._createAdapter(dbType)
+    this.adapter = adapter
+    
+    const config = this.config
+    const dbConfig = config.knowledge?.db
+    const allowedTables = dbConfig?.allowedTables || dbConfig?.tables || []
+
+    if (allowedTables.length === 0) {
+      this.logger.error(`[UE-03000012] Database access blocked: No whitelisted tables found in uneven.config.ts`)
+      console.log(chalk.red('\n  [UE-03000012] ✗ Database access restricted.'))
+      console.log(chalk.dim('  To analyze your database, you must explicitly list allowed tables in uneven.config.ts.'))
+      console.log(chalk.dim('  Example: knowledge: { db: { allowedTables: ["users", "orders"] } }\n'))
+      return
+    }
+
+    const spinner = ora('Introspecting database...').start()
+    let schema: TableSchema[] = []
+    try {
+      schema = await adapter.introspect(allowedTables)
+      spinner.succeed(`Database schema loaded (${schema.length} tables whitelisted)`)
+    } catch (error: any) {
+      spinner.fail('Introspection failed')
+      this.logger.error(`Introspection failed: ${error.message}`)
+      throw error
+    }
     
     try {
       await this.adapter.connect(url)
