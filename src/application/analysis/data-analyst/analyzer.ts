@@ -334,8 +334,7 @@ export class DataAnalyst {
     const { getBlindadosLaws } = await import('../../../infrastructure/adapters/bridge.js');
     const blindados = getBlindadosLaws();
     
-    console.log('--- AI ANALYSIS START ---');
-    console.log('SCHEMA SENT TO AI:', JSON.stringify(this.schema, null, 2));
+    this.logger.debug(`SCHEMA SENT TO AI: ${JSON.stringify(this.schema)}`)
     const result = await generateSQL(
         userRequest, 
         this.schema, 
@@ -344,8 +343,7 @@ export class DataAnalyst {
         this.config, 
         this.logger
     );
-    console.log('AI GENERATED SQL:', result.sql);
-    console.log('--- AI ANALYSIS END ---');
+    this.logger.debug(`AI GENERATED SQL: ${result.sql}`)
     return result;
   }
 
@@ -357,8 +355,9 @@ export class DataAnalyst {
     if (!this.adapter) throw new Error('Not connected')
     if (!isSafeQuery(sql)) throw new Error('BLOCKED: Only SELECT statements are permitted.')
 
-    const sqlAudit = this.security.auditSQL(sql)
-    if (sqlAudit.wasBlocked) throw new Error(`Security policy blocked this query`)
+    const allowedTables = this.schema.map(t => t.name)
+    const sqlAudit = this.security.auditSQL(sql, allowedTables)
+    if (sqlAudit.wasBlocked) throw new Error(`Security policy blocked this query: ${sqlAudit.reasons.join(', ')}`)
 
     const start = Date.now()
     try {
@@ -375,7 +374,7 @@ export class DataAnalyst {
       return { ...masked, securityAudit: maskAudit.reasons }
     } catch (err) {
       if (err instanceof TimeoutError) throw new Error(`Query timed out after ${DB_QUERY_TIMEOUT_MS / 1000}s`)
-      throw err
+      throw new Error(`[UE-03000008] Database Error: ${sanitizeEngineError(err)}`)
     }
   }
 

@@ -92,7 +92,7 @@ export class DataSecurityContext {
   /**
    * Layer 2: SQL audit
    */
-  auditSQL(sql: string): AuditResult {
+  auditSQL(sql: string, allowedTables?: string[]): AuditResult {
     const reasons: string[] = []
 
     // 1. Basic SQL Safety Check (using global helper)
@@ -100,7 +100,22 @@ export class DataSecurityContext {
       reasons.push('SQL is not a safe SELECT statement or contains blocked keywords (DML/DDL)')
     }
 
-    // 2. Blocked Table Check
+    // 2. Whitelist Check (Strict Zero-Trust)
+    if (allowedTables && allowedTables.length > 0) {
+      const allowed = new Set(allowedTables.map(t => t.toLowerCase()))
+      
+      // Extract tables from FROM, JOIN, and INTO (even though INTO is blocked by isSafeQuery)
+      const tableMatchRx = /\b(?:FROM|JOIN)\s+([a-z0-9._"']+)/gi
+      let match: RegExpExecArray | null
+      while ((match = tableMatchRx.exec(sql)) !== null) {
+        const tableName = match[1].replace(/["']/g, '').split('.').pop()?.toLowerCase()
+        if (tableName && !allowed.has(tableName)) {
+          reasons.push(`SQL references unauthorized table '${match[1]}' (not in allowedTables whitelist)`)
+        }
+      }
+    }
+
+    // 3. Blocked Table Check (Blacklist)
     for (const { table, rx } of this.tablePatterns) {
       if (rx.test(sql)) {
         reasons.push(`SQL references blocked table '${table}'`)

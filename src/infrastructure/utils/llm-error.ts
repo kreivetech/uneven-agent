@@ -31,8 +31,14 @@ export function sanitizeEngineError(error: unknown): string {
   if (/permission denied|eacces/i.test(raw))
     return `${code} Permission denied. Check your file system permissions.`
 
-  // 4. Pass-through for external provider and database errors that are safe to show
-  if (/gemini|openai|claude|api|fetch|network|connection|sql|sqlite|database|table|column|relationship|insight/i.test(raw))
+  // 4. Pass-through for safe networking/API messages, but MASK database internals
+  if (/gemini|openai|claude|api|fetch|network|connection/i.test(raw))
+    return `${code} ${raw}`
+  
+  if (/sql|sqlite|database|table|column|relationship/i.test(raw))
+    return `${code} Database operation failed. Check your config and whitelisted tables.`
+  
+  if (/insight/i.test(raw))
     return `${code} ${raw}`
   
   // Default fallback that masks technical details

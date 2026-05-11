@@ -53,7 +53,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-03000005` | `database.rs` | Database connect failed. | Failed to establish connection with the database URL. |
 | `UE-03000006` | `database.rs` | Failed to list tables. | Error retrieving table metadata from the connected database. |
 | `UE-03000007` | `database.rs` | Introspection failed. | Error analyzing table schema and column types. |
-| `UE-03000008` | `database.rs` | Query failed. | SQL execution error or result processing failure. |
+| `UE-03000008` | `database.rs` / `analyzer.ts` | Query failed. | SQL execution error or result processing failure (Sanitized to hide schema details). |
 | `UE-03000009` | `database.rs` | Serialization failed. | Error converting database results to JSON for export. |
 | `UE-03000010` | `database.rs` | Export failed. | File system error during report generation or packaging. |
 | `UE-03000011` | `analyzer.ts` | No relationships found. | Analysis requires at least one relationship between selected tables. |

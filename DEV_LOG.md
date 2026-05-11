@@ -5,6 +5,53 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-11 · Auditoria Final de Segurança & Zero-Trust (Fase 10)
+
+### Contexto
+Finalização da governança de dados para garantir que a Uneven AI siga os protocolos mais rigorosos de segurança e privacidade.
+
+### O que foi feito
+
+**1. Auditoria de SQL Strict Whitelist**
+- **Bloqueio Preditivo**: O `auditSQL` agora exige a lista de tabelas permitidas e bloqueia qualquer query que referencie tabelas fora do escopo, prevenindo vazamentos por alucinação da IA.
+
+**2. Protocolo de Cegueira Técnica**
+- **Sanitização de Logs**: Removidos `console.log` que imprimiam metadados sensíveis no terminal. O acesso a essas informações agora é restrito ao log de debug em arquivo.
+- **Higienização de Erros**: Erros vindos do banco de dados agora passam pelo `sanitizeEngineError`, eliminando detalhes técnicos que poderiam ser explorados.
+
+### Resultados
+- **Segurança**: Arquitetura Zero-Trust consolidada.
+- **Conformidade**: O sistema agora respeita a privacidade de dados mesmo em cenários de falha ou comportamento inesperado do modelo de linguagem.
+
+### Commits
+- `feat(security): implement strict SQL whitelist and technical blindness protocols`
+
+---
+
+## Sessão — 2026-05-11 · Recomendação Inteligente de Hardware (Fase 7)
+
+### Contexto
+Melhoria da experiência de setup (CLI `init`) através da recomendação automatizada de modelos locais baseada no hardware real do usuário.
+
+### O que foi feito
+
+**1. Inteligência de Diagnóstico (HardwareDetector)**
+- **Mapeamento de Best Match**: Implementada lógica que analisa a VRAM livre e a RAM total para sugerir o modelo ideal do catálogo.
+- **Diferenciação GPU/CPU**: O sistema agora prioriza modelos mais densos (ex: Qwen 2.5 3B) se houver GPU NVIDIA disponível com > 4GB de VRAM, ou modelos ultra-leves (Llama 3.2 1B) em sistemas com pouca RAM.
+
+**2. Refino de UI (CLI Theme)**
+- **Sugestão Visual**: Adicionada linha de recomendação no diagnóstico inicial do `init` usando o token `t.bright`.
+- **Hilight no Seletor**: O menu de seleção de modelos locais agora exibe uma tag `(Recommended)` dinâmica, guiando o usuário na escolha sem restringir sua liberdade.
+
+### Resultados
+- **UX**: Setup mais intuitivo para usuários não-técnicos que não sabem qual quantização ou tamanho de modelo escolher.
+- **Performance**: Maior probabilidade de uma primeira experiência fluida, evitando que o usuário escolha modelos pesados demais para seu hardware.
+
+### Commits
+- `feat(init): add hardware-based model recommendation logic and UI highlights`
+
+---
+
 ## Sessão — 2026-05-11 · Integridade Estrutural Dual-Engine (Fase 6)
 
 ### Contexto
