@@ -23,7 +23,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
   try {
     const { license, findProjectRoot } = await import('../../../infrastructure/index.js')
     const root = await findProjectRoot()
-    const config = await loadConfig(undefined, 'analyze', root)
+    const config = await loadConfig(undefined, root, 'analyze')
     const { initNativeEngine, isNativeAvailable } = await import('../../../infrastructure/index.js')
     
     if (isNativeAvailable()) {

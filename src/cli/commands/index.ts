@@ -29,7 +29,7 @@ export async function indexCommand(options: IndexOptions = {}): Promise<void> {
 
   const dirs = options.dir ? [options.dir] : undefined
 
-  const config = await loadConfig(undefined, 'index', root)
+  const config = await loadConfig(undefined, root, 'index')
   if (dirs) config.knowledge = { ...config.knowledge, dirs }
 
   if (options.full) {

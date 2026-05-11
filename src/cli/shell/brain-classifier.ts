@@ -109,7 +109,7 @@ export async function classifyWithBrain(
   history: BrainTurn[],
 ): Promise<BrainClassification | null> {
   try {
-    if (!_configCache) _configCache = await loadConfig(undefined, 'chat')
+    if (!_configCache) _configCache = await loadConfig(undefined, undefined, 'chat')
     const config = _configCache
 
     // Local provider requires engine init — skip brain for shell performance.

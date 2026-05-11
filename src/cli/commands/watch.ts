@@ -42,7 +42,7 @@ export async function watchCommand(
   options: { provider?: string; model?: string; ignorePatterns?: string[] } = {}
 ): Promise<void> {
   const root = await findProjectRoot()
-  const config = await loadConfig(undefined, 'watch', root)
+  const config = await loadConfig(undefined, root, 'watch')
   if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
   if (options.model) config.brain.model = options.model
 

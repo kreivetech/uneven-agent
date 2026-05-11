@@ -11,7 +11,7 @@ export async function startCommand(): Promise<void> {
   const spinner = ora('Starting Uneven...').start()
 
   try {
-    const config = await loadConfig(undefined, 'start', root)
+    const config = await loadConfig(undefined, root, 'start')
     const uneven = new Uneven(config)
 
     // Start remote shell server in the background when configured.

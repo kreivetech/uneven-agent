@@ -301,4 +301,51 @@ mod tests {
         assert_eq!(text, "x x x x x");
         assert_eq!(count.load(Ordering::SeqCst), 5);
     }
+
+    #[test]
+    fn test_grammar_constraint_filtering() {
+        let json = r#"{
+            "version": "1.0",
+            "model": {
+                "type": "BPE",
+                "vocab": { "A": 0, "B": 1, "C": 2 },
+                "merges": []
+            }
+        }"#;
+        let tokenizer = Tokenizer::from_str(json).unwrap();
+        let grammar = GrammarConstraint::new(vec!["A".to_string(), "B".to_string()]);
+        
+        // Logits for A, B, C: [10.0, 10.0, 10.0]
+        let logits = Tensor::from_vec(vec![10.0f32, 10.0, 10.0], (3,), &Device::Cpu).unwrap();
+        let generated = vec![]; // Empty text, so "B" should be forbidden
+        
+        let filtered = grammar.filter_logits(&logits, &tokenizer, &generated).unwrap();
+        let data = filtered.to_vec1::<f32>().unwrap();
+        
+        // "A" (index 0) should remain high
+        assert!(data[0] > 0.0);
+        // "B" (index 1) should be forbidden because "A" is not yet in generated text
+        assert!(data[1] < -100.0);
+        // "C" (index 2) remains allowed (not a sequential marker)
+        assert!(data[2] > 0.0);
+    }
+
+    #[test]
+    fn test_max_context_sliding_window() {
+        let state = create_mock_state(42);
+        let params = GenerateParams {
+            max_tokens: 5,
+            temperature: 0.0,
+            top_p: None,
+            repeat_penalty: 1.0,
+            max_context: 10, // Very small context
+            grammar: None,
+        };
+
+        // Prompt has 7 tokens (encoding "xxxxxxx")
+        // max_prompt_tokens = 10 - 5 = 5
+        // Should truncate first 2 tokens.
+        let setup = setup_generation(&state, "xxxxxxx", &params).unwrap();
+        assert_eq!(setup.tokens.len(), 5);
+    }
 }

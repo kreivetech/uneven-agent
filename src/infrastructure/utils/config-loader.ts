@@ -517,7 +517,7 @@ function validateBrain(brain: any): any {
  * to the TS file are reflected without re-running `uneven init`.
  * Falls back to defaults if neither file exists (e.g. before `uneven init`).
  */
-export async function loadConfig(overrides?: Partial<UnevenConfig>, command?: string, projectRoot?: string): Promise<UnevenConfig> {
+export async function loadConfig(overrides?: Partial<UnevenConfig>, projectRoot?: string, command?: string): Promise<UnevenConfig> {
   const root = projectRoot || await findProjectRoot()
   await syncConfigFromTs(root)
 

@@ -86,7 +86,7 @@ export async function explainCommand(
 
   try {
     const root = await findProjectRoot()
-    const config = await loadConfig(undefined, 'explain', root)
+    const config = await loadConfig(undefined, root, 'explain')
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 
