@@ -27,6 +27,7 @@ Implementação do sistema de roteamento multi-agente exclusivo para planos Pro/
 - **Flexibilidade**: Usuários podem agora usar modelos pesados (Cloud) para análise de dados e modelos leves (Local) para revisões rápidas ou chat.
 - **Estabilidade**: Restaurada a compatibilidade da assinatura `loadConfig` (mantendo `projectRoot` como 2º argumento), resolvendo regressões em 865 testes unitários.
 - **Cobertura**: Adicionados 7 novos testes unitários TS e 2 testes Rust Core focados em hibridismo e gramática.
+- **DX (Developer Experience)**: Criado script `npm run build:test` para sincronizar automaticamente os builds com o `test-project`.
 
 ### Commits
 - `feat(brain): implement hybrid AI routing and multi-brain support`
