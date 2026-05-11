@@ -4,9 +4,12 @@ import { t, blank } from '../../theme.js'
 import { LOCAL_MODEL_CATALOG } from './constants.js'
 import type { LocalModelEntry } from './types.js'
 
-export async function promptLocalModel(): Promise<LocalModelEntry> {
+export async function promptLocalModel(recommendedId?: string): Promise<LocalModelEntry> {
   LOCAL_MODEL_CATALOG.forEach((m, i) => {
-    const tag = i === 0 ? chalk.green('  (default)') : ''
+    let tag = ''
+    if (m.id === recommendedId) tag = t.bright('  (Recommended)')
+    else if (i === 0 && !recommendedId) tag = chalk.green('  (default)')
+    
     const info = t.dim(`RAM: ${m.ram.padEnd(10)}  Storage: ${m.storage}`)
     console.log(`  ${t.dim(`${i + 1}`)}  ${t.accent(m.label.padEnd(28))}  ${info}${tag}`)
   })

@@ -22,6 +22,7 @@ export interface HardwareInfo {
   ramTotalMb: number
   isWeakSystem: boolean
   recommendation: string
+  recommendedModelId: string
 }
 
 export class HardwareDetector {
@@ -39,17 +40,29 @@ export class HardwareDetector {
     // Logic for "Weak System" (minimum for smooth local LLM experience: 8GB RAM, 4 cores)
     const isWeakSystem = ramTotalMb < 7500 || cpuCores < 4
     
-    let recommendation = "Your system is well-equipped for Uneven AI."
-    if (isWeakSystem) {
-      recommendation = "Low hardware detected. Local LLM might be slow or non-responsive. Consider using Gemini or Claude for a better experience."
+    let recommendedModelId = 'llama-3.2-1b-q4' // Default/Safest
+
+    if (gpu.detected && gpu.vramFree) {
+      if (gpu.vramFree > 4000) recommendedModelId = 'qwen-2.5-3b-q4'
+      else if (gpu.vramFree > 2000) recommendedModelId = 'deepseek-r1-1.5b-q8'
+      else recommendedModelId = 'qwen-2.5-1.5b-q8'
+    } else {
+      // CPU-only logic
+      if (ramTotalMb > 12000) recommendedModelId = 'qwen-2.5-3b-q4'
+      else if (ramTotalMb > 7500) recommendedModelId = 'deepseek-r1-1.5b-q8'
     }
+
+    let recommendation = isWeakSystem 
+      ? "Low hardware detected. Local LLM might be slow. Consider Cloud providers."
+      : "Your system is well-equipped for Uneven AI.";
 
     return {
       gpu,
       cpuCores,
       ramTotalMb,
       isWeakSystem,
-      recommendation
+      recommendation,
+      recommendedModelId
     }
   }
 

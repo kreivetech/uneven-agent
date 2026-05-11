@@ -8,7 +8,7 @@ import { HardwareDetector } from '../../../domain/index.js'
 import { 
   t, box, section, ok, warn, info, hint, blank, cmdLine, PROVIDER_LABELS 
 } from '../../theme.js'
-import { EMBEDDING_FILES } from './constants.js'
+import { EMBEDDING_FILES, LOCAL_MODEL_CATALOG } from './constants.js'
 import { defaultModelFor, makeConfig } from './config-builder.js'
 import { downloadFile, swapToCudaBinary, fileExists } from './downloader.js'
 import { promptLocalModel } from './model-selector.js'
@@ -31,14 +31,17 @@ export async function initCommand(): Promise<void> {
     const recommendedThreads = Math.max(2, Math.min(hardware.cpuCores, 8))
     const recommendedGpuLayers = hardware.gpu.detected ? hardware.gpu.recommendation.gpuLayers : 0
 
+    const recommendedModel = LOCAL_MODEL_CATALOG.find(m => m.id === hardware.recommendedModelId)
+
     if (hardware.isWeakSystem) {
       warn('Low hardware detected!')
       info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB`)
-      hint(hardware.recommendation)
+      info(`Recommended: ${t.bright(recommendedModel?.label || 'Llama 3.2 1B')} (Safe mode)`)
       blank()
     } else {
       ok('Hardware diagnostic: System meets recommended standards.')
       info(`CPU Cores: ${hardware.cpuCores} | RAM: ${(hardware.ramTotalMb / 1024).toFixed(1)}GB | GPU: ${hardware.gpu.detected ? hardware.gpu.name : 'None detected'}`)
+      info(`Best Match:  ${t.bright(recommendedModel?.label || 'Llama 3.2 1B')} (Optimal for your hardware)`)
       blank()
     }
 
@@ -106,7 +109,7 @@ export async function initCommand(): Promise<void> {
     if (provider === 'local') {
       blank()
       section('Choose your local model')
-      selectedLocalModel = await promptLocalModel()
+      selectedLocalModel = await promptLocalModel(hardware.recommendedModelId)
       blank()
       ok(`Model set to ${t.bright(selectedLocalModel.label)}`)
     }
