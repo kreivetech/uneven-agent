@@ -4,7 +4,7 @@ use candle_transformers::utils::apply_repeat_penalty;
 use std::sync::atomic::Ordering;
 use super::loader::{LlamaState, ModelBackend};
 use super::types::GenerateParams;
-use super::grammar::{GrammarConstraint, GrammarState};
+use super::grammar::GrammarConstraint;
 use super::INTERRUPT;
 
 struct GenerationSetup {
@@ -212,6 +212,7 @@ mod tests {
             top_p: None,
             repeat_penalty: 1.0,
             max_context: 15,
+            grammar: None,
         };
 
         let setup = setup_generation(&state, "xxxxxxx", &params).unwrap();
@@ -228,6 +229,7 @@ mod tests {
             top_p: None,
             repeat_penalty: 1.0,
             max_context: 128,
+            grammar: None,
         };
         let (text, len) = generate(&mut state, "x", &params).unwrap();
         assert_eq!(len, 3);
@@ -243,6 +245,7 @@ mod tests {
             top_p: None,
             repeat_penalty: 1.0,
             max_context: 128,
+            grammar: None,
         };
         let (text, len) = generate(&mut state, "x", &params).unwrap();
         assert_eq!(len, 0);
@@ -258,6 +261,7 @@ mod tests {
             top_p: None,
             repeat_penalty: 1.0,
             max_context: 128,
+            grammar: None,
         };
         let collected = Mutex::new(Vec::new());
         let on_token = |t: String| collected.lock().unwrap().push(t);
@@ -282,6 +286,7 @@ mod tests {
             top_p: None,
             repeat_penalty: 1.0,
             max_context: 128,
+            grammar: None,
         };
         let count = AtomicUsize::new(0);
         let cancelled = AtomicBool::new(false);

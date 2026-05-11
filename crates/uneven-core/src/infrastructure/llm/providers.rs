@@ -42,6 +42,7 @@ pub async fn route_inference(
             super::inference::run_inference(
                 prompt, max_tokens,
                 0.0, None, 1.1, 2048,
+                None,
             ).await
             .map(|(text, _)| text)
         }

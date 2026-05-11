@@ -139,6 +139,7 @@ pub async fn run_inference(
     Err(UnevenError::LlmError("LLM feature disabled".into()))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn run_inference_streaming(
     prompt: &str,
     max_tokens: usize,

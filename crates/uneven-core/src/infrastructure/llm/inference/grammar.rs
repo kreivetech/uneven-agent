@@ -28,7 +28,7 @@ impl GrammarConstraint {
         let current_text = tokenizer.decode(generated_tokens, true)
             .unwrap_or_default();
 
-        let mut forbidden_token_ids = Vec::new();
+        let mut forbidden_token_ids: Vec<u32> = Vec::new();
 
         // Logic: 
         // 1. If marker[i] is NOT in text, marker[i+1] is FORBIDDEN.
