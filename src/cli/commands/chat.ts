@@ -33,7 +33,7 @@ export async function chatCommand(
   options: { provider?: string; model?: string } = {}
 ): Promise<void> {
   const root = await findProjectRoot()
-  const config = await loadConfig(undefined, root)
+  const config = await loadConfig(undefined, 'chat', root)
   if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
   if (options.model) config.brain.model = options.model
 

@@ -129,7 +129,7 @@ export async function ciCommand(options: CiOptions = {}): Promise<void> {
         step('⊙', name, 'skipped')
       } else {
         try {
-          const config = await loadConfig(undefined, root)
+          const config = await loadConfig(undefined, 'ci', root)
           config.knowledge = { ...config.knowledge, dirs: [scanDir] }
           config.pentester = {
             enabled: true,

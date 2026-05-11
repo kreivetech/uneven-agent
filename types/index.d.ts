@@ -12,6 +12,8 @@ export interface LocalBrainConfig {
 }
 
 export interface BrainConfig {
+  /** Optional ID for routing (required if using multiple brains) */
+  id?: string
   provider: 'local' | 'openai' | 'claude' | 'gemini' | 'ollama' | 'deepseek' | 'mistral' | 'groq'
   model: string
   apiKey?: string
@@ -167,7 +169,18 @@ export interface UnevenConfig {
    * All relative paths (log.path, knowledge.dirs, etc.) are resolved relative to this root.
    */
   projectRoot?: string
+  /** The primary brain used for the current command session. */
   brain: BrainConfig
+  /** 
+   * Available brains for hybrid routing (Pro/Team feature). 
+   * When multiple brains are defined, the loader selects one to put into the 'brain' property.
+   */
+  brains?: BrainConfig[]
+  /** 
+   * Explicit routing of commands to specific brain IDs.
+   * Example: { analyze: "fast-brain", review: "pro-brain" }
+   */
+  routing?: Record<string, string>
   knowledge?: KnowledgeConfig
   watch?: WatchConfig
   pentester?: PentesterConfig

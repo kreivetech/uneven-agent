@@ -3,7 +3,7 @@ import * as path from 'path'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
-import { loadConfig, Logger } from '../../infrastructure/index.js'
+import { loadConfig, Logger, findProjectRoot } from '../../infrastructure/index.js'
 import { ResourceGuardian } from '../../domain/index.js'
 import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
@@ -109,7 +109,8 @@ export async function docsCommand(
   let guardian: InstanceType<typeof ResourceGuardian> | undefined
   let docsText = ''
   try {
-    const config = await loadConfig()
+    const root = await findProjectRoot()
+    const config = await loadConfig(undefined, 'docs', root)
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
 

@@ -17,7 +17,7 @@ export async function askCommand(
 
   try {
     const root = await findProjectRoot()
-    const config = await loadConfig(undefined, root)
+    const config = await loadConfig(undefined, 'ask', root)
     if (options.provider) config.brain.provider = options.provider as typeof config.brain.provider
     if (options.model) config.brain.model = options.model
     

@@ -5,6 +5,33 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-11 · Hibridismo de IA & Roteamento de Comandos (Fase 8)
+
+### Contexto
+Implementação do sistema de roteamento multi-agente exclusivo para planos Pro/Team, permitindo a utilização de múltiplos modelos de IA (cérebros) em um único projeto.
+
+### O que foi feito
+
+**1. Arquitetura de Múltiplos Cérebros**
+- **Refatoração do Config**: O tipo `UnevenConfig` agora suporta um array de `brains` além do cérebro principal.
+- **Tabela de Roteamento**: Implementada a chave `routing` para mapear comandos CLI (ex: `analyze`, `review`, `chat`) para IDs específicos de cérebros.
+
+**2. Dispatcher Inteligente (Config Loader)**
+- **Roteamento Dinâmico**: O `loadConfig` agora resolve qual cérebro carregar com base no comando em execução, mantendo a compatibilidade com o restante do motor.
+- **Parsing de Arrays**: Upgrade no parser manual de TypeScript para suportar extração de blocos de arrays e mapeamento de objetos complexos.
+
+**3. Governança de Licença (Pro Feature)**
+- **Gate de Hibridismo**: O sistema agora exige licença Pro/Team ativa se houver mais de um cérebro configurado, disparando o erro `UE-02000001` caso contrário.
+
+### Resultados
+- **Flexibilidade**: Usuários podem agora usar modelos pesados (Cloud) para análise de dados e modelos leves (Local) para revisões rápidas ou chat.
+- **Compatibilidade**: Refatoração executada sem quebrar a interface de comandos existente.
+
+### Commits
+- `feat(brain): implement hybrid AI routing and multi-brain support`
+
+---
+
 ## Sessão — 2026-05-11 · Auditoria Final de Segurança & Zero-Trust (Fase 10)
 
 ### Contexto

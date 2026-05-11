@@ -1,16 +1,17 @@
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent }        from '../../index.js'
-import { loadConfig, brainLabel }     from '../../infrastructure/index.js'
+import { loadConfig, brainLabel, findProjectRoot }     from '../../infrastructure/index.js'
 import { startRemoteShellServer }     from '../../application/remote-shell/server.js'
 import { handleCommandError } from '../errors.js'
 import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 
 export async function startCommand(): Promise<void> {
+  const root = await findProjectRoot()
   const spinner = ora('Starting Uneven...').start()
 
   try {
-    const config = await loadConfig()
+    const config = await loadConfig(undefined, 'start', root)
     const uneven = new Uneven(config)
 
     // Start remote shell server in the background when configured.

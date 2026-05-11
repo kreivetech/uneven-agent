@@ -102,6 +102,46 @@ function extractSection(src: string, key: string): string | null {
   return null
 }
 
+/**
+ * Extract multiple object bodies from an array section (e.g. brain: [ {..}, {..} ])
+ */
+function extractBlocks(src: string, key: string): string[] {
+  const re = new RegExp(`\\b${key}\\s*:\\s*\\[`)
+  const m = re.exec(src)
+  if (!m) return []
+
+  const blocks: string[] = []
+  let depth = 0
+  let start = -1
+  let inStr = false
+  let strChar = ''
+
+  for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+    const ch = src[i]
+    if (inStr) {
+      if (ch === strChar) {
+        let backslashes = 0
+        let k = i - 1
+        while (k >= 0 && src[k] === '\\') { backslashes++; k-- }
+        if (backslashes % 2 === 0) inStr = false
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { inStr = true; strChar = ch; continue }
+    
+    if (ch === '{') {
+      if (depth === 0) start = i + 1
+      depth++
+    } else if (ch === '}') {
+      depth--
+      if (depth === 0) blocks.push(src.slice(start, i))
+    } else if (ch === ']' && depth === 0) {
+      break
+    }
+  }
+  return blocks
+}
+
 function strVal(section: string, key: string): string | undefined {
   const m = section.match(new RegExp(`\\b${key}\\s*:\\s*(['"\`])(.*?)\\1`))
   return m?.[2]
@@ -115,6 +155,16 @@ function numVal(section: string, key: string): number | undefined {
 function boolVal(section: string, key: string): boolean | undefined {
   const m = section.match(new RegExp(`\\b${key}\\s*:\\s*(true|false)`))
   return m ? m[1] === 'true' : undefined
+}
+
+function mapVal(section: string): Record<string, string> {
+  const map: Record<string, string> = {}
+  const rx = /\b(\w+)\s*:\s*(['"`])(.*?)\2/g
+  let m
+  while ((m = rx.exec(section)) !== null) {
+    map[m[1]] = m[3]
+  }
+  return map
 }
 
 function arrVal(section: string, key: string): string[] | undefined {
@@ -140,35 +190,67 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
 
   const result: Partial<UnevenConfig> = {}
 
-  // brain
-  const brainSrc = extractSection(src, 'brain')
-  if (brainSrc) {
-    const provider = strVal(brainSrc, 'provider') as UnevenConfig['brain']['provider'] | undefined
-    const model    = strVal(brainSrc, 'model')
-    const temp     = numVal(brainSrc, 'temperature')
-    const maxTok   = numVal(brainSrc, 'maxTokens')
-    if ([provider, model, temp, maxTok].some(v => v !== undefined)) {
-      // Build the overlay with only the fields that are explicitly present.
-      // Using { provider: provider!, model: model! } would write `undefined`
-      // for absent fields, which spreads over and erases DEFAULTS values.
-      const brainOverlay: Partial<UnevenConfig['brain']> = {}
-      if (provider !== undefined) brainOverlay.provider    = provider as UnevenConfig['brain']['provider']
-      if (model    !== undefined) brainOverlay.model       = model
-      if (temp     !== undefined) brainOverlay.temperature = temp
-      if (maxTok   !== undefined) brainOverlay.maxTokens   = maxTok
-      result.brain = brainOverlay as UnevenConfig['brain']
+  // brain (single or array)
+  const brainBlocks = extractBlocks(src, 'brain')
+  if (brainBlocks.length > 0) {
+    result.brains = brainBlocks.map(block => {
+      const id = strVal(block, 'id')
+      const provider = strVal(block, 'provider') as UnevenConfig['brain']['provider']
+      const model = strVal(block, 'model')
+      const temp = numVal(block, 'temperature')
+      const maxTok = numVal(block, 'maxTokens')
+      const brain: any = { provider, model }
+      if (id) brain.id = id
+      if (temp !== undefined) brain.temperature = temp
+      if (maxTok !== undefined) brain.maxTokens = maxTok
 
-      const localSrc = extractSection(brainSrc, 'local')
+      const localSrc = extractSection(block, 'local')
       if (localSrc) {
-        result.brain.local = {}
-        const threads       = numVal(localSrc, 'threads')
-        const gpuLayers     = numVal(localSrc, 'gpuLayers')
+        brain.local = {}
+        const threads = numVal(localSrc, 'threads')
+        const gpuLayers = numVal(localSrc, 'gpuLayers')
         const unloadTimeout = numVal(localSrc, 'unloadTimeout')
-        if (threads       !== undefined) result.brain.local.threads       = threads
-        if (gpuLayers     !== undefined) result.brain.local.gpuLayers     = gpuLayers
-        if (unloadTimeout !== undefined) result.brain.local.unloadTimeout = unloadTimeout
+        if (threads !== undefined) brain.local.threads = threads
+        if (gpuLayers !== undefined) brain.local.gpuLayers = gpuLayers
+        if (unloadTimeout !== undefined) brain.local.unloadTimeout = unloadTimeout
+      }
+      return brain
+    })
+    // For compatibility during sync, we'll use the first one as primary
+    result.brain = result.brains[0]
+  } else {
+    const brainSrc = extractSection(src, 'brain')
+    if (brainSrc) {
+      const provider = strVal(brainSrc, 'provider') as UnevenConfig['brain']['provider'] | undefined
+      const model    = strVal(brainSrc, 'model')
+      const temp     = numVal(brainSrc, 'temperature')
+      const maxTok   = numVal(brainSrc, 'maxTokens')
+      if ([provider, model, temp, maxTok].some(v => v !== undefined)) {
+        const brainOverlay: Partial<UnevenConfig['brain']> = {}
+        if (provider !== undefined) brainOverlay.provider    = provider as UnevenConfig['brain']['provider']
+        if (model    !== undefined) brainOverlay.model       = model
+        if (temp     !== undefined) brainOverlay.temperature = temp
+        if (maxTok   !== undefined) brainOverlay.maxTokens   = maxTok
+        result.brain = brainOverlay as UnevenConfig['brain']
+
+        const localSrc = extractSection(brainSrc, 'local')
+        if (localSrc) {
+          result.brain.local = {}
+          const threads       = numVal(localSrc, 'threads')
+          const gpuLayers     = numVal(localSrc, 'gpuLayers')
+          const unloadTimeout = numVal(localSrc, 'unloadTimeout')
+          if (threads       !== undefined) result.brain.local.threads       = threads
+          if (gpuLayers     !== undefined) result.brain.local.gpuLayers     = gpuLayers
+          if (unloadTimeout !== undefined) result.brain.local.unloadTimeout = unloadTimeout
+        }
       }
     }
+  }
+
+  // routing
+  const routingSrc = extractSection(src, 'routing')
+  if (routingSrc) {
+    result.routing = mapVal(routingSrc)
   }
 
   // knowledge
@@ -317,16 +399,9 @@ async function syncConfigFromTs(projectRoot: string): Promise<void> {
   } catch { /* config.json absent — will be created */ }
 
   const merged: UnevenConfig = {
-    brain: {
-      ...DEFAULTS.brain,
-      ...current.brain,
-      ...overlay.brain,
-      local: {
-        ...DEFAULTS.brain.local,
-        ...current.brain?.local,
-        ...overlay.brain?.local,
-      },
-    },
+    brain: overlay.brain || current.brain || DEFAULTS.brain,
+    brains: overlay.brains || current.brains,
+    routing: overlay.routing || current.routing,
     knowledge: { ...DEFAULTS.knowledge, ...current.knowledge, ...overlay.knowledge },
     watch:     { ...DEFAULTS.watch,     ...current.watch,     ...overlay.watch },
     log:       { ...DEFAULTS.log,       ...current.log,       ...overlay.log },
@@ -344,6 +419,13 @@ async function syncConfigFromTs(projectRoot: string): Promise<void> {
       : {}),
   }
 
+  // ─── Phase 8: Pro/Team Gate ───────────────────────────────────────────────
+  if (merged.brains && merged.brains.length > 1) {
+    const { requirePro } = await import('../license/gate.js')
+    await requirePro()
+  }
+  // ──────────────────────────────────────────────────────────────────────────
+
   const mergedJson = JSON.stringify(merged, null, 2)
   if (mergedJson !== currentJson) {
     await fs.mkdir(path.join(projectRoot, '.uneven'), { recursive: true })
@@ -360,36 +442,14 @@ async function syncConfigFromTs(projectRoot: string): Promise<void> {
 export function validateConfig(config: any): UnevenConfig {
   const c = { ...DEFAULTS, ...config }
 
-  // brain
-  if (!['local', 'openai', 'claude', 'gemini', 'ollama', 'deepseek', 'mistral', 'groq'].includes(c.brain.provider)) {
-    c.brain.provider = DEFAULTS.brain.provider
+  // brains
+  if (Array.isArray(c.brains)) {
+    c.brains = c.brains.map((b: any) => validateBrain(b))
   }
-  c.brain.model = typeof c.brain.model === 'string' ? c.brain.model : DEFAULTS.brain.model
   
-  // temperature: 0.0 to 2.0
-  if (typeof c.brain.temperature !== 'number' || isNaN(c.brain.temperature)) {
-    c.brain.temperature = DEFAULTS.brain.temperature
-  } else {
-    c.brain.temperature = Math.max(0, Math.min(2, c.brain.temperature))
-  }
+  // brain
+  c.brain = validateBrain(c.brain)
 
-  // maxTokens: positive integer
-  if (typeof c.brain.maxTokens !== 'number' || c.brain.maxTokens <= 0) {
-    c.brain.maxTokens = DEFAULTS.brain.maxTokens
-  }
-
-  // local
-  if (c.brain.local) {
-    if (typeof c.brain.local.threads !== 'number' || c.brain.local.threads <= 0) {
-      c.brain.local.threads = DEFAULTS.brain.local!.threads
-    }
-    if (typeof c.brain.local.gpuLayers !== 'number' || c.brain.local.gpuLayers < 0) {
-      c.brain.local.gpuLayers = DEFAULTS.brain.local!.gpuLayers
-    }
-    if (typeof c.brain.local.unloadTimeout !== 'number' || c.brain.local.unloadTimeout < 0) {
-      c.brain.local.unloadTimeout = DEFAULTS.brain.local!.unloadTimeout
-    }
-  }
 
   // knowledge
   if (!Array.isArray(c.knowledge.dirs))  c.knowledge.dirs  = DEFAULTS.knowledge!.dirs
@@ -414,6 +474,41 @@ export function validateConfig(config: any): UnevenConfig {
   return c as UnevenConfig
 }
 
+function validateBrain(brain: any): any {
+  const b = { ...brain }
+  if (!['local', 'openai', 'claude', 'gemini', 'ollama', 'deepseek', 'mistral', 'groq'].includes(b.provider)) {
+    b.provider = DEFAULTS.brain.provider
+  }
+  b.model = typeof b.model === 'string' ? b.model : DEFAULTS.brain.model
+  
+  // temperature: 0.0 to 2.0
+  if (typeof b.temperature !== 'number' || isNaN(b.temperature)) {
+    b.temperature = DEFAULTS.brain.temperature
+  } else {
+    b.temperature = Math.max(0, Math.min(2, b.temperature))
+  }
+
+  // maxTokens: positive integer
+  if (typeof b.maxTokens !== 'number' || b.maxTokens <= 0) {
+    b.maxTokens = DEFAULTS.brain.maxTokens
+  }
+
+  // local
+  if (b.local) {
+    if (typeof b.local.threads !== 'number' || b.local.threads <= 0) {
+      b.local.threads = DEFAULTS.brain.local!.threads
+    }
+    if (typeof b.local.gpuLayers !== 'number' || b.local.gpuLayers < 0) {
+      b.local.gpuLayers = DEFAULTS.brain.local!.gpuLayers
+    }
+    if (typeof b.local.unloadTimeout !== 'number' || b.local.unloadTimeout < 0) {
+      b.local.unloadTimeout = DEFAULTS.brain.local!.unloadTimeout
+    }
+  }
+  return b
+}
+
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -422,7 +517,7 @@ export function validateConfig(config: any): UnevenConfig {
  * to the TS file are reflected without re-running `uneven init`.
  * Falls back to defaults if neither file exists (e.g. before `uneven init`).
  */
-export async function loadConfig(overrides?: Partial<UnevenConfig>, projectRoot?: string): Promise<UnevenConfig> {
+export async function loadConfig(overrides?: Partial<UnevenConfig>, command?: string, projectRoot?: string): Promise<UnevenConfig> {
   const root = projectRoot || await findProjectRoot()
   await syncConfigFromTs(root)
 
@@ -447,6 +542,19 @@ export async function loadConfig(overrides?: Partial<UnevenConfig>, projectRoot?
     // Re-validate after overrides
     config = validateConfig(config)
   }
+
+  // ─── Phase 8: Command Routing ───────────────────────────────────────────────
+  if (command && config.brains && config.brains.length > 0 && config.routing) {
+    const targetBrainId = config.routing[command]
+    if (targetBrainId) {
+      const selectedBrain = config.brains.find(b => b.id === targetBrainId)
+      if (selectedBrain) {
+        // Use the selected brain as primary for this session
+        config.brain = selectedBrain
+      }
+    }
+  }
+  // ──────────────────────────────────────────────────────────────────────────
 
   return config
 }
