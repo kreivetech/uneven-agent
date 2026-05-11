@@ -11,6 +11,7 @@ export async function inferGroq(
   apiKeyOverride?: string,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.GROQ_API_KEY
   if (!apiKey) throw new Error('GROQ_API_KEY is not set')

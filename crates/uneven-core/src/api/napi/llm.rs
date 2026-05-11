@@ -41,6 +41,7 @@ pub async fn llm_infer(
     threads: u32,
     temperature: f64,
     repeat_penalty: f64,
+    grammar: Option<String>,
 ) -> Result<String> {
     llm::reset_local_interrupt();
     let params = llm::InferParams {
@@ -50,6 +51,7 @@ pub async fn llm_infer(
         temperature,
         repeat_penalty: repeat_penalty as f32,
         max_context:    4096,
+        grammar,
     };
     let response = llm::infer_with_params(&prompt, &params).await
         .map_err(|e| to_napi_error(e, "[UE-05000008]"))?;
@@ -64,6 +66,7 @@ pub async fn llm_infer_stream(
     threads: u32,
     temperature: f64,
     repeat_penalty: f64,
+    grammar: Option<String>,
     on_token: ThreadsafeFunction<String>,
 ) -> Result<String> {
     llm::reset_local_interrupt();
@@ -74,6 +77,7 @@ pub async fn llm_infer_stream(
         temperature,
         repeat_penalty: repeat_penalty as f32,
         max_context:    4096,
+        grammar,
     };
     let response = llm::infer_with_params_streaming(&prompt, &params, move |token: String| {
         on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);

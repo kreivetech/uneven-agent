@@ -11,6 +11,7 @@ export async function inferGemini(
   apiKeyOverride?: string,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.GOOGLE_API_KEY
   if (!apiKey) throw new Error('GOOGLE_API_KEY is not set')
@@ -35,7 +36,11 @@ export async function inferGemini(
     body: JSON.stringify({
       ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
       contents,
-      generationConfig: { maxOutputTokens: maxTokens, temperature: 0.3 },
+      generationConfig: { 
+        maxOutputTokens: maxTokens, 
+        temperature: 0.3,
+        ...(jsonMode ? { response_mime_type: 'application/json' } : {}),
+      },
     }),
   })
 

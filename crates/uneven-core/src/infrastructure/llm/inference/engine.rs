@@ -4,12 +4,14 @@ use candle_transformers::utils::apply_repeat_penalty;
 use std::sync::atomic::Ordering;
 use super::loader::{LlamaState, ModelBackend};
 use super::types::GenerateParams;
+use super::grammar::{GrammarConstraint, GrammarState};
 use super::INTERRUPT;
 
 struct GenerationSetup {
     tokens: Vec<u32>,
     generated: Vec<u32>,
     logits_processor: LogitsProcessor,
+    grammar: Option<GrammarConstraint>,
 }
 
 fn setup_generation<M: ModelBackend>(
@@ -52,7 +54,15 @@ fn setup_generation<M: ModelBackend>(
     let temp_opt = if p.temperature < 1e-7 { None } else { Some(p.temperature) };
     let logits_processor = LogitsProcessor::new(seed, temp_opt, p.top_p);
 
-    Ok(GenerationSetup { tokens, generated, logits_processor })
+    let grammar = p.grammar.as_ref().map(|g| {
+        if g == "analyze" {
+            GrammarConstraint::new(vec!["VISUAL:".to_string(), "EXPLANATION:".to_string()])
+        } else {
+            GrammarConstraint::new(vec![])
+        }
+    });
+
+    Ok(GenerationSetup { tokens, generated, logits_processor, grammar })
 }
 
 fn next_token<M: ModelBackend>(
@@ -60,6 +70,7 @@ fn next_token<M: ModelBackend>(
     tokens: &[u32],
     generated: &[u32],
     lp: &mut LogitsProcessor,
+    grammar: &Option<GrammarConstraint>,
     p: &GenerateParams,
     step: usize,
 ) -> anyhow::Result<u32> {
@@ -79,6 +90,12 @@ fn next_token<M: ModelBackend>(
         last
     };
 
+    let last = if let Some(g) = grammar {
+        g.filter_logits(&last, &state.tokenizer, generated)?
+    } else {
+        last
+    };
+
     Ok(lp.sample(&last)?)
 }
 
@@ -87,12 +104,12 @@ pub fn generate<M: ModelBackend>(
     prompt: &str,
     p: &GenerateParams,
 ) -> anyhow::Result<(String, usize)> {
-    let GenerationSetup { mut tokens, mut generated, mut logits_processor } =
+    let GenerationSetup { mut tokens, mut generated, mut logits_processor, grammar } =
         setup_generation(state, prompt, p)?;
 
     for step in 0..p.max_tokens {
         if INTERRUPT.load(Ordering::SeqCst) { break; }
-        let next = next_token(state, &tokens, &generated, &mut logits_processor, p, step)?;
+        let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
         tokens.push(next);
         generated.push(next);
@@ -112,14 +129,14 @@ pub fn generate_streaming<M: ModelBackend>(
     on_token: &impl Fn(String),
     cancelled: &std::sync::atomic::AtomicBool,
 ) -> anyhow::Result<(String, usize)> {
-    let GenerationSetup { mut tokens, mut generated, mut logits_processor } =
+    let GenerationSetup { mut tokens, mut generated, mut logits_processor, grammar } =
         setup_generation(state, prompt, p)?;
 
     let mut prev_text_len: usize = 0;
 
     for step in 0..p.max_tokens {
         if INTERRUPT.load(Ordering::SeqCst) { break; }
-        let next = next_token(state, &tokens, &generated, &mut logits_processor, p, step)?;
+        let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
         tokens.push(next);
         generated.push(next);

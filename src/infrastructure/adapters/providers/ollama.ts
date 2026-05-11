@@ -10,6 +10,7 @@ export async function inferOllama(
   onToken?: (token: string) => void,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const baseUrl = process.env.OLLAMA_API ?? 'http://localhost:11434'
   const endpoint = `${baseUrl}/api/chat`
@@ -30,6 +31,7 @@ export async function inferOllama(
       model,
       messages,
       stream: !!onToken,
+      ...(jsonMode ? { format: 'json' } : {}),
       options: { num_predict: maxTokens, temperature: 0.3 },
     }),
   })

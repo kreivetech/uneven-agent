@@ -29,6 +29,7 @@ pub struct InferParams {
     pub temperature:    f64,
     pub repeat_penalty: f32,
     pub max_context:    usize,
+    pub grammar:        Option<String>,
 }
 
 /// Initialize LLM module.
@@ -100,6 +101,7 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
         None,       // top_p off
         1.1,        // mild repetition penalty
         2048,       // 2 k context window
+        None,
     ).await?;
 
     let model = inference::loaded_model_name()
@@ -137,6 +139,7 @@ pub async fn infer_with_params(
         prompt, params.max_tokens,
         params.temperature, None,
         params.repeat_penalty, params.max_context,
+        params.grammar.clone(),
     ).await?;
 
     Ok(LlmResponse {
@@ -173,6 +176,7 @@ pub async fn infer_with_params_streaming(
         prompt, params.max_tokens,
         params.temperature, None,
         params.repeat_penalty, params.max_context,
+        params.grammar.clone(),
         on_token,
     ).await?;
 

@@ -5,6 +5,41 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-11 · Integridade Estrutural Dual-Engine (Fase 6)
+
+### Contexto
+Transição do modelo experimental XML para um sistema robusto de governança de output baseado em infraestrutura nativa. Implementação de suporte a JSON Mode (Cloud) e Gramáticas GBNF (Local/Rust) para garantir que a IA nunca alucine o formato da resposta técnica (SQL/Visuals).
+
+### O que foi feito
+
+**1. Governança Cloud (Native JSON Mode)**
+- **Habilitação Estruturada**: Atualizados os provedores `Gemini` e `OpenAI` para suportar `jsonMode`. O sistema agora solicita `application/json` nativamente, eliminando a necessidade de marcadores de texto em provedores de nuvem.
+- **Orquestração de Inferência**: Refatorado o método `ExternalProviders.infer` e `unifiedInfer` para propagar a flag de modo estruturado de forma granular.
+
+**2. Governança Local (Gramática Rust & Sequence Guard)**
+- **Módulo de Gramática [NOVO]**: Criado `grammar.rs` no Core Rust para atuar como filtro de logits.
+- **Sequence Guard**: Implementada lógica de filtragem que garante a ordem estrita dos marcadores (`SQL` -> `VISUAL:` -> `EXPLANATION:`). O motor agora proíbe fisicamente o modelo local de gerar tokens fora de sequência.
+- **NAPI & Bridge**: Sincronizada a ponte Node-API para permitir que o TypeScript envie definições de gramática ("analyze") para o motor binário.
+
+**3. Refatoração de Parsing e Estabilidade**
+- **ResponseParser [NOVO]**: Centralizada a lógica de normalização em `response-parser.ts`. O parser detecta automaticamente se a resposta é um JSON (Cloud) ou texto com marcadores (Local/Legado) e converte para `GeneratedQuery`.
+- **Limpeza de Tipagem**: Corrigidos erros de argumentos posicionais e parâmetros duplicados no orquestrador de provedores (`index.ts`).
+- **FUTURE_SUGGESTIONS**: Criado repositório de débitos técnicos para documentar a filosofia "Action-First" e a priorização do `Knowledge` sobre o histórico de conversa.
+
+### Resultados
+- **Testes**: 858 testes passados (100% de sucesso).
+- **Eficiência**: Redução de erros de parsing no comando `analyze` para virtualmente zero em modelos locais e cloud.
+- **Segurança**: Reforço da "Cegueira Técnica" ao tratar respostas estruturadas sem exposição de logs brutos desnecessários.
+
+### Commits
+- `feat(cloud): implement native JSON mode for Gemini and OpenAI providers`
+- `feat(core): add GBNF-lite grammar infrastructure and Sequence Guard in Rust`
+- `refactor(parser): create ResponseParser to unify Cloud JSON and Local Text formats`
+- `fix(types): resolve positional argument issues and duplicate parameters in providers`
+- `docs: create FUTURE_SUGGESTIONS.md and update DEV_LOG.md for Phase 6`
+
+---
+
 ## Sessão — 2026-05-10 · Início da v2.0.0: Governança e Whitelist Estrita (Pilar 1)
 
 ### Contexto

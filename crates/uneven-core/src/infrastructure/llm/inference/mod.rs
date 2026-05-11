@@ -19,6 +19,7 @@ pub mod types;
 pub mod device;
 pub mod loader;
 pub mod engine;
+pub mod grammar;
 
 pub use types::GenerateParams;
 pub use loader::LlamaState;
@@ -110,9 +111,10 @@ pub async fn run_inference(
     top_p: Option<f64>,
     repeat_penalty: f32,
     max_context: usize,
+    grammar: Option<String>,
 ) -> Result<(String, usize), UnevenError> {
     INTERRUPT.store(false, Ordering::SeqCst);
-    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context };
+    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context, grammar };
 
     #[cfg(feature = "llm")]
     {
@@ -144,10 +146,11 @@ pub async fn run_inference_streaming(
     top_p: Option<f64>,
     repeat_penalty: f32,
     max_context: usize,
+    grammar: Option<String>,
     on_token: impl Fn(String) + Send + 'static,
 ) -> Result<(String, usize), UnevenError> {
     INTERRUPT.store(false, Ordering::SeqCst);
-    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context };
+    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context, grammar };
 
     #[cfg(feature = "llm")]
     {

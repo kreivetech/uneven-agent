@@ -11,6 +11,7 @@ export async function inferMistral(
   apiKeyOverride?: string,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.MISTRAL_API_KEY
   if (!apiKey) throw new Error('MISTRAL_API_KEY is not set')

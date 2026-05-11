@@ -11,6 +11,7 @@ export async function inferOpenAI(
   apiKeyOverride?: string,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.OPENAI_API_KEY
   if (!apiKey) throw new Error('OPENAI_API_KEY is not set')
@@ -33,6 +34,7 @@ export async function inferOpenAI(
       max_tokens: maxTokens,
       temperature: 0.3,
       stream: !!onToken,
+      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       ...(onToken ? { stream_options: { include_usage: true } } : {}),
     }),
   })

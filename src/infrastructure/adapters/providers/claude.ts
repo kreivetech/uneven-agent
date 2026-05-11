@@ -11,6 +11,7 @@ export async function inferClaude(
   apiKeyOverride?: string,
   system?: string,
   history?: HistoryTurn[],
+  jsonMode?: boolean,
 ): Promise<ProviderResponse> {
   const apiKey = apiKeyOverride || process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set')

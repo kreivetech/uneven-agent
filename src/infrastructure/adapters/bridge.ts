@@ -294,11 +294,12 @@ export async function llmInfer(
   threads: number = 4,
   temperature: number = 0.0,   // 0.0 = greedy; 0.7 = mild sampling
   repeatPenalty: number = 1.1, // 1.0 = off; 1.1 = mild penalty
+  grammar: string | null = null,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const raw = await withTimeout(
-      nativeBinding.llmInfer(prompt, maxTokens, threads, temperature, repeatPenalty) as Promise<string>,
+      nativeBinding.llmInfer(prompt, maxTokens, threads, temperature, repeatPenalty, grammar) as Promise<string>,
       LLM_INFER_TIMEOUT_MS,
       'llmInfer',
     )
@@ -316,12 +317,13 @@ export async function llmInferStream(
   threads: number = 4,
   temperature: number = 0.0,
   repeatPenalty: number = 1.1,
+  grammar: string | null = null,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
   try {
     const raw = await withTimeout(
       nativeBinding.llmInferStream(
-        prompt, maxTokens, threads, temperature, repeatPenalty,
+        prompt, maxTokens, threads, temperature, repeatPenalty, grammar,
         (err: Error | null, token?: string) => { if (!err && token) onToken(token) },
       ) as Promise<string>,
       LLM_INFER_TIMEOUT_MS,

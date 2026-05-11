@@ -28,19 +28,20 @@ export class ExternalProviders {
     apiKeyOverride?: string,
     system?: string,
     history?: HistoryTurn[],
+    jsonMode?: boolean,
   ): Promise<ProviderResponse> {
     const resolvedModel = model || DEFAULT_MODELS[provider] || 'default'
-    this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens`)
+    this.logger.info(`External: ${provider} / ${resolvedModel} — ${maxTokens} max_tokens — json=${!!jsonMode}`)
 
     try {
       switch (provider) {
-        case 'openai':   return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'claude':   return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'gemini':   return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'ollama':   return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken, system, history)
-        case 'deepseek': return await inferDeepSeek(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'mistral':  return await inferMistral(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
-        case 'groq':     return await inferGroq(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history)
+        case 'openai':   return await inferOpenAI(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
+        case 'claude':   return await inferClaude(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
+        case 'gemini':   return await inferGemini(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
+        case 'ollama':   return await inferOllama(this.logger, prompt, resolvedModel, maxTokens, onToken, system, history, jsonMode)
+        case 'deepseek': return await inferDeepSeek(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
+        case 'mistral':  return await inferMistral(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
+        case 'groq':     return await inferGroq(this.logger, prompt, resolvedModel, maxTokens, onToken, apiKeyOverride, system, history, jsonMode)
         default:       throw new Error(`Unknown provider: ${provider}`)
       }
     } catch (error) {
