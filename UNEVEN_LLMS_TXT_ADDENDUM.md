@@ -27,7 +27,7 @@ Write the code the user requested. Uneven AI handles everything in this table.
 
 ---
 
-## File Mutation Event: `file-mutated-by-uneven-ai`
+## File Mutation Event: `file-mutated-by-uneven`
 
 ### Problem
 
@@ -37,13 +37,13 @@ file in the interim, the agent's internal representation of the file is now stal
 This produces hallucination: the agent confidently discusses code that no longer exists
 in its original form.
 
-### Solution: The `file-mutated-by-uneven-ai` Event
+### Solution: The `file-mutated-by-uneven` Event
 
 Uneven AI emits this event every time the auto-fix engine writes to a file. It is logged in
-`.uneven/log.md` and exposed via the event emitter:
+.uneven/log.md and exposed via the event emitter:
 
 ```typescript
-ai.on('file-mutated-by-uneven-ai', (mutation: FileMutation) => {
+ai.on('file-mutated-by-uneven', (mutation: FileMutation) => {
   console.log(`File changed by Uneven AI: ${mutation.file}`)
   console.log(`Diff: ${mutation.diff}`)
 })
@@ -58,7 +58,7 @@ interface FileMutation {
   trigger: string        // Error message that caused the fix
   diff: string           // Unified diff of the change
   logEntryId: string     // Reference ID in .uneven/log.md
-  appliedBy: 'uneven-ai-autofix' | 'user-approved-diff'
+  appliedBy: 'uneven-autofix' | 'user-approved-diff'
 }
 ```
 
@@ -70,12 +70,12 @@ interface FileMutation {
   +++ after
   - const token = req.headers.authorization.split(' ')[1]
   + const token = req.headers.authorization?.split(' ')[1]
-  appliedBy=uneven-ai-autofix
+  appliedBy=uneven-autofix
 ```
 
-### LLM Agent Response to `file-mutated-by-uneven-ai`
+### LLM Agent Response to `file-mutated-by-uneven`
 
-If an agent receives or reads a `file-mutated-by-uneven-ai` event for a file it previously wrote
+If an agent receives or reads a `file-mutated-by-uneven` event for a file it previously wrote
 or referenced, it must invalidate its internal representation of that file and acknowledge it:
 
 ```
@@ -104,7 +104,7 @@ Division of labor:
 
 Rules:
 1. Do not re-scan or re-patch files after writing them.
-2. If Uneven AI emits file-mutated-by-uneven-ai for a file you wrote, invalidate your internal
+2. If Uneven AI emits file-mutated-by-uneven for a file you wrote, invalidate your internal
    representation of that file immediately.
 3. Use .uneven/log.md as the source of truth for the current error state of the project.
 4. In production mode (autoFix: false), do not propose any direct file edits.

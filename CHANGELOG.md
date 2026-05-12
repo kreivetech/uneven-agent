@@ -718,11 +718,11 @@ at `0.12.6`)
 
 ### Added — process lock, atomic writes, throttled scanners
 
-- New `src/core/process-lock.ts`: exclusive `.uneven-ai/uneven-ai.lock` with stale PID
+- New `src/core/process-lock.ts`: exclusive `.uneven/uneven-ai.lock` with stale PID
   detection via `process.kill(pid, 0)` — prevents two Uneven AI instances from corrupting
   the vector store or index state concurrently; all five heavy commands acquire the lock
   (`watch`, `index`, `pentest`, `analyze`, `ci`) and release it in `finally`
-- `incremental-index.ts`: `save()` now writes to `.uneven-ai/index-state.tmp` then
+- `incremental-index.ts`: `save()` now writes to `.uneven/index-state.tmp` then
   renames atomically — a crash during save no longer corrupts the previous state
 - `logger/index.ts`: replaced unused `buffer: string[]` with a `writeQueue: Promise<void>`
   — all `appendFile` calls are serialized through a promise chain, eliminating concurrent
@@ -761,8 +761,8 @@ at `0.12.6`)
 
 ### Added — runtime config loader and provider-aware CLI
 
-- `src/core/config-loader.ts`: new module reads `.uneven-ai/config.json` (written by `uneven-ai init`) so all commands use the provider actually configured by the user — no more hardcoded `provider: 'local'` across commands
-- `init.ts`: writes `.uneven-ai/config.json` at the end of init so the selected provider is persisted for future commands
+- `src/core/config-loader.ts`: new module reads `.uneven/config.json` (written by `uneven-ai init`) so all commands use the provider actually configured by the user — no more hardcoded `provider: 'local'` across commands
+- `init.ts`: writes `.uneven/config.json` at the end of init so the selected provider is persisted for future commands
 - All commands (`start`, `watch`, `ask`, `askf`, `index`, `pentest`, `ci`) now call `loadConfig()` instead of hardcoding the brain
 - CLI displays the active brain after startup: `brain: claude (claude-sonnet-4-6) — API` or `brain: local (llama-3.2-1b-q8) — offline`
 - `EventType` includes new `brain-ready` event emitted after engine init
@@ -977,7 +977,7 @@ at `0.12.6`)
 - `uneven-ai ci` — headless pipeline (TypeScript typecheck → security scan → test suite)
 - Exit code 0 = pass, 1 = fail (CI-compatible)
 - Flags: `--skip-security`, `--skip-tests`, `--strict-security`, `--github`, `--output <path>`
-- Writes `ci-summary.json` to `.uneven-ai/` with step results and timestamps
+- Writes `ci-summary.json` to `.uneven/` with step results and timestamps
 - GitHub Actions integration: writes to `$GITHUB_STEP_SUMMARY` when `--github` flag is set
 
 ### Added — Retrieval-Augmented Fix (RAF)
@@ -1034,7 +1034,7 @@ at `0.12.6`)
 
 ### Added — Snapshot & Git Manager
 
-- `.uneven-ai/snapshots/` — file snapshots before each auto-fix
+- `.uneven/snapshots/` — file snapshots before each auto-fix
 - Git integration: creates commit after each applied fix (optional)
 - Rollback: `uneven-ai reset --snapshot <id>`
 
@@ -1051,7 +1051,7 @@ at `0.12.6`)
 
 - Local LLM inference via Candle (LLaMA 3.2 1B Q8)
 - Embedding generation (1024-dimensional, L2 normalized)
-- Vector store via usearch HNSW index — persists to `.uneven-ai/vectors.usearch`
+- Vector store via usearch HNSW index — persists to `.uneven/vectors.usearch`
 - napi-rs exports: `llmEmbed`, `llmInfer`, `retrievalSearch`, `initLlmEngine`
 - TypeScript bridge: `llmEmbed()`, `llmInfer()`, `retrievalSearch()` functions
 - `uneven-ai ask` — semantic knowledge base query via CLI
@@ -1062,7 +1062,7 @@ at `0.12.6`)
 - Error parser: TypeScript/JavaScript, Python, Rust compiler errors
 - Auto-fix engine with surgical diff application
 - `FixSuggestion` with confidence score, explanation, before/after code
-- Structured logging to `.uneven-ai/log.md`
+- Structured logging to `.uneven/log.md`
 
 ---
 

@@ -45,7 +45,7 @@ Agent writes file(s)
        └── Timeout reached (timeoutMs)
                  │
                  ▼
-           Lock auto-released ──── logged as [lock-timeout] in .uneven-ai/log.md
+           Lock auto-released ──── logged as [lock-timeout] in .uneven/log.md
                  │
                  ▼
            Uneven AI resumes analysis
@@ -112,7 +112,7 @@ Agents that support tool use or file system access should implement the followin
 Before writing any file:
 
 ```
-1. Read .uneven-ai/session.json
+1. Read .uneven/session.json
 2. If writeLock.active is true:
    - Wait up to 5 seconds for it to release (poll every 500ms)
    - If still locked after 5s, inform the user and abort the write
@@ -225,7 +225,7 @@ to a clean state. Use when a lock is stuck and automatic timeout has not yet exp
 
 ## Log Entries for Lock Events
 
-All lock events are written to `.uneven-ai/log.md`:
+All lock events are written to `.uneven/log.md`:
 
 ```
 [14:32:01] [lock-acquired]  lockedBy=claude  lockId=f47ac10b  files=["src/auth/middleware.ts"]

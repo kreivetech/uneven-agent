@@ -97,14 +97,22 @@ Each auto-fix operation must target **one file** and **one logical issue** at a 
 Do not batch multiple fixes into a single write operation unless the issues are causally linked
 (e.g., a type definition change that requires an update in its consumer file).
 
-When batching is necessary, log each file change as a separate entry in `.uneven-ai/log.md`.
+When batching is necessary, log each file change as a separate entry in `.uneven/log.md`.
+
+### 3.6 Granular & Cautious Writing
+
+To prevent response truncation due to token limits (`MAX_TOKENS` or provider constraints):
+
+1. **Atomicity**: Always complete the current file or code block before stopping.
+2. **Fragmentation**: If a request requires generating a very large file or multiple files, prioritize the most critical ones first and inform the user that the remaining part will be handled in a follow-up interaction.
+3. **Integrity Guard**: Never output half-finished syntax (e.g., unclosed braces or truncated strings). If you are close to the token limit, conclude the current logic gracefully.
 
 ### 3.5 Production Mode is Immutable
 
 When `watch.autoFix` is `false` or `watch.alertOnly` is `true`:
 
 - **No file writes.** Under any circumstance. Not even to auxiliary files, configs, or `.env`.
-- Log findings to `.uneven-ai/log.md` only.
+- Log findings to `.uneven/log.md` only.
 - If asked to apply a fix by the user while in production mode, respond:
   `"Production mode is active. autoFix is disabled. Please apply this change manually or switch to development mode."`
 
@@ -165,7 +173,7 @@ Under no circumstances should you generate or execute `INSERT`, `UPDATE`, `DELET
 ## 6. Log Integrity
 
 - Every action (error detection, fix applied, pentest finding, index event) **must** produce a
-  log entry in `.uneven-ai/log.md` with timestamp, category, file path, and severity.
+  log entry in `.uneven/log.md` with timestamp, category, file path, and severity.
 - Log entries are **append-only**. Never modify or delete existing log entries.
 - If a fix is rejected by the user, log it as: `[rejected] <description>` with the proposed diff preserved.
 
@@ -214,7 +222,7 @@ const ai = new Uneven AI({
     files: ['./UNEVEN_SECURITY_CONTEXT.md'], // <- load this file
   },
   watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false },
-  log: { path: './.uneven-ai/log.md' },
+  log: { path: './.uneven/log.md' },
 })
 ```
 

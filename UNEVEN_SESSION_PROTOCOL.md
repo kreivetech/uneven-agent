@@ -23,7 +23,7 @@ Guessing produces hallucination. This file removes the need to guess.
 ## File Location
 
 ```
-<project-root>/.uneven-ai/session.json
+<project-root>/.uneven/session.json
 ```
 
 This file is created by `uneven-ai start` and updated in real time by the Uneven AI runtime.
@@ -31,7 +31,7 @@ It must be excluded from version control:
 
 ```gitignore
 # .gitignore
-.uneven-ai/session.json
+.uneven/session.json
 ```
 
 ---
@@ -43,7 +43,7 @@ interface Uneven AISession {
   // Session metadata
   sessionId: string            // UUID v4, regenerated on every `uneven-ai start`
   startedAt: string            // ISO 8601 timestamp
-  uneven-aiVersion: string        // e.g. "1.0.0"
+  unevenVersion: string        // e.g. "1.0.0"
   projectRoot: string          // Absolute path to project root
 
   // Runtime mode
@@ -98,7 +98,7 @@ interface Uneven AISession {
   // Active mutations since session start
   pendingDiffs: Array<{
     file: string
-    logEntry: string               // Reference to .uneven-ai/log.md entry ID
+    logEntry: string               // Reference to .uneven/log.md entry ID
     status: 'pending' | 'approved' | 'rejected'
   }>
 }
@@ -112,7 +112,7 @@ interface Uneven AISession {
 {
   "sessionId": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
   "startedAt": "2025-04-07T14:00:00.000Z",
-  "uneven-aiVersion": "1.0.0",
+  "unevenVersion": "1.0.0",
   "projectRoot": "/home/user/my-project",
 
   "mode": "development",
@@ -165,7 +165,7 @@ interface Uneven AISession {
 
 Before writing any file in a Uneven AI project, an LLM agent must:
 
-1. Check for the existence of `.uneven-ai/session.json`.
+1. Check for the existence of `.uneven/session.json`.
 2. If the file does not exist, treat Uneven AI as inactive and proceed normally.
 3. If the file exists, read it and:
    - Respect `mode`, `autoFix`, and `confirmBeforeFix` settings.
@@ -190,7 +190,7 @@ If `pendingDiffs` contains entries with `status: "pending"`:
 
 ```
 ⚠ Uneven AI has <N> pending diff(s) awaiting your approval:
-  - <file> (see .uneven-ai/log.md entry <logEntry>)
+  - <file> (see .uneven/log.md entry <logEntry>)
   Review and approve or reject these diffs before I introduce new changes
   to avoid conflicts.
 ```

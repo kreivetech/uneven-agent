@@ -217,6 +217,11 @@ When operating within an Uneven AI project, you must adhere to these non-negotia
     - **Clean Code**: Follow SOLID, DRY, and KISS principles.
     - Use only the latest stable libraries.
     - Never leak private internal project details into public-facing files (like `README.md`).
+6. **Granular & Cautious Writing (Resilience)**:
+    - To prevent code truncation and token exhaustion, always prioritize granularity.
+    - If a task involves multiple files or a large module, generate them in atomic, manageable blocks.
+    - Ensure each file or code block is syntactically complete. If you detect that you might hit a token limit, stop and ask the user to authorize the next part of the generation.
+    - **Never** leave a block or file halfway. It is better to deliver fewer complete files than many broken ones.
 
 ---
 

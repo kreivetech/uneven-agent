@@ -35,7 +35,7 @@ const config: UnevenConfig = {
   },
 
   log: {
-    path: './.uneven-ai/log.md',
+    path: './.uneven/log.md',
     append: true,
     includeTimestamp: true,
     includeDiff: true,

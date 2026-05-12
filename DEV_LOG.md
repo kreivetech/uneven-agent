@@ -6437,3 +6437,17 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `test(cloud): implement Cloud Validation Suite and API matrix testing`
 - `test(cloud): create generic assertion factories for semantic LLM validation`
 - `chore(config): add test:cloud command and extend Jest timeout for external APIs`
+
+### v2.3.0 (2026-05-11) — Protocol Synchronization & Resilient Writing
+- **Fase 9: Escrita Granular e Cautelosa**: Implementação da regra de resiliência em `UNEVEN_FOR_LLM_AGENTS.md` e `UNEVEN_SECURITY_CONTEXT.md`. A IA agora é orientada a dividir tarefas longas em blocos atômicos e sintaticamente completos para evitar truncamento por limite de tokens.
+- **Padronização de Diretórios (.uneven)**: Substituição global de `.uneven-ai/` por `.uneven/` em todos os protocolos, configurações (`uneven.config.ts`, `.uneven/config.json`) e documentações.
+- **Saneamento de "Bíblias" da IA**:
+    - Limpeza de detalhes de engenharia interna e termos técnicos redundantes nos arquivos de protocolo.
+    - Padronização de terminologias: `unevenVersion` (JSON), `[uneven/security]` (logs) e eventos de mutação (`file-mutated-by-uneven`).
+- **Limpeza de Infraestrutura**: Remoção do diretório legado `.uneven-ai/` e atualização do `.gitignore` para o novo padrão de diretório oculto.
+
+### Commits
+- `feat(protocol): implement granular and cautious writing for token resilience`
+- `chore(standardization): migrate directory naming from .uneven-ai/ to .uneven/`
+- `chore(cleanup): sanitize internal engineering details from AI-facing protocols`
+- `chore(infra): update .gitignore and remove legacy .uneven-ai directory`
