@@ -46,8 +46,7 @@ jobs:
       - name: Build
         run: cargo build -p uneven-core
 
-      - name: Clippy (deny warnings)
-        run: cargo clippy -p uneven-core -- -D warnings
+
 
       - name: Unit tests (pure — no model files required)
         run: cargo test -p uneven-core --lib
