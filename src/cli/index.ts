@@ -33,7 +33,6 @@ registerCommands(program)
 // ─── Main Logic ───────────────────────────────────────────────────────────────
 
 async function main() {
-  const opts = program.opts()
 
   // Handle global --autofix flag before parsing commands
   if (process.argv.includes('--autofix')) {
