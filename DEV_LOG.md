@@ -5,6 +5,36 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-12 · Auditoria de Concorrência, Purga Ativa de Memória & Alinhamento de UI/UX (Patch v1.9.1)
+
+### Contexto
+Auditoria e blindagem rigorosa da integridade do ecossistema de agentes distribuídos em cenários de estresse de travas e alto consumo de memória, garantindo estabilidade operacional contínua na transição para a distribuição de binários autônomos (Standalone).
+
+### O que foi feito
+
+**1. Otimização do Event Loop (Node.js)**
+- **Prevenção de Processos Zumbis:** Adicionado `unref()` aos manipuladores de tempo limite (`setTimeout`) das travas em `SessionLockManager`, permitindo a finalização limpa e graciosa da malha de execução sem aguardar prazos mortos.
+
+**2. Zero-Trust Error Policy & Conformidade de Dicionário**
+- **Soberania de Logs:** Alinhamento de todos os erros de trava com o código oficial `[UE-01000007]` do dicionário mestre, garantindo a ausência de vazamento de caminhos físicos locais ou PIDs para o usuário final em cenários de disputa de escrita.
+
+**3. Purga Ativa em Memória Heap no Núcleo Rust (`cache.rs`)**
+- **Controle de Bloat (Eviction):** Implementada a instrução de retenção ativa na camada `SessionCache` durante inserções (`set_file`) e exposto o método público `evict_expired()`, limpando instantaneamente dados e vetores expirados da memória RAM em operações contínuas.
+
+**4. Alinhamento de Vitrine Comercial e Documentação**
+- **Consistência Semântica:** Unificação das tags de versão em todo o ecossistema backend (`package.json`, `Cargo.toml`) e na documentação de agentes (`llms.txt`, `llms-full.txt`) para o patch **`v1.9.1`**, com remoção de menções internas ao código na vitrine comercial.
+
+### Resultados
+- **RAM e Loop Estáveis:** Processamento de curto e longo prazo assegurados sem *leaks* na Heap ou no Node.js.
+- **Validação de CI/CD Protegida:** Certificado que os *workflows* do GitHub Actions executam apenas as validações puras e de build nativo, mantendo o script `npm run build:test` (que clona alvos de pré-compilação) isolado exclusivamente para desenvolvimento local.
+
+### Commits
+- `fix(rust): implement active memory eviction in native cache to prevent heap bloat`
+- `test(concurrency): prefix lock errors with dictionary tag UE-01000007 and unref timers to prevent leak`
+- `chore(release): bump version to patch v1.9.1 and modernize README for standalone binary delivery`
+
+---
+
 ## Sessão — 2026-05-12 · Transição para Distribuição Binária Standalone & Modernização Global
 
 ### Contexto

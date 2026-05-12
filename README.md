@@ -83,14 +83,20 @@ Requirements vary depending on the **brain provider** you choose.
 
 ## Installation
 
+### Standalone Binary (Recommended)
+
+Install the optimized native standalone binary directly with zero Node.js runtime dependencies required:
+
 ```bash
-npm install -g uneven-ai
+curl -fsSL https://uneven.dev/install.sh | bash
 ```
 
-Or via `npx`:
+### NPM Package
+
+Alternatively, integrate as a project dependency:
 
 ```bash
-npx uneven-ai init
+npm install uneven-ai
 ```
 
 ---
