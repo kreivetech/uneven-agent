@@ -1,138 +1,139 @@
-name: DevOps Universal Release (Pure CPU)
+trigger:
+  tags:
+    include:
+      - v*
 
-# Este pipeline é otimizado exclusivamente para ambientes de CI/CD corporativos
-# e servidores DevOps paralelos. Ele remove dependências pesadas de CUDA e Metal,
-# focando na compilação universal de alta velocidade baseada puramente em CPU.
-
-on:
-  push:
-    tags:
-      - 'v*'
+# Desabilita engatilhar via push em branches comuns para focar em tags
+pr: none
 
 jobs:
-  # ── 1. Compilação Universal dos Núcleos Nativos (CPU Pura) ───────────────────
-  build-core:
-    name: Build ${{ matrix.prebuild }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            prebuild: linux-x64
+- job: BuildCore
+  displayName: 'Build Core Binaries (Pure CPU)'
+  timeoutInMinutes: 45
+  strategy:
+    matrix:
+      linux_x64:
+        imageName: 'ubuntu-latest'
+        targetName: 'x86_64-unknown-linux-gnu'
+        prebuildName: 'linux-x64'
+        isCross: 'false'
+      linux_arm64:
+        imageName: 'ubuntu-latest'
+        targetName: 'aarch64-unknown-linux-gnu'
+        prebuildName: 'linux-arm64'
+        isCross: 'true'
+      darwin_arm64:
+        imageName: 'macos-latest'
+        targetName: 'aarch64-apple-darwin'
+        prebuildName: 'darwin-arm64'
+        isCross: 'false'
+      win32_x64:
+        imageName: 'windows-latest'
+        targetName: 'x86_64-pc-windows-msvc'
+        prebuildName: 'win32-x64'
+        isCross: 'false'
+  pool:
+    vmImage: $(imageName)
 
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            prebuild: linux-arm64
-            cross: true
+  steps:
+  - checkout: self
 
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            prebuild: darwin-arm64
+  - script: |
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --target $(targetName)
+      echo "##vso[task.prependpath]$HOME/.cargo/bin"
+    displayName: 'Install Rust toolchain (Unix)'
+    condition: ne(variables['Agent.OS'], 'Windows_NT')
 
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            prebuild: win32-x64
+  - powershell: |
+      Invoke-WebRequest https://win.rustup.rs/ -OutFile rustup-init.exe
+      .\rustup-init.exe -y --default-toolchain stable --target $(targetName)
+      echo "##vso[task.prependpath]$env:USERPROFILE\.cargo\bin"
+    displayName: 'Install Rust toolchain (Windows)'
+    condition: eq(variables['Agent.OS'], 'Windows_NT')
 
-    steps:
-      - uses: actions/checkout@v4
+  - script: |
+      sudo apt-get update
+      sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      echo "##vso[task.setvariable variable=CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER]aarch64-linux-gnu-gcc"
+      echo "##vso[task.setvariable variable=CXX_aarch64_unknown_linux_gnu]aarch64-linux-gnu-g++"
+    displayName: 'Install ARM64 cross-compile toolchain'
+    condition: eq(variables['isCross'], 'true')
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+  - script: |
+      cargo build --release -p uneven-core --target $(targetName)
+    displayName: 'Build native binary'
 
-      - name: Install ARM64 cross-compile toolchain
-        if: matrix.cross == true
-        run: |
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
-          echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
+  - script: |
+      mkdir -p prebuilds/$(prebuildName)
+      cp target/$(targetName)/release/libuneven_core.so prebuilds/$(prebuildName)/uneven_core.node
+    displayName: 'Stage binary (Linux)'
+    condition: eq(variables['Agent.OS'], 'Linux')
 
-      - name: Build native binary (Pure CPU)
-        shell: bash
-        run: cargo build --release -p uneven-core --target ${{ matrix.target }}
+  - script: |
+      mkdir -p prebuilds/$(prebuildName)
+      cp target/$(targetName)/release/libuneven_core.dylib prebuilds/$(prebuildName)/uneven_core.node
+    displayName: 'Stage binary (macOS)'
+    condition: eq(variables['Agent.OS'], 'Darwin')
 
-      - name: Stage binary (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libuneven_core.so \
-             prebuilds/${{ matrix.prebuild }}/uneven_core.node
+  - powershell: |
+      New-Item -ItemType Directory -Force -Path prebuilds\$(prebuildName)
+      Copy-Item target\$(targetName)\release\uneven_core.dll prebuilds\$(prebuildName)\uneven_core.node
+    displayName: 'Stage binary (Windows)'
+    condition: eq(variables['Agent.OS'], 'Windows_NT')
 
-      - name: Stage binary (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libuneven_core.dylib \
-             prebuilds/${{ matrix.prebuild }}/uneven_core.node
+  - publish: prebuilds/$(prebuildName)/uneven_core.node
+    artifact: prebuild-$(prebuildName)
+    displayName: 'Publish prebuild artifact'
 
-      - name: Stage binary (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
-          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll `
-                    prebuilds\${{ matrix.prebuild }}\uneven_core.node
 
-      - name: Upload prebuild artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: prebuild-${{ matrix.prebuild }}
-          path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
-          if-no-files-found: error
+- job: PackageStandalone
+  displayName: 'Package Standalone Binaries'
+  dependsOn: BuildCore
+  timeoutInMinutes: 20
+  pool:
+    vmImage: 'ubuntu-latest'
 
-  # ── 2. Empacotamento Binário Standalone via Bun ──────────────────────────────
-  package-standalone:
-    name: Package Standalone Binaries
-    runs-on: ubuntu-latest
-    needs: build-core
-    timeout-minutes: 20
+  steps:
+  - checkout: self
 
-    steps:
-      - uses: actions/checkout@v4
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '20.x'
+    displayName: 'Setup Node.js'
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+  - script: |
+      curl -fsSL https://bun.sh/install | bash
+      echo "##vso[task.prependpath]$HOME/.bun/bin"
+    displayName: 'Setup Bun'
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 'latest'
+  - script: |
+      npm ci --ignore-scripts
+      npx tsc
+    displayName: 'Install dependencies & Compile TS'
 
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+  - download: current
+    patterns: '**/*uneven_core.node'
+    displayName: 'Download prebuild artifacts'
 
-      - name: Compile TypeScript
-        run: npx tsc
+  - script: |
+      # O Azure DevOps faz o download para a pasta $(Pipeline.Workspace)/<nome-do-artefato>
+      for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+        mkdir -p prebuilds/$platform
+        mv $(Pipeline.Workspace)/prebuild-$platform/uneven_core.node prebuilds/$platform/uneven_core.node
+      done
+    displayName: 'Arrange prebuilds for packaging'
 
-      - name: Download all prebuild artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifact-downloads
-          merge-multiple: false
+  - script: |
+      npm run package:releases
+    displayName: 'Compile Executables via Bun'
 
-      - name: Arrange prebuilds for packaging
-        run: |
-          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
-            mkdir -p prebuilds/$platform
-            mv artifact-downloads/prebuild-$platform/uneven_core.node \
-               prebuilds/$platform/uneven_core.node
-          done
-
-      - name: Compile Executables via Bun
-        run: npm run package:releases
-
-      - name: Publish Release to Private Releases Mirror
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --repo kreivesler/uneven-releases \
-            --title "Uneven AI Standalone ${GITHUB_REF_NAME}" \
-            --generate-notes \
-            releases/*
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+  - script: |
+      # A CLI do GitHub (gh) é nativa nos agentes Ubuntu mais recentes do Azure DevOps
+      gh release create "$(Build.SourceBranchName)" \
+        --repo kreivesler/uneven-releases \
+        --title "Uneven AI Standalone $(Build.SourceBranchName)" \
+        --generate-notes \
+        releases/*
+    displayName: 'Publish Release to Private Releases Mirror'
+    env:
+      GH_TOKEN: $(RELEASES_REPO_TOKEN)
