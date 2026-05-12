@@ -110,4 +110,32 @@ describe('SessionManager', () => {
     // Due to the queue, the last model will be one of the 10, likely model-9
     expect(final?.brain.model).toMatch(/model-\d/);
   });
+
+  it('should handle aggressive atomic write locks, handle isolation, and race conditions', async () => {
+    await manager.create({});
+    
+    // 1. Acquire a lock
+    const lockId = await manager.acquireLock('agent-alpha');
+    expect(lockId).toBeDefined();
+    expect(manager.read()?.writeLock.active).toBe(true);
+    expect(manager.read()?.writeLock.lockedBy).toBe('agent-alpha');
+
+    // 2. Attempting to acquire again immediately should fail with timeout/locked error after spinning
+    await expect(manager.acquireLock('agent-beta')).rejects.toThrow(/Could not acquire Uneven write lock/);
+
+    // 3. Emergency lock release simulation
+    await manager.emergencyReleaseLock();
+    expect(manager.read()?.writeLock.active).toBe(false);
+
+    // 4. Verify withLock auto-release and atomic closure
+    const res = await manager.withLock('agent-gamma', async () => {
+      expect(manager.read()?.writeLock.lockedBy).toBe('agent-gamma');
+      return 'success';
+    });
+    expect(res).toBe('success');
+    expect(manager.read()?.writeLock.active).toBe(false);
+    
+    await manager.end();
+  }, 15000);
 });
+

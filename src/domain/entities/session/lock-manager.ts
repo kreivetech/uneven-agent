@@ -43,7 +43,7 @@ export class SessionLockManager {
     const sessionAfterWait = this.readFn()
     if (sessionAfterWait?.writeLock.active) {
       throw new Error(
-        `Could not acquire Uneven write lock within ${LOCK_MAX_WAIT_MS}ms.\n` +
+        `[UE-01000007] Could not acquire Uneven write lock within ${LOCK_MAX_WAIT_MS}ms.\n` +
         `Locked by: ${sessionAfterWait.writeLock.lockedBy} (PID ${sessionAfterWait.writeLock.pid}).\n` +
         `Run 'uneven reset' to clear the lock.`
       )
@@ -64,7 +64,7 @@ export class SessionLockManager {
 
     const written = this.readFn()
     if (written?.writeLock.lockId !== lockId) {
-      throw new Error('Could not acquire Uneven write lock — another agent won the race.')
+      throw new Error('[UE-01000007] Could not acquire Uneven write lock — another agent won the race.')
     }
 
     this.lockTimeoutHandle = setTimeout(() => {
@@ -75,6 +75,7 @@ export class SessionLockManager {
         console.error(`  [UE-01999999] ✗ [SessionLockManager] timeout release failed: ${err}`)
       })
     }, LOCK_TIMEOUT_MS)
+    this.lockTimeoutHandle.unref()
 
     return lockId
   }
