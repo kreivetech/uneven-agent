@@ -129,6 +129,7 @@ jobs:
 
   - script: |
       # A CLI do GitHub (gh) é nativa nos agentes Ubuntu mais recentes do Azure DevOps
+      echo "$(RELEASES_REPO_TOKEN)" | gh auth login --with-token
       gh release create "$(Build.SourceBranchName)" \
         --repo kreivesler/uneven-releases \
         --title "Uneven AI Standalone $(Build.SourceBranchName)" \
