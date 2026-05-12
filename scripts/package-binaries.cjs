@@ -18,11 +18,25 @@ const targets = [
   { bunTarget: 'bun-windows-x64',  platformKey: 'win32-x64',    binName: 'uneven-ai-windows-x64.exe' },
 ]
 
+// Resolving Bun executable path reliably
+let bunCmd = 'bun'
+try {
+  execSync('bun --version', { stdio: 'ignore' })
+} catch {
+  const homeBun = path.join(process.env.HOME || process.env.USERPROFILE || '', '.bun/bin/bun')
+  if (fs.existsSync(homeBun)) {
+    bunCmd = homeBun
+  } else {
+    bunCmd = 'npx -y bun'
+  }
+}
+
 for (const t of targets) {
-  console.log(`\n[package-binaries] Compiling for ${t.platformKey}...`)
+  console.log(`\n[package-binaries] Compiling for ${t.platformKey} using ${bunCmd}...`)
   try {
-    // Run bun build --compile
-    execSync(`bun build ./dist/cli/index.js --compile --target=${t.bunTarget} --outfile=${path.join(releasesDir, t.binName)}`, {
+    // Run bun build --compile with external markers for optional DB drivers
+    const externals = '--external sqlite3 --external tedious --external oracledb --external mysql --external pg-query-stream'
+    execSync(`${bunCmd} build ./dist/cli/index.js --compile ${externals} --target=${t.bunTarget} --outfile=${path.join(releasesDir, t.binName)}`, {
       stdio: 'inherit',
       cwd: root
     })
