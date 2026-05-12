@@ -47,7 +47,7 @@ export default {
     }
 
     // ─── 1. GET /api/version ──────────────────────────────────────────────────
-    if (pathname === '/api/version' && request.method === 'GET') {
+    if ((pathname === '/api/version' || pathname === '/version') && request.method === 'GET') {
       try {
         // Use Cloudflare Cache API to cache latest release tag for 5 minutes
         const cache = caches.default
@@ -86,7 +86,7 @@ export default {
     }
 
     // ─── 2. GET /api/download ─────────────────────────────────────────────────
-    if (pathname === '/api/download' && request.method === 'GET') {
+    if ((pathname === '/api/download' || pathname === '/download') && request.method === 'GET') {
       const target = url.searchParams.get('target') || 'linux-x64'
       const assetType = url.searchParams.get('asset') || 'bin'
 
