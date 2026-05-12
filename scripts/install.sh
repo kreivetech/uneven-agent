@@ -48,7 +48,7 @@ mkdir -p "$BIN_DIR"
 BIN_NAME="uneven-ai"
 NODE_NAME="uneven_core.node"
 
-DOWNLOAD_BASE="https://uneven.dev/api/download"
+DOWNLOAD_BASE="https://edge.uneven.dev/api/download"
 
 echo "-> Fetching binary for $TARGET..."
 curl -fsSL "${DOWNLOAD_BASE}?target=${TARGET}&asset=bin" -o "$BIN_DIR/$BIN_NAME"

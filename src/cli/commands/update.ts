@@ -33,7 +33,7 @@ export async function updateCommand(): Promise<void> {
     
     let res
     try {
-      res = await fetch('https://uneven.dev/api/version', { signal: controller.signal })
+      res = await fetch('https://edge.uneven.dev/api/version', { signal: controller.signal })
     } catch (netErr) {
       clearTimeout(timeout)
       spinner.fail(chalk.red('Failed to reach uneven.dev API. Check your internet connection.'))
@@ -56,7 +56,7 @@ export async function updateCommand(): Promise<void> {
 
     spinner.text = chalk.dim(`Downloading update v${latestVersion} for ${platformKey}...`)
 
-    const downloadUrl = data.downloadUrl || `https://uneven.dev/api/download?target=${platformKey}`
+    const downloadUrl = data.downloadUrl || `https://edge.uneven.dev/api/download?target=${platformKey}`
     
     const dlRes = await fetch(downloadUrl)
     if (!dlRes.ok) {
