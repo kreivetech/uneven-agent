@@ -23,10 +23,13 @@ const arch: string = process.arch
 const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 
 // Try multiple depths — build output can be 2-4 levels from the package root.
+// When bundled as standalone binary via Bun compile, process.execPath points to the executable.
 const possibleRoots = [
   resolve(__dirname, '../../'),    // 2 levels up (dist/core/)
   resolve(__dirname, '../../../'), // 3 levels up (dist/infrastructure/adapters/)
   resolve(__dirname, '../../../../'), // 4 levels up
+  dirname(process.execPath),       // folder containing the compiled binary
+  resolve(process.env.HOME || process.env.USERPROFILE || '', '.uneven/bin'), // standard global path
 ]
 
 let loadedFrom: string | null = null
@@ -37,6 +40,7 @@ for (const root of possibleRoots) {
     join(root, `prebuilds/${platformKey}/uneven_core.node`),
     join(root, 'build/Release/uneven_core.node'),
     join(root, 'build/Debug/uneven_core.node'),
+    join(root, 'uneven_core.node'), // check directly alongside executable/root
   ]
 
   for (const bindingPath of bindingPaths) {

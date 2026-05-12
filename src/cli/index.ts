@@ -46,19 +46,20 @@ async function main() {
     console.log(chalk.green(`✓ Auto-fix ${val ? 'enabled' : 'disabled'} for current session`))
   }
 
+  if (process.argv.includes('-h') || process.argv.includes('--help')) {
+    printHelp(pkg.version)
+    return
+  }
+
   const hasCommand = process.argv.slice(2).some(a => !a.startsWith('-'))
 
-  if (!hasCommand && !process.argv.includes('-h') && !process.argv.includes('--help')) {
+  if (!hasCommand) {
     const { shellCommand } = await import('./commands/shell.js')
     await shellCommand()
     return
   }
 
   program.parse(process.argv)
-
-  if (opts.help) {
-    printHelp(pkg.version)
-  }
 }
 
 main().catch((err) => {

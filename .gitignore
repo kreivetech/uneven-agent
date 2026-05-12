@@ -38,3 +38,5 @@ test_output.txt
 
 # Internal Logic Documentation
 UNEVEN_LOGIC.md
+DISTRIBUTION_MIGRATION_PLAN.md
+implementation_plan.md

@@ -5,6 +5,39 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-12 · Transição para Distribuição Binária Standalone & Modernização Global
+
+### Contexto
+Substituição estratégica do modelo de distribuição público via pacote NPM para um ecossistema blindado de binários compilados autônomos de alta performance via **Bun Compile**, acompanhada da purga completa de termos Node.js da identidade visual do site e humanização das entregas de valor na página de preços.
+
+### O que foi feito
+
+**1. Arquitetura de Empacotamento Binário (Bun Compile)**
+- **Isolamento de Runtimes:** O script `scripts/package-binaries.cjs` foi desenvolvido para orquestrar nativamente o empacotamento cruzado via Bun para os alvos nativos (`linux-x64`, `darwin-arm64` e `win32-x64`).
+- **Resolução de Ativos:** A ponte NAPI (`bridge.ts`) foi adaptada para resolver recursos opacos usando `process.execPath` e integrar o path de instalação global (`~/.uneven/bin/`).
+
+**2. Mecanismo de Atualização Atômica**
+- **Comando de Auto-Update:** Desenvolvido o comando nativo `uneven-ai update` capaz de consultar a CDN, baixar binários em background e efetuar a substituição atômica local do próprio executável em execução sem perdas de lock.
+
+**3. Scripts Globais de Entrega Remota**
+- **Instaladores Universais:** Criação dos scripts de instalação de linha única (`install.sh` via cURL para Unix e `install.ps1` via `irm` para Windows) que preparam diretórios, extraem artefatos e injetam caminhos no `PATH` do usuário de maneira limpa e profissional.
+
+**4. Alinhamento Premium e Badging da CLI**
+- **Padronização:** Todo o menu de ajuda (`help.ts`) teve a nomenclatura alinhada com precisão absoluta para o executável oficial **`uneven-ai`**.
+- **Comandos Descobertos:** Adicionados os comandos omitidos `update`, `diff` e `review` à interface de linha de comando.
+- **Sinalização Cirúrgica:** Implementado o sistema visual de *badges* com cores de destaque (`◈ Pro` em laranja e `◈ Team` em lavanda premium) para marcar funcionalidades bloqueadas por checagens ativas do motor de licenças.
+- **Interceptação Globais:** As flags de ajuda (`-h`, `--help`) agora interceptam a execução na raiz antes do parsing do Commander, prevenindo encerramentos abruptos com saídas de erro não padronizadas.
+
+### Resultados
+- **Blindagem & Soberania:** O usuário final agora enxerga e executa a Uneven AI como uma poderosa "caixa preta" de IA local de alta performance, sem necessitar de gerenciadores de pacotes ou runtime de Node.js instalados na máquina.
+- **Integração Exata:** O comando `npm run build:test` replica nativamente o binário compilado e as dependências C++ para o ambiente simulado (`test-project/`) garantindo testes contínuos impecáveis.
+
+### Commits
+- `feat(dist): transition core deployment to self-contained binaries via bun compile`
+- `feat(cli): create atomic auto-update command and unified remote install scripts`
+- `refactor(cli): align help documentation to uneven-ai executable and apply pro/team badging`
+
+
 ## Sessão — 2026-05-11 · Hibridismo de IA & Roteamento de Comandos (Fase 8)
 
 ### Contexto

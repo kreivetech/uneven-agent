@@ -29,6 +29,8 @@
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write src/**/*.ts",
     "release": "npm run build && npm publish --access public",
+    "build:bin": "bun build ./dist/cli/index.js --compile --outfile uneven-ai",
+    "package:releases": "node scripts/package-binaries.cjs",
     "postinstall": "node scripts/postinstall.cjs"
   },
   "files": [

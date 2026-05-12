@@ -1,8 +1,8 @@
 name: Release
 
 # Triggered by tag push (e.g. v1.0.9).
-# Builds all 6 platform prebuilds in CI, assembles them, creates the GitHub
-# Release, and publishes to npm — no local build step required.
+# Builds all platform prebuilds in CI, packages standalone executables via Bun,
+# and publishes directly to the private uneven-releases repository.
 #
 # Acceleration features per platform:
 #   linux-x64        — base  (MKL requires runtime install, not safe for prebuilts)
@@ -12,8 +12,8 @@ name: Release
 #   win32-x64        — base
 #   win32-x64-cuda   — cuda  (downloaded by 'uneven-ai init' when NVIDIA GPU detected)
 #
-# Secrets required (repository Settings → Secrets → Actions):
-#   NPM_TOKEN — npm automation token with publish access
+# Secrets required (repository Settings → Secrets and variables → Actions):
+#   RELEASES_REPO_TOKEN — GitHub Personal Access Token (PAT) with Contents: write access to kreivesler/uneven-releases
 
 on:
   push:
@@ -148,14 +148,12 @@ jobs:
           path: prebuilds/${{ matrix.prebuild }}/uneven_core.node
           if-no-files-found: error
 
-  # ── Assemble, release, and publish ───────────────────────────────────────────
-  publish:
-    name: Publish to npm
+  # ── Package Standalone Binaries and Release to Private Repo ────────────────
+  release-binaries:
+    name: Package and Release to Private Repo
     runs-on: ubuntu-latest
     needs: build
-    timeout-minutes: 15
-    permissions:
-      contents: write
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -164,8 +162,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 'latest'
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -179,7 +180,7 @@ jobs:
           path: artifact-downloads
           merge-multiple: false
 
-      - name: Arrange base prebuilds (bundled in npm)
+      - name: Arrange prebuilds for packaging
         run: |
           for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
             mkdir -p prebuilds/$platform
@@ -187,56 +188,20 @@ jobs:
                prebuilds/$platform/uneven_core.node
           done
 
-      - name: Verify all 4 base prebuilds present
+      - name: Compile Executables via Bun
+        run: npm run package:releases
+
+      - name: Attach Optional CUDA Prebuilds
         run: |
-          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
-            test -f prebuilds/$platform/uneven_core.node \
-              || (echo "Missing prebuild: $platform" && exit 1)
-          done
-          find prebuilds -name "*.node" | sort
+          cp artifact-downloads/prebuild-linux-x64-cuda/uneven_core.node releases/uneven_core-linux-x64-cuda.node
+          cp artifact-downloads/prebuild-win32-x64-cuda/uneven_core.node releases/uneven_core-win32-x64-cuda.node
 
-      - name: Create GitHub Release
+      - name: Publish Release to Private Repository
         run: |
-          # Base prebuilds
-          cp prebuilds/linux-x64/uneven_core.node    linux-x64.node
-          cp prebuilds/linux-arm64/uneven_core.node  linux-arm64.node
-          cp prebuilds/darwin-arm64/uneven_core.node darwin-arm64.node
-          cp prebuilds/win32-x64/uneven_core.node    win32-x64.node
-
-          # CUDA prebuilds (optional — downloaded by 'uneven-ai init' on NVIDIA machines)
-          cp artifact-downloads/prebuild-linux-x64-cuda/uneven_core.node  linux-x64-cuda.node
-          cp artifact-downloads/prebuild-win32-x64-cuda/uneven_core.node  win32-x64-cuda.node
-
           gh release create "${GITHUB_REF_NAME}" \
+            --repo kreivesler/uneven-releases \
             --title "Uneven AI ${GITHUB_REF_NAME}" \
             --generate-notes \
-            linux-x64.node \
-            linux-arm64.node \
-            darwin-arm64.node \
-            win32-x64.node \
-            linux-x64-cuda.node \
-            win32-x64-cuda.node
-
-          rm -f linux-x64.node linux-arm64.node darwin-arm64.node win32-x64.node \
-                linux-x64-cuda.node win32-x64-cuda.node
+            releases/*
         env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Publish to npm
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          if npm view "uneven-ai@$VERSION" version 2>/dev/null | grep -qF "$VERSION"; then
-            echo "uneven-ai@$VERSION is already published — skipping."
-          else
-            npm publish --access public
-          fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Deprecate older versions
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          npm deprecate "uneven-ai@<$VERSION" \
-            "Upgrade to uneven-ai@$VERSION — latest stable release." || true
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}

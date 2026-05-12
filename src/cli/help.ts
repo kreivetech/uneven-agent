@@ -6,6 +6,7 @@ export function printHelp(version: string): void {
   const D = (s: string) => chalk.hex('#6b7a96')(s)   // muted grey — dim
   const G = (s: string) => chalk.hex('#00ff8c')(s)   // neon green — success
   const O = (s: string) => chalk.hex('#ff6b35')(s)   // orange     — warning/pro
+  const T = (s: string) => chalk.hex('#b58cff')(s)   // lavender   — team
 
   const w = (cmd: string, desc: string): string =>
     `  ${A(cmd.padEnd(34))}${D(desc)}`
@@ -28,14 +29,15 @@ export function printHelp(version: string): void {
 
   console.log(B('  Quick start — three commands to get going:'))
   console.log('')
-  console.log(`  ${G('1.')} ${A('uneven init')}      ${D('→ creates uneven.config.ts in your project')}`)
-  console.log(`  ${G('2.')} ${A('uneven index')}     ${D('→ Uneven reads and learns your codebase')}`)
-  console.log(`  ${G('3.')} ${A('uneven watch')}     ${D('→ Uneven runs your dev server and fixes errors live')}`)
+  console.log(`  ${G('1.')} ${A('uneven-ai init')}   ${D('→ creates uneven.config.ts in your project')}`)
+  console.log(`  ${G('2.')} ${A('uneven-ai index')}  ${D('→ Uneven reads and learns your codebase')}`)
+  console.log(`  ${G('3.')} ${A('uneven-ai watch')}  ${D('→ Uneven runs your dev server and fixes errors live')}`)
   console.log('')
 
   section('Setup')
   console.log(w('init', 'Create the config file and choose your AI brain'))
   console.log(w('info', 'Show system diagnostics and GPU status'))
+  console.log(w('update', 'Update executable to the latest stable release'))
   console.log(w('license activate <key>', 'Activate a Pro license key'))
   console.log(w('license status', 'Show which features are active'))
 
@@ -49,7 +51,7 @@ export function printHelp(version: string): void {
   console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
   console.log(w('explain <file> [focus]', 'Explain a source file (optional specific topic)'))
   console.log(w('docs <file> [symbol]', 'Generate API docs — Markdown or JSDoc (--format md|jsdoc)'))
-  console.log(w('askf "<task>"', 'Ask Uneven to create or edit files for a given task'))
+  console.log(w('askf "<task>"', 'Ask Uneven to create or edit files  ' + O('◈ Pro')))
 
   section('Data analysis  ' + O('◈ Pro'))
   console.log(w('analyze [--db <url>]', 'Natural-language BI: query DB → Excel / HTML Dashboards'))
@@ -57,12 +59,14 @@ export function printHelp(version: string): void {
   console.log(w('  --package-exe', 'Bundle dashboards as portable Windows executables'))
 
   section('Security')
-  console.log(w('pentest [-m static|active]', 'Scan code for OWASP flaws, CVEs and leaked secrets'))
+  console.log(w('pentest [-m static|active]', 'Scan code for flaws and leaks  ' + T('◈ Team (active mode)')))
   console.log(w('scan [-d <dir>]', 'Detect malicious patterns and compromised npm packages'))
 
   section('Dev tools')
   console.log(w('test [-f <file>]', 'Run your tests — auto-detects Jest, Vitest, Pytest…'))
-  console.log(w('ci', 'Full CI pipeline: typecheck → security → tests'))
+  console.log(w('ci', 'Full CI pipeline: typecheck → security → tests  ' + O('◈ Pro')))
+  console.log(w('review', 'AI code review over a git diff  ' + O('◈ Pro')))
+  console.log(w('diff', 'Review and apply pending fix suggestions'))
   console.log(w('remote-shell', 'Expose a local HTTP/HTTPS endpoint for bots and external tools'))
   console.log(w('undo', 'Undo the last fix Uneven applied'))
   console.log(w('restore -f <file>', 'Restore a file to before Uneven changed it'))
@@ -74,7 +78,7 @@ export function printHelp(version: string): void {
   console.log(w('-h, --help', 'Show this help'))
   console.log('')
 
-  console.log(D('  Run') + ' ' + A('uneven <command> --help') + D(' for full options of any command.'))
+  console.log(D('  Run') + ' ' + A('uneven-ai <command> --help') + D(' for full options of any command.'))
   console.log(D('  Docs: ') + A('https://uneven.dev/docs'))
   console.log('')
   console.log(D('  ◈  Tip: run ') + A('uneven-ai') + D(' without arguments to enter the natural-language interactive mode.'))

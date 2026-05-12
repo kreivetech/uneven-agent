@@ -143,4 +143,12 @@ export function registerToolCommands(program: Command): void {
       const { licenseDeactivateCommand } = await import('../commands/license.js')
       await licenseDeactivateCommand()
     })
+
+  program
+    .command('update')
+    .description('Update Uneven AI executable to the latest stable release')
+    .action(async () => {
+      const { updateCommand } = await import('../commands/update.js')
+      await updateCommand()
+    })
 }
