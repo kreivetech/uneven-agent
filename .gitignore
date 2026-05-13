@@ -41,3 +41,4 @@ test_output.txt
 UNEVEN_LOGIC.md
 DISTRIBUTION_MIGRATION_PLAN.md
 implementation_plan.md
+cloudflare-worker.js
