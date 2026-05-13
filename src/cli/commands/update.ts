@@ -67,26 +67,39 @@ export async function updateCommand(): Promise<void> {
     const tmpPath = `${process.execPath}.tmp`
     const fileStream = fs.createWriteStream(tmpPath)
 
-    if (dlRes.body) {
-      // Web standard ReadableStream handling
-      const reader = dlRes.body.getReader()
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (value) fileStream.write(value)
+    try {
+      if (dlRes.body) {
+        // Web standard ReadableStream handling
+        const reader = dlRes.body.getReader()
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (value) fileStream.write(value)
+          }
+        } finally {
+          reader.releaseLock()
+        }
+        fileStream.end()
+      } else {
+        fileStream.end()
+        spinner.fail(chalk.red('Empty response body received.'))
+        return
       }
+
+      // Wait for stream to finish writing
+      await new Promise<void>((resolve, reject) => {
+        fileStream.on('finish', resolve)
+        fileStream.on('error', reject)
+      })
+    } catch (streamErr) {
       fileStream.end()
-    } else {
-      fileStream.end()
-      spinner.fail(chalk.red('Empty response body received.'))
+      if (fs.existsSync(tmpPath)) {
+        try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
+      }
+      spinner.fail(chalk.red('Connection interrupted during download stream.'))
       return
     }
-
-    // Wait for stream to finish writing
-    await new Promise<void>((resolve, reject) => {
-      fileStream.on('finish', resolve)
-      fileStream.on('error', reject)
-    })
 
     // Apply executable permissions to temporary binary
     try {

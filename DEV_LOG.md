@@ -27,10 +27,15 @@ Estabilização final da suíte de integração contínua por meio da automaçã
 - **Cache Agressivo no Azure DevOps:** Configurada a *task* nativa `Cache@2` para a pasta de registro do Cargo e para as saídas de compilação da matriz (`target/`), erradicando o recálculo do zero de dezenas de bibliotecas C++/Rust pesadas.
 - **Unificação no GitHub Actions:** Condensados os *jobs* de teste e *typecheck* desacoplados no `ci.yml` em **uma única máquina virtual mestre**, eliminando as latências de inicialização de *runners* e *checkouts* paralelos de código. Injetado o `Swatinem/rust-cache@v2` no fluxo de *release*, viabilizando empacotamentos ultrarrápidos para distribuição.
 
+**4. Engenharia do Caos em Rede (CDN Connection Resiliency)**
+- **Defesas de Borda e Downloads:** Criada a suíte avançada `chaos-network.test.ts` injetando latências superiores ao limite do `AbortController` nativo e interrupções ativas de soquete no meio de payloads de `ReadableStream`.
+- **Limpeza Ativa no Atualizador:** Refinado o comando `update` para garantir fechamento de descritores e deleção atômica de executáveis temporários parciais (`.tmp`) em quedas abruptas de conexão, mantendo consistência absoluta no sistema de arquivos.
+
 ### Resultados
 - **Executáveis 100% Opacos e Seguros:** A Uneven AI comporta-se no terminal do cliente como uma sofisticada caixa preta que orienta o desenvolvedor sobre as falhas no próprio código/banco dele, absorvendo ou silenciando falhas puramente internas da infraestrutura nos arquivos de log.
 - **Garantia de Sincronia de Bundles:** O script de compilação agora aciona a verificação TypeScript (`npx tsc`) por padrão e resolve dados com *fallback* gracioso na ausência de acesso ao `package.json` em modo embutido.
 - **Builds em Tempo Recorde:** Aceleração massiva dos fluxos de entrega contínua nos servidores da nuvem, tirando total proveito do armazenamento e unificação de estados.
+- **Tolerância a Falhas na CDN:** O mecanismo autônomo sobrevive graciosamente a instabilidades severas na internet pública sem gerar corrupção local de pacotes.
 
 ### Commits
 - `test(e2e): implement cross-platform standalone opaque binary smoke testing sandbox with sub-second mock triggers restricted to verification directories`
@@ -40,6 +45,7 @@ Estabilização final da suíte de integração contínua por meio da automaçã
 - `ci: inject native Cache@2 tasks into Azure DevOps pipelines to preserve Cargo registry and build artifacts across matrix executions`
 - `ci: unify disconnected test and typecheck jobs into a single virtual machine runner to eradicate duplicate checkout and setup spin-up overhead`
 - `ci: supercharge release workflow compilations by injecting persistent Swatinem/rust-cache actions upstream of binary packaging targets`
+- `test(chaos): introduce extreme edge latency and streaming dropout chaos engineering suite to ensure clean AbortController fallback and atomic temporary descriptor cleanup`
 
 ---
 
