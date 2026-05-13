@@ -60,7 +60,9 @@ jobs:
     condition: eq(variables['isCross'], 'true')
 
   - script: |
-      export RUSTFLAGS="-C target-cpu=generic"
+      if [[ "$(targetName)" == *"x86_64"* ]]; then
+        export RUSTFLAGS="-C target-cpu=generic"
+      fi
       cargo build --release -p uneven-core --target $(targetName)
     displayName: 'Build native binary'
 
