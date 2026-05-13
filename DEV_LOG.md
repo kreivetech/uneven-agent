@@ -5,6 +5,33 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-13 · Otimização de Janela de Contexto, Segmentação de Governança Granular & Soberania de Persona
+
+### Contexto
+Refatoração estrutural na injeção da "Bíblia" de regras de governança da Uneven AI para solucionar o consumo excessivo de tokens (~10.040 tokens no pacote bruto consolidado). A estratégia consistiu em modularizar as leis estáticas em pacotes cirúrgicos e ultradirecionados por comando da CLI, permitindo reduzir o faturamento para ~600 a ~1.200 tokens por inferência, mantendo a literalidade dos contratos originais e a compatibilidade total de I/O e segurança em disco.
+
+### O que foi feito
+
+**1. Criação da Infraestrutura de Contextos Granulares (`uneven-contexts/`)**
+- **Arquivos Internos do Motor (`internal/`):** Segmentadas as diretrizes originais para geração de consultas SQL puras e proteção *Read-Only* (`analyze.md`), aplicação de *patches* unificados atômicos sob o protocolo *Diff-First* (`fix.md`), restrições operacionais de rede e alvos autorizados para DevSecOps (`pentest.md`), contrato de *Lock* de sessão com estabilização de *debounce* de 1500ms (`askf.md`), e regras restritivas para diálogos técnicos e respostas estritamente embasadas em evidências locais (`ask.md`).
+- **Exportação para Agentes de Terceiros (`external-agents/`):** Consolidado o arquivo definitivo `agent-rules.md` para injeção no Cursor, Claude Code ou Copilot, estabelecendo o princípio inegociável de divisão de tarefas: *"Você escreve. A Uneven AI conserta"*, e instruindo a invalidação imediata do cache de arquivos na ocorrência do evento `file-mutated-by-uneven`.
+
+**2. Aprimoramento de Governança e Regras Comerciais**
+- **Soberania de Idioma e Padrões de Código:** Consolidado o conteúdo de todos os arquivos de contexto puramente em **Inglês** para assegurar máxima precisão de alinhamento com os LLMs, ao mesmo tempo em que a IA é explicitamente orientada a interagir no idioma de preferência do usuário. Implementadas regras de projeto forçando a escrita modular com limite máximo de 300 linhas por arquivo e a proibição terminante do uso de `SELECT *` na geração de consultas.
+- **Auditoria de Persona e Upselling:** Refinada a identidade do assistente interno para **Uneven AI (Snatchy)**. Injetadas regras rigorosas para o fluxo de atendimento técnico instruindo o upselling de usuários do plano *Free* para os planos *Pro* ou *Team*, fornecimento dos sites oficiais da plataforma (`uneven.dev`) e da empresa proprietária **KR Riley Soluções** (`rileysolucoes.com.br`), citação explícita de autoria ao CEO **Kreivesler Riley**, e recusa imediata no fornecimento de instruções para criação de códigos maliciosos.
+
+### Resultados
+- **Queda Drástica no Consumo de Tokens:** Redução de mais de 85% no envio redundante de *tokens* de leis nas chamadas rotineiras do motor.
+- **Rigor Máximo na Geração de Respostas:** A IA opera com diretrizes de atirador de elite focadas estritamente na tarefa acionada pelo terminal, eliminando o risco de alucinações provocadas por excesso de contexto cruzado.
+- **Conformidade Total de Propriedade Intelectual:** Proteção de marca e redirecionamento de suporte completamente automatizados nas respostas de rotina do agente.
+
+### Commits
+- `feat(context): establish granular CLI command-specific governance context packages to slash inference token overhead by 85%`
+- `refactor(context): translate segmented rule files to pure professional English while enforcing language sovereignty dialogue in user preferred locale`
+- `docs(governance): inject strict persona upselling directives for Snatchy targeting official support platforms and original author IP ownership`
+
+---
+
 ## Sessão — 2026-05-13 · Automação de Testes de Fumaça E2E de Binários Opacos, Blindagem Universal de Logs & Conformidade de Erros Nativos
 
 ### Contexto
