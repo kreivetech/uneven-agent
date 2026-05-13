@@ -101,6 +101,7 @@ jobs:
       - name: Build native binary
         shell: bash
         run: |
+          export RUSTFLAGS="-C target-cpu=generic"
           if [ -n "${{ matrix.features }}" ]; then
             cargo build --release -p uneven-core \
               --target ${{ matrix.target }} \

@@ -13,9 +13,9 @@ fs.mkdirSync(releasesDir, { recursive: true })
 
 // Targets mapping: Bun target -> platformKey for prebuilds
 const targets = [
-  { bunTarget: 'bun-linux-x64',    platformKey: 'linux-x64',    binName: 'uneven-ai-linux-x64' },
-  { bunTarget: 'bun-darwin-arm64', platformKey: 'darwin-arm64', binName: 'uneven-ai-darwin-arm64' },
-  { bunTarget: 'bun-windows-x64',  platformKey: 'win32-x64',    binName: 'uneven-ai-windows-x64.exe' },
+  { bunTarget: 'bun-linux-x64-baseline',    platformKey: 'linux-x64',    binName: 'uneven-ai-linux-x64' },
+  { bunTarget: 'bun-darwin-arm64',          platformKey: 'darwin-arm64', binName: 'uneven-ai-darwin-arm64' },
+  { bunTarget: 'bun-windows-x64-baseline',  platformKey: 'win32-x64',    binName: 'uneven-ai-windows-x64.exe' },
 ]
 
 // Resolving Bun executable path reliably
