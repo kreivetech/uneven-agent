@@ -60,11 +60,16 @@ jobs:
     condition: eq(variables['isCross'], 'true')
 
   - script: |
-      if [[ "$(targetName)" == *"x86_64"* ]]; then
-        export RUSTFLAGS="-C target-cpu=generic"
-      fi
       cargo build --release -p uneven-core --target $(targetName)
-    displayName: 'Build native binary'
+    displayName: 'Build native binary (x86_64)'
+    condition: contains(variables['targetName'], 'x86_64')
+    env:
+      RUSTFLAGS: '-C target-cpu=generic'
+
+  - script: |
+      cargo build --release -p uneven-core --target $(targetName)
+    displayName: 'Build native binary (ARM64)'
+    condition: not(contains(variables['targetName'], 'x86_64'))
 
   - script: |
       mkdir -p prebuilds/$(prebuildName)

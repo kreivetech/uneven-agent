@@ -100,10 +100,9 @@ jobs:
 
       - name: Build native binary
         shell: bash
+        env:
+          RUSTFLAGS: ${{ contains(matrix.target, 'x86_64') && '-C target-cpu=generic' || '' }}
         run: |
-          if [[ "${{ matrix.target }}" == *"x86_64"* ]]; then
-            export RUSTFLAGS="-C target-cpu=generic"
-          fi
           if [ -n "${{ matrix.features }}" ]; then
             cargo build --release -p uneven-core \
               --target ${{ matrix.target }} \
