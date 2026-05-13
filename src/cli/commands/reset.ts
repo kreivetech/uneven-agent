@@ -29,6 +29,7 @@ export async function resetCommand(): Promise<void> {
 
       try {
         await fs.rm(path.join(timroDir, 'vectors.json'), { force: true })
+        await fs.rm(path.join(timroDir, 'vectors.usearch'), { force: true })
         spinner.text = 'Cleared vector store'
       } catch {
         // ignore

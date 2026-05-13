@@ -18,7 +18,10 @@ export async function infoAction() {
     const detector = new HardwareDetector(logger)
 
     const pkgPath = path.resolve(__dirname, '../../../package.json')
-    const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
+    let pkg = { version: '1.9.2' }
+    try {
+      pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
+    } catch { /* graceful fallback */ }
 
     console.log(`${chalk.white('  Engine Version :')} ${chalk.green(getNativeVersion())}`)
     console.log(`${chalk.white('  CLI Version    :')} ${chalk.green(pkg.version)}`)

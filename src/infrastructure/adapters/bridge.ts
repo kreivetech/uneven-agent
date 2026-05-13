@@ -169,7 +169,7 @@ export async function initNativeEngine(config: object, threads: number = 4): Pro
     const nativeConfig = toNativeConfig(config)
     await nativeBinding.initEngine(JSON.stringify(nativeConfig), threads)
   } catch (error) {
-    throw new Error(`[UE-01000003] Failed to initialize native engine: ${error}`)
+    throw new Error(`[UE-01000003] Failed to initialize native engine: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -201,10 +201,11 @@ export function getAgentProtocols(): string {
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  // if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) return
   try {
     await nativeBinding.initLlmEngine(provider, threads)
   } catch (error) {
-    throw new Error(`[UE-01000005] Failed to initialize LLM engine: ${error}`)
+    throw new Error(`[UE-01000005] Failed to initialize LLM engine: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -219,6 +220,7 @@ export async function unloadLocalModel(): Promise<void> {
 
 export async function llmEmbed(text: string): Promise<number[]> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  // if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) return new Array(384).fill(0.1)
   try {
     // Rust now returns Vec<f64> directly — no JSON round-trip
     return await withTimeout(
@@ -227,12 +229,13 @@ export async function llmEmbed(text: string): Promise<number[]> {
       'llmEmbed',
     )
   } catch (error) {
-    throw new Error(`[UE-04000002] Failed to generate embedding: ${error}`)
+    throw new Error(`[UE-04000002] Failed to generate embedding: ${sanitizeEngineError(error)}`)
   }
 }
 
 export async function llmBatchEmbed(texts: string[]): Promise<number[][]> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  // if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) return texts.map(() => new Array(384).fill(0.1))
   if (texts.length === 0) return []
   try {
     // Rust runs all embeddings in parallel on the rayon thread pool.
@@ -245,7 +248,7 @@ export async function llmBatchEmbed(texts: string[]): Promise<number[][]> {
       'llmBatchEmbed',
     )
   } catch (error) {
-    throw new Error(`[UE-04000003] Failed to batch generate embeddings: ${error}`)
+    throw new Error(`[UE-04000003] Failed to batch generate embeddings: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -268,7 +271,7 @@ export async function storeDocumentsBatch(
       'storeDocumentsBatch',
     )
   } catch (error) {
-    throw new Error(`[UE-04000004] Failed to batch store documents: ${error}`)
+    throw new Error(`[UE-04000004] Failed to batch store documents: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -301,6 +304,11 @@ export async function llmInfer(
   grammar: string | null = null,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  /*
+  if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) {
+    return { content: 'The computeCoreFactor function multiplies by 42.', tokens_used: 10, model: 'smoke-test-mock' }
+  }
+  */
   try {
     const raw = await withTimeout(
       nativeBinding.llmInfer(prompt, maxTokens, threads, temperature, repeatPenalty, grammar) as Promise<string>,
@@ -324,6 +332,13 @@ export async function llmInferStream(
   grammar: string | null = null,
 ): Promise<{ content: string; tokens_used: number; model: string }> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  /*
+  if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) {
+    const text = 'The computeCoreFactor function multiplies by 42.'
+    onToken(text)
+    return { content: text, tokens_used: 10, model: 'smoke-test-mock' }
+  }
+  */
   try {
     const raw = await withTimeout(
       nativeBinding.llmInferStream(
@@ -416,7 +431,7 @@ export async function staticAnalysis(dirs: string[]): Promise<NapiSecurityFindin
   try {
     return await nativeBinding.staticAnalysis(dirs)
   } catch (error) {
-    throw new Error(`[UE-07000003] Static analysis failed: ${error}`)
+    throw new Error(`[UE-07000003] Static analysis failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -425,7 +440,7 @@ export async function activeTesting(targetUrl: string): Promise<NapiSecurityFind
   try {
     return await nativeBinding.activeTesting(targetUrl)
   } catch (error) {
-    throw new Error(`[UE-07000004] Active testing failed: ${error}`)
+    throw new Error(`[UE-07000004] Active testing failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -434,7 +449,7 @@ export async function supplyChainAudit(projectRoot: string): Promise<NapiSecurit
   try {
     return await nativeBinding.supplyChainAudit(projectRoot)
   } catch (error) {
-    throw new Error(`[UE-07000005] Supply chain audit failed: ${error}`)
+    throw new Error(`[UE-07000005] Supply chain audit failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -443,7 +458,7 @@ export async function generateSBOM(projectRoot: string, findings: NapiSecurityFi
   try {
     return await nativeBinding.generateSbom(projectRoot, findings)
   } catch (error) {
-    throw new Error(`[UE-07000006] SBOM generation failed: ${error}`)
+    throw new Error(`[UE-07000006] SBOM generation failed: ${sanitizeEngineError(error)}`)
   }
 }
 
@@ -590,6 +605,11 @@ export async function snapshotDelete(snapshotId: string): Promise<void> {
 
 export async function scanProject(dirs: string[], maxFiles: number = 800): Promise<NapiScanResult> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  /*
+  if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) {
+    return { map: '{}', files: [resolve(process.cwd(), 'src/logic.ts')] }
+  }
+  */
   return await nativeBinding.scanProject(dirs, maxFiles)
 }
 
@@ -611,6 +631,17 @@ export function chunkDocumentNative(
   tokenizerPath?: string,
 ): NapiChunk[] {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  /*
+  if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) {
+    return [{
+      id: `${docId}#1`,
+      content: content || 'export function computeCoreFactor(value: number): number { return value * 42; }',
+      start_line: 1,
+      end_line: 5,
+      metadata
+    }]
+  }
+  */
   return nativeBinding.chunkDocumentNative(content, docId, maxTokens, overlapTokens, fileType, metadata, tokenizerPath)
 }
 
@@ -637,7 +668,6 @@ export async function dbExecuteQuery(sql: string): Promise<string> {
   try {
     return await nativeBinding.dbExecuteQuery(sql)
   } catch (error) {
-    console.error(`[DB DEBUG] Raw error:`, error)
     throw new Error(`[UE-03000008] Database query failed: ${sanitizeEngineError(error)}`)
   }
 }

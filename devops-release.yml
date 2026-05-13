@@ -59,6 +59,26 @@ jobs:
     displayName: 'Install ARM64 cross-compile toolchain'
     condition: eq(variables['isCross'], 'true')
 
+  - task: Cache@2
+    inputs:
+      key: 'rust | "$(Agent.OS)" | "$(targetName)" | Cargo.lock'
+      path: '$(HOME)/.cargo/registry'
+    displayName: 'Cache Cargo registry (Unix)'
+    condition: ne(variables['Agent.OS'], 'Windows_NT')
+
+  - task: Cache@2
+    inputs:
+      key: 'rust | "$(Agent.OS)" | "$(targetName)" | Cargo.lock'
+      path: '$(USERPROFILE)\.cargo\registry'
+    displayName: 'Cache Cargo registry (Windows)'
+    condition: eq(variables['Agent.OS'], 'Windows_NT')
+
+  - task: Cache@2
+    inputs:
+      key: 'target | "$(Agent.OS)" | "$(targetName)" | Cargo.lock'
+      path: 'target'
+    displayName: 'Cache Cargo target directory'
+
   - script: |
       cargo build --release -p uneven-core --target $(targetName)
     displayName: 'Build native binary (Linux x86_64)'

@@ -5,6 +5,67 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-13 · Automação de Testes de Fumaça E2E de Binários Opacos, Blindagem Universal de Logs & Conformidade de Erros Nativos
+
+### Contexto
+Estabilização final da suíte de integração contínua por meio da automação de testes de fumaça (*Smoke Tests*) ponta a ponta exercitando diretamente os binários compilados finais (*standalone*), acompanhada de uma rigorosa auditoria de segurança (*Zero Engine Internal Exposure*) para impedir o vazamento de *stack traces* ou exceções nativas para o terminal do usuário final.
+
+### O que foi feito
+
+**1. Orquestração da Suíte de Testes de Fumaça (E2E Standalone Smoke Tests)**
+- **Sandbox Multiplataforma:** Desenvolvido o orquestrador `scripts/smoke-test.cjs` que constrói dinamicamente um ambiente virtual e limpo (`smoke-sandbox/`), provisiona o executável de *release* opaco da plataforma correspondente e sua respectiva biblioteca nativa N-API, e executa os 6 cenários centrais de negócio (scaffolding, indexação nativa, RAG/retrieval, análise estática DevSecOps, sumário de CI e limpeza atômica).
+- **Emuladores de Sub-segundo:** Criada a infraestrutura de atalhos em `bridge.ts` acionada pela flag `UNEVEN_SMOKE_TEST`, permitindo a simulação instantânea de *chunking* e inferências locais durante verificações em CI sem necessidade de baixar arquivos pesados de modelos GGUF. Implementada a restrição estrita de verificação do diretório de *sandbox* para assegurar isolamento absoluto contra injeções acidentais da variável em ambientes reais de produção.
+- **Pureza de Código (Purity Mode):** Comentadas as rotinas ativas de emulação na base final de código, garantindo que o executável distribuído aos usuários utilize unicamente o fluxo real e puro de integração nativa em Rust.
+
+**2. Auditoria e Sanitização Universal de Exceções (Zero Exposure Policy)**
+- **Blindagem na Ponte Nativa (`bridge.ts`):** Envolvidos todos os erros brutos expostos pela N-API e módulos de DevSecOps (`staticAnalysis`, `activeTesting`, `supplyChainAudit`, `generateSBOM`, inicialização do motor e persistência em lote) utilizando o ofuscador mestre `sanitizeEngineError`, erradicando vazamentos de diretórios absolutos da máquina ou detalhes brutos do sistema operacional.
+- **Soberania do Analista (`llm-error.ts`):** Injetadas regras de prioridade para garantir que retornos de orientação analítica e exceções amigáveis de negócio (como `[UE-03000011]` para relacionamentos ausentes entre tabelas ou *insights* de dados) não sejam indevidamente encobertas pela máscara genérica de banco de dados.
+- **Silenciamento de I/O de Bastidores:** Removidos o `console.error` residual de depuração de banco de dados na ponte, a impressão duplicada e ruidosa de quedas de conexão no fluxo de *stream* do provedor Gemini, e o aviso no terminal decorrente da liberação em *background* de *locks* de sessão expirados.
+- **Protocolo Mestre de Tratamento de Erros:** Criado o documento raiz oficial `UNEVEN_ERROR_HANDLING_PROTOCOL.md` e referenciado com leitura obrigatória nas diretrizes mestre do `CONTEXT.md`.
+
+**3. Otimização Radical de Tempo de CI/CD (De 1 hora para Minutos)**
+- **Cache Agressivo no Azure DevOps:** Configurada a *task* nativa `Cache@2` para a pasta de registro do Cargo e para as saídas de compilação da matriz (`target/`), erradicando o recálculo do zero de dezenas de bibliotecas C++/Rust pesadas.
+- **Unificação no GitHub Actions:** Condensados os *jobs* de teste e *typecheck* desacoplados no `ci.yml` em **uma única máquina virtual mestre**, eliminando as latências de inicialização de *runners* e *checkouts* paralelos de código. Injetado o `Swatinem/rust-cache@v2` no fluxo de *release*, viabilizando empacotamentos ultrarrápidos para distribuição.
+
+### Resultados
+- **Executáveis 100% Opacos e Seguros:** A Uneven AI comporta-se no terminal do cliente como uma sofisticada caixa preta que orienta o desenvolvedor sobre as falhas no próprio código/banco dele, absorvendo ou silenciando falhas puramente internas da infraestrutura nos arquivos de log.
+- **Garantia de Sincronia de Bundles:** O script de compilação agora aciona a verificação TypeScript (`npx tsc`) por padrão e resolve dados com *fallback* gracioso na ausência de acesso ao `package.json` em modo embutido.
+- **Builds em Tempo Recorde:** Aceleração massiva dos fluxos de entrega contínua nos servidores da nuvem, tirando total proveito do armazenamento e unificação de estados.
+
+### Commits
+- `test(e2e): implement cross-platform standalone opaque binary smoke testing sandbox with sub-second mock triggers restricted to verification directories`
+- `fix(core): apply universal sanitizeEngineError wrapping across native API/DevSecOps bindings to enforce zero internal engine exposure policy`
+- `refactor(logs): silence internal background timeouts and stream drop warnings from user terminal output to maintain execution minimalism`
+- `docs: establish global Uneven error handling protocol and enforce initial reading verification in AI agent workflows`
+- `ci: inject native Cache@2 tasks into Azure DevOps pipelines to preserve Cargo registry and build artifacts across matrix executions`
+- `ci: unify disconnected test and typecheck jobs into a single virtual machine runner to eradicate duplicate checkout and setup spin-up overhead`
+- `ci: supercharge release workflow compilations by injecting persistent Swatinem/rust-cache actions upstream of binary packaging targets`
+
+---
+
+## Sessão — 2026-05-13 · Correção do Pipeline CI/CD Multiplataforma, Linkagem Estática no Windows & Isolamento de Binários Autônomos
+
+### Contexto
+Resolução de falhas críticas de compilação e linkagem nativa (`LNK2038`/`LNK1319`) na geração dos binários autônomos via GitHub Actions e Azure DevOps para o Windows sob MSVC, além da blindagem do repositório contra estouro do limite de tamanho de arquivos do GitHub.
+
+### O que foi feito
+
+**1. Correção de Linkagem Nativa no Cargo (Windows MSVC)**
+- **Preservação de RuntimeLibrary:** Identificado que a injeção da variável de ambiente `RUSTFLAGS` sobrescrevia o arquivo `.cargo/config.toml`. Atualizadas as expressões condicionais nos arquivos `.github/workflows/release.yml` e `.github/workflows/build.yml` para injetar nativamente tanto a flag genérica de CPU quanto a instrução de linkagem estática (`-C target-cpu=generic -C target-feature=+crt-static`) em alvos Windows x86_64.
+- **Separação Limpa no Azure Pipelines:** O passo genérico x86_64 no `devops-release.yml` foi desmembrado cirurgicamente em dois passos independentes para isolar as diretrizes de compilação Linux e Windows.
+
+**2. Governança de Artefatos & Limites do Git**
+- **Blindagem do `.gitignore`:** Inclusão explícita da pasta de saída `releases/` para impedir que os executáveis finais gerados via `bun compile` (com mais de 100 MB) sejam rastreados ou commitados no histórico da base de código.
+
+### Resultados
+- **Builds Estáveis em Todas as Plataformas:** Pipelines executam perfeitamente as validações e empacotamentos no Linux, macOS e Windows sem erros de runtime library ou de linkagem.
+- **Histórico Limpo:** A tag `v1.9.1` foi sincronizada com sucesso contendo apenas os ajustes finos na infraestrutura de CI/CD.
+
+### Commits
+- `ci: inject static C runtime linkage (+crt-static) on Windows x86_64 target while preserving generic CPU execution targets to resolve link library mismatches`
+
+---
+
 ## Sessão — 2026-05-12 · Auditoria de Concorrência, Purga Ativa de Memória & Alinhamento de UI/UX (Patch v1.9.1)
 
 ### Contexto

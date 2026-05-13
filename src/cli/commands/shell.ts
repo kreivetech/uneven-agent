@@ -12,7 +12,12 @@ import { FileWatcher } from '../../infrastructure/io/file-watcher.js'
 import { handleCommandError } from '../errors.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+let pkg = { version: '1.9.2' }
+try {
+  pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+} catch {
+  // Graceful fallback when bundled as opaque standalone binary via Bun compile
+}
 
 const A = (s: string) => chalk.hex('#a8c8ff')(s)   // ice blue  — accent
 const D = (s: string) => chalk.hex('#6b7a96')(s)   // dim grey

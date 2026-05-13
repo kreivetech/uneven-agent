@@ -15,7 +15,12 @@ export interface ConversationTurn {
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+let pkg = { version: '1.9.2' }
+try {
+  pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
+} catch {
+  // Graceful fallback when bundled as opaque standalone binary via Bun compile
+}
 
 export const MAX_HISTORY_TURNS = 10
 

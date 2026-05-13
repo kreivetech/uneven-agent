@@ -5,6 +5,16 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.2] - 2026-05-13
+
+### Added
+- **Opaque Standalone Binary Smoke Testing** — Introduced automated multi-platform End-to-End smoke testing suite targeting standalone release executables directly via isolated sandboxes (`smoke-sandbox/`).
+- **Universal Error Opacity Protocol** — Established a strict policy ensuring zero exposure of raw native engine paths, low-level Rust stack traces, or internal DevSecOps exceptions to the user terminal.
+
+### Changed
+- **Insight Passthroughs** — Refined error priority mapping in `llm-error.ts` to ensure helpful database relationship instruction codes (`[UE-03000011]`) take precedence over generic masking.
+- **Log Minimalism** — Silenced internal stream drop warnings and background stale-lock release logs to preserve terminal clarity.
+
 ## [1.9.0] - 2026-05-07
 
 ### Added

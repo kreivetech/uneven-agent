@@ -122,7 +122,6 @@ export async function inferGemini(
         }
       }
     } catch (err) {
-      console.error(`[Gemini Stream Error] ${err}`)
       logger.error(`Gemini Stream Error: ${err}`)
     } finally {
       reader.cancel()

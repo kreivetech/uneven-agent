@@ -69,10 +69,9 @@ export class SessionLockManager {
 
     this.lockTimeoutHandle = setTimeout(() => {
       this.lockTimeoutHandle = null
-      this.forceReleaseLock().catch(err => {
-        // Timeout-based emergency release — log and continue; stale-lock detector
+      this.forceReleaseLock().catch(() => {
+        // Timeout-based emergency release — stale-lock detector
         // will clean up on the next acquire() if this fails.
-        console.error(`  [UE-01999999] ✗ [SessionLockManager] timeout release failed: ${err}`)
       })
     }, LOCK_TIMEOUT_MS)
     this.lockTimeoutHandle.unref()

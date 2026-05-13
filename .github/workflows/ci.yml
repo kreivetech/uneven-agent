@@ -1,6 +1,7 @@
 name: CI
 
-# Runs on every push to main and on pull requests.
+# Optimized single-runner integration workflow. 
+# Avoids spin-up delays and duplicate checkout/installation overhead across multiple VMs.
 
 on:
   push:
@@ -9,10 +10,10 @@ on:
     branches: [main]
 
 jobs:
-  lint-and-typecheck:
-    name: TypeScript type check
+  verify:
+    name: Core Verification (Single VM)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -23,63 +24,32 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install JS dependencies
         run: npm ci --ignore-scripts
 
       - name: Type check
         run: npx tsc --noEmit
 
-  build-rust:
-    name: Rust build + clippy
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build
-        run: cargo build -p uneven-core
-
-
-
-      - name: Unit tests (pure — no model files required)
-        run: cargo test -p uneven-core --lib
-
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, build-rust]
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Run Jest unit tests
-        # Tests use ts-jest and mock the native bridge — no Rust binary needed.
-        # Full compilation is handled by the lint-and-typecheck and build-rust jobs.
+      - name: Unit tests (Jest)
         run: npm test
 
+      - name: Rust build + minimal tests
+        run: |
+          cargo build -p uneven-core
+          cargo test -p uneven-core --lib
+
   uneven-ci:
-    name: Uneven AI CI pipeline
+    name: Uneven AI Headless CI Guard
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, build-rust, test]
+    needs: verify
     if: github.event_name == 'pull_request'
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -99,15 +69,15 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Build (TypeScript + Rust + prebuild)
+      - name: Build engine bundle
         run: npm run build
 
-      - name: Run Uneven-AI CI
+      - name: Run Headless Validation Guard
         run: node dist/cli/index.js ci --dir ./src --github --output .uneven/ci-summary.json
         env:
           CI: true
 
-      - name: Upload CI summary
+      - name: Upload CI summary artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -116,5 +86,5 @@ jobs:
             .uneven/ci-summary.json
             .uneven/security-report.md
             .uneven/security-report.html
-          retention-days: 30
+          retention-days: 15
           if-no-files-found: warn

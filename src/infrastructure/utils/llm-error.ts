@@ -31,15 +31,16 @@ export function sanitizeEngineError(error: unknown): string {
   if (/permission denied|eacces/i.test(raw))
     return `${code} Permission denied. Check your file system permissions.`
 
+  // Friendly explicit guidance messages take precedence over database masking
+  if (raw.includes('[UE-03000011]') || /insight/i.test(raw))
+    return raw.startsWith('[UE-') ? raw : `${code} ${raw}`
+
   // 4. Pass-through for safe networking/API messages, but MASK database internals
   if (/gemini|openai|claude|api|fetch|network|connection|write lock/i.test(raw))
     return raw.startsWith('[UE-') ? raw : `${code} ${raw}`
   
   if (/sql|sqlite|database|table|column|relationship/i.test(raw))
     return `${code} Database operation failed. Check your config and whitelisted tables.`
-  
-  if (/insight/i.test(raw))
-    return `${code} ${raw}`
   
   // Default fallback that masks technical details
   return `${code} Internal engine error.`

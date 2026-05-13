@@ -5,6 +5,9 @@ const { execSync } = require('child_process')
 const root = path.resolve(__dirname, '..')
 const releasesDir = path.join(root, 'releases')
 
+console.log('[package-binaries] Compiling TypeScript source files...')
+execSync('npx tsc', { stdio: 'inherit', cwd: root })
+
 console.log('[package-binaries] Preparing binary releases...')
 if (fs.existsSync(releasesDir)) {
   fs.rmSync(releasesDir, { recursive: true, force: true })
