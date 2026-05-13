@@ -29,6 +29,7 @@ Thumbs.db
 *.tmp
 test-project/
 prebuilds/
+releases/
 uneven-reports/
 AI_DIAGNOSTIC_PLAN.md
 

@@ -61,10 +61,17 @@ jobs:
 
   - script: |
       cargo build --release -p uneven-core --target $(targetName)
-    displayName: 'Build native binary (x86_64)'
-    condition: contains(variables['targetName'], 'x86_64')
+    displayName: 'Build native binary (Linux x86_64)'
+    condition: and(contains(variables['targetName'], 'x86_64'), eq(variables['Agent.OS'], 'Linux'))
     env:
       RUSTFLAGS: '-C target-cpu=generic'
+
+  - script: |
+      cargo build --release -p uneven-core --target $(targetName)
+    displayName: 'Build native binary (Windows x86_64)'
+    condition: and(contains(variables['targetName'], 'x86_64'), eq(variables['Agent.OS'], 'Windows_NT'))
+    env:
+      RUSTFLAGS: '-C target-cpu=generic -C target-feature=+crt-static'
 
   - script: |
       cargo build --release -p uneven-core --target $(targetName)
