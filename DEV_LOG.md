@@ -6608,3 +6608,15 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `chore(standardization): migrate directory naming from .uneven-ai/ to .uneven/`
 - `chore(cleanup): sanitize internal engineering details from AI-facing protocols`
 - `chore(infra): update .gitignore and remove legacy .uneven-ai directory`
+
+### v2.4.0 (2026-05-13) — Granular Context Injection & Orchestration Modularity
+- **Contexto Desacoplado**: Substituímos a injeção monolítica ("Bíblia da IA" em `getBlindadosLaws`) por um sistema granular `getContext(command)`. O contexto fornecido à LLM agora é estritamente relevante ao comando em execução (ex: `ask`, `analyze`, `pentest`, `fix`).
+- **Engine Refactoring**: Atualização do método `Uneven.ask` para suportar `sysInstructionsOverride`, permitindo sobrescrever a instrução padrão. A camada de CLI (comandos `docs`, `explain`, `askf`, `review`, `chat`) foi inteiramente refatorada para buscar seus respectivos contextos dinamicamente.
+- **Bridge TypeScript/Rust**: O módulo `bridge.ts` e as amarrações do N-API (`engine.rs` / `laws.rs`) foram atualizados para expor a busca pontual de contexto, garantindo mais economia de tokens (token thrift) e velocidade.
+- **Test Infrastructure Resilience**: Devido ao uso agressivo de isolamento com `jest.unstable_mockModule`, atualizamos mais de 23 suites de integração e unidade para incluir a assinatura correta de `getContext` nos mocks do motor N-API, assegurando compatibilidade retroativa e resolução correta no loader ESM.
+
+### Commits
+- `feat(core): migrate from monolithic context to command-specific getContext`
+- `refactor(cli): update all commands to use dynamic contextual injection`
+- `refactor(engine): support sysInstructionsOverride in Uneven.ask`
+- `test(mocks): update bridge mocks across all test suites to support granular context`

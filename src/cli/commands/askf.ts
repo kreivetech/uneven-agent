@@ -7,6 +7,7 @@ import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
 import { t, blank, info } from '../theme.js'
 import { handleCommandError } from '../errors.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 function isSafeFilename(name: string): boolean {
   if (path.isAbsolute(name)) return false
@@ -118,7 +119,7 @@ export async function askfCommand(
         if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
         process.stdout.write(t.crystal(parts[i]))
       }
-    })
+    }, undefined, getContext('askf'))
 
     if (streamingStarted) {
       process.stdout.write('\n')

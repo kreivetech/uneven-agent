@@ -6,6 +6,7 @@ import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, brainLabel, GitManager, Logger } from '../../infrastructure/index.js'
 import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 export const MAX_DIFF_CHARS = 32_000
 
@@ -160,7 +161,9 @@ export async function reviewCommand(options: ReviewOptions = {}): Promise<void> 
       buildReviewPrompt(diff, options.context ?? ''),
       (token) => {
         renderer.push(token)
-      }
+      },
+      undefined,
+      getContext('review')
     )
 
     await renderer.flush()

@@ -8,6 +8,7 @@ import { handleCommandError } from '../errors.js'
 import { ResourceGuardian } from '../../domain/index.js'
 import { t, blank, center, box } from '../theme.js'
 import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 export interface ConversationTurn {
   role: 'user' | 'assistant'
@@ -109,7 +110,7 @@ export async function chatCommand(
         answer = await uneven.ask(question, (token) => {
           streamingStarted = true
           renderer.push(token)
-        }, history)
+        }, history, getContext('chat'))
         await renderer.flush()
       } catch (error) {
         process.stdout.write('\n')

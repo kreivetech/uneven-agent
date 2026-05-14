@@ -3,11 +3,11 @@
  * Coordinates context assembly, safety validation, and brain inference.
  */
 
-import { isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
+import { isNativeAvailable, getContext } from '../../../infrastructure/adapters/bridge.js'
 import { resetUnloadTimer } from './lifecycle.js'
 import { FixEngine } from '../../development/fix/index.js'
 import type { EngineCtx } from './context.js'
-import { SYSTEM_INSTRUCTIONS_HEADER } from './ask/prompts.js'
+
 import { EngineBrain } from './ask/brain.js'
 import { ContextAssembler } from './ask/context-assembler.js'
 import { sanitizeEngineError } from '../../../infrastructure/utils/llm-error.js'
@@ -21,6 +21,7 @@ export async function doAsk(
   onToken?: (token: string) => void,
   history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
   fixEngineOverride?: FixEngine,
+  sysInstructionsOverride?: string,
 ): Promise<string> {
   if (!ctx.initialized) throw new Error('Uneven not initialized')
 
@@ -45,8 +46,7 @@ export async function doAsk(
     const context = await assembler.assemble(question, brain)
 
     // 4. Prompt Synthesis
-    const SafetyGuard = (ctx.safetyGuard.constructor as any)
-    const sysInstructions = SafetyGuard.SYSTEM_INSTRUCTIONS ?? SYSTEM_INSTRUCTIONS_HEADER
+    const sysInstructions = sysInstructionsOverride ?? getContext('ask')
     const userContent = `${context}\nQuestion: ${question}`
     const chatHistory = history.map(t => ({ role: t.role, content: t.content }))
 

@@ -73,8 +73,8 @@ pub fn get_engine_info() -> EngineInfo {
 }
 
 #[napi]
-pub fn get_blindados_laws() -> String {
-    crate::infrastructure::security::laws::get_blindados_laws()
+pub fn get_context(command: String) -> String {
+    crate::infrastructure::security::laws::get_context(&command)
 }
 
 #[napi]

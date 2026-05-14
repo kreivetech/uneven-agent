@@ -7,6 +7,7 @@ import { loadConfig, Logger, findProjectRoot } from '../../infrastructure/index.
 import { ResourceGuardian } from '../../domain/index.js'
 import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 export type DocsFormat = 'md' | 'jsdoc'
 
@@ -136,7 +137,7 @@ export async function docsCommand(
         if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
         process.stdout.write(t.crystal(parts[i]))
       }
-    })
+    }, undefined, getContext('docs'))
 
     process.stdout.write('\n')
     console.log(t.dim('  └─ Done'))

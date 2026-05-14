@@ -331,8 +331,8 @@ export class DataAnalyst {
   }
 
   async generateSQL(userRequest: string): Promise<GeneratedQuery> {
-    const { getBlindadosLaws } = await import('../../../infrastructure/adapters/bridge.js');
-    const blindados = getBlindadosLaws();
+    const { getContext } = await import('../../../infrastructure/adapters/bridge.js');
+    const blindados = getContext('analyze');
     
     this.logger.debug(`SCHEMA SENT TO AI: ${JSON.stringify(this.schema)}`)
     const result = await generateSQL(

@@ -17,6 +17,7 @@ jest.unstable_mockModule('fs', () => ({
 
 jest.unstable_mockModule('../src/infrastructure/adapters/bridge.js', () => ({
   isNativeAvailable: () => true,
+  getContext: () => '',
   llmEmbed: jest.fn<any>().mockResolvedValue([0.1, 0.2]),
   llmInfer: jest.fn<any>().mockResolvedValue({ content: 'I found bugs!' }),
   llmInferStream: jest.fn<any>(),

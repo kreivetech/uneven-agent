@@ -75,6 +75,7 @@ describe('Uneven Engine', () => {
 
     mockModule('../src/infrastructure/adapters/bridge.js', () => ({
       isNativeAvailable:   jest.fn(() => false),
+      getContext:          jest.fn(() => ''),
       getNativeVersion:    jest.fn(() => '0.1.0-test'),
       getNativeBinding:    jest.fn(() => null),
       initNativeEngine:    jest.fn(async () => {}),

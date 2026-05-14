@@ -59,7 +59,7 @@ export class Uneven extends EventEmitter implements EngineCtx {
   async init(): Promise<void>                                                                { return doInit(this) }
   async planIndex(maxFileBytes?: number)                                                     { return doPlanIndex(this, maxFileBytes) }
   async index(skipPaths?: Set<string>): Promise<void>                                        { return doIndex(this, skipPaths) }
-  async ask(q: string, onToken?: (t: string) => void, history?: Array<{role:'user'|'assistant';content:string}>): Promise<string> { return doAsk(this, q, onToken, history) }
+  async ask(q: string, onToken?: (t: string) => void, history?: Array<{role:'user'|'assistant';content:string}>, sysInstructionsOverride?: string): Promise<string> { return doAsk(this, q, onToken, history, undefined, sysInstructionsOverride) }
   async watch(): Promise<void>                                                               { return doWatch(this) }
   async stop(): Promise<void>                                                                { return doStop(this) }
   async pentest(): Promise<void>                                                             { return doPentest(this) }

@@ -3,7 +3,7 @@ import * as path from 'path'
 import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parser/index.js'
 import type { RetrievalContext } from '../../orchestration/knowledge-retriever.js'
-import { llmInfer, isNativeAvailable } from '../../../infrastructure/adapters/bridge.js'
+import { llmInfer, isNativeAvailable, getContext } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
 import { StrategyRegistry } from './strategy-registry.js'
@@ -104,7 +104,7 @@ AFTER_CODE: <the corrected version of the code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
   const brain = new EngineBrain(ctx as any)
-  const response = await brain.infer(prompt, undefined, 512)
+  const response = await brain.infer(prompt, undefined, 512, getContext('fix'))
   const text = response.trim()
 
   const explanation = extractField(text, 'EXPLANATION') ?? ''
@@ -155,7 +155,7 @@ CONFIDENCE: <number between 0.0 and 1.0>`
 
   try {
     const brain = new EngineBrain(ctx as any)
-    const response = await brain.infer(prompt, undefined, 512)
+    const response = await brain.infer(prompt, undefined, 512, getContext('fix'))
     const text = response.trim()
 
     if (text.includes('NO_ISSUES_FOUND')) {
@@ -242,7 +242,7 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
 
   try {
     const brain = new EngineBrain(ctx as any)
-    const response = await brain.infer(prompt, undefined, 256)
+    const response = await brain.infer(prompt, undefined, 256, getContext('fix'))
     const text = response.trim()
 
     if (text.includes('INSUFFICIENT_CONTEXT')) {

@@ -7,6 +7,7 @@ import { loadConfig, findProjectRoot, Logger } from '../../infrastructure/index.
 import { ResourceGuardian } from '../../domain/index.js'
 import { handleCommandError } from '../errors.js'
 import { t, blank } from '../theme.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 export const MAX_FILE_CHARS = 15_000
 
@@ -112,7 +113,7 @@ export async function explainCommand(
         if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
         process.stdout.write(t.crystal(parts[i]))
       }
-    })
+    }, undefined, getContext('explain'))
 
     process.stdout.write('\n')
     console.log(t.dim('  └─ Done'))

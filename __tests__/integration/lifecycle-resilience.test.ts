@@ -28,6 +28,7 @@ describe('Integration: Lifecycle Resilience', () => {
     
     mockModule('../../src/infrastructure/adapters/bridge.js', () => ({
       isNativeAvailable: jest.fn(() => true),
+      getContext: jest.fn(() => ''),
       getNativeVersion: jest.fn(() => '1.1.0-mock'),
       getDeviceInfo: jest.fn(() => 'CPU'),
       getNativeEngineInfo: jest.fn(() => ({})),

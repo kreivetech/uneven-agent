@@ -110,7 +110,7 @@ export interface NativeEngine {
   cacheGetFile(path: string): string | null
   supplyChainAudit(projectRoot: string): Promise<NapiSecurityFinding[]>
   generateSbom(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string>
-  getBlindadosLaws(): string
+  getContext(command: string): string
   getAgentProtocols(): string
 }
 
@@ -189,9 +189,9 @@ export function getDeviceInfo(): string {
   return nativeBinding.getDeviceInfo()
 }
 
-export function getBlindadosLaws(): string {
-  if (!nativeBinding) return 'No native binding: blindados protocols unavailable in binary mode.'
-  return nativeBinding.getBlindadosLaws()
+export function getContext(command: string): string {
+  if (!nativeBinding) return 'No native binding: context unavailable in binary mode.'
+  return nativeBinding.getContext(command)
 }
 
 export function getAgentProtocols(): string {

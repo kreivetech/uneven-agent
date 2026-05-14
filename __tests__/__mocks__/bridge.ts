@@ -40,6 +40,9 @@ export const getDeviceInfo = jest.fn(() => 'CPU')
 export const staticAnalysis = jest.fn(async () => [])
 export const activeTesting = jest.fn(async () => [])
 export const supplyChainAudit = jest.fn(async () => [])
+export function getContext(command: string) {
+  return ''
+}
 export const generateSBOM = jest.fn(async () => '/tmp/sbom.json')
 export const loadFileContent = jest.fn(async () => 'mock content')
 export const dbConnect = jest.fn(async () => 'Connected')
