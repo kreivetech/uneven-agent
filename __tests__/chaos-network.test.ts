@@ -101,7 +101,7 @@ describe('Network Chaos Engineering (Update Command)', () => {
         return Promise.resolve({
           ok: true,
           status: 200,
-          json: () => Promise.resolve({ version: '1.9.2', downloadUrl: 'https://edge.uneven.dev/binary' }),
+          json: () => Promise.resolve({ version: '1.10.0', downloadUrl: 'https://edge.uneven.dev/binary' }),
         })
       } else {
         // Return stream response body

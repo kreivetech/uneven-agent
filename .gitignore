@@ -33,6 +33,11 @@ releases/
 smoke-sandbox/
 uneven-reports/
 AI_DIAGNOSTIC_PLAN.md
+UNEVEN_FOR_LLM_AGENTS.md
+UNEVEN_LLMS_TXT_ADDENDUM.md
+UNEVEN_SECURITY_CONTEXT.md
+UNEVEN_SESSION_PROTOCOL.md
+UNEVEN_WRITE_LOCK_PROTOCOL.md
 
 # Test artifacts
 coverage/

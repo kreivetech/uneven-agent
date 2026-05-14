@@ -6609,21 +6609,17 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `chore(cleanup): sanitize internal engineering details from AI-facing protocols`
 - `chore(infra): update .gitignore and remove legacy .uneven-ai directory`
 
-### v2.4.0 (2026-05-13) — Granular Context Injection & Orchestration Modularity
+### v1.10.0 (2026-05-14) — Granular Context Injection & Orchestration Modularity
 - **Contexto Desacoplado**: Substituímos a injeção monolítica ("Bíblia da IA" em `getBlindadosLaws`) por um sistema granular `getContext(command)`. O contexto fornecido à LLM agora é estritamente relevante ao comando em execução (ex: `ask`, `analyze`, `pentest`, `fix`).
 - **Engine Refactoring**: Atualização do método `Uneven.ask` para suportar `sysInstructionsOverride`, permitindo sobrescrever a instrução padrão. A camada de CLI (comandos `docs`, `explain`, `askf`, `review`, `chat`) foi inteiramente refatorada para buscar seus respectivos contextos dinamicamente.
 - **Bridge TypeScript/Rust**: O módulo `bridge.ts` e as amarrações do N-API (`engine.rs` / `laws.rs`) foram atualizados para expor a busca pontual de contexto, garantindo mais economia de tokens (token thrift) e velocidade.
 - **Test Infrastructure Resilience**: Devido ao uso agressivo de isolamento com `jest.unstable_mockModule`, atualizamos mais de 23 suites de integração e unidade para incluir a assinatura correta de `getContext` nos mocks do motor N-API, assegurando compatibilidade retroativa e resolução correta no loader ESM.
+- **Refatoração de API (Tech Debt)**: O método `ExternalProviders.infer` foi refatorado para utilizar o padrão _options object_ em vez de 9 argumentos posicionais. Essa alteração visa mitigar a alta complexidade ciclomática e evitar erros de `undefined` contínuos (`undefined, undefined...`) na chamada da função.
+- **Adaptação de Invocadores**: Todos os módulos de orquestração que consomem a classe `ExternalProviders` foram atualizados para enviar `{ prompt, provider, model, maxTokens, ... }`. Isso inclui o classificador de shell (`brain-classifier.ts`), as funções geradoras SQL (`query-gen.ts`), e os núcleos RAG (`ask/brain.ts` e `pentest.ts`).
 
 ### Commits
 - `feat(core): migrate from monolithic context to command-specific getContext`
 - `refactor(cli): update all commands to use dynamic contextual injection`
 - `refactor(engine): support sysInstructionsOverride in Uneven.ask`
 - `test(mocks): update bridge mocks across all test suites to support granular context`
-
-### v2.5.0 (2026-05-13) — External Providers Interface Refactoring
-- **Refatoração de API (Tech Debt)**: O método `ExternalProviders.infer` foi refatorado para utilizar o padrão _options object_ em vez de 9 argumentos posicionais. Essa alteração visa mitigar a alta complexidade ciclomática e evitar erros de `undefined` contínuos (`undefined, undefined...`) na chamada da função.
-- **Adaptação de Invocadores**: Todos os módulos de orquestração que consomem a classe `ExternalProviders` foram atualizados para enviar `{ prompt, provider, model, maxTokens, ... }`. Isso inclui o classificador de shell (`brain-classifier.ts`), as funções geradoras SQL (`query-gen.ts`), e os núcleos RAG (`ask/brain.ts` e `pentest.ts`).
-
-### Commits
 - `refactor(providers): convert infer method to use configuration object`
