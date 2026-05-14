@@ -31,6 +31,7 @@ test-project/
 prebuilds/
 releases/
 smoke-sandbox/
+cloud-tests/
 uneven-reports/
 AI_DIAGNOSTIC_PLAN.md
 UNEVEN_FOR_LLM_AGENTS.md
