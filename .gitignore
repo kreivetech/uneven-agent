@@ -33,6 +33,8 @@ releases/
 smoke-sandbox/
 cloud-tests/
 uneven-reports/
+uneven-ai
+uneven-ai.exe
 AI_DIAGNOSTIC_PLAN.md
 UNEVEN_FOR_LLM_AGENTS.md
 UNEVEN_LLMS_TXT_ADDENDUM.md

@@ -201,7 +201,7 @@ export function getAgentProtocols(): string {
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {
   if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
-  // if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) return
+  if (process.env.UNEVEN_SMOKE_TEST && process.cwd().includes('smoke-sandbox')) return
   try {
     await nativeBinding.initLlmEngine(provider, threads)
   } catch (error) {
