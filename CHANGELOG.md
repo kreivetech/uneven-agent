@@ -5,6 +5,14 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-05-14
+
+### Added
+- **BYOK Cloud Pluggability** — Unified support for seamless cloud provider swapping (Google Gemini, OpenAI, Anthropic Claude) via a single configuration line, ensuring user-owned API keys are executed strictly within the local environment without proxying or credential storage.
+- **Granular Database Access Policies** — Explicit whitelisting protocols (`allowedTables`) in `uneven.config.ts` enforcing zero-trust resource gating to prevent direct AI access to restricted schema objects.
+
+---
+
 ## [1.9.2] - 2026-05-13
 
 ### Added
