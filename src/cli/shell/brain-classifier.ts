@@ -118,12 +118,12 @@ export async function classifyWithBrain(
     const providers = new ExternalProviders(new Logger('./.uneven/logs/shell.md'))
     const prompt    = buildPrompt(history, input)
 
-    const result = await providers.infer(
+    const result = await providers.infer({
       prompt,
-      config.brain.provider as 'openai' | 'claude' | 'gemini' | 'ollama',
-      config.brain.model ?? '',
-      config.brain.maxTokens ?? 2048,
-    )
+      provider: config.brain.provider as 'openai' | 'claude' | 'gemini' | 'ollama',
+      model: config.brain.model ?? '',
+      maxTokens: config.brain.maxTokens ?? 2048,
+    })
 
     const parsed = extractJson(result.content)
     if (!parsed) return null

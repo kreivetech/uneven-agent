@@ -6620,3 +6620,10 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `refactor(cli): update all commands to use dynamic contextual injection`
 - `refactor(engine): support sysInstructionsOverride in Uneven.ask`
 - `test(mocks): update bridge mocks across all test suites to support granular context`
+
+### v2.5.0 (2026-05-13) — External Providers Interface Refactoring
+- **Refatoração de API (Tech Debt)**: O método `ExternalProviders.infer` foi refatorado para utilizar o padrão _options object_ em vez de 9 argumentos posicionais. Essa alteração visa mitigar a alta complexidade ciclomática e evitar erros de `undefined` contínuos (`undefined, undefined...`) na chamada da função.
+- **Adaptação de Invocadores**: Todos os módulos de orquestração que consomem a classe `ExternalProviders` foram atualizados para enviar `{ prompt, provider, model, maxTokens, ... }`. Isso inclui o classificador de shell (`brain-classifier.ts`), as funções geradoras SQL (`query-gen.ts`), e os núcleos RAG (`ask/brain.ts` e `pentest.ts`).
+
+### Commits
+- `refactor(providers): convert infer method to use configuration object`

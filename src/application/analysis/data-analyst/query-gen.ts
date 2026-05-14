@@ -99,7 +99,13 @@ async function unifiedInfer(prompt: string, maxTokens: number, config?: any, log
 
   if (!logger) throw new Error('[UE-01000002] Internal error: logger missing for external provider')
   const external = new ExternalProviders(logger)
-  return await external.infer(prompt, provider as any, model, maxTokens, undefined, undefined, undefined, undefined, jsonMode)
+  return await external.infer({
+    prompt,
+    provider: provider as any,
+    model,
+    maxTokens,
+    jsonMode
+  })
 }
 
 /**

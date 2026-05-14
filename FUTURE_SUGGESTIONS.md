@@ -2,7 +2,7 @@
 
 Este arquivo documenta débitos técnicos e melhorias arquiteturais identificadas durante o desenvolvimento da v2.0.0.
 
-## 1. Refatoração de Provedores Externos (TypeScript)
+## 1. [CONCLUÍDO] Refatoração de Provedores Externos (TypeScript)
 - **Problema**: O método `ExternalProviders.infer` utiliza muitos argumentos posicionais (9 atualmente), o que facilita erros de contagem e torna o código difícil de ler (`undefined, undefined...`).
 - **Sugestão**: Refatorar para aceitar um objeto de configuração:
   ```typescript
