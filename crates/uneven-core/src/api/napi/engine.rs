@@ -81,3 +81,8 @@ pub fn get_context(command: String) -> String {
 pub fn get_agent_protocols() -> String {
     crate::infrastructure::security::laws::get_agent_protocols()
 }
+
+#[napi]
+pub fn sync_agent_protocols(project_root: String) -> Vec<String> {
+    crate::infrastructure::security::agent_sync::sync_agent_protocols(&project_root)
+}

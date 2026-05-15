@@ -88,9 +88,12 @@ export class FixDispatcher {
           context: [],
           fullOutput: 'PROACTIVE_SCAN_TRIGGERED'
         }
+        const proactiveAutoFix = this.ctx.config.proactive?.autoFix ?? true
+        const proactiveConfirm = this.ctx.config.proactive?.confirmBeforeFix ?? false
+
         this.ctx.logger.debug?.(`FixDispatcher: Proactive analysis for ${path.basename(filePath)}...`)
         try {
-          await runFixForError(this.ctx, virtualError, fixKey, this.fixEngine, true)
+          await runFixForError(this.ctx, virtualError, fixKey, this.fixEngine, proactiveConfirm)
         } catch (err) {
           this.ctx.logger.warn?.(`FixDispatcher: Error during proactive fix for ${path.basename(filePath)}: ${err}`)
         } finally {

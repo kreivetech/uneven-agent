@@ -5,6 +5,42 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-15 · Desacoplamento de Watchers, Independência do Serviço Autofix e Sincronização Nativa de Agentes (v1.10.1)
+
+### Contexto
+Estabilização do runtime do Uneven AI através do desacoplamento lógico entre o monitoramento de terminal e o monitoramento proativo de arquivos. Implementação de um serviço de correção contínua independente e migração de protocolos de compatibilidade para o motor nativo Rust para assegurar soberania e segurança na coexistência com outros agentes de IA (Cursor, Claude, Windsurf).
+
+### O que foi feito
+
+**1. Desacoplamento e Independência do Motor de Observação**
+- **Arquitetura de Watchers Segregados:** Refatorado o motor (`watcher.ts`) para suportar `WatchOptions`, permitindo que o `FileWatcher` (proativo) continue operando mesmo após a interrupção de processos de terminal ou servidores de desenvolvimento.
+- **Serviço de Autofix Independente:** Implementado o comando CLI `uneven-ai autofix`, que gerencia o ciclo de vida do monitoramento proativo via arquivo PID (`.uneven/autofix.pid`), permitindo iniciar e parar o serviço de correção em background de forma isolada do fluxo de terminal.
+- **Resiliência e Limpeza:** Adicionados tratadores de sinal `SIGINT` (Ctrl+C) em todos os comandos de longa duração para garantir a chamada do método `stop()` do motor, assegurando a liberação imediata de RAM/GPU e o fechamento de observadores de arquivos.
+
+**2. Sincronização Nativa e Coexistência com Agentes (Blindagem Rust)**
+- **Migração TS ➔ Rust:** Movida a lógica de sincronização de protocolos para agentes externos (Cursor, Claude, Copilot) para o core nativo (`agent_sync.rs`). A decisão de injeção agora é baseada na detecção física de diretórios de configuração dos agentes alvo.
+- **Proteção de Diretório Privado:** Implementada trava de segurança no Rust para impedir terminantemente a injeção de protocolos de contexto dentro da pasta `.uneven/`, eliminando ruído e protegendo a integridade dos logs e cache internos.
+- **Mascaramento de Identidade:** Renomeado o binário nativo de `uneven_core.node` para `uneven-core.bin` e atualizada a ponte de carregamento (`bridge.ts`) para utilizar `process.dlopen`, ocultando a dependência do runtime Node.js e conferindo uma aparência de aplicação nativa pura.
+
+**3. Refinamento de UX e Estabilidade**
+- **Fluxo de Saída do Shell:** Corrigido o tratamento de Ctrl+C no modo interativo padrão para encerrar a sessão de forma limpa, consistente com o comportamento do comando `chat`.
+- **Explain Guardian Bypass:** Adicionada a flag `--no-guardian` ao comando `explain` para permitir o processamento de arquivos que excedem os limites padrão de segurança de hardware do `ResourceGuardian`.
+- **Testes de Estresse:** Adicionados testes unitários agressivos simulando múltiplas mudanças simultâneas de arquivos para validar a robustez da fila de correção (`fileFixQueue`) e o sistema de *debounce*.
+
+### Resultados
+- **Operação Contínua:** O Uneven AI agora pode atuar como um daemon de correção em background totalmente estável.
+- **Hardware Protegido:** Garantia de liberação de memória e recursos de GPU no momento exato do encerramento do processo.
+- **Segurança de Contexto:** Eliminação de injeções indevidas em pastas do próprio sistema.
+
+### Commits
+- `feat(watch): decouple terminal and proactive watchers for independent service operation`
+- `feat(cli): implement standalone autofix command with PID management`
+- `refactor(core): migrate agent protocol synchronization logic to native Rust for secure folder detection`
+- `fix(shell): ensure clean process exit on SIGINT/Ctrl+C in interactive mode`
+- `chore(binary): mask Node.js identity by renaming native addon to uneven-core.bin`
+
+---
+
 ## Sessão — 2026-05-13 · Otimização de Janela de Contexto, Segmentação de Governança Granular & Soberania de Persona
 
 ### Contexto

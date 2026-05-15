@@ -17,9 +17,14 @@ import { handleCommandError } from '../../errors.js'
 
 export async function initCommand(): Promise<void> {
   try {
-    const version = await fs.readFile(new URL('../../../../package.json', import.meta.url), 'utf-8')
-      .then(s => (JSON.parse(s) as { version: string }).version)
-      .catch(() => '')
+    let version = '2.5.0' // Versão de desenvolvimento padrão
+    try {
+      const pkgPath = new URL('../../../../package.json', import.meta.url)
+      const pkgContent = await fs.readFile(pkgPath, 'utf-8')
+      version = (JSON.parse(pkgContent) as { version: string }).version
+    } catch {
+      // Se falhar (ex: modo standalone), tentamos manter a versão detectada no CLI ou o padrão
+    }
 
     box.header(version ? `v${version}` : '')
 

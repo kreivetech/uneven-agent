@@ -102,10 +102,27 @@ export function registerSetupCommands(program: Command): void {
     .description('Explain a source file')
     .option('--provider <name>', 'AI provider')
     .option('--model <name>', 'AI model name')
+    .option('--no-guardian', 'Disable resource limits for large files')
     .action(async (file: string, focus: string | undefined, options) => {
       const { explainCommand } = await import('../commands/explain.js')
-      await explainCommand(file, focus ?? '', { provider: options.provider, model: options.model })
+      await explainCommand(file, focus ?? '', { 
+        provider: options.provider, 
+        model: options.model,
+        noGuardian: options.noGuardian 
+      })
     })
+
+  program
+    .command('autofix')
+    .description('Start the proactive file-watching service (independent of terminal)')
+    .option('--off', 'Stop the proactive service')
+    .option('--provider <name>', 'AI provider')
+    .option('--model <name>', 'AI model name')
+    .action(async (options) => {
+      const { autofixCommand } = await import('../commands/autofix.js')
+      await autofixCommand(options)
+    })
+
 
   program
     .command('askf <task>')

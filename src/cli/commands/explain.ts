@@ -52,6 +52,7 @@ ${focusSection}`
 export interface ExplainOptions {
   provider?: string
   model?: string
+  noGuardian?: boolean
 }
 
 export async function explainCommand(
@@ -94,12 +95,17 @@ export async function explainCommand(
     uneven = new Uneven(config, root)
     await uneven.init()
 
-    const logPath = path.resolve(root, '.uneven/logs/guardian.md')
-    guardian = new ResourceGuardian(new Logger(logPath))
-    guardian.start((reason) => {
-      console.error(t.rust(`\n  Safety interrupt: ${reason}`))
-      process.exit(0)
-    })
+    if (!options.noGuardian) {
+      const logPath = path.resolve(root, '.uneven/logs/guardian.md')
+      guardian = new ResourceGuardian(new Logger(logPath))
+      guardian.start((reason) => {
+        console.error(t.rust(`\n  Safety interrupt: ${reason}`))
+        console.error(t.dim('  (Use --no-guardian to bypass resource limits)'))
+        process.exit(0)
+      })
+    } else {
+      console.log(t.dim('  ◈ ResourceGuardian disabled (unlimited CPU/RAM usage)'))
+    }
 
     blank()
     console.log(t.dim('  ┌─ Explanation'))

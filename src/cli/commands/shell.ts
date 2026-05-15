@@ -12,7 +12,7 @@ import { FileWatcher } from '../../infrastructure/io/file-watcher.js'
 import { handleCommandError } from '../errors.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-let pkg = { version: '1.10.0' }
+let pkg = { version: '1.10.1' }
 try {
   pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 } catch {
@@ -294,12 +294,12 @@ export async function shellCommand(): Promise<void> {
     })
     await fw.start()
 
-    // Take over SIGINT so Ctrl+C inside the shell shows a hint instead of exiting.
-    // Individual subcommands manage their own SIGINT while they are running.
-    // Save existing listeners so we can restore them on exit.
-    const prevSigintListeners = process.rawListeners('SIGINT').slice() as ((...a: any[]) => void)[]
+    // Take over SIGINT so Ctrl+C exits the shell cleanly.
+    const shellSigint = () => {
+      console.log(D('\n\n  Goodbye!\n'))
+      fw.stop().finally(() => process.exit(0))
+    }
     process.removeAllListeners('SIGINT')
-    const shellSigint = () => { console.log(Y('\n\n  Type "exit" to leave the interactive shell.\n')) }
     process.on('SIGINT', shellSigint)
 
     printWelcome(activeBrain)
@@ -318,8 +318,6 @@ export async function shellCommand(): Promise<void> {
       } catch {
         // EOF (Ctrl+D) — exit cleanly
         console.log(D('\n  Goodbye!\n'))
-        process.removeListener('SIGINT', shellSigint)
-        for (const fn of prevSigintListeners) process.on('SIGINT', fn)
         break
       } finally {
         rl.close()
@@ -336,8 +334,6 @@ export async function shellCommand(): Promise<void> {
 
       if (intent.action === 'exit') {
         console.log(D('\n  Goodbye!\n'))
-        process.removeListener('SIGINT', shellSigint)
-        for (const fn of prevSigintListeners) process.on('SIGINT', fn)
         break
       }
 

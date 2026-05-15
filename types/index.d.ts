@@ -102,6 +102,23 @@ export interface WatchConfig {
   dirs?: string[]
 }
 
+export interface ProactiveConfig {
+  /** Enable proactive fixing when files are saved (default: false) */
+  enabled?: boolean
+  /** Automatically apply fixes without confirmation (default: false) */
+  autoFix?: boolean
+  /** Show diff and wait for user approval before applying (default: true) */
+  confirmBeforeFix?: boolean
+  /** Directories to watch for file-save triggers (default: same as knowledge.dirs) */
+  dirs?: string[]
+  /** Patterns to ignore for proactive fixing (e.g. ["*.test.ts", "**/vendor/**"]) */
+  ignore?: string[]
+  /** Patterns to ignore for proactive fixing (alias for ignore) */
+  vendor?: string[]
+}
+
+
+
 export interface LogConfig {
   path?: string
   append?: boolean
@@ -196,7 +213,12 @@ export interface UnevenConfig {
    * and receive the result as JSON — same pipeline as the interactive shell.
    */
   remoteShell?: RemoteShellConfig
+  /**
+   * Independent proactive fixing service settings (observes file saves).
+   */
+  proactive?: ProactiveConfig
 }
+
 
 export interface ErrorEvent {
   file: string

@@ -61,8 +61,12 @@ const DEFAULTS: UnevenConfig = {
   },
   knowledge: { dirs: ['./src'], files: [], urls: [] },
   watch: { terminal: 'npm run dev', autoFix: true, confirmBeforeFix: false, dirs: ['./src'] },
+  proactive: { enabled: true, autoFix: true, confirmBeforeFix: false, dirs: ['./src'], ignore: [], vendor: [] },
   log: { path: './.uneven/log.md' },
+
+
 }
+
 
 // ─── uneven.config.ts parser ─────────────────────────────────────────────────
 
@@ -301,6 +305,28 @@ async function parseConfigTs(projectRoot: string): Promise<Partial<UnevenConfig>
     }
   }
 
+  // proactive
+  const proactiveSrc = extractSection(src, 'proactive')
+  if (proactiveSrc) {
+    const enabled          = boolVal(proactiveSrc, 'enabled')
+    const autoFix          = boolVal(proactiveSrc, 'autoFix')
+    const confirmBeforeFix = boolVal(proactiveSrc, 'confirmBeforeFix')
+    const dirs             = arrVal(proactiveSrc, 'dirs')
+    const ignore           = arrVal(proactiveSrc, 'ignore')
+    if ([enabled, autoFix, confirmBeforeFix, dirs, ignore].some(v => v !== undefined)) {
+      result.proactive = {
+        enabled: enabled ?? true,
+        autoFix: autoFix ?? true,
+        confirmBeforeFix: confirmBeforeFix ?? false,
+        dirs: dirs ?? [],
+        ignore: ignore ?? [],
+        vendor: []
+      }
+    }
+
+  }
+
+
   // log
   const logSrc = extractSection(src, 'log')
   if (logSrc) {
@@ -408,7 +434,11 @@ async function syncConfigFromTs(projectRoot: string): Promise<void> {
     ...((overlay.pentester ?? current.pentester)
       ? { pentester: { ...current.pentester, ...overlay.pentester } }
       : {}),
+    ...((overlay.proactive ?? current.proactive)
+      ? { proactive: { ...DEFAULTS.proactive, ...current.proactive, ...overlay.proactive } }
+      : {}),
     ...((overlay.notifications ?? current.notifications)
+
       ? { notifications: { ...current.notifications, ...overlay.notifications } }
       : {}),
     ...((overlay.security ?? current.security)
@@ -460,6 +490,14 @@ export function validateConfig(config: any): UnevenConfig {
   if (typeof c.watch.autoFix !== 'boolean')          c.watch.autoFix          = DEFAULTS.watch!.autoFix
   if (typeof c.watch.confirmBeforeFix !== 'boolean') c.watch.confirmBeforeFix = DEFAULTS.watch!.confirmBeforeFix
   if (!Array.isArray(c.watch.dirs))                  c.watch.dirs             = DEFAULTS.watch!.dirs
+
+  // proactive
+  if (!c.proactive) c.proactive = DEFAULTS.proactive
+  if (typeof c.proactive.enabled !== 'boolean')          c.proactive.enabled          = DEFAULTS.proactive!.enabled
+  if (typeof c.proactive.autoFix !== 'boolean')          c.proactive.autoFix          = DEFAULTS.proactive!.autoFix
+  if (typeof c.proactive.confirmBeforeFix !== 'boolean') c.proactive.confirmBeforeFix = DEFAULTS.proactive!.confirmBeforeFix
+  if (!Array.isArray(c.proactive.dirs))                  c.proactive.dirs             = DEFAULTS.proactive!.dirs
+
 
   // notifications
   if (c.notifications) {

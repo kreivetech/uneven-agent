@@ -17,7 +17,13 @@ function labelOf(cmd: string): string {
   return path.basename(parts[parts.length - 1])
 }
 
-export async function doWatch(ctx: EngineCtx): Promise<void> {
+export interface WatchOptions {
+  terminal?: boolean
+  proactive?: boolean
+}
+
+
+export async function doWatch(ctx: EngineCtx, options: WatchOptions = { terminal: true, proactive: true }): Promise<void> {
   if (!ctx.initialized) throw new Error('Uneven not initialized')
   if (ctx.running) throw new Error('Uneven already running')
 
@@ -26,9 +32,13 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
     const autoFix          = ctx.config.watch?.autoFix          ?? true
     const confirmBeforeFix = ctx.config.watch?.confirmBeforeFix ?? false
 
+    const proactiveEnabled = options.proactive !== false && (ctx.config.proactive?.enabled ?? true)
+    const proactiveAutoFix = ctx.config.proactive?.autoFix ?? true
+    const proactiveConfirm = ctx.config.proactive?.confirmBeforeFix ?? false
+
     const rawTerminals = ctx.config.watch?.terminals
     const rawTerminal  = ctx.config.watch?.terminal  ?? 'npm run dev'
-    const commands: string[] = rawTerminals?.length ? rawTerminals : [rawTerminal]
+    const commands: string[] = (options.terminal !== false) ? (rawTerminals?.length ? rawTerminals : [rawTerminal]) : []
 
     const ignorePatterns = (ctx.config.watch?.ignorePatterns ?? []).map(p => p.toLowerCase())
     const isIgnored = (error: ParsedError): boolean => {
@@ -38,23 +48,35 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
       return ignorePatterns.some(p => msg.includes(p) || file.includes(p))
     }
 
-    ctx.logger.info('=== TERMINAL WATCHER STARTED ===')
-    ctx.logger.info(`Commands: ${commands.join(' | ')}`)
-    ctx.logger.info(`Auto-fix: ${autoFix}`)
-    ctx.logger.info(`Confirm before fix: ${confirmBeforeFix}`)
+    ctx.logger.info('=== UNEVEN WATCHER SESSION STARTED ===')
+    if (commands.length > 0) {
+      ctx.logger.info(`Terminal Watcher: ${commands.join(' | ')}`)
+      ctx.logger.info(`Terminal Auto-fix: ${autoFix}`)
+    }
+    if (proactiveEnabled) {
+      ctx.logger.info(`Proactive Watcher: Enabled (Auto-fix: ${proactiveAutoFix})`)
+    }
     if (ignorePatterns.length > 0) ctx.logger.info(`Ignore patterns: ${ignorePatterns.join(', ')}`)
 
-    await ctx.session.watcherStarted(commands.join(' | '), process.pid)
+    if (commands.length > 0) {
+      await ctx.session.watcherStarted(commands.join(' | '), process.pid)
+    }
 
     const watchers = commands.map(cmd => ({
       label:   labelOf(cmd),
       watcher: new ProcessWatcher({ command: cmd, autoRestart: true, maxRestarts: 3 }, ctx.logger),
     }))
 
-    const watchDirs = ctx.config.knowledge?.dirs?.length ? ctx.config.knowledge.dirs : [process.cwd()]
+    const watchDirs = ctx.config.proactive?.dirs?.length 
+      ? ctx.config.proactive.dirs 
+      : (ctx.config.knowledge?.dirs?.length ? ctx.config.knowledge.dirs : [process.cwd()])
 
     const fileWatcher = new FileWatcher(
-      { paths: [...watchDirs, path.join(ctx.projectRoot, 'uneven.config.ts')], extensions: [...Array.from(SUPPORTED_EXTENSIONS), '.ts'] },
+      { 
+        paths: [...watchDirs, path.join(ctx.projectRoot, 'uneven.config.ts')], 
+        extensions: [...Array.from(SUPPORTED_EXTENSIONS), '.ts'],
+        ignored: ctx.config.proactive?.ignore || []
+      },
       ctx.logger,
     )
 
@@ -97,9 +119,9 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
       }
 
       ctx.emitEvent('file-changed', { path: filePath })
-      if (autoFix) {
+      if (proactiveEnabled && proactiveAutoFix) {
         try {
-          handleProactiveFix(ctx, filePath, fixEngine, confirmBeforeFix)
+          handleProactiveFix(ctx, filePath, fixEngine, proactiveConfirm)
         } catch (err) {
           import('../../../infrastructure/utils/llm-error.js').then(({ sanitizeEngineError }) => {
             ctx.logger.error(`[Watcher] Proactive fix dispatch error: ${sanitizeEngineError(err)}`)
@@ -162,10 +184,14 @@ export async function doWatch(ctx: EngineCtx): Promise<void> {
         ctx.logger.warn?.(`[${label}] Watch: process stopped after max restarts`)
         ctx.emitEvent('warning', { message: `[${label}] Watch process stopped after max restarts` })
         if (stoppedCount >= watchers.length) {
-          ctx.logger.warn?.('All watch processes stopped — ending watch session')
-          ctx.stopSignal?.()
-          ctx.stopSignal = null
-          ctx.running = false
+          if (!proactiveEnabled) {
+            ctx.logger.warn?.('All watch processes stopped — ending watch session')
+            ctx.stopSignal?.()
+            ctx.stopSignal = null
+            ctx.running = false
+          } else {
+            ctx.logger.info('Terminal processes stopped, but Proactive Watcher remains active.')
+          }
         }
       })
 

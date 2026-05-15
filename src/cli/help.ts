@@ -42,14 +42,15 @@ export function printHelp(version: string): void {
   console.log(w('license status', 'Show which features are active'))
 
   section('Agent & watching')
-  console.log(w('watch [-c <cmd>]', 'Run your dev server — Uneven catches and fixes errors'))
+  console.log(w('watch [commands...]', 'Run your dev server — Uneven catches and fixes errors'))
+  console.log(w('autofix [--off]', 'Proactive file-save fixer (runs independent of terminal)'))
   console.log(w('start', 'Same as watch, plus runs security analysis in parallel'))
 
   section('Knowledge & questions')
   console.log(w('index [--dry-run]', 'Index your project files, docs and database'))
   console.log(w('chat', 'Interactive multi-turn conversation with Uneven'))
   console.log(w('ask "<question>"', 'Ask anything about the project in plain English'))
-  console.log(w('explain <file> [focus]', 'Explain a source file (optional specific topic)'))
+  console.log(w('explain <file> [--no-guardian]', 'Explain a source file (optional specific topic)'))
   console.log(w('docs <file> [symbol]', 'Generate API docs — Markdown or JSDoc (--format md|jsdoc)'))
   console.log(w('askf "<task>"', 'Ask Uneven to create or edit files  ' + O('◈ Pro')))
 

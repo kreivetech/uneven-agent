@@ -63,6 +63,11 @@ export async function startCommand(): Promise<void> {
     console.log(chalk.hex('#a8c8ff')('\n  Uneven is watching your project…'))
     console.log(chalk.dim('  Press Ctrl+C to stop\n'))
 
+    process.on('SIGINT', async () => {
+      await uneven.stop()
+      process.exit(0)
+    })
+
     await uneven.watch()
   } catch (error) {
     if (spinner.isSpinning) spinner.stop()

@@ -199,5 +199,40 @@ describe('FixDispatcher', () => {
       await Promise.resolve()
       expect(ctx.activeFixes.has('proactive:/done.ts')).toBe(false)
     })
+
+    it('handles an aggressive flurry of changes across multiple files', async () => {
+      const ctx = makeCtx()
+      const d = new FixDispatcher(ctx, makeFixEngine())
+      const files = ['/a.ts', '/b.ts', '/c.ts', '/d.ts', '/e.ts']
+      
+      // Simulate 50 changes distributed across 5 files over 2 seconds
+      for (let i = 0; i < 50; i++) {
+        const file = files[i % files.length]
+        d.dispatchProactiveFix(file, false)
+        jest.advanceTimersByTime(40) // fast typing
+      }
+      
+      // At this point, no fixes should have started because 40ms < 1500ms
+      expect(runFixForErrorMock).not.toHaveBeenCalled()
+      
+      // Wait for debounce
+      jest.advanceTimersByTime(1600)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      
+      // Each of the 5 files should have triggered exactly ONE fix
+      expect(runFixForErrorMock).toHaveBeenCalledTimes(5)
+      files.forEach(f => {
+        expect(runFixForErrorMock).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ file: f }),
+          expect.stringContaining(f),
+          expect.anything(),
+          expect.anything()
+        )
+      })
+    })
+
   })
 })

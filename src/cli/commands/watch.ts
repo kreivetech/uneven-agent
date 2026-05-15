@@ -156,6 +156,15 @@ export async function watchCommand(
   })
 
   const releaseLock = await acquireLock('watch', root)
+
+  const cleanup = async () => {
+    await uneven.stop()
+    releaseLock()
+    process.exit(0)
+  }
+
+  process.on('SIGINT', cleanup)
+
   try {
     await uneven.init()
     await uneven.watch()
@@ -164,6 +173,6 @@ export async function watchCommand(
     if (spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Watch failed')
   } finally {
-    releaseLock()
+    await cleanup()
   }
 }

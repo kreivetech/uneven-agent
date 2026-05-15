@@ -25,11 +25,13 @@ const platformKey = `${platform}-${arch}`  // e.g. 'linux-x64', 'darwin-arm64'
 // Try multiple depths — build output can be 2-4 levels from the package root.
 // When bundled as standalone binary via Bun compile, process.execPath points to the executable.
 const possibleRoots = [
-  resolve(__dirname, '../../'),    // 2 levels up (dist/core/)
-  resolve(__dirname, '../../../'), // 3 levels up (dist/infrastructure/adapters/)
-  resolve(__dirname, '../../../../'), // 4 levels up
-  dirname(process.execPath),       // folder containing the compiled binary
-  resolve(process.env.HOME || process.env.USERPROFILE || '', '.uneven/bin'), // standard global path
+  resolve(__dirname, '../../'),    // 2 níveis acima (dist/core/)
+  resolve(__dirname, '../../../'), // 3 níveis acima (dist/infrastructure/adapters/)
+  resolve(__dirname, '../../../../'), // 4 níveis acima
+  dirname(process.execPath),       // pasta contendo o executável compilado
+  process.cwd(),                   // diretório de trabalho atual
+  join(process.cwd(), '.uneven/bin'), // pasta bin local do projeto
+  resolve(process.env.HOME || process.env.USERPROFILE || '', '.uneven/bin'), // caminho global padrão
 ]
 
 let loadedFrom: string | null = null
@@ -37,10 +39,12 @@ let loadError: unknown = null
 
 for (const root of possibleRoots) {
   const bindingPaths = [
+    join(root, `prebuilds/${platformKey}/uneven-core.bin`),
+    join(root, 'uneven-core.bin'),
+    // Fallbacks para compatibilidade com versões anteriores ou ambiente de dev
     join(root, `prebuilds/${platformKey}/uneven_core.node`),
+    join(root, 'uneven_core.node'),
     join(root, 'build/Release/uneven_core.node'),
-    join(root, 'build/Debug/uneven_core.node'),
-    join(root, 'uneven_core.node'), // check directly alongside executable/root
   ]
 
   for (const bindingPath of bindingPaths) {
@@ -48,7 +52,18 @@ for (const root of possibleRoots) {
       if (process.env.UNEVEN_DEBUG) {
         console.debug(`[uneven-ai] Attempting to load native binding: ${bindingPath}`)
       }
-      nativeBinding = require(bindingPath)
+      
+      // Se não for .node, o require padrão do Node pode reclamar da extensão.
+      // Usamos uma técnica que funciona para qualquer nome de arquivo:
+      if (bindingPath.endsWith('.node')) {
+        nativeBinding = require(bindingPath)
+      } else {
+        const nativeModule = { exports: {} }
+        // @ts-ignore - dlopen é um método interno estável
+        process.dlopen(nativeModule, bindingPath)
+        nativeBinding = nativeModule.exports
+      }
+
       loadedFrom = bindingPath
       break
     } catch (e) {
@@ -112,6 +127,7 @@ export interface NativeEngine {
   generateSbom(projectRoot: string, findings: NapiSecurityFinding[]): Promise<string>
   getContext(command: string): string
   getAgentProtocols(): string
+  syncAgentProtocols(projectRoot: string): string[]
 }
 
 export interface NativeRouterInstance {
@@ -197,6 +213,11 @@ export function getContext(command: string): string {
 export function getAgentProtocols(): string {
   if (!nativeBinding) return 'No native binding: agent protocols unavailable in binary mode.'
   return nativeBinding.getAgentProtocols()
+}
+
+export function syncAgentProtocols(projectRoot: string): string[] {
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  return nativeBinding.syncAgentProtocols(projectRoot)
 }
 
 export async function initLlmEngine(provider: string, threads: number = 4): Promise<void> {
