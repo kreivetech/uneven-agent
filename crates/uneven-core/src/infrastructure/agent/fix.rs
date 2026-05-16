@@ -36,15 +36,30 @@ pub async fn apply_patch(file_path: &str, original: &str, fixed: &str) -> Result
         .await
         .map_err(|e| UnevenError::AgentError(format!("Failed to read file: {}", e)))?;
 
-    if current != original {
+    let new_content = if current == original {
+        // Mode 1: Full Replacement
+        fixed.to_string()
+    } else if !original.is_empty() && current.contains(original.trim()) {
+        // Mode 2: Block Replacement (resilient matching)
+        tracing::debug!("FixEngine: Block match found using trimmed search");
+        current.replace(original.trim(), fixed)
+    } else if original.is_empty() {
+        // Mode 3: Append or Full Overwrite
+        fixed.to_string()
+    } else {
+        // TEMPORARY DIAGNOSTIC LOG
+        tracing::warn!("FixEngine: Block mismatch for {}", file_path);
+        tracing::debug!("FixEngine: Current file sample: {:?}", &current.get(0..100).unwrap_or(&current));
+        tracing::debug!("FixEngine: Expected block sample: {:?}", &original.get(0..100).unwrap_or(original));
+
         return Err(UnevenError::AgentError(format!(
-            "File '{}' has diverged from expected snapshot — refusing to overwrite",
+            "[UE-06000011] File '{}' state has changed — skipping fix application",
             file_path
         )));
-    }
+    };
 
     let tmp_path = format!("{}.tmp", file_path);
-    tokio::fs::write(&tmp_path, fixed)
+    tokio::fs::write(&tmp_path, new_content)
         .await
         .map_err(|e| UnevenError::AgentError(format!("Failed to write temp file: {}", e)))?;
 
@@ -96,6 +111,24 @@ mod tests {
         // Path traversal denial
         let err_traversal = apply_patch("../../etc/passwd", "original", "fixed").await.unwrap_err();
         assert!(err_traversal.to_string().contains("traversal"));
+        
+        tokio::fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_apply_patch_block_replacement() {
+        let tmp_file = std::env::temp_dir().join(format!("un-fix-block-{}", std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()));
+        let path = tmp_file.to_str().unwrap();
+        
+        let original_full = "line1\nTARGET_BLOCK\nline3\n";
+        let target_block = "TARGET_BLOCK";
+        let fixed_block = "REPLACED_BLOCK";
+        
+        tokio::fs::write(path, original_full).await.unwrap();
+        
+        apply_patch(path, target_block, fixed_block).await.unwrap();
+        let current = tokio::fs::read_to_string(path).await.unwrap();
+        assert_eq!(current, "line1\nREPLACED_BLOCK\nline3\n");
         
         tokio::fs::remove_file(path).await.unwrap();
     }

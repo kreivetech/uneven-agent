@@ -53,7 +53,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-03000005` | `database.rs` | Database connect failed. | Failed to establish connection with the database URL. |
 | `UE-03000006` | `database.rs` | Failed to list tables. | Error retrieving table metadata from the connected database. |
 | `UE-03000007` | `database.rs` | Introspection failed. | Error analyzing table schema and column types. |
-| `UE-03000008` | `database.rs` / `analyzer.ts` | Query failed. | SQL execution error or result processing failure (Sanitized to hide schema details). |
+| `UE-03000008` | `database.rs` / `analyzer.ts` | Query failed. | SQL execution error or result processing failure. |
 | `UE-03000009` | `database.rs` | Serialization failed. | Error converting database results to JSON for export. |
 | `UE-03000010` | `database.rs` | Export failed. | File system error during report generation or packaging. |
 | `UE-03000011` | `analyzer.ts` | No relationships found. | Analysis requires at least one relationship between selected tables. |
@@ -92,6 +92,8 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-06000007` | `helpers.ts` | Provider overloaded. | LLM provider servers are currently too busy to handle the request. |
 | `UE-06000008` | `helpers.ts` | Safety filter blocked. | Response blocked by provider's safety or content filtering policies. |
 | `UE-06000009` | `helpers.ts` | Analysis truncated. | Response cut off because it reached the maximum token limit. |
+| `UE-06000010` | `bridge.ts` | Could not apply the suggested fix. | The patch operation failed. |
+| `UE-06000011` | `fix.rs` | File state has changed. | The file has been modified externally; aborting patch application. |
 
 ### [07] Pentester
 
@@ -101,8 +103,7 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-07000002` | `sbom.rs` | SBOM generation failed. | Error during CycloneDX JSON serialization or file write. |
 | `UE-07000003` | `error.rs` | Pentester error. | General failure in security scanning or analysis. |
 | `UE-07000004` | `pentester.rs` | Active testing failed. | Failure during active security probing or network scanning. |
-| `UE-07000005` | `pentester.rs` | Report packaging failed. | Failure when converting reports to standalone EXE or other formats. |
+| `UE-07000005` | `pentester.rs` | Report packaging failed. | Failure when converting reports to standalone format. |
 | `UE-07000006` | `pentest.ts (CLI)` | Scope authorization required. | Active pentesting attempted without a valid authorized scope. |
 | `UE-07000007` | `pentest.ts (CLI)` | Scope declaration failed. | Failure during the interactive scope declaration process. |
 | `UE-07000008` | `pentest.ts (CLI)` | Team license required. | Attempted to use active mode without a valid Team/Pro license. |
-

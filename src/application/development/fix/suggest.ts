@@ -3,7 +3,7 @@ import * as path from 'path'
 import type { ParsedError } from '../../../infrastructure/utils/error-parser/index.js'
 import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parser/index.js'
 import type { RetrievalContext } from '../../orchestration/knowledge-retriever.js'
-import { llmInfer, isNativeAvailable, getContext } from '../../../infrastructure/adapters/bridge.js'
+import { isNativeAvailable, getContext } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
 import { extractField } from './helpers.js'
 import { StrategyRegistry } from './strategy-registry.js'
@@ -126,12 +126,63 @@ CONFIDENCE: <number between 0.0 and 1.0>`
 
 /**
  * Special handling for proactive code analysis on file save.
+ * Optimized to send only the changed region (incremental scan).
  */
 async function suggestProactiveScan(ctx: FixCtx, error: ParsedError): Promise<FixSuggestion | null> {
   if (!error.file) return null
 
-  const content = await fs.readFile(error.file, 'utf-8').catch(() => '')
-  if (!content.trim()) return null
+  const currentContent = await fs.readFile(error.file, 'utf-8').catch(() => '')
+  if (!currentContent.trim()) return null
+
+  // 1. Try to find the changed region via snapshots to save tokens
+  let scanContent = ''
+  let startLine = 1
+  
+  try {
+    const snapshots = await ctx.snapshots.list(error.file)
+    if (snapshots.length > 0) {
+      const oldContent = await fs.readFile(snapshots[0].backupPath, 'utf-8').catch(() => '')
+      if (oldContent) {
+        const oldLines = oldContent.split('\n')
+        const newLines = currentContent.split('\n')
+        
+        let firstDiff = -1
+        for (let i = 0; i < Math.max(oldLines.length, newLines.length); i++) {
+          if (oldLines[i] !== newLines[i]) {
+            firstDiff = i
+            break
+          }
+        }
+
+        if (firstDiff !== -1) {
+          let lastDiff = -1
+          for (let i = 0; i < Math.max(oldLines.length, newLines.length); i++) {
+            const oIdx = oldLines.length - 1 - i
+            const nIdx = newLines.length - 1 - i
+            if (oIdx < 0 || nIdx < 0 || oldLines[oIdx] !== newLines[nIdx]) {
+              lastDiff = nIdx
+              break
+            }
+          }
+
+          // Window of ±40 lines around the change
+          const windowStart = Math.max(0, firstDiff - 40)
+          const windowEnd   = Math.min(newLines.length, lastDiff + 40)
+          scanContent = newLines.slice(windowStart, windowEnd).join('\n')
+          startLine = windowStart + 1
+          ctx.logger.debug?.(`Proactive: Incremental scan on ${path.basename(error.file)} (lines ${windowStart+1}-${windowEnd})`)
+        }
+      }
+    }
+  } catch (err) {
+    ctx.logger.debug?.(`Proactive: Snapshot diff failed, falling back to full scan: ${err}`)
+  }
+
+  // Fallback: if no diff found or snapshot failed, take the first 4000 chars
+  if (!scanContent) {
+    scanContent = currentContent.slice(0, 4000)
+    ctx.logger.debug?.(`Proactive: Full scan (fallback) on ${path.basename(error.file)}`)
+  }
 
   const prompt = `You are a Senior Software Engineer and Security Auditor. 
 Analyze the following code for:
@@ -140,9 +191,9 @@ Analyze the following code for:
 3. Security vulnerabilities (SQLi, XSS, etc.).
 4. Style or consistency issues with modern best practices.
 
-### CODE TO ANALYZE (${path.basename(error.file)}):
+### CODE TO ANALYZE (${path.basename(error.file)} - Lines ${startLine} onwards):
 \`\`\`
-${content.slice(0, 4000)}
+${scanContent}
 \`\`\`
 
 ### INSTRUCTIONS:
@@ -150,6 +201,7 @@ ${content.slice(0, 4000)}
 - If you find a potential issue, respond in this exact format (no extra text):
 EXPLANATION: <one sentence describing the issue found>
 FIX: <specific change required>
+BEFORE_CODE: <the original version of the affected code block>
 AFTER_CODE: <the corrected version of the affected code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
@@ -164,16 +216,17 @@ CONFIDENCE: <number between 0.0 and 1.0>`
 
     const explanation = extractField(text, 'EXPLANATION') ?? ''
     const suggestedFix = extractField(text, 'FIX') ?? ''
+    const beforeCode = extractField(text, 'BEFORE_CODE') ?? ''
     const afterCode = extractField(text, 'AFTER_CODE') ?? ''
     const confidence = parseFloat(extractField(text, 'CONFIDENCE') ?? '0.0')
 
-    if (!explanation || !suggestedFix) return null
+    if (!explanation || !suggestedFix || !afterCode) return null
 
     return {
       error,
       explanation,
       suggestedFix,
-      beforeCode: '',
+      beforeCode,
       afterCode,
       confidence: isNaN(confidence) ? 0.7 : Math.max(0, Math.min(1, confidence)),
     }

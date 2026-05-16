@@ -8,7 +8,7 @@
  */
 export function extractField(text: string, field: string): string | null {
   const regex = new RegExp(
-    `^${field}:\\s*(.+?)(?=\\n(?:EXPLANATION|FIX|AFTER_CODE):|$)`,
+    `^${field}:\\s*(.+?)(?=\\n(?:EXPLANATION|FIX|BEFORE_CODE|AFTER_CODE):|$)`,
     'ms'
   )
   const match = text.match(regex)

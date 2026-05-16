@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "tsc && npm run build:rust && npm run build:prebuild",
-    "build:test": "npm run build && cp -rv dist prebuilds test-project/",
+    "build:test": "npm run build && cp -rv dist prebuilds scripts package.json test-project/",
     "build:rust": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' cargo build --release -p uneven-core --features pentester",
     "build:rust:cuda": "RUSTFLAGS='--remap-path-prefix=$PWD=/project' cargo build --release -p uneven-core --features 'cuda,pentester'",
     "build:prebuild": "node scripts/copy-prebuild.cjs",

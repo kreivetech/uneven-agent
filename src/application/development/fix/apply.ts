@@ -12,6 +12,7 @@ import {
   applyPatchToString, 
   generateChecksum 
 } from '../../../utils/fix-helpers.js'
+import { isNativeAvailable, nativeApplyFix } from '../../../infrastructure/adapters/bridge.js'
 
 /**
  * Proactive Fix Applier — Orchestrates the lifecycle of applying an AI-generated fix.
@@ -95,10 +96,22 @@ export async function doApplyFix(
       }
 
       // 7. Apply Patch
-      const newContent = applyPatchToString(content, fix.error.line, fix.afterCode)
-      await fs.writeFile(filePath, newContent, 'utf-8')
-      result.applied = true
-      logger.info(`Fix: Successfully applied to ${filePath} (line ${fix.error.line})`)
+      if (isNativeAvailable()) {
+        await nativeApplyFix(filePath, fix.beforeCode, fix.afterCode)
+        result.applied = true
+        logger.info(`Fix: Successfully applied to ${filePath} (native motor)`)
+      } else {
+        if (fix.error.line > 0) {
+          const newContent = applyPatchToString(content, fix.error.line, fix.afterCode)
+          await fs.writeFile(filePath, newContent, 'utf-8')
+          result.applied = true
+          logger.info(`Fix: Successfully applied to ${filePath} (line ${fix.error.line} - fallback)`)
+        } else {
+          logger.warn(`Fix: No native binding and line is 0. Cannot apply fix to ${filePath}.`)
+          await checkpoints.rollback(checkpoint, filePath, originalBranch)
+          return result
+        }
+      }
     } finally {
       if (lock && lockId) lock.release(lockId)
     }

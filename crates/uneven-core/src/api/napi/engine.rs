@@ -60,6 +60,17 @@ pub async fn init_llm_engine(provider: String, threads: u32) -> Result<String> {
 }
 
 #[napi]
+pub async fn native_apply_fix(
+    file_path: String,
+    original: String,
+    fixed: String,
+) -> Result<()> {
+    crate::infrastructure::agent::fix::apply_patch(&file_path, &original, &fixed)
+        .await
+        .map_err(|e| to_napi_error(e, "[UE-02000001]"))
+}
+
+#[napi]
 pub fn get_version() -> String {
     UNEVEN_VERSION.to_string()
 }

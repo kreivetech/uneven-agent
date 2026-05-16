@@ -59,7 +59,6 @@ for (const root of possibleRoots) {
         nativeBinding = require(bindingPath)
       } else {
         const nativeModule = { exports: {} }
-        // @ts-ignore - dlopen é um método interno estável
         process.dlopen(nativeModule, bindingPath)
         nativeBinding = nativeModule.exports
       }
@@ -88,6 +87,7 @@ if (nativeBinding) {
 
 export interface NativeEngine {
   initEngine(config: object, threads: number): Promise<string>
+  nativeApplyFix(filePath: string, original: string, fixed: string): Promise<void>
   getVersion(): string
   getEngineInfo(): object
   getDeviceInfo(): string
@@ -186,6 +186,15 @@ export async function initNativeEngine(config: object, threads: number = 4): Pro
     await nativeBinding.initEngine(JSON.stringify(nativeConfig), threads)
   } catch (error) {
     throw new Error(`[UE-01000003] Failed to initialize native engine: ${sanitizeEngineError(error)}`)
+  }
+}
+
+export async function nativeApplyFix(filePath: string, original: string, fixed: string): Promise<void> {
+  if (!nativeBinding) throw new Error('[UE-01000001] Native binding not available')
+  try {
+    await nativeBinding.nativeApplyFix(filePath, original, fixed)
+  } catch (error) {
+    throw new Error(`[UE-06000010] Could not apply the suggested fix: ${sanitizeEngineError(error)}`)
   }
 }
 
