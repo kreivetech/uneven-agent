@@ -31,6 +31,10 @@ describe('Integration: Concurrency & Logic Preservation', () => {
     
     mockModule('../../src/infrastructure/adapters/bridge.js', () => ({
       isNativeAvailable: jest.fn(() => true),
+      nativeApplyFix: jest.fn(async (filePath: string, original: string, fixed: string) => {
+          const fs = await import('fs')
+          fs.writeFileSync(filePath, fixed, 'utf-8')
+      }),
       getContext: jest.fn(() => ''),
       getNativeVersion: jest.fn(() => '1.1.0-mock'),
       getDeviceInfo: jest.fn(() => 'CPU'),
@@ -45,19 +49,38 @@ describe('Integration: Concurrency & Logic Preservation', () => {
           // Robust mock for any "add" or "sub" code fix
           if (prompt.includes('add(a, b)')) {
               return {
-                  content: `EXPLANATION: Removed markers.\nFIX: Clean\nAFTER_CODE: export function add(a, b) { return a + b; }`, 
+                  content: JSON.stringify({
+                      explanation: 'Removed markers.',
+                      suggestedFix: 'Clean',
+                      afterCode: 'export function add(a, b) { return a + b; }',
+                      confidence: 0.95
+                  }), 
                   tokens_used: 100,
                   model: 'mock-logic-preserver'
               }
           }
           if (prompt.includes('sub(a, b)')) {
               return {
-                  content: `EXPLANATION: Removed markers.\nFIX: Clean\nAFTER_CODE: export function sub(a, b) { return a - b; }`, 
+                  content: JSON.stringify({
+                      explanation: 'Removed markers.',
+                      suggestedFix: 'Clean',
+                      afterCode: 'export function sub(a, b) { return a - b; }',
+                      confidence: 0.95
+                  }), 
                   tokens_used: 100,
                   model: 'mock-logic-preserver'
               }
           }
-          return { content: 'EXPLANATION: none\nFIX: none', tokens_used: 10, model: 'm' }
+          return {
+              content: JSON.stringify({
+                  explanation: 'none',
+                  suggestedFix: 'none',
+                  afterCode: '',
+                  confidence: 0.5
+              }),
+              tokens_used: 10,
+              model: 'm'
+          }
       }),
       llmInferStream: jest.fn(async () => ({ content: '{}', tokens_used: 10, model: 'm' })),
       interruptLocalInference: jest.fn(() => {}),

@@ -18,6 +18,7 @@ export class EngineBrain {
     maxTokensOverride?: number,
     system?: string,
     history: ChatTurn[] = [],
+    jsonMode?: boolean,
   ): Promise<string> {
     const brainConfig = this.ctx.config.brain
     const provider = brainConfig?.provider || 'local'
@@ -71,7 +72,8 @@ export class EngineBrain {
         onToken,
         apiKeyOverride: apiKey,
         system: effectiveSystem,
-        history
+        history,
+        jsonMode
       }))
       return result.content
     }

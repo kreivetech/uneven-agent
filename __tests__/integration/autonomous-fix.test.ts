@@ -98,7 +98,12 @@ describe('Integration: Autonomous Fix Cycle', () => {
 
     // Mock LLM Inference
     ;(bridge.llmInfer as any).mockResolvedValue({
-      content: 'EXPLANATION: Fixing type mismatch\nFIX: Use correct type\nAFTER_CODE: const x: string = "not a number"',
+      content: JSON.stringify({
+        explanation: 'Fixing type mismatch',
+        suggestedFix: 'Use correct type',
+        afterCode: 'const x: string = "not a number"',
+        confidence: 0.95
+      }),
       tokens_used: 50,
       model: 'mock'
     })

@@ -12,7 +12,7 @@ import {
   applyPatchToString, 
   generateChecksum 
 } from '../../../utils/fix-helpers.js'
-import { isNativeAvailable, nativeApplyFix } from '../../../infrastructure/adapters/bridge.js'
+import * as bridge from '../../../infrastructure/adapters/bridge.js'
 
 /**
  * Proactive Fix Applier — Orchestrates the lifecycle of applying an AI-generated fix.
@@ -96,8 +96,8 @@ export async function doApplyFix(
       }
 
       // 7. Apply Patch
-      if (isNativeAvailable()) {
-        await nativeApplyFix(filePath, fix.beforeCode, fix.afterCode)
+      if (bridge.isNativeAvailable()) {
+        await bridge.nativeApplyFix(filePath, fix.beforeCode, fix.afterCode)
         result.applied = true
         logger.info(`Fix: Successfully applied to ${filePath} (native motor)`)
       } else {

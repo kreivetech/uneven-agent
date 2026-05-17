@@ -2,12 +2,21 @@ import { jest } from '@jest/globals'
 
 export const isNativeAvailable = jest.fn(() => false)
 export const getNativeVersion = jest.fn(() => '0.1.0-test')
+export const nativeApplyFix = jest.fn(async (filePath: string, original: string, fixed: string) => {
+  const fs = await import('fs/promises')
+  await fs.writeFile(filePath, fixed, 'utf-8')
+})
 export const getNativeBinding = jest.fn(() => null)
 export const initNativeEngine = jest.fn(async () => {})
 export const initLlmEngine = jest.fn(async () => {})
 export const llmEmbed = jest.fn(async (_text: string) => new Array(1024).fill(0.1))
 export const llmInfer = jest.fn(async (_prompt: string, _maxTokens: number) => ({
-  content: 'EXPLANATION: Type mismatch\nFIX: Use correct type\nAFTER_CODE: const x: number = 0',
+  content: JSON.stringify({
+    explanation: 'Type mismatch',
+    suggestedFix: 'Use correct type',
+    afterCode: 'const x: number = 0',
+    confidence: 0.95
+  }),
   tokens_used: 50,
   model: 'llama3.2-mock',
 }))
@@ -16,7 +25,12 @@ export const llmInferStream = jest.fn(async (
   onToken: (token: string) => void,
   _maxTokens: number,
 ) => {
-  const content = 'EXPLANATION: Type mismatch\nFIX: Use correct type\nAFTER_CODE: const x: number = 0'
+  const content = JSON.stringify({
+    explanation: 'Type mismatch',
+    suggestedFix: 'Use correct type',
+    afterCode: 'const x: number = 0',
+    confidence: 0.95
+  })
   for (const token of content.split(' ')) onToken(token + ' ')
   return { content, tokens_used: 50, model: 'llama3.2-mock' }
 })

@@ -5,7 +5,6 @@ import { readCodeBlockFromFile } from '../../../infrastructure/utils/error-parse
 import type { RetrievalContext } from '../../orchestration/knowledge-retriever.js'
 import { isNativeAvailable, getContext } from '../../../infrastructure/adapters/bridge.js'
 import type { FixSuggestion, FixCtx } from './context.js'
-import { extractField } from './helpers.js'
 import { StrategyRegistry } from './strategy-registry.js'
 
 import { EngineBrain } from '../../orchestration/engine/ask/brain.js'
@@ -97,11 +96,15 @@ ${contextWindow}
 \`\`\`
 
 ### INSTRUCTIONS:
-Respond in this exact format (no extra text):
-EXPLANATION: <one sentence explaining the fix>
-FIX: <specific change required>
-AFTER_CODE: <the corrected version of the code block>
-CONFIDENCE: <number between 0.0 and 1.0>`
+Respond STRICTLY in JSON format (do not add any conversational text before or after the JSON). Keep keys in the exact order below.
+
+JSON format:
+{
+  "explanation": "<one sentence explaining the fix>",
+  "suggestedFix": "<specific change required>",
+  "afterCode": "<the corrected version of the code block>",
+  "confidence": <number between 0.0 and 1.0>
+}`
 
   const result = await executeInference(ctx, prompt, 512, 0.8)
   if (!result || !result.explanation || !result.suggestedFix) return null
@@ -190,12 +193,16 @@ ${scanContent}
 
 ### INSTRUCTIONS:
 - If you find NO issues, respond exactly with: NO_ISSUES_FOUND.
-- If you find a potential issue, respond in this exact format (no extra text):
-EXPLANATION: <one sentence describing the issue found>
-FIX: <specific change required>
-BEFORE_CODE: <the original version of the affected code block>
-AFTER_CODE: <the corrected version of the affected code block>
-CONFIDENCE: <number between 0.0 and 1.0>`
+- If you find a potential issue, respond STRICTLY in JSON format (do not add any conversational text before or after the JSON). Keep keys in the exact order below.
+
+JSON format:
+{
+  "explanation": "<one sentence describing the issue found>",
+  "suggestedFix": "<specific change required>",
+  "beforeCode": "<the original version of the affected code block>",
+  "afterCode": "<the corrected version of the affected code block>",
+  "confidence": <number between 0.0 and 1.0>
+}`
 
   try {
     const result = await executeInference(ctx, prompt, 512, 0.7)
@@ -269,10 +276,14 @@ ${contextBlock}
 ${errorBlock}
 
 === INSTRUCTIONS ===
-Using ONLY the project context above, respond in this exact format (no extra text):
-EXPLANATION: <one sentence explaining why the error occurs, referencing the context>
-FIX: <specific code change or action required>
-AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
+Using ONLY the project context above, respond STRICTLY in JSON format (do not add any conversational text before or after the JSON). Keep keys in the exact order below.
+
+JSON format:
+{
+  "explanation": "<one sentence explaining why the error occurs, referencing the context>",
+  "suggestedFix": "<specific code change or action required>",
+  "afterCode": "<the corrected code snippet, or the key line to add/change>"
+}`
 
   if (!isNativeAvailable()) {
     return buildContextOnlySuggestion(error, context, confidence)
@@ -345,16 +356,119 @@ async function executeInference(
   defaultConfidence: number
 ): Promise<LLMInferenceResult | null> {
   const brain = new EngineBrain(ctx as any)
-  const response = await brain.infer(prompt, undefined, maxTokens, getContext('fix'))
+  const response = await brain.infer(prompt, undefined, maxTokens, getContext('fix'), [], true)
   const text = response.trim()
 
-  const explanation = extractField(text, 'EXPLANATION') ?? ''
-  const suggestedFix = extractField(text, 'FIX') ?? ''
-  const beforeCode = extractField(text, 'BEFORE_CODE') ?? ''
-  const afterCode = extractField(text, 'AFTER_CODE') ?? ''
-  const confidenceVal = parseFloat(extractField(text, 'CONFIDENCE') ?? 'NaN')
+  if (text.includes('NO_ISSUES_FOUND') || text.includes('INSUFFICIENT_CONTEXT')) {
+    return {
+      text,
+      explanation: '',
+      suggestedFix: '',
+      beforeCode: '',
+      afterCode: '',
+      confidence: 0,
+    }
+  }
 
-  if (!explanation && !suggestedFix) return null
+  // Clean markdown code fences if present
+  let cleanText = text
+  if (cleanText.startsWith('```')) {
+    cleanText = cleanText.replace(/^```(json)?\s*/i, '')
+    cleanText = cleanText.replace(/\s*```$/, '')
+    cleanText = cleanText.trim()
+  }
+
+  let explanation = ''
+  let suggestedFix = ''
+  let beforeCode = ''
+  let afterCode = ''
+  let confidence = defaultConfidence
+
+  // 1. Try native JSON parse
+  let parsedSuccessfully = false
+  if (cleanText.startsWith('{')) {
+    try {
+      const json = JSON.parse(cleanText)
+      explanation = json.explanation ?? ''
+      suggestedFix = json.suggestedFix ?? json.fix ?? ''
+      beforeCode = json.beforeCode ?? ''
+      afterCode = json.afterCode ?? ''
+      const confidenceVal = parseFloat(json.confidence)
+      confidence = isNaN(confidenceVal) ? defaultConfidence : confidenceVal
+      parsedSuccessfully = true
+    } catch {
+      // fallback
+    }
+  }
+
+  // 2. Key-based strict sequential slicing fallback
+  if (!parsedSuccessfully) {
+    const sliceField = (startKey: string, endKey: string | null): string => {
+      const startIdx = cleanText.indexOf(startKey)
+      if (startIdx === -1) return ''
+      
+      const valStart = startIdx + startKey.length
+      let valEnd = cleanText.length
+      
+      if (endKey) {
+        const nextIdx = cleanText.indexOf(endKey, valStart)
+        if (nextIdx !== -1) {
+          valEnd = nextIdx
+        }
+      }
+      
+      let val = cleanText.slice(valStart, valEnd).trim()
+      
+      if (val.startsWith(':')) {
+        val = val.slice(1).trim()
+      }
+      
+      if (val.startsWith('"') || val.startsWith("'")) {
+        val = val.slice(1)
+      }
+      if (val.endsWith(',') || val.endsWith('}')) {
+        val = val.slice(0, -1).trim()
+      }
+      if (val.endsWith('"') || val.endsWith("'")) {
+        val = val.slice(0, -1)
+      }
+      if (val.endsWith('}')) {
+        val = val.slice(0, -1).trim()
+      }
+      if (val.endsWith('"') || val.endsWith("'")) {
+        val = val.slice(0, -1)
+      }
+      
+      return val
+        .replace(/\\n/g, '\n')
+        .replace(/\\"/g, '"')
+        .replace(/\\'/g, "'")
+        .replace(/\\\\/g, '\\')
+        .trim()
+    }
+
+    explanation = sliceField('"explanation"', '"suggestedFix"')
+    if (!explanation) explanation = sliceField('"explanation"', '"fix"')
+    
+    suggestedFix = sliceField('"suggestedFix"', '"beforeCode"')
+    if (!suggestedFix) suggestedFix = sliceField('"suggestedFix"', '"afterCode"')
+    if (!suggestedFix) suggestedFix = sliceField('"fix"', '"beforeCode"')
+    if (!suggestedFix) suggestedFix = sliceField('"fix"', '"afterCode"')
+
+    beforeCode = sliceField('"beforeCode"', '"afterCode"')
+    afterCode = sliceField('"afterCode"', '"confidence"')
+    if (!afterCode && cleanText.includes('"afterCode"')) {
+      afterCode = sliceField('"afterCode"', null)
+    }
+
+    const confidenceStr = sliceField('"confidence"', null)
+    if (confidenceStr) {
+      const confidenceVal = parseFloat(confidenceStr)
+      confidence = isNaN(confidenceVal) ? defaultConfidence : confidenceVal
+    }
+  }
+
+  if (!explanation && !suggestedFix && !afterCode) return null
 
   return {
     text,
@@ -362,6 +476,6 @@ async function executeInference(
     suggestedFix,
     beforeCode,
     afterCode,
-    confidence: isNaN(confidenceVal) ? defaultConfidence : Math.max(0, Math.min(1, confidenceVal)),
+    confidence: Math.max(0, Math.min(1, confidence)),
   }
 }
