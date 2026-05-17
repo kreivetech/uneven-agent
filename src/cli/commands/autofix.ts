@@ -38,11 +38,11 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
       console.log(chalk.yellow(`⚠ Proactive autofix service is already running (PID ${pid}).`))
       console.log(chalk.dim('  To stop it, run: uneven-ai autofix --off'))
       return
-    } catch (e) {
+    } catch {
       // Process not running, stale pid file
       await fs.unlink(pidFile)
     }
-  } catch (e) { /* ignore */ }
+  } catch { /* ignore */ }
 
   const config = await loadConfig(undefined, root, 'autofix')
   if (options.provider) config.brain.provider = options.provider as any
@@ -81,7 +81,7 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
   const cleanup = async () => {
     await uneven.stop()
     releaseLock()
-    try { await fs.unlink(pidFile) } catch (e) { /* ignore */ }
+    try { await fs.unlink(pidFile) } catch { /* ignore */ }
     process.exit(0)
   }
 
