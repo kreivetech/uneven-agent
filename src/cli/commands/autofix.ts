@@ -52,27 +52,61 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
   if (!config.proactive) config.proactive = { enabled: true, autoFix: true, confirmBeforeFix: false }
   config.proactive.enabled = true
 
-  const spinner = ora('Starting proactive autofix service...').start()
-  const uneven = new Uneven(config, root)
+  const confirmBeforeFix = config.proactive?.confirmBeforeFix ?? false
+  const watchConfirmBeforeFix = config.watch?.confirmBeforeFix ?? false
+  const needsConfirmation = confirmBeforeFix || watchConfirmBeforeFix
 
-  uneven.on('brain-ready', (event: UnevenEvent) => {
-    const { provider, model } = event.data as { provider: string; model: string }
-    spinner.succeed(chalk.green('✓ Proactive autofix service active') + chalk.dim(`  brain: ${brainLabel(provider, model)}`))
+  const isBackgroundChild = process.env.UNEVEN_AUTOFIX_BACKGROUND === 'true'
+
+  if (!needsConfirmation && !isBackgroundChild) {
+    // Parent process for autonomous autofix - daemonize!
+    console.log(chalk.green('✓ Proactive autofix service active') + chalk.dim(`  brain: ${brainLabel(config.brain.provider, config.brain.model)}`))
     console.log(chalk.dim(`  Observing: ${config.proactive?.dirs?.join(', ') || 'project root'}`))
     console.log(chalk.dim('  Press Ctrl+C to stop or run "uneven-ai autofix --off"\n'))
-  })
 
-  uneven.on('file-changed', (event: UnevenEvent) => {
-    const d = event.data as any
-    console.log(chalk.dim(`  ~ ${path.basename(d.path)} saved`))
-  })
+    const { spawn } = await import('child_process')
+    const child = spawn(process.argv[0], process.argv.slice(1), {
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        UNEVEN_AUTOFIX_BACKGROUND: 'true'
+      }
+    })
+    child.unref()
+    return
+  }
 
-  uneven.on('fix-applied', (event: UnevenEvent) => {
-    const { suggestion } = (event.data as any) ?? {}
-    console.log(chalk.hex('#00ff8c')(`  ✓ Auto-fixed ${path.basename(suggestion.file)}: ${suggestion.explanation}`))
-  })
+  // If we are in interactive mode OR we are the background child process
+  let spinner: any = null
+  if (!isBackgroundChild) {
+    spinner = ora('Starting proactive autofix service...').start()
+  }
 
-  // Save PID
+  const uneven = new Uneven(config, root)
+
+  if (!isBackgroundChild) {
+    uneven.on('brain-ready', (event: UnevenEvent) => {
+      const { provider, model } = event.data as { provider: string; model: string }
+      if (spinner) {
+        spinner.succeed(chalk.green('✓ Proactive autofix service active') + chalk.dim(`  brain: ${brainLabel(provider, model)}`))
+      }
+      console.log(chalk.dim(`  Observing: ${config.proactive?.dirs?.join(', ') || 'project root'}`))
+      console.log(chalk.dim('  Press Ctrl+C to stop or run "uneven-ai autofix --off"\n'))
+    })
+
+    uneven.on('file-changed', (event: UnevenEvent) => {
+      const d = event.data as any
+      console.log(chalk.dim(`  ~ ${path.basename(d.path)} saved`))
+    })
+
+    uneven.on('fix-applied', (event: UnevenEvent) => {
+      const { suggestion } = (event.data as any) ?? {}
+      console.log(chalk.hex('#00ff8c')(`  ✓ Auto-fixed ${path.basename(suggestion.file)}: ${suggestion.explanation}`))
+    })
+  }
+
+  // Save PID (child or foreground process)
   await fs.mkdir(path.dirname(pidFile), { recursive: true })
   await fs.writeFile(pidFile, process.pid.toString())
 
@@ -86,6 +120,7 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
   }
 
   process.on('SIGINT', cleanup)
+  process.on('SIGTERM', cleanup)
 
   try {
     await uneven.init()
@@ -93,7 +128,7 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
     await uneven.watch({ terminal: false, proactive: true })
   } catch (error) {
     if ((error as any).code === 'ERR_USE_AFTER_CLOSE') return
-    if (spinner.isSpinning) spinner.stop()
+    if (spinner && spinner.isSpinning) spinner.stop()
     handleCommandError(error, 'Autofix service failed')
   } finally {
     await cleanup()
