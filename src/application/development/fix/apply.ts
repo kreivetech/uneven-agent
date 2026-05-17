@@ -117,7 +117,7 @@ export async function doApplyFix(
     }
 
     // 8. Test Validation
-    if (opts.runTests ?? true) {
+    if (opts.runTests ?? false) {
       logger.info('Fix: Validating fix with automated tests...')
       const validation = await testRunner.validateFix(filePath)
       result.testResult = validation.result

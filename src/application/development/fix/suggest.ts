@@ -103,24 +103,16 @@ FIX: <specific change required>
 AFTER_CODE: <the corrected version of the code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
-  const brain = new EngineBrain(ctx as any)
-  const response = await brain.infer(prompt, undefined, 512, getContext('fix'))
-  const text = response.trim()
-
-  const explanation = extractField(text, 'EXPLANATION') ?? ''
-  const suggestedFix = extractField(text, 'FIX') ?? ''
-  const afterCode = extractField(text, 'AFTER_CODE') ?? ''
-  const confidence = parseFloat(extractField(text, 'CONFIDENCE') ?? '0.0')
-
-  if (!explanation || !suggestedFix) return null
+  const result = await executeInference(ctx, prompt, 512, 0.8)
+  if (!result || !result.explanation || !result.suggestedFix) return null
 
   return {
     error,
-    explanation,
-    suggestedFix,
+    explanation: result.explanation,
+    suggestedFix: result.suggestedFix,
     beforeCode: error.context.join('\n'),
-    afterCode,
-    confidence: isNaN(confidence) ? 0.8 : Math.max(0, Math.min(1, confidence)),
+    afterCode: result.afterCode,
+    confidence: result.confidence,
   }
 }
 
@@ -206,29 +198,22 @@ AFTER_CODE: <the corrected version of the affected code block>
 CONFIDENCE: <number between 0.0 and 1.0>`
 
   try {
-    const brain = new EngineBrain(ctx as any)
-    const response = await brain.infer(prompt, undefined, 512, getContext('fix'))
-    const text = response.trim()
+    const result = await executeInference(ctx, prompt, 512, 0.7)
+    if (!result) return null
 
-    if (text.includes('NO_ISSUES_FOUND')) {
+    if (result.text.includes('NO_ISSUES_FOUND')) {
       return null
     }
 
-    const explanation = extractField(text, 'EXPLANATION') ?? ''
-    const suggestedFix = extractField(text, 'FIX') ?? ''
-    const beforeCode = extractField(text, 'BEFORE_CODE') ?? ''
-    const afterCode = extractField(text, 'AFTER_CODE') ?? ''
-    const confidence = parseFloat(extractField(text, 'CONFIDENCE') ?? '0.0')
-
-    if (!explanation || !suggestedFix || !afterCode) return null
+    if (!result.explanation || !result.suggestedFix || !result.afterCode) return null
 
     return {
       error,
-      explanation,
-      suggestedFix,
-      beforeCode,
-      afterCode,
-      confidence: isNaN(confidence) ? 0.7 : Math.max(0, Math.min(1, confidence)),
+      explanation: result.explanation,
+      suggestedFix: result.suggestedFix,
+      beforeCode: result.beforeCode,
+      afterCode: result.afterCode,
+      confidence: result.confidence,
     }
   } catch (err) {
     ctx.logger.debug?.(`Proactive: LLM analysis failed: ${err}`)
@@ -294,30 +279,26 @@ AFTER_CODE: <the corrected code snippet, or the key line to add/change>`
   }
 
   try {
-    const brain = new EngineBrain(ctx as any)
-    const response = await brain.infer(prompt, undefined, 256, getContext('fix'))
-    const text = response.trim()
+    const result = await executeInference(ctx, prompt, 256, confidence)
+    if (!result) {
+      ctx.logger.debug?.('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
+      return null
+    }
 
-    if (text.includes('INSUFFICIENT_CONTEXT')) {
+    if (result.text.includes('INSUFFICIENT_CONTEXT')) {
       ctx.logger.debug?.('Fix: RAF — LLM reported insufficient context, falling back')
       return null
     }
 
-    const explanation = extractField(text, 'EXPLANATION') ?? `${error.code}: ${error.message}`
-    const suggestedFix = extractField(text, 'FIX') ?? 'See context for relevant patterns'
-    const afterCode = extractField(text, 'AFTER_CODE') ?? ''
-
-    if (!explanation && !suggestedFix) {
-      ctx.logger.debug?.('Fix: RAF — LLM response missing required fields (EXPLANATION/FIX), falling back')
-      return null
-    }
+    const explanation = result.explanation || `${error.code}: ${error.message}`
+    const suggestedFix = result.suggestedFix || 'See context for relevant patterns'
 
     return {
       error,
       explanation,
       suggestedFix,
       beforeCode: error.context.join('\n'),
-      afterCode,
+      afterCode: result.afterCode,
       confidence,
       groundedInKB: true,
       kbSources: context.sources,
@@ -345,5 +326,42 @@ function buildContextOnlySuggestion(
     confidence: Math.min(maxConfidence, 0.70),
     groundedInKB: true,
     kbSources: context.sources,
+  }
+}
+
+interface LLMInferenceResult {
+  text: string
+  explanation: string
+  suggestedFix: string
+  beforeCode: string
+  afterCode: string
+  confidence: number
+}
+
+async function executeInference(
+  ctx: FixCtx,
+  prompt: string,
+  maxTokens: number,
+  defaultConfidence: number
+): Promise<LLMInferenceResult | null> {
+  const brain = new EngineBrain(ctx as any)
+  const response = await brain.infer(prompt, undefined, maxTokens, getContext('fix'))
+  const text = response.trim()
+
+  const explanation = extractField(text, 'EXPLANATION') ?? ''
+  const suggestedFix = extractField(text, 'FIX') ?? ''
+  const beforeCode = extractField(text, 'BEFORE_CODE') ?? ''
+  const afterCode = extractField(text, 'AFTER_CODE') ?? ''
+  const confidenceVal = parseFloat(extractField(text, 'CONFIDENCE') ?? 'NaN')
+
+  if (!explanation && !suggestedFix) return null
+
+  return {
+    text,
+    explanation,
+    suggestedFix,
+    beforeCode,
+    afterCode,
+    confidence: isNaN(confidenceVal) ? defaultConfidence : Math.max(0, Math.min(1, confidenceVal)),
   }
 }
