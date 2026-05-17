@@ -48,7 +48,7 @@ export const NodeStrategy: FixStrategy = {
           suggestedFix: `Check for missing brackets, quotes, or invalid syntax near line ${error.line}`,
           beforeCode: error.context.join('\n'),
           afterCode: `// Review syntax near line ${error.line}`,
-          confidence: 0.7,
+          confidence: 0.3,
         }
     }
     return null

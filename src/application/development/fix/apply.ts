@@ -141,17 +141,21 @@ export async function doApplyFix(
 
     // 9. Lifecycle End: Commit changes
     if ((opts.commitFix ?? true) && result.applied) {
-      const finalCheckpoint = await checkpoints.commit(checkpoint, {
-        files: [filePath],
-        errorCode: fix.error.code || 'unknown',
-        errorMessage: fix.error.message,
-        filePath,
-        line: fix.error.line,
-        confidence: fix.confidence,
-      })
-      result.commitHash = finalCheckpoint.commitHash || null
-      if (result.commitHash) {
-        logger.info(`Git: Fix committed — ${result.commitHash.slice(0, 8)}`)
+      try {
+        const finalCheckpoint = await checkpoints.commit(checkpoint, {
+          files: [filePath],
+          errorCode: fix.error.code || 'unknown',
+          errorMessage: fix.error.message,
+          filePath,
+          line: fix.error.line,
+          confidence: fix.confidence,
+        })
+        result.commitHash = finalCheckpoint.commitHash || null
+        if (result.commitHash) {
+          logger.info(`Git: Fix committed — ${result.commitHash.slice(0, 8)}`)
+        }
+      } catch (gitErr) {
+        logger.warn(`Git: Staging or commit failed — ${gitErr instanceof Error ? gitErr.message : String(gitErr)}. Proceeding without committing.`)
       }
     }
 

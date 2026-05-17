@@ -1,6 +1,7 @@
 import { execFileSync, execFile } from 'child_process'
 import * as path from 'path'
 import * as crypto from 'crypto'
+import * as fs from 'fs'
 import { promisify } from 'util'
 import { Logger } from './logger/index.js'
 import { sanitizeEngineError } from '../utils/llm-error.js'
@@ -36,7 +37,9 @@ export class GitManager {
         cwd: this.projectRoot,
         stdio: 'pipe',
       })
-      return true
+      // Ensure the projectRoot itself contains a .git entry (folder/file)
+      // to avoid using outer/parent monorepos where our folder is ignored (e.g., test-project).
+      return fs.existsSync(path.join(this.projectRoot, '.git'))
     } catch {
       return false
     }

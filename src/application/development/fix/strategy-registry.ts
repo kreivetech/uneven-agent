@@ -1,4 +1,7 @@
 import type { FixStrategy, FixSuggestion, ParsedError } from '../../../interfaces/index.js'
+import { JavaScriptStrategy } from './strategies/javascript.js'
+import { COBOLStrategy } from './strategies/cobol.js'
+import { AssemblyStrategy } from './strategies/assembly.js'
 import { TypeScriptStrategy } from './strategies/typescript.js'
 import { RustStrategy } from './strategies/rust.js'
 import { GoStrategy } from './strategies/go.js'
@@ -18,6 +21,9 @@ import { LinterStrategy } from './strategies/linter.js'
  */
 export class StrategyRegistry {
   private static strategies: FixStrategy[] = [
+    JavaScriptStrategy,
+    COBOLStrategy,
+    AssemblyStrategy,
     TypeScriptStrategy,
     RustStrategy,
     GoStrategy,
