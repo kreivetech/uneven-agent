@@ -21,6 +21,14 @@ export async function explainCommand(
   focus: string = '',
   options: ExplainOptions = {}
 ): Promise<void> {
+  try {
+    const { license } = await import('../../infrastructure/index.js')
+    await license.requirePro()
+  } catch (error) {
+    handleCommandError(error, 'Explanation failed')
+    return
+  }
+
   const spinner = ora({ text: t.dim('Reading file…'), color: 'blue' }).start()
 
   let content: string

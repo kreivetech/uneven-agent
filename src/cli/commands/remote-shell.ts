@@ -1,5 +1,5 @@
 import chalk from 'chalk'
-import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
+import { loadConfig, findProjectRoot, license } from '../../infrastructure/index.js'
 import { startRemoteShellServer }      from '../../application/remote-shell/server.js'
 import { handleCommandError } from '../errors.js'
 
@@ -9,6 +9,7 @@ const G = (s: string) => chalk.hex('#00ff8c')(s)
 
 export async function remoteShellCommand(): Promise<void> {
   try {
+    await license.requireTeam()
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root, 'remote-shell')
 

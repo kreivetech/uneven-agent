@@ -68,12 +68,12 @@ export async function watchCommand(
   const webhookUrl = config.notifications?.webhookUrl
   if (webhookUrl) {
     const { license } = await import('../../infrastructure/index.js')
-    const isPro = await license.checkPro()
-    if (isPro) {
+    const isTeam = await license.checkTeam()
+    if (isTeam) {
       notifier = new WebhookNotifier(config.notifications!)
       console.log(chalk.dim(`  ◈ Webhook notifications → ${webhookUrl.slice(0, 60)}`))
     } else {
-      console.log(chalk.yellow('  ⚠ webhookUrl is configured but requires Uneven Pro — notifications disabled'))
+      console.log(chalk.yellow('  ⚠ webhookUrl is configured but requires Uneven Team — notifications disabled'))
     }
   }
 
@@ -118,7 +118,7 @@ export async function watchCommand(
     if (suggestion?.explanation) console.log(chalk.dim(`    ${suggestion.explanation}`))
   })
 
-  uneven.on('fix-reverted', (event: UnevenEvent) => {
+  uneven.on('fix-reverted', (_event: UnevenEvent) => {
     console.log(chalk.yellow(`  ↩ Fix reverted — tests failed, file restored`))
   })
 

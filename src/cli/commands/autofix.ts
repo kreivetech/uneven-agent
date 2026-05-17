@@ -3,10 +3,11 @@ import * as fs from 'fs/promises'
 import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven, UnevenEvent } from '../../index.js'
-import { loadConfig, brainLabel, findProjectRoot, acquireLock } from '../../infrastructure/index.js'
+import { loadConfig, brainLabel, findProjectRoot, acquireLock, license } from '../../infrastructure/index.js'
 import { handleCommandError } from '../errors.js'
 
 export async function autofixCommand(options: { off?: boolean; provider?: string; model?: string } = {}): Promise<void> {
+  await license.requirePro()
   const root = await findProjectRoot()
   const pidFile = path.join(root, '.uneven', 'autofix.pid')
 
