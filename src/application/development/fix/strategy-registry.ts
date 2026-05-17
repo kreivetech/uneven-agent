@@ -2,6 +2,11 @@ import type { FixStrategy, FixSuggestion, ParsedError } from '../../../interface
 import { NextJSStrategy } from './strategies/frameworks/nextjs.js'
 import { NestJSStrategy } from './strategies/frameworks/nestjs.js'
 import { FastAPIStrategy } from './strategies/frameworks/fastapi.js'
+import { LaravelStrategy } from './strategies/frameworks/laravel.js'
+import { SpringBootStrategy } from './strategies/frameworks/springboot.js'
+import { RailsStrategy } from './strategies/frameworks/rails.js'
+import { GinStrategy } from './strategies/frameworks/gin.js'
+import { AxumStrategy } from './strategies/frameworks/axum.js'
 import { JavaScriptStrategy } from './strategies/javascript.js'
 import { COBOLStrategy } from './strategies/cobol.js'
 import { AssemblyStrategy } from './strategies/assembly.js'
@@ -28,6 +33,11 @@ export class StrategyRegistry {
     NextJSStrategy,
     NestJSStrategy,
     FastAPIStrategy,
+    LaravelStrategy,
+    SpringBootStrategy,
+    RailsStrategy,
+    GinStrategy,
+    AxumStrategy,
     JavaScriptStrategy,
     COBOLStrategy,
     AssemblyStrategy,

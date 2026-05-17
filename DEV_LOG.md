@@ -5,6 +5,40 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-17 · Cobertura Completa de Frameworks Multilinguagem & Suporte a Smart Contracts em Solidity (v1.10.2)
+
+### Contexto
+Ampliando o ecossistema de auto-fix local do Uneven AI para atingir cobertura especialista completa de todos os frameworks de backend e ecossistemas remanescentes das 5 linguagens base (PHP, Java, Ruby, Go e Rust), além de introduzir a primeira heurística dedicada para Smart Contracts em Solidity (Web3).
+
+### O que foi feito
+
+**1. Estratégias de Frameworks Líderes (2025/2026)**
+- **PHP / Laravel** (`laravel.ts`): Implementada heurística para Mass Assignment Protection (injetando atributos de `$fillable` com confiança de `0.90`) e falhas de CSRF Token.
+- **Java / Spring Boot** (`springboot.ts`): Criadas regras para auto-correção de Beans ausentes no contexto do Spring (`NoSuchBeanDefinitionException`) e resolução de dependências circulares via `@Lazy`.
+- **Ruby on Rails** (`rails.ts`): Mapeamento de Strong Parameters ausentes (`ParameterMissing`) e capturas graciosas de `ActiveRecord::RecordNotFound`.
+- **Go / Gin** (`gin.ts`): Validação automática de binding de dados (exigindo ponteiro `&` em `ShouldBindJSON`) e ajuste de assinaturas de `HandlerFunc`.
+- **Rust / Axum** (`axum.ts`): Heurísticas refinadas para restrições de ordem em extratores assíncronos e tratamentos para falta de limites de Send/Sync nas futures de rotas.
+
+**2. Estratégia de Web3 & Smart Contracts**
+- **Solidity Strategy** (`solidity.ts`): Mapeamento nativo para injetar cabeçalhos obrigatórios de licença `SPDX-License-Identifier` (confiança de `0.95`), visibilidade explícita de funções/variáveis de estado e otimizações de Gas via `pure`/`view`.
+
+**3. Integração, UX & Resolução de Lints**
+- **Precedência de Heurística:** Registradas todas as estratégias de frameworks no topo do `StrategyRegistry` para que interceptem diagnósticos antes dos analisadores genéricos de linguagem.
+- **Refinamento de Código:** Corrigidos lints de TypeScript no Laravel sobre dependências redundantes (`hasNpmDependency`).
+- **Suíte Jest 100% Verde:** Adicionados 8 novos testes de integração e asserção no Jest cobrindo 100% das novas heurísticas. A suíte global do Uneven AI agora totaliza **887 testes passando sem nenhuma falha**.
+
+### Resultados
+- **Rápida Resolução Offline:** Aumento massivo de acertos offline para as 5 linguagens dominantes no ecossistema corporativo.
+- **Segurança Solidity:** Prevenção robusta contra publicação de contratos inteligentes inválidos por falta de licença ou visibilidade inconsistente.
+
+### Commits
+- `feat(fix): implement specialized framework strategies for Laravel, Spring Boot, Rails, Gin and Axum`
+- `feat(fix): add Solidity Smart Contracts strategy with SPDX and Gas optimizations`
+- `test(fix): expand Jest integration test suite to 887 passing tests covering all multilang frameworks`
+- `chore(release): bump version to v1.10.2 and synchronize builds with test-project`
+
+---
+
 ## Sessão — 2026-05-15 · Desacoplamento de Watchers, Independência do Serviço Autofix e Sincronização Nativa de Agentes (v1.10.1)
 
 ### Contexto

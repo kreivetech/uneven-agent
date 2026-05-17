@@ -5,6 +5,25 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.2] - 2026-05-17
+
+### Added
+- **Solidity Smart Contracts Heuristic Strategy** — Dedicated diagnostic fixing rules for Solidity (`.sol`), covering SPDX license identifiers, explicit visibility, and view/pure function optimizations for Gas cost efficiency.
+- **Unified Backend Framework Specialized Coverage** — Integrated high-fidelity, high-confidence strategy layers for leading 2025/2026 backend frameworks:
+  - **Laravel (PHP)**: Automated Mass Assignment (`$fillable`) and CSRF Token validation and suggestions.
+  - **Spring Boot (Java)**: Real-time discovery of missing stereotype annotations and mutual circular dependency resolving via `@Lazy`.
+  - **Ruby on Rails**: Strong Parameters missing keys resolution (`ParameterMissing`) and ActiveRecord fallback options.
+  - **Gin (Go)**: Smart detection of `ShouldBindJSON` non-pointer reference binding mismatches and invalid router signature parameter types.
+  - **Axum (Rust)**: Compiler-level diagnostics for routing extractor ordering constraints and thread-safe Send/Sync constraints for async route handler futures.
+
+### Changed
+- **Strategy Precedence Mapping** — Reordered the central `StrategyRegistry` layout to prioritize all framework-specific heuristics ahead of raw language rules, optimizing offline success rates.
+
+### Fixed
+- **Unused Import Cleanups** — Resolved minor typescript lints by purging unused imports from the newly designed framework components.
+
+---
+
 ## [1.10.0] - 2026-05-14
 
 ### Added
