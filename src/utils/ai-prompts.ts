@@ -9,14 +9,6 @@
 export const AI_MARKERS = {
   CANNOT_GENERATE: 'CANNOT_GENERATE',
   SECURITY_BLOCKED: 'SECURITY_BLOCKED',
-  // Tags for strict parsing
-  TAG_SQL: /<sql>([\s\S]*?)<\/sql>/i,
-  TAG_VISUALS: /<visuals>([\s\S]*?)<\/visuals>/i,
-  TAG_EXPLANATION: /<explanation>([\s\S]*?)<\/explanation>/i,
-  TAG_REPORT: /<report>([\s\S]*?)<\/report>/i,
-  TAG_SUGGESTIONS: /<suggestions>([\s\S]*?)<\/suggestions>/i,
-  TAG_REVIEW: /<review>([\s\S]*?)<\/review>/i,
-  TAG_VERDICT: /<verdict>([\s\S]*?)<\/verdict>/i,
   // Legacy split markers (for fallback)
   VISUAL_SPLIT: /VISUAL:/i,
   EXPLANATION_SPLIT: /EXPLANATION:/i,

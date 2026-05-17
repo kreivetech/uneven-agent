@@ -139,7 +139,7 @@ export function registerSetupCommands(program: Command): void {
     .description('Database analysis and BI dashboard generation')
     .option('--db <url>', 'Database URL')
     .option('--prompt <query>', 'Non-interactive analysis request')
-    .option('--report [format]', 'Generate report (md, html, both)', 'html')
+    .option('--report [format]', 'Generate report (excel, html, both)', 'html')
     .option('--theme <name>', 'Dashboard theme (dark, light)', 'dark')
     .option('--package-exe', 'Bundle dashboards as portable .exe')
     .option('--clear-cache', 'Clear analysis cache')

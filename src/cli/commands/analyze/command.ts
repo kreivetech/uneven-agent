@@ -81,7 +81,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
         const dbType = await analyst.connect(dbUrl)
         console.log(chalk.dim(`  Connected to ${dbType}`))
 
-        const schema = await analyst.introspectSchema()
+        await analyst.introspectSchema()
         const generated = await analyst.generateSQL(options.prompt)
 
         if (generated.cannotGenerate) {
@@ -115,7 +115,7 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
             try {
               const pkg = await packager.package(dash.filePath, { outputDir: reportDir, title: options.prompt })
               pkgSpinner.succeed(chalk.green(`  📦 Windows exe: ${path.relative(process.cwd(), pkg.exePath)}`))
-            } catch (err: unknown) {
+            } catch {
               pkgSpinner.fail(chalk.red('  ✗ Exe build failed'))
             }
           }
