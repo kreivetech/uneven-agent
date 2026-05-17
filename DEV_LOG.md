@@ -27,14 +27,22 @@ Ampliando o ecossistema de auto-fix local do Uneven AI para atingir cobertura es
 - **Refinamento de Código:** Corrigidos lints de TypeScript no Laravel sobre dependências redundantes (`hasNpmDependency`).
 - **Suíte Jest 100% Verde:** Adicionados 8 novos testes de integração e asserção no Jest cobrindo 100% das novas heurísticas. A suíte global do Uneven AI agora totaliza **887 testes passando sem nenhuma falha**.
 
+**4. Desacoplamento Arquitetural de Explain & Ask (Refatoração Modular)**
+- **Separação Lógica de Fluxo:** Modularizada a engine de análise de arquivos. Criado o orquestrador `doExplain` em `src/application/orchestration/engine/explain.ts` e registrado o método público `uneven.explain()` no núcleo.
+- **Bypass de RAG Conversacional:** Evitada toda a sobrecarga do `ContextAssembler` (pesquisas vetoriais no banco HNSW local e rotas do mapa de conhecimento) ao analisar arquivos pontuais, reduzindo drasticamente o tempo de inferência e desperdício de tokens.
+- **Resolução de Lints & Compatibilidade:** Ajustado o parâmetro `options` para `_options` para cumprir as regras do linter de TypeScript. Re-exportadas as constantes e utilitários da CLI no explainCommand garantindo que os 15 testes unitários de prompt permanecessem 100% íntegros.
+
 ### Resultados
 - **Rápida Resolução Offline:** Aumento massivo de acertos offline para as 5 linguagens dominantes no ecossistema corporativo.
 - **Segurança Solidity:** Prevenção robusta contra publicação de contratos inteligentes inválidos por falta de licença ou visibilidade inconsistente.
+- **Explain com Altíssima Performance:** Execução de explicação de arquivos sem sobrecarga de rede, banco de dados vetorial HNSW ou buscas de contexto redundantes.
 
 ### Commits
 - `feat(fix): implement specialized framework strategies for Laravel, Spring Boot, Rails, Gin and Axum`
 - `feat(fix): add Solidity Smart Contracts strategy with SPDX and Gas optimizations`
 - `test(fix): expand Jest integration test suite to 887 passing tests covering all multilang frameworks`
+- `feat(engine): decouple explain from ask lifecycle introducing uneven.explain()`
+- `refactor(cli): delegate explain command analysis to core engine bypassing conversational RAG`
 - `chore(release): bump version to v1.10.2 and synchronize builds with test-project`
 
 ---

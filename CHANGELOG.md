@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Strategy Precedence Mapping** — Reordered the central `StrategyRegistry` layout to prioritize all framework-specific heuristics ahead of raw language rules, optimizing offline success rates.
+- **Explain and Ask Engine Decoupling** — Separated the file explanation pipeline from the conversational ask flow. Introduced a dedicated `uneven.explain()` method, bypassing conversational RAG (HNSW vector searches and Knowledge Map routing) to slash latency and token waste.
 
 ### Fixed
 - **Unused Import Cleanups** — Resolved minor typescript lints by purging unused imports from the newly designed framework components.

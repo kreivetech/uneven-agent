@@ -53,27 +53,20 @@ export async function inferGemini(
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let fullContent = '', buffer = ''
+    let processedLength = 0
     let bracketCount = 0
     let startIdx = -1
     let inString = false
     let escaped = false
 
-    // Gemini streamGenerateContent returns a JSON array; each element arrives as a
-    // separate line prefixed with '[' or ','. Parse each line individually.
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        buffer += decoder.decode(value, { stream: true })
+        const decoded = decoder.decode(value, { stream: true })
+        buffer += decoded
 
-        let safetyBreaker = 0
-        for (let i = 0; i < buffer.length; i++) {
-          if (safetyBreaker++ > 50000) {
-            logger.warn('Gemini: safety breaker triggered, clearing buffer')
-            buffer = ''
-            break
-          }
-
+        for (let i = processedLength; i < buffer.length; i++) {
           const char = buffer[i]
 
           if (escaped) {
@@ -93,7 +86,9 @@ export async function inferGemini(
 
           if (!inString) {
             if (char === '{') {
-              if (bracketCount === 0) startIdx = i
+              if (bracketCount === 0) {
+                startIdx = i
+              }
               bracketCount++
             } else if (char === '}') {
               bracketCount--
@@ -103,23 +98,19 @@ export async function inferGemini(
                   const data = JSON.parse(jsonStr)
                   const candidate = data.candidates?.[0]
                   const token = candidate?.content?.parts?.[0]?.text ?? ''
-                  
-                  if (token) { 
+                  if (token) {
                     fullContent += token
-                    onToken(token) 
+                    onToken(token)
                   }
-                } catch (e) {
-                  // Wait for more data if JSON is incomplete
-                  continue
+                } catch {
+                  // Ignore partial/malformed JSON
                 }
-                buffer = buffer.substring(i + 1)
-                i = -1
                 startIdx = -1
-                safetyBreaker = 0
               }
             }
           }
         }
+        processedLength = buffer.length
       }
     } catch (err) {
       logger.error(`Gemini Stream Error: ${err}`)

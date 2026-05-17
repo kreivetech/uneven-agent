@@ -10,6 +10,7 @@ import { DataSecurityContext } from '../../analysis/data-security/context.js'
 import { doInit, doStop } from './lifecycle.js'
 import { doPlanIndex, doIndex } from './indexer.js'
 import { doAsk } from './ask.js'
+import { doExplain } from './explain.js'
 import { doWatch } from './watcher.js'
 import { doPentest } from './pentest.js'
 import type { EngineCtx } from './context.js'
@@ -60,6 +61,7 @@ export class Uneven extends EventEmitter implements EngineCtx {
   async planIndex(maxFileBytes?: number)                                                     { return doPlanIndex(this, maxFileBytes) }
   async index(skipPaths?: Set<string>): Promise<void>                                        { return doIndex(this, skipPaths) }
   async ask(q: string, onToken?: (t: string) => void, history?: Array<{role:'user'|'assistant';content:string}>, sysInstructionsOverride?: string): Promise<string> { return doAsk(this, q, onToken, history, undefined, sysInstructionsOverride) }
+  async explain(filePath: string, focus?: string, onToken?: (t: string) => void, options?: import('./explain.js').ExplainOptions): Promise<string> { return doExplain(this, filePath, focus, onToken, options) }
   async watch(options?: import('./watcher.js').WatchOptions): Promise<void>                  { return doWatch(this, options) }
   async stop(): Promise<void>                                                                { return doStop(this) }
   async pentest(): Promise<void>                                                             { return doPentest(this) }
