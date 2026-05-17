@@ -5,6 +5,7 @@ import { FastAPIStrategy } from './strategies/frameworks/fastapi.js'
 import { JavaScriptStrategy } from './strategies/javascript.js'
 import { COBOLStrategy } from './strategies/cobol.js'
 import { AssemblyStrategy } from './strategies/assembly.js'
+import { SolidityStrategy } from './strategies/solidity.js'
 import { TypeScriptStrategy } from './strategies/typescript.js'
 import { RustStrategy } from './strategies/rust.js'
 import { GoStrategy } from './strategies/go.js'
@@ -30,6 +31,7 @@ export class StrategyRegistry {
     JavaScriptStrategy,
     COBOLStrategy,
     AssemblyStrategy,
+    SolidityStrategy,
     TypeScriptStrategy,
     RustStrategy,
     GoStrategy,

@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals'
 import { NextJSStrategy } from '../src/application/development/fix/strategies/frameworks/nextjs.js'
 import { NestJSStrategy } from '../src/application/development/fix/strategies/frameworks/nestjs.js'
 import { FastAPIStrategy } from '../src/application/development/fix/strategies/frameworks/fastapi.js'
+import { SolidityStrategy } from '../src/application/development/fix/strategies/solidity.js'
 import { StrategyRegistry } from '../src/application/development/fix/strategy-registry.js'
 import type { ParsedError } from '../src/interfaces/index.js'
 
@@ -111,6 +112,29 @@ describe('Framework Strategies', () => {
     })
   })
 
+  describe('SolidityStrategy', () => {
+    it('should handle missing SPDX license identifier', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'warning',
+        file: 'contracts/Token.sol',
+        line: 1,
+        column: 1,
+        message: 'SPDX license identifier not provided in source file. Before publishing...',
+        code: 'SOLC_SPDX_WARNING',
+        context: ['contract Token {', '    string public name = "Token";', '}'],
+        fullOutput: '',
+      }
+
+      expect(SolidityStrategy.canHandle(error)).toBe(true)
+      const suggestion = SolidityStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.95)
+      expect(suggestion?.explanation).toContain('SPDX license')
+      expect(suggestion?.afterCode).toContain('SPDX-License-Identifier')
+    })
+  })
+
   describe('StrategyRegistry Integration', () => {
     it('should route NestJS error to NestJSStrategy first', () => {
       const error: ParsedError = {
@@ -128,6 +152,24 @@ describe('Framework Strategies', () => {
       const suggestion = StrategyRegistry.findHeuristicFix(error)
       expect(suggestion).not.toBeNull()
       expect(suggestion?.explanation).toContain('NestJS')
+    })
+
+    it('should route Solidity error to SolidityStrategy', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'warning',
+        file: 'contracts/Store.sol',
+        line: 1,
+        column: 1,
+        message: 'SPDX license identifier not provided in source file.',
+        code: 'SOLC_SPDX_WARNING',
+        context: ['contract Store {}'],
+        fullOutput: '',
+      }
+
+      const suggestion = StrategyRegistry.findHeuristicFix(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.explanation).toContain('Solidity')
     })
   })
 })
