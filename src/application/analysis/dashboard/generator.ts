@@ -14,7 +14,6 @@ import {
 
 import { DashboardComponent, DashboardOptions, DashboardResult } from './types.js'
 import { renderPremiumHeader } from './components/header.js'
-import { renderPremiumFooter } from './components/footer.js'
 import { renderExplanation } from './components/explanation.js'
 import { renderStatCards, renderSingleStatCard } from './components/stat-cards.js'
 import { renderApexChartComponent, renderInsightCharts } from './components/apex-chart.js'
@@ -173,7 +172,7 @@ export class DashboardGenerator {
     </main>
     
     <footer class="px-6 lg:px-12 py-3 border-t border-[var(--border)] flex justify-between items-center opacity-40 no-print">
-      <div class="text-[8px] font-bold tracking-widest uppercase text-[var(--text-muted)]">Uneven Engine v1.9.0</div>
+      <div class="text-[8px] font-bold tracking-widest uppercase text-[var(--text-muted)]">Uneven Engine v1.10.3</div>
       <div class="text-[8px] font-bold text-[var(--text-muted)]">Confidential BI Report</div>
     </footer>
   </div>

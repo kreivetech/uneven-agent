@@ -1,7 +1,6 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as readline from 'readline/promises'
-import chalk from 'chalk'
 import ora from 'ora'
 import { saveConfig, Logger } from '../../../infrastructure/index.js'
 import { HardwareDetector } from '../../../domain/index.js'
@@ -17,7 +16,7 @@ import { handleCommandError } from '../../errors.js'
 
 export async function initCommand(): Promise<void> {
   try {
-    let version = '2.5.0' // Versão de desenvolvimento padrão
+    let version = '1.10.3' // Versão de desenvolvimento padrão
     try {
       const pkgPath = new URL('../../../../package.json', import.meta.url)
       const pkgContent = await fs.readFile(pkgPath, 'utf-8')
