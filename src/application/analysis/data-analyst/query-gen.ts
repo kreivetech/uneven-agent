@@ -4,8 +4,7 @@ import { GENERATE_TABLE_LIMIT } from './constants.js'
 import { 
   buildAnalysisPrompt, 
   buildSQLGenPrompt, 
-  buildStyleExtractionPrompt,
-  AI_MARKERS 
+  buildStyleExtractionPrompt
 } from '../../../utils/ai-prompts.js'
 import { ResponseParser } from './response-parser.js'
 import type { Logger } from '../../../infrastructure/io/logger/index.js'
@@ -88,24 +87,34 @@ export async function extractThemeConfig(
   }
 }
 
+export let totalTokensUsed = 0
+
+export function resetTotalTokensUsed() {
+  totalTokensUsed = 0
+}
+
 async function unifiedInfer(prompt: string, maxTokens: number, config?: any, logger?: Logger, jsonMode?: boolean) {
   const provider = config?.brain?.provider || 'local'
   const model = config?.brain?.model || ''
 
   if (provider === 'local') {
     if (!isNativeAvailable()) throw new Error('Local model not found. Run `uneven init` to download it.')
-    return await llmInfer(prompt, maxTokens, undefined, 0.0, 1.1, 'analyze')
+    const result = await llmInfer(prompt, maxTokens, undefined, 0.0, 1.1, 'analyze')
+    totalTokensUsed += (result.tokens_used || 0)
+    return result
   }
 
   if (!logger) throw new Error('[UE-01000002] Internal error: logger missing for external provider')
   const external = new ExternalProviders(logger)
-  return await external.infer({
+  const result = await external.infer({
     prompt,
     provider: provider as any,
     model,
     maxTokens,
     jsonMode
   })
+  totalTokensUsed += (result.tokensUsed || 0)
+  return result
 }
 
 /**

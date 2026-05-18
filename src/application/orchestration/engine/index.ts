@@ -32,6 +32,8 @@ export class Uneven extends EventEmitter implements EngineCtx {
   hardwareDetector: HardwareDetector
   stopSignal: (() => void) | null = null
   projectRoot!: string
+  lastTokensUsed?: number
+  totalTokensUsed: number = 0
 
   constructor(config: UnevenConfig, projectRoot: string = process.cwd()) {
     super()

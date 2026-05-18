@@ -52,7 +52,7 @@ export async function inferGemini(
   if (onToken && res.body) {
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
-    let fullContent = '', buffer = ''
+    let fullContent = '', buffer = '', tokensUsed = 0
     let processedLength = 0
     let bracketCount = 0
     let startIdx = -1
@@ -96,6 +96,9 @@ export async function inferGemini(
                 const jsonStr = buffer.substring(startIdx, i + 1)
                 try {
                   const data = JSON.parse(jsonStr)
+                  if (data.usageMetadata?.totalTokenCount) {
+                    tokensUsed = data.usageMetadata.totalTokenCount
+                  }
                   const candidate = data.candidates?.[0]
                   const token = candidate?.content?.parts?.[0]?.text ?? ''
                   if (token) {
@@ -117,7 +120,7 @@ export async function inferGemini(
     } finally {
       reader.cancel()
     }
-    return { content: fullContent, tokensUsed: 0, model, provider: 'gemini' }
+    return { content: fullContent, tokensUsed, model, provider: 'gemini' }
   }
 
   const data = await res.json() as GeminiResponse

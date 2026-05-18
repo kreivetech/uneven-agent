@@ -31,4 +31,6 @@ export interface EngineCtx {
   stopSignal: (() => void) | null
   projectRoot: string
   emitEvent(type: EventType, data: unknown): void
+  lastTokensUsed?: number
+  totalTokensUsed?: number
 }

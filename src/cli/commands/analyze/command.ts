@@ -18,8 +18,10 @@ import { printHeader, printSchema, printSQLBox, printPreview } from './ui.js'
 import { promptTableSelection } from './prompts.js'
 import { runBatchDashboard } from './batch.js'
 import { handleCommandError } from '../../errors.js'
+import { totalTokensUsed, resetTotalTokensUsed } from '../../../application/analysis/data-analyst/query-gen.js'
 
 export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void> {
+  resetTotalTokensUsed()
   try {
     const { license, findProjectRoot } = await import('../../../infrastructure/index.js')
     const root = await findProjectRoot()
@@ -318,6 +320,9 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
       if (!analystDisconnected) await analyst.disconnect()
       await fw.stop()
       releaseLock()
+      if (totalTokensUsed > 0) {
+        console.log(chalk.dim(`  [Total tokens used in analysis session: ${totalTokensUsed}]`))
+      }
       console.log(chalk.dim('\n  Session ended.\n'))
     }
   } catch (error) {

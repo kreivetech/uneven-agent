@@ -1,4 +1,3 @@
-import chalk from 'chalk'
 import ora from 'ora'
 import * as path from 'path'
 import { Uneven } from '../../index.js'
@@ -75,6 +74,9 @@ export async function askCommand(
       }
     }
 
+    if (uneven.lastTokensUsed) {
+      console.log(t.dim(`  [Tokens used: ${uneven.lastTokensUsed}]`))
+    }
     blank()
   } catch (error) {
     if (spinner.isSpinning) spinner.stop()

@@ -55,9 +55,13 @@ export class EngineBrain {
       if (onToken) {
         const result = await withTimeout(llmInferStream(prompt, onToken, maxTokens, threads, temperature))
         content = result.content
+        this.ctx.lastTokensUsed = result.tokens_used
+        this.ctx.totalTokensUsed = (this.ctx.totalTokensUsed || 0) + result.tokens_used
       } else {
         const result = await withTimeout(llmInfer(prompt, maxTokens, threads, temperature))
         content = result.content
+        this.ctx.lastTokensUsed = result.tokens_used
+        this.ctx.totalTokensUsed = (this.ctx.totalTokensUsed || 0) + result.tokens_used
       }
 
       return isDeepSeek ? stripThinkingTokens(content) : content
@@ -75,6 +79,8 @@ export class EngineBrain {
         history,
         jsonMode
       }))
+      this.ctx.lastTokensUsed = result.tokensUsed
+      this.ctx.totalTokensUsed = (this.ctx.totalTokensUsed || 0) + result.tokensUsed
       return result.content
     }
   }

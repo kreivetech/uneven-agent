@@ -17,7 +17,25 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
       const pid = parseInt(pidStr.trim(), 10)
       if (!isNaN(pid)) {
         process.kill(pid, 'SIGINT')
+        
+        // Wait up to 2 seconds for the background process to write the tokens file
+        const tokensFile = path.join(root, '.uneven', 'autofix_tokens.txt')
+        let tokens = '0'
+        for (let i = 0; i < 20; i++) {
+          await new Promise(resolve => setTimeout(resolve, 100))
+          try {
+            const content = await fs.readFile(tokensFile, 'utf8')
+            tokens = content.trim()
+            break
+          } catch {}
+        }
+        
         console.log(chalk.green(`✓ Proactive autofix service (PID ${pid}) stopped.`))
+        const totalTokens = parseInt(tokens, 10)
+        if (totalTokens > 0) {
+          console.log(chalk.dim(`  [Total tokens used by autofix: ${totalTokens}]`))
+        }
+        try { await fs.unlink(tokensFile) } catch {}
       }
       await fs.unlink(pidFile)
     } catch (err: any) {
@@ -114,6 +132,13 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
   const releaseLock = await acquireLock('autofix', root)
   
   const cleanup = async () => {
+    const tokensFile = path.join(root, '.uneven', 'autofix_tokens.txt')
+    try {
+      await fs.writeFile(tokensFile, (uneven.totalTokensUsed || 0).toString(), 'utf8')
+    } catch {}
+    if (!isBackgroundChild && (uneven.totalTokensUsed || 0) > 0) {
+      console.log(chalk.dim(`\n  [Total tokens used in autofix session: ${uneven.totalTokensUsed}]`))
+    }
     await uneven.stop()
     releaseLock()
     try { await fs.unlink(pidFile) } catch { /* ignore */ }

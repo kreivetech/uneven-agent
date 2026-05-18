@@ -141,6 +141,9 @@ export async function docsCommand(
 
     process.stdout.write('\n')
     console.log(t.dim('  └─ Done'))
+    if (uneven.lastTokensUsed) {
+      console.log(t.dim(`  [Tokens used: ${uneven.lastTokensUsed}]`))
+    }
     blank()
   } catch (error) {
     process.stdout.write('\n')

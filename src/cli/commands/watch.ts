@@ -160,6 +160,9 @@ export async function watchCommand(
   const cleanup = async () => {
     await uneven.stop()
     releaseLock()
+    if (uneven.totalTokensUsed) {
+      console.log(chalk.dim(`\n  [Total tokens used in watch session: ${uneven.totalTokensUsed}]`))
+    }
     process.exit(0)
   }
 

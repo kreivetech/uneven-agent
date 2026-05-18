@@ -121,6 +121,9 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
         }, undefined, getContext('explain'))
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
+        if (uneven.lastTokensUsed) {
+          console.log(D(`     [Tokens used: ${uneven.lastTokensUsed}]`))
+        }
         return 0
       } catch (error) {
         console.log(R(`  Failed to explain ${file}: ${error}`))
@@ -164,6 +167,9 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
         }, undefined, getContext('docs'))
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
+        if (uneven.lastTokensUsed) {
+          console.log(D(`     [Tokens used: ${uneven.lastTokensUsed}]`))
+        }
         return 0
       } catch (error) {
         console.log(R(`  Failed to generate documentation for ${file}: ${error}`))
@@ -265,6 +271,10 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
             console.log('')
           }
         }
+        if (uneven.lastTokensUsed) {
+          console.log(D(`  [Tokens used: ${uneven.lastTokensUsed}]`))
+          console.log('')
+        }
         return 0
       } catch (error) {
         console.log(R(`  Failed to run task: ${error}`))
@@ -287,6 +297,9 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
         })
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
+        if (uneven.lastTokensUsed) {
+          console.log(D(`     [Tokens used: ${uneven.lastTokensUsed}]`))
+        }
         return 0
       } catch (error) {
         console.log(R(`  Failed to answer: ${error}`))
@@ -404,7 +417,10 @@ export async function shellCommand(): Promise<void> {
 
     // Take over SIGINT so Ctrl+C exits the shell cleanly.
     const shellSigint = () => {
-      console.log(D('\n\n  Goodbye!\n'))
+      if (uneven && uneven.totalTokensUsed > 0) {
+        console.log(D(`\n  [Total tokens used in this session: ${uneven.totalTokensUsed}]`))
+      }
+      console.log(D('\n  Goodbye!\n'))
       fw.stop().finally(() => {
         uneven?.stop().finally(() => process.exit(0))
       })
@@ -427,14 +443,19 @@ export async function shellCommand(): Promise<void> {
         input = await rl.question(PROMPT)
       } catch {
         // EOF (Ctrl+D) — exit cleanly
+        if (uneven && uneven.totalTokensUsed > 0) {
+          console.log(D(`\n  [Total tokens used in this session: ${uneven.totalTokensUsed}]`))
+        }
         console.log(D('\n  Goodbye!\n'))
-        break
-      } finally {
         rl.close()
+        break
       }
 
       input = input.trim()
-      if (!input) continue
+      if (!input) {
+        rl.close()
+        continue
+      }
 
       const { intent, message } = await classify(input, history, filesMap)
 
@@ -443,7 +464,11 @@ export async function shellCommand(): Promise<void> {
       if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
 
       if (intent.action === 'exit') {
+        if (uneven && uneven.totalTokensUsed > 0) {
+          console.log(D(`\n  [Total tokens used in this session: ${uneven.totalTokensUsed}]`))
+        }
         console.log(D('\n  Goodbye!\n'))
+        rl.close()
         break
       }
 
@@ -464,6 +489,8 @@ export async function shellCommand(): Promise<void> {
       subcommandRunning = true
       const code = await execute(intent, uneven, root, rl)
       subcommandRunning = false
+
+      rl.close()
 
       if (code === 0) {
         const hint = HINTS[intent.action]

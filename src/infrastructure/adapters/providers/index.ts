@@ -35,16 +35,21 @@ export class ExternalProviders {
     this.logger.info(`External: ${params.provider} / ${resolvedModel} — ${maxTokens} max_tokens — json=${!!params.jsonMode}`)
 
     try {
+      let result: ProviderResponse
       switch (params.provider) {
-        case 'openai':   return await inferOpenAI(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
-        case 'claude':   return await inferClaude(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
-        case 'gemini':   return await inferGemini(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
-        case 'ollama':   return await inferOllama(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.system, params.history, params.jsonMode)
-        case 'deepseek': return await inferDeepSeek(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
-        case 'mistral':  return await inferMistral(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
-        case 'groq':     return await inferGroq(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode)
+        case 'openai':   result = await inferOpenAI(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
+        case 'claude':   result = await inferClaude(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
+        case 'gemini':   result = await inferGemini(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
+        case 'ollama':   result = await inferOllama(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.system, params.history, params.jsonMode); break
+        case 'deepseek': result = await inferDeepSeek(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
+        case 'mistral':  result = await inferMistral(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
+        case 'groq':     result = await inferGroq(this.logger, params.prompt, resolvedModel, maxTokens, params.onToken, params.apiKeyOverride, params.system, params.history, params.jsonMode); break
         default:       throw new Error(`Unknown provider: ${params.provider}`)
       }
+      if (!result.tokensUsed || result.tokensUsed === 0) {
+        result.tokensUsed = Math.ceil(((params.system?.length ?? 0) + params.prompt.length + result.content.length) / 4)
+      }
+      return result
     } catch (error) {
       const msg = sanitizeEngineError(error)
       this.logger.error(`External provider ${params.provider} failed: ${msg}`)

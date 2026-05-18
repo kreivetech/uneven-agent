@@ -186,10 +186,18 @@ export async function askfCommand(
         }
         blank()
       }
+      if (uneven.lastTokensUsed) {
+        console.log(t.dim(`  [Tokens used: ${uneven.lastTokensUsed}]`))
+        blank()
+      }
     } else {
       info('The LLM did not declare any files.')
       info('Try: "create a file called index.html with a login form"')
       blank()
+      if (uneven.lastTokensUsed) {
+        console.log(t.dim(`  [Tokens used: ${uneven.lastTokensUsed}]`))
+        blank()
+      }
     }
   } catch (error) {
     if (spinner.isSpinning) spinner.stop()

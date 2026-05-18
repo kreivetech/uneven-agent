@@ -29,6 +29,10 @@ const mockInfra = {
     stop: jest.fn(),
     on: jest.fn(),
   })),
+  ExternalProviders: jest.fn().mockImplementation(() => ({
+    infer: (jest.fn() as any).mockResolvedValue({ content: 'Mock response', tokensUsed: 50 })
+  })),
+  llmInfer: (jest.fn() as any).mockResolvedValue({ content: 'Mock response', tokens_used: 50 }),
 };
 
 const mockApp = {

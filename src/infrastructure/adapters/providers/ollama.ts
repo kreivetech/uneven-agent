@@ -45,7 +45,7 @@ export async function inferOllama(
   if (onToken && res.body) {
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
-    let fullContent = '', buffer = ''
+    let fullContent = '', buffer = '', tokensUsed = 0
     try {
       for (;;) {
         const { done, value } = await reader.read()
@@ -57,13 +57,16 @@ export async function inferOllama(
           if (!line.trim()) continue
           try {
             const data = JSON.parse(line)
+            if (data.eval_count !== undefined || data.prompt_eval_count !== undefined) {
+              tokensUsed = (data.eval_count ?? 0) + (data.prompt_eval_count ?? 0)
+            }
             const token = data.message?.content ?? ''
             if (token) { fullContent += token; onToken(token) }
           } catch { /* ignore partial JSON */ }
         }
       }
     } finally { reader.cancel() }
-    return { content: fullContent, tokensUsed: 0, model, provider: 'ollama' }
+    return { content: fullContent, tokensUsed, model, provider: 'ollama' }
   }
 
   const data = await res.json() as OllamaChatResponse
