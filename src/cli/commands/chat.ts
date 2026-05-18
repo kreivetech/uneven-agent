@@ -6,7 +6,7 @@ import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot, brainLabel, Logger } from '../../infrastructure/index.js'
 import { handleCommandError } from '../errors.js'
 import { ResourceGuardian } from '../../domain/index.js'
-import { t, blank, center, box } from '../theme.js'
+import { t, blank, box } from '../theme.js'
 import { sanitizeEngineError } from '../../infrastructure/utils/llm-error.js'
 import { getContext } from '../../infrastructure/adapters/bridge.js'
 
@@ -16,7 +16,7 @@ export interface ConversationTurn {
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-let pkg = { version: '1.10.1' }
+let pkg = { version: '1.10.3' }
 try {
   pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 } catch {

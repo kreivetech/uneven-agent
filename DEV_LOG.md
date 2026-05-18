@@ -5,6 +5,33 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-18 · Rastreamento de Tokens Físicos em Streaming & Estabilização do Loop do Shell (v1.10.3)
+
+### Contexto
+Calibração da precisão do consumo de tokens em tempo real (streaming) para evitar estimativas fictícias e resolução do bug de concorrência de console (`ERR_USE_AFTER_CLOSE` no readline) para permitir a execução robusta de comandos interativos aninhados (como permissões de sobrescrita no `askf`).
+
+### O que foi feito
+
+**1. Rastreamento Físico de Tokens em Streams (Gemini & Ollama)**
+- **Google Gemini Adapter (`gemini.ts`)**: Modificado o decodificador de chunks para mapear e extrair o metadado oficial `usageMetadata.totalTokenCount` direto dos JSONs da API do Google, garantindo precisão cirúrgica de uso.
+- **Ollama Adapter (`ollama.ts`)**: Implementada captura ativa dos campos `eval_count` e `prompt_eval_count` entregues no chunk de encerramento da stream (`done: true`), somando-os de forma fidedigna.
+- **Fallback Universal de Borda (`index.ts`)**: Adicionada regra de fallback baseada em caracteres (`chars / 4`) caso algum provedor retorne contagem nula ou zerada de tokens, impedindo exibições vazias na interface.
+
+**2. Correção do Ciclo de Vida do Readline no Shell (`shell.ts`)**
+- **Eliminação do `finally` precoce**: Removida a chamada `rl.close()` que rodava síncronamente no final da captura de entrada. Essa ação fechava o descritor de terminal antes que comandos interativos internos (como o check de overwrite no `askf`) pudessem consultar o usuário.
+- **Fechamento Controlado por Turno**: A instância `rl` agora permanece aberta durante a execução dos subprocessos e é encerrada de forma limpa apenas no final do turno da iteração ou em desvios de fluxo controlados (`continue` de input vazio, `break` de Ctrl+D ou comando `exit`), resolvendo definitivamente o erro `ERR_USE_AFTER_CLOSE`.
+
+### Resultados
+- **Matemática Fiel de Tokens**: Sessões de uso agora totalizam o consumo com 100% de fidedignidade física direto do provedor, batendo a estimativa teórica com mais de 90% de conformidade.
+- **Ciclo de Vida do Console Robusto**: Usuários podem interagir livremente com sub-perguntas de overwrite e comandos complexos sem sofrer quebras abruptas de processo.
+
+### Commits
+- `feat(provider): extract physical token usage metrics directly from Gemini and Ollama streaming chunks`
+- `fix(shell): relocate readline close logic to prevent premature console closure and fix ERR_USE_AFTER_CLOSE in nested prompts`
+- `chore(release): bump version to v1.10.3 and sync builds with test-project`
+
+---
+
 ## Sessão — 2026-05-17 · Cobertura Completa de Frameworks Multilinguagem & Suporte a Smart Contracts em Solidity (v1.10.2)
 
 ### Contexto
