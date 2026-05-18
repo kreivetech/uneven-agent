@@ -97,7 +97,7 @@ export default {
         else expectedAssetName = `uneven-ai-${target}`
       } else {
         // Node native runtime module
-        expectedAssetName = `uneven_core-${target}.node`
+        expectedAssetName = `uneven-core-${target}.uneven`;
       }
 
       try {
