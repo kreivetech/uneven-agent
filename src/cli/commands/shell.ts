@@ -1,8 +1,8 @@
 import { createInterface } from 'readline/promises'
 import { spawn }           from 'child_process'
 import { readFileSync }    from 'fs'
-import { readFile }        from 'fs/promises'
-import { join, dirname, resolve, relative } from 'path'
+import { readFile, writeFile, mkdir, access } from 'fs/promises'
+import { join, dirname, resolve, relative, normalize, sep as pathSeparator } from 'path'
 import { fileURLToPath }   from 'url'
 import chalk               from 'chalk'
 import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
@@ -16,6 +16,7 @@ import { Uneven } from '../../index.js'
 import { buildExplainPrompt } from '../../application/orchestration/engine/explain.js'
 import { buildDocsPrompt } from './docs.js'
 import { getContext } from '../../infrastructure/adapters/bridge.js'
+import { buildPrompt as buildAskfPrompt, parseFilesWithId, parseFiles } from './askf.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 let pkg = { version: '1.10.1' }
@@ -77,58 +78,9 @@ async function spawnWatch(): Promise<number> {
   })
 }
 
-// Prevents unbounded process accumulation when the user spams askf commands.
-const MAX_BG_TASKS = 3
-let activeBgTasks  = 0
+// spawnBackground removed as askf tasks now run programmatically in-process inside the shell
 
-function spawnBackground(args: string[], label: string): void {
-  if (activeBgTasks >= MAX_BG_TASKS) {
-    process.stdout.write(
-      '\n' + Y('  ⚠ ') +
-      D(`${MAX_BG_TASKS} tasks already running — wait for one to finish before starting more.\n\n`) +
-      PROMPT
-    )
-    return
-  }
-
-  activeBgTasks++
-  const chunks: Buffer[] = []
-
-  const child = spawn(process.execPath, [process.argv[1], ...args], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env:   process.env,
-  })
-
-  child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
-  child.stderr?.on('data', (chunk: Buffer) => chunks.push(chunk))
-
-  child.on('close', (code) => {
-    activeBgTasks--
-    const output = Buffer.concat(chunks).toString('utf-8').trim()
-    const ok     = code === 0
-
-    process.stdout.write('\n')
-    process.stdout.write(
-      (ok ? G('  ◈ ') : Y('  ⚠ ')) +
-      A(`"${label}"`) +
-      D(ok ? ' — done. Use "undo" to revert if needed.\n' : ' — finished with errors.\n')
-    )
-    if (output) {
-      process.stdout.write('\n')
-      for (const line of output.split('\n')) {
-        process.stdout.write(D('    ') + line + '\n')
-      }
-    }
-    process.stdout.write('\n' + PROMPT)
-  })
-
-  child.on('error', () => {
-    activeBgTasks--
-    process.stdout.write('\n' + Y('  ⚠ ') + D(`Failed to start task "${label}".\n\n`) + PROMPT)
-  })
-}
-
-async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string): Promise<number> {
+async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, rl: any): Promise<number> {
   switch (intent.action) {
 
     case 'index':
@@ -148,6 +100,9 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string): 
         console.log(Y('\n  Which file should I explain? e.g. "explain src/app.ts"\n'))
         return 1
       }
+      const { license } = await import('../../infrastructure/index.js')
+      await license.requirePro()
+
       console.log(D(`\n  ↳ Explaining ${file}…\n`))
       try {
         const absPath = resolve(root, file)
@@ -188,6 +143,9 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string): 
         console.log(Y('\n  Which file should I document? e.g. "docs src/parser.ts"\n'))
         return 1
       }
+      const { license } = await import('../../infrastructure/index.js')
+      await license.requirePro()
+
       console.log(D(`\n  ↳ Generating documentation for ${file}…\n`))
       try {
         const absPath = resolve(root, file)
@@ -215,9 +173,103 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string): 
 
     case 'askf': {
       const task = intent.args.task as string
-      console.log(D('\n  ↳ Task started in background — keep using the shell.\n'))
-      spawnBackground(['askf', task], task)
-      return 0
+      if (!task) {
+        console.log(Y('\n  What task should I execute? e.g. "askf create an index.html file"\n'))
+        return 1
+      }
+
+      const { license } = await import('../../infrastructure/index.js')
+      await license.requirePro()
+
+      const sessionId = Math.random().toString(36).substring(2, 8).toUpperCase()
+      console.log(D(`\n  ↳ Running task: ${task}…\n`))
+
+      try {
+        const prompt = buildAskfPrompt(task, sessionId)
+        let streamingStarted = false
+        let answer = ''
+
+        console.log(D('  ┌─ Response'))
+        process.stdout.write(D('  │  '))
+
+        answer = await uneven.ask(prompt, (token) => {
+          streamingStarted = true
+          const parts = token.split('\n')
+          for (let i = 0; i < parts.length; i++) {
+            if (i > 0) process.stdout.write('\n' + D('  │  '))
+            process.stdout.write(C(parts[i]))
+          }
+        }, undefined, getContext('askf'))
+
+        if (streamingStarted) {
+          process.stdout.write('\n')
+          console.log(D('  └─ Done'))
+        }
+
+        let files = parseFilesWithId(answer, sessionId)
+        if (files.length === 0) files = parseFiles(answer)
+
+        if (files.length > 0) {
+          console.log('')
+          console.log(A('  ◈ ') + D(`Requested ${files.length} file${files.length > 1 ? 's' : ''}...`))
+          console.log('')
+
+          let overwriteAll = false
+
+          for (const file of files) {
+            const safeFilename = normalize(file.filename).replace(/^(\.\.(\/|\\|$))+/, '')
+            const filePath = resolve(root, safeFilename)
+
+            if (!filePath.startsWith(root + pathSeparator)) {
+              console.log(Y('  ⚠ ') + D(`Skipping unsafe path: ${file.filename}`))
+              continue
+            }
+
+            const dir = dirname(filePath)
+
+            let exists = false
+            try {
+              await access(filePath)
+              exists = true
+            } catch {}
+
+            if (exists && !overwriteAll) {
+              const choice = (await rl.question(Y('  ? ') + D(`File ${file.filename} exists. Overwrite? [y/n/a] `))).toLowerCase().trim()
+              if (choice === 'a') {
+                overwriteAll = true
+              } else if (choice !== 'y') {
+                console.log(D(`     Skipping ${file.filename}`))
+                continue
+              }
+            }
+
+            await mkdir(dir, { recursive: true })
+            await writeFile(filePath, file.content, 'utf-8')
+            await uneven.incrementalIndex.markIndexed(filePath, [])
+
+            const sizeKb = (Buffer.byteLength(file.content, 'utf-8') / 1024).toFixed(1)
+            console.log(G('  ✓ ') + C(file.filename) + D(` (${sizeKb} KB)`))
+          }
+          await uneven.incrementalIndex.save()
+          console.log('')
+
+          const explanation = answer
+            .replace(new RegExp(`FILE_${sessionId}:\\s*\\S+\\n\`\`\`[\\w]*\\n[\\s\\S]*?\\n\`\`\`\\s*END_FILE_${sessionId}\\n?`, 'g'), '')
+            .trim()
+
+          if (explanation) {
+            console.log(A('  ◈ ') + D('Summary:'))
+            for (const line of explanation.split('\n')) {
+              console.log(D(`    ${line}`))
+            }
+            console.log('')
+          }
+        }
+        return 0
+      } catch (error) {
+        console.log(R(`  Failed to run task: ${error}`))
+        return 1
+      }
     }
 
     case 'ask': {
@@ -410,7 +462,7 @@ export async function shellCommand(): Promise<void> {
       }
 
       subcommandRunning = true
-      const code = await execute(intent, uneven, root)
+      const code = await execute(intent, uneven, root, rl)
       subcommandRunning = false
 
       if (code === 0) {

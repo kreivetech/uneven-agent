@@ -1,7 +1,6 @@
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as readline from 'readline/promises'
-import chalk from 'chalk'
 import ora from 'ora'
 import { Uneven } from '../../index.js'
 import { loadConfig, findProjectRoot } from '../../infrastructure/index.js'
@@ -52,7 +51,7 @@ export function parseFiles(response: string): ParsedFile[] {
   return files
 }
 
-function buildPrompt(userRequest: string, sessionId: string): string {
+export function buildPrompt(userRequest: string, sessionId: string): string {
   return `You are a coding assistant with file creation capability.
 
 When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:
