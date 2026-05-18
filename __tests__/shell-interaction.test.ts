@@ -34,11 +34,29 @@ const mockFw = jest.fn().mockImplementation(() => ({
   on: jest.fn(),
 }));
 
-(jest as any).unstable_mockModule('fs', () => ({
-  readFileSync: jest.fn(() => JSON.stringify({ version: '1.8.0' })),
+const mockUnevenAsk = (jest.fn() as any).mockResolvedValue('Mocked response')
+const mockUneven = jest.fn().mockImplementation(() => ({
+  init: (jest.fn() as any).mockResolvedValue(undefined),
+  stop: (jest.fn() as any).mockResolvedValue(undefined),
+  ask: mockUnevenAsk,
 }));
 
-(jest as any).unstable_mockModule('child_process', () => ({ spawn: mockSpawn }));
+(jest as any).unstable_mockModule('fs', async () => {
+  const actual = (jest as any).requireActual('fs')
+  return {
+    ...actual,
+    readFileSync: jest.fn(() => JSON.stringify({ version: '1.8.0' })),
+  }
+});
+
+(jest as any).unstable_mockModule('child_process', async () => {
+  const actual = (jest as any).requireActual('child_process')
+  return {
+    ...actual,
+    spawn: mockSpawn,
+  }
+});
+(jest as any).unstable_mockModule('../src/index.js', () => ({ Uneven: mockUneven }));
 (jest as any).unstable_mockModule('../src/infrastructure/utils/config-loader.js', () => mockInfra);
 (jest as any).unstable_mockModule('../src/infrastructure/io/file-watcher.js', () => ({ FileWatcher: mockFw }));
 (jest as any).unstable_mockModule('../src/cli/shell/brain-classifier.js', () => mockBrain);
@@ -77,7 +95,7 @@ describe('Shell Command Interaction', () => {
     }
 
     // Verify classifier was called
-    expect(mockBrain.classify).toHaveBeenCalledWith('index my project', expect.anything());
+    expect(mockBrain.classify).toHaveBeenCalledWith('index my project', expect.anything(), expect.any(String));
     
     // Verify spawn was called with the 'index' subcommand
     expect(mockSpawn).toHaveBeenCalledWith(
@@ -106,10 +124,6 @@ describe('Shell Command Interaction', () => {
 
     await shellCommand();
 
-    expect(mockSpawn).toHaveBeenCalledWith(
-      process.execPath,
-      expect.arrayContaining(['ask', 'hello']),
-      expect.anything()
-    );
+    expect(mockUnevenAsk).toHaveBeenCalledWith('hello', expect.any(Function));
   });
 });

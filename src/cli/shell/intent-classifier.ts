@@ -1,7 +1,7 @@
 export type ShellAction =
   | 'index' | 'scan'  | 'watch'   | 'ask'  | 'askf'
   | 'explain' | 'review' | 'docs'
-  | 'log' | 'undo' | 'help' | 'exit' | 'unknown'
+  | 'log' | 'undo' | 'help' | 'exit' | 'none' | 'unknown'
 
 export interface ClassifiedIntent {
   action: ShellAction
@@ -45,7 +45,7 @@ export function classifyIntent(raw: string): ClassifiedIntent {
   if (hasAny(low, ['exit', 'quit', 'bye']))
     return { action: 'exit', args: {}, confidence: 'high' }
   if (hasAny(low, ['help']))
-    return { action: 'help', args: {}, confidence: 'high' }
+    return { action: 'help', confidence: 'high', args: {} }
   if (/\blog\b/.test(low))
     return { action: 'log', args: {}, confidence: 'high' }
   if (hasAny(low, ['undo']))

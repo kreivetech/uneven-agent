@@ -50,8 +50,11 @@ Rules:
 - For none: args is [].
 - Never invent file paths or commit hashes — only use what the user provided.`
 
-function buildPrompt(history: BrainTurn[], input: string): string {
+function buildPrompt(history: BrainTurn[], input: string, filesMap: string): string {
   const lines: string[] = [SYSTEM, '']
+  if (filesMap) {
+    lines.push('PROJECT FILES MAP (Relative paths):', filesMap, '')
+  }
   for (const turn of history) {
     lines.push(turn.role === 'user' ? `User: ${turn.content}` : `Assistant (JSON): ${turn.content}`)
   }
@@ -77,7 +80,7 @@ function jsonToIntent(parsed: Record<string, unknown>): ClassifiedIntent {
     case 'undo':    return { action: 'undo',    args: {},                          confidence: 'high' }
     case 'help':    return { action: 'help',    args: {},                          confidence: 'high' }
     case 'exit':    return { action: 'exit',    args: {},                          confidence: 'high' }
-    case 'none':    return { action: 'unknown', args: {},                          confidence: 'high' }
+    case 'none':    return { action: 'none',    args: {},                          confidence: 'high' }
     case 'explain': return { action: 'explain', args: { file: args[0] ?? '' },    confidence: 'high' }
     case 'docs':    return { action: 'docs',    args: { file: args[0] ?? '' },    confidence: 'high' }
     case 'askf':    return { action: 'askf',    args: { task: args[0] ?? '' },    confidence: 'high' }
@@ -107,6 +110,7 @@ export function resetConfigCache(): void { _configCache = null }
 export async function classifyWithBrain(
   input:   string,
   history: BrainTurn[],
+  filesMap: string = '',
 ): Promise<BrainClassification | null> {
   try {
     if (!_configCache) _configCache = await loadConfig(undefined, undefined, 'chat')
@@ -116,7 +120,7 @@ export async function classifyWithBrain(
     if (!config.brain.provider || config.brain.provider === 'local') return null
 
     const providers = new ExternalProviders(new Logger('./.uneven/logs/shell.md'))
-    const prompt    = buildPrompt(history, input)
+    const prompt    = buildPrompt(history, input, filesMap)
 
     const result = await providers.infer({
       prompt,
@@ -140,15 +144,25 @@ export async function classifyWithBrain(
 export async function classify(
   input:   string,
   history: BrainTurn[],
+  filesMap: string = '',
 ): Promise<BrainClassification> {
-  // Fast path: explicit commands are unambiguous — no LLM call needed.
+  // Fast path: explicit unambiguous utility commands — no LLM call needed.
   const quick = classifyIntent(input)
-  if (quick.action !== 'ask' && quick.action !== 'askf') {
+  const isUtility =
+    quick.action === 'exit' ||
+    quick.action === 'help' ||
+    quick.action === 'log' ||
+    quick.action === 'undo' ||
+    quick.action === 'index' ||
+    quick.action === 'scan' ||
+    quick.action === 'watch'
+
+  if (quick.confidence === 'high' && isUtility) {
     return { intent: quick, message: '' }
   }
 
-  // Ambiguous input: let the LLM decide ask vs askf with full context.
-  const brain = await classifyWithBrain(input, history)
+  // Ambiguous/conversational input: let the LLM decide with full context (including filesMap).
+  const brain = await classifyWithBrain(input, history, filesMap)
   if (brain) return brain
 
   // Brain unavailable: heuristic fallback.

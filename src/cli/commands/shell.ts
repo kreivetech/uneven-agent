@@ -1,7 +1,8 @@
 import { createInterface } from 'readline/promises'
 import { spawn }           from 'child_process'
 import { readFileSync }    from 'fs'
-import { join, dirname }   from 'path'
+import { readFile }        from 'fs/promises'
+import { join, dirname, resolve, relative } from 'path'
 import { fileURLToPath }   from 'url'
 import chalk               from 'chalk'
 import { type ClassifiedIntent, type ShellAction } from '../shell/intent-classifier.js'
@@ -10,6 +11,11 @@ import { classify, type BrainTurn }                from '../shell/brain-classifi
 import { loadConfig, brainLabel, findProjectRoot } from '../../infrastructure/utils/config-loader.js'
 import { FileWatcher } from '../../infrastructure/io/file-watcher.js'
 import { handleCommandError } from '../errors.js'
+
+import { Uneven } from '../../index.js'
+import { buildExplainPrompt } from '../../application/orchestration/engine/explain.js'
+import { buildDocsPrompt } from './docs.js'
+import { getContext } from '../../infrastructure/adapters/bridge.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 let pkg = { version: '1.10.1' }
@@ -23,6 +29,8 @@ const A = (s: string) => chalk.hex('#a8c8ff')(s)   // ice blue  — accent
 const D = (s: string) => chalk.hex('#6b7a96')(s)   // dim grey
 const G = (s: string) => chalk.hex('#00ff8c')(s)   // green
 const Y = (s: string) => chalk.yellow(s)
+const C = (s: string) => chalk.hex('#e8edf5')(s)   // bright text
+const R = (s: string) => chalk.red(s)
 
 const PROMPT = A('  › ')
 
@@ -50,31 +58,7 @@ async function spawnSubcommand(args: string[]): Promise<number> {
   })
 }
 
-async function spawnInterruptible(args: string[], shellSigint: () => void): Promise<number> {
-  return new Promise(resolve => {
-    const child = spawn(process.execPath, [process.argv[1], ...args], {
-      stdio: 'inherit',
-      env:   process.env,
-    })
-
-    const onSigint = () => {
-      process.stdout.write(D('\n  Cancelled.\n\n'))
-      child.kill('SIGTERM')
-    }
-
-    process.removeListener('SIGINT', shellSigint)
-    process.on('SIGINT', onSigint)
-
-    const cleanup = (code: number) => {
-      process.removeListener('SIGINT', onSigint)
-      process.on('SIGINT', shellSigint)
-      resolve(code)
-    }
-
-    child.on('close', (code) => cleanup(code ?? 0))
-    child.on('error', () => cleanup(1))
-  })
-}
+// spawnInterruptible removed as interactive shell now queries uneven programmatically in-process
 
 async function spawnWatch(): Promise<number> {
   console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
@@ -144,7 +128,7 @@ function spawnBackground(args: string[], label: string): void {
   })
 }
 
-async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Promise<number> {
+async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string): Promise<number> {
   switch (intent.action) {
 
     case 'index':
@@ -165,7 +149,28 @@ async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Prom
         return 1
       }
       console.log(D(`\n  ↳ Explaining ${file}…\n`))
-      return await spawnSubcommand(['explain', file])
+      try {
+        const absPath = resolve(root, file)
+        const content = await readFile(absPath, 'utf-8')
+        const relPath = relative(root, absPath)
+        const prompt = buildExplainPrompt(relPath, content, '')
+
+        console.log(D('  ┌─ Response'))
+        process.stdout.write(D('  │  '))
+        await uneven.ask(prompt, (token) => {
+          const parts = token.split('\n')
+          for (let i = 0; i < parts.length; i++) {
+            if (i > 0) process.stdout.write('\n' + D('  │  '))
+            process.stdout.write(C(parts[i]))
+          }
+        }, undefined, getContext('explain'))
+        process.stdout.write('\n')
+        console.log(D('  └─ Done'))
+        return 0
+      } catch (error) {
+        console.log(R(`  Failed to explain ${file}: ${error}`))
+        return 1
+      }
     }
 
     case 'review': {
@@ -184,7 +189,28 @@ async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Prom
         return 1
       }
       console.log(D(`\n  ↳ Generating documentation for ${file}…\n`))
-      return await spawnSubcommand(['docs', file])
+      try {
+        const absPath = resolve(root, file)
+        const content = await readFile(absPath, 'utf-8')
+        const relPath = relative(root, absPath)
+        const prompt = buildDocsPrompt(relPath, content, '', 'md')
+
+        console.log(D('  ┌─ Response'))
+        process.stdout.write(D('  │  '))
+        await uneven.ask(prompt, (token) => {
+          const parts = token.split('\n')
+          for (let i = 0; i < parts.length; i++) {
+            if (i > 0) process.stdout.write('\n' + D('  │  '))
+            process.stdout.write(C(parts[i]))
+          }
+        }, undefined, getContext('docs'))
+        process.stdout.write('\n')
+        console.log(D('  └─ Done'))
+        return 0
+      } catch (error) {
+        console.log(R(`  Failed to generate documentation for ${file}: ${error}`))
+        return 1
+      }
     }
 
     case 'askf': {
@@ -197,8 +223,23 @@ async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Prom
     case 'ask': {
       const question = intent.args.question as string
       console.log(D('\n  ↳ Looking up context… Press Ctrl+C to cancel.\n'))
-      if (shellSigint) return await spawnInterruptible(['ask', question], shellSigint)
-      return await spawnSubcommand(['ask', question])
+      try {
+        console.log(D('  ┌─ Response'))
+        process.stdout.write(D('  │  '))
+        await uneven.ask(question, (token) => {
+          const parts = token.split('\n')
+          for (let i = 0; i < parts.length; i++) {
+            if (i > 0) process.stdout.write('\n' + D('  │  '))
+            process.stdout.write(C(parts[i]))
+          }
+        })
+        process.stdout.write('\n')
+        console.log(D('  └─ Done'))
+        return 0
+      } catch (error) {
+        console.log(R(`  Failed to answer: ${error}`))
+        return 1
+      }
     }
 
     case 'log':
@@ -214,6 +255,9 @@ async function execute(intent: ClassifiedIntent, shellSigint?: () => void): Prom
       return 0
 
     case 'exit':
+      return 0
+
+    case 'none':
       return 0
 
     case 'unknown':
@@ -277,10 +321,22 @@ function printWelcome(brain: string): void {
 }
 
 export async function shellCommand(): Promise<void> {
+  let uneven: Uneven | undefined
   try {
     const root = await findProjectRoot()
     const config = await loadConfig(undefined, root)
     const activeBrain = brainLabel(config.brain.provider, config.brain.model)
+
+    uneven = new Uneven(config, root)
+    await uneven.init()
+
+    const incrementalIndex = new (await import('../../application/orchestration/incremental-index.js')).IncrementalIndex(root)
+    let filesMap = ''
+    try {
+      filesMap = incrementalIndex.getFilesMap(root)
+    } catch {
+      // Index empty or not built yet
+    }
 
     let subcommandRunning = false
     let pendingIndex = false
@@ -297,7 +353,9 @@ export async function shellCommand(): Promise<void> {
     // Take over SIGINT so Ctrl+C exits the shell cleanly.
     const shellSigint = () => {
       console.log(D('\n\n  Goodbye!\n'))
-      fw.stop().finally(() => process.exit(0))
+      fw.stop().finally(() => {
+        uneven?.stop().finally(() => process.exit(0))
+      })
     }
     process.removeAllListeners('SIGINT')
     process.on('SIGINT', shellSigint)
@@ -326,7 +384,7 @@ export async function shellCommand(): Promise<void> {
       input = input.trim()
       if (!input) continue
 
-      const { intent, message } = await classify(input, history)
+      const { intent, message } = await classify(input, history, filesMap)
 
       // Update history before execution so the brain has context for the next turn.
       history.push({ role: 'user', content: input })
@@ -352,7 +410,7 @@ export async function shellCommand(): Promise<void> {
       }
 
       subcommandRunning = true
-      const code = await execute(intent, shellSigint)
+      const code = await execute(intent, uneven, root)
       subcommandRunning = false
 
       if (code === 0) {
@@ -367,5 +425,7 @@ export async function shellCommand(): Promise<void> {
     await fw.stop()
   } catch (error) {
     handleCommandError(error, 'Shell failed')
+  } finally {
+    if (uneven) await uneven.stop()
   }
 }
