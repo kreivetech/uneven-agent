@@ -100,23 +100,23 @@ jobs:
 
   - script: |
       mkdir -p prebuilds/$(prebuildName)
-      cp target/$(targetName)/release/libuneven_core.so prebuilds/$(prebuildName)/uneven_core.node
+      cp target/$(targetName)/release/libuneven_core.so prebuilds/$(prebuildName)/uneven-core.uneven
     displayName: 'Stage binary (Linux)'
     condition: eq(variables['Agent.OS'], 'Linux')
 
   - script: |
       mkdir -p prebuilds/$(prebuildName)
-      cp target/$(targetName)/release/libuneven_core.dylib prebuilds/$(prebuildName)/uneven_core.node
+      cp target/$(targetName)/release/libuneven_core.dylib prebuilds/$(prebuildName)/uneven-core.uneven
     displayName: 'Stage binary (macOS)'
     condition: eq(variables['Agent.OS'], 'Darwin')
 
   - powershell: |
       New-Item -ItemType Directory -Force -Path prebuilds\$(prebuildName)
-      Copy-Item target\$(targetName)\release\uneven_core.dll prebuilds\$(prebuildName)\uneven_core.node
+      Copy-Item target\$(targetName)\release\uneven_core.dll prebuilds\$(prebuildName)\uneven-core.uneven
     displayName: 'Stage binary (Windows)'
     condition: eq(variables['Agent.OS'], 'Windows_NT')
 
-  - publish: prebuilds/$(prebuildName)/uneven_core.node
+  - publish: prebuilds/$(prebuildName)/uneven-core.uneven
     artifact: prebuild-$(prebuildName)
     displayName: 'Publish prebuild artifact'
 
@@ -147,14 +147,14 @@ jobs:
     displayName: 'Install dependencies & Compile TS'
 
   - download: current
-    patterns: '**/*uneven_core.node'
+    patterns: '**/*uneven-core.uneven'
     displayName: 'Download prebuild artifacts'
 
   - script: |
       # O Azure DevOps faz o download para a pasta $(Pipeline.Workspace)/<nome-do-artefato>
       for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
         mkdir -p prebuilds/$platform
-        mv $(Pipeline.Workspace)/prebuild-$platform/uneven_core.node prebuilds/$platform/uneven_core.node
+        mv $(Pipeline.Workspace)/prebuild-$platform/uneven-core.uneven prebuilds/$platform/uneven-core.uneven
       done
     displayName: 'Arrange prebuilds for packaging'
 
