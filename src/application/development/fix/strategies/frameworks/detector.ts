@@ -71,6 +71,23 @@ export function hasPythonDependency(projectRoot: string, depName: string): boole
   return false
 }
 
+/**
+ * Checks if a Rust dependency exists in the closest Cargo.toml.
+ */
+export function hasCargoDependency(projectRoot: string, depName: string): boolean {
+  try {
+    const cargoPath = path.join(projectRoot, 'Cargo.toml')
+    if (fs.existsSync(cargoPath)) {
+      const content = fs.readFileSync(cargoPath, 'utf8')
+      const regex = new RegExp(`(?:^|\\s)${escapeRegex(depName)}\\s*=`, 'i')
+      return regex.test(content)
+    }
+  } catch {
+    // ignore
+  }
+  return false
+}
+
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

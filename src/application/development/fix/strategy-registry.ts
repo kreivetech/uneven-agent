@@ -1,4 +1,8 @@
 import type { FixStrategy, FixSuggestion, ParsedError } from '../../../interfaces/index.js'
+import { NuxtJSStrategy } from './strategies/frameworks/nuxt.js'
+import { ExpressJSStrategy } from './strategies/frameworks/express.js'
+import { ActixWebStrategy } from './strategies/frameworks/actixweb.js'
+import { DjangoStrategy } from './strategies/frameworks/django.js'
 import { NextJSStrategy } from './strategies/frameworks/nextjs.js'
 import { NestJSStrategy } from './strategies/frameworks/nestjs.js'
 import { FastAPIStrategy } from './strategies/frameworks/fastapi.js'
@@ -30,6 +34,10 @@ import { LinterStrategy } from './strategies/linter.js'
  */
 export class StrategyRegistry {
   private static strategies: FixStrategy[] = [
+    NuxtJSStrategy,
+    ExpressJSStrategy,
+    ActixWebStrategy,
+    DjangoStrategy,
     NextJSStrategy,
     NestJSStrategy,
     FastAPIStrategy,

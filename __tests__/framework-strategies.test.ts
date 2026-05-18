@@ -1,4 +1,8 @@
 import { describe, it, expect } from '@jest/globals'
+import { NuxtJSStrategy } from '../src/application/development/fix/strategies/frameworks/nuxt.js'
+import { ExpressJSStrategy } from '../src/application/development/fix/strategies/frameworks/express.js'
+import { ActixWebStrategy } from '../src/application/development/fix/strategies/frameworks/actixweb.js'
+import { DjangoStrategy } from '../src/application/development/fix/strategies/frameworks/django.js'
 import { NextJSStrategy } from '../src/application/development/fix/strategies/frameworks/nextjs.js'
 import { NestJSStrategy } from '../src/application/development/fix/strategies/frameworks/nestjs.js'
 import { FastAPIStrategy } from '../src/application/development/fix/strategies/frameworks/fastapi.js'
@@ -273,7 +277,249 @@ describe('Framework Strategies', () => {
     })
   })
 
+  describe('NuxtJSStrategy', () => {
+    it('should handle Nuxt SSR hydration mismatch errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'pages/index.vue',
+        line: 5,
+        column: 1,
+        message: 'Hydration node mismatch: server rendered div but client rendered span',
+        code: 'NUXT_HYDRATION_MISMATCH',
+        context: ['<div>', '  <span>Hello</span>', '</div>'],
+        fullOutput: '',
+      }
+
+      expect(NuxtJSStrategy.canHandle(error)).toBe(true)
+      const suggestion = NuxtJSStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.85)
+      expect(suggestion?.explanation).toContain('SSR Hydration mismatch')
+      expect(suggestion?.afterCode).toContain('<ClientOnly>')
+    })
+
+    it('should handle Nuxt auto-import missing errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'components/Header.vue',
+        line: 12,
+        column: 5,
+        message: "cannot find name 'useRuntimeConfig'",
+        code: 'TS2304',
+        context: ['const config = useRuntimeConfig()'],
+        fullOutput: '',
+      }
+
+      expect(NuxtJSStrategy.canHandle(error)).toBe(true)
+      const suggestion = NuxtJSStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.85)
+      expect(suggestion?.afterCode).toContain("import { useRuntimeConfig } from '#app'")
+    })
+  })
+
+  describe('ExpressJSStrategy', () => {
+    it('should handle Express headers already sent errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/controllers/user.ts',
+        line: 20,
+        column: 3,
+        message: 'Cannot set headers after they are sent to the client',
+        code: 'ERR_HTTP_HEADERS_SENT',
+        context: ['res.json(user)', 'res.send("done")'],
+        fullOutput: '',
+      }
+
+      expect(ExpressJSStrategy.canHandle(error)).toBe(true)
+      const suggestion = ExpressJSStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.85)
+      expect(suggestion?.afterCode).toContain('return res.json(user)')
+    })
+
+    it('should handle Express incorrect error middleware signature errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/app.ts',
+        line: 45,
+        column: 1,
+        message: 'Express: Incorrect error middleware signature',
+        code: 'EXPRESS_ERR_MIDDLEWARE',
+        context: ['(req, res) => {', '  res.status(500).send("Error")', '}'],
+        fullOutput: '',
+      }
+
+      expect(ExpressJSStrategy.canHandle(error)).toBe(true)
+      const suggestion = ExpressJSStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.90)
+      expect(suggestion?.afterCode).toContain('(err: any, req: any, res: any, next: any)')
+    })
+  })
+
+  describe('ActixWebStrategy', () => {
+    it('should handle Actix-web Responder trait bound not satisfied errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/main.rs',
+        line: 15,
+        column: 5,
+        message: 'the trait bound `Responder` is not implemented for `User`',
+        code: 'E0277',
+        context: ['User { id: 1 }'],
+        fullOutput: '',
+      }
+
+      expect(ActixWebStrategy.canHandle(error)).toBe(true)
+      const suggestion = ActixWebStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.80)
+      expect(suggestion?.explanation).toContain('Responder trait')
+      expect(suggestion?.afterCode).toContain('impl Responder')
+    })
+
+    it('should handle Actix-web extractor signature mismatch errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/routes.rs',
+        line: 8,
+        column: 1,
+        message: 'extractor error web::Json',
+        code: 'ACTIX_EXTRACTOR_ERROR',
+        context: ['payload: Payload'],
+        fullOutput: '',
+      }
+
+      expect(ActixWebStrategy.canHandle(error)).toBe(true)
+      const suggestion = ActixWebStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.80)
+      expect(suggestion?.afterCode).toContain('web::Path')
+    })
+  })
+
+  describe('DjangoStrategy', () => {
+    it('should handle Django NoReverseMatch errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'views.py',
+        line: 30,
+        column: 5,
+        message: "NoReverseMatch: Reverse for 'user-detail' with arguments '()' and keyword arguments '{}' not found.",
+        code: 'DJANGO_NO_REVERSE_MATCH',
+        context: ["reverse('user-detail')"],
+        fullOutput: '',
+      }
+
+      expect(DjangoStrategy.canHandle(error)).toBe(true)
+      const suggestion = DjangoStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.80)
+      expect(suggestion?.explanation).toContain('Reverse URL matching failed')
+      expect(suggestion?.afterCode).toContain("reverse('user-detail', args=[id])")
+    })
+
+    it('should handle Django CSRF verification errors', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'views.py',
+        line: 12,
+        column: 1,
+        message: 'Forbidden (CSRF cookie not set.): /api/v1/users/',
+        code: 'DJANGO_CSRF_ERROR',
+        context: ['def create_user(request):'],
+        fullOutput: '',
+      }
+
+      expect(DjangoStrategy.canHandle(error)).toBe(true)
+      const suggestion = DjangoStrategy.suggest(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.confidence).toBe(0.85)
+      expect(suggestion?.afterCode).toContain('@csrf_exempt')
+    })
+  })
+
   describe('StrategyRegistry Integration', () => {
+    it('should route NuxtJS error to NuxtJSStrategy first', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'pages/about.vue',
+        line: 10,
+        column: 1,
+        message: 'Hydration node mismatch',
+        code: 'NUXT_HYDRATION_MISMATCH',
+        context: ['<div>'],
+        fullOutput: '',
+      }
+
+      const suggestion = StrategyRegistry.findHeuristicFix(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.explanation).toContain('Nuxt')
+    })
+
+    it('should route ExpressJS error to ExpressJSStrategy first', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/app.ts',
+        line: 10,
+        column: 1,
+        message: 'Cannot set headers after they are sent',
+        code: 'ERR_HTTP_HEADERS_SENT',
+        context: ['res.send()'],
+        fullOutput: '',
+      }
+
+      const suggestion = StrategyRegistry.findHeuristicFix(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.explanation).toContain('Express')
+    })
+
+    it('should route ActixWeb error to ActixWebStrategy first', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'src/main.rs',
+        line: 10,
+        column: 1,
+        message: 'the trait bound `Responder` is not implemented',
+        code: 'E0277',
+        context: ['()'],
+        fullOutput: '',
+      }
+
+      const suggestion = StrategyRegistry.findHeuristicFix(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.explanation).toContain('Actix-web')
+    })
+
+    it('should route Django error to DjangoStrategy first', () => {
+      const error: ParsedError = {
+        type: 'compiler',
+        severity: 'error',
+        file: 'views.py',
+        line: 10,
+        column: 1,
+        message: 'NoReverseMatch: Reverse for index not found',
+        code: 'DJANGO_NO_REVERSE_MATCH',
+        context: ['reverse("index")'],
+        fullOutput: '',
+      }
+
+      const suggestion = StrategyRegistry.findHeuristicFix(error)
+      expect(suggestion).not.toBeNull()
+      expect(suggestion?.explanation).toContain('Django')
+    })
     it('should route NestJS error to NestJSStrategy first', () => {
       const error: ParsedError = {
         type: 'compiler',
