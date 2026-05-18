@@ -45,8 +45,8 @@ for (const t of targets) {
     })
 
     // Copy corresponding prebuild if available
-    const prebuildSrc = path.join(root, `prebuilds/${t.platformKey}/uneven_core.node`)
-    const targetNodeName = `uneven_core-${t.platformKey}.node`
+    const prebuildSrc = path.join(root, `prebuilds/${t.platformKey}/uneven-core.uneven`)
+    const targetNodeName = `uneven-core-${t.platformKey}.uneven`
     const prebuildDest = path.join(releasesDir, targetNodeName)
 
     if (fs.existsSync(prebuildSrc)) {

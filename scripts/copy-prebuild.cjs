@@ -14,7 +14,7 @@ const sources = [
 ]
 
 const destDir  = path.join(root, `prebuilds/${platformKey}`)
-const destFile = path.join(destDir, 'uneven_core.node')
+const destFile = path.join(destDir, 'uneven-core.uneven')
 
 const source = sources.find(s => fs.existsSync(s))
 if (!source) {
@@ -26,4 +26,4 @@ fs.mkdirSync(destDir, { recursive: true })
 fs.copyFileSync(source, destFile)
 
 const size = (fs.statSync(destFile).size / 1024 / 1024).toFixed(1)
-console.log(`[copy-prebuild] ✓ ${source.split('/').pop()} → prebuilds/${platformKey}/uneven_core.node (${size} MB)`)
+console.log(`[copy-prebuild] ✓ ${source.split('/').pop()} → prebuilds/${platformKey}/uneven-core.uneven (${size} MB)`)

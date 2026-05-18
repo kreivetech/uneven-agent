@@ -9,7 +9,7 @@ export async function updateCommand(): Promise<void> {
   if (isNpmMode) {
     console.log(chalk.yellow('⚠️  Uneven AI is running via Node.js runtime (NPM package mode).'))
     console.log(chalk.white('To update via NPM, run: ') + chalk.bold.cyan('npm update -g uneven-ai'))
-    console.log(chalk.dim('Or migrate to our standalone native binary by running the cURL installation.'))
+    console.log(chalk.dim('Or migrate to our high-performance native build by running the cURL installation.'))
     return
   }
 
@@ -34,7 +34,7 @@ export async function updateCommand(): Promise<void> {
     let res
     try {
       res = await fetch('https://edge.uneven.dev/api/version', { signal: controller.signal })
-    } catch (netErr) {
+    } catch {
       clearTimeout(timeout)
       spinner.fail(chalk.red('Failed to reach uneven.dev API. Check your internet connection.'))
       return
@@ -92,7 +92,7 @@ export async function updateCommand(): Promise<void> {
         fileStream.on('finish', resolve)
         fileStream.on('error', reject)
       })
-    } catch (streamErr) {
+    } catch {
       fileStream.end()
       if (fs.existsSync(tmpPath)) {
         try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }

@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "        INSTALLING UNEVEN AI (STANDALONE)         " -ForegroundColor Cyan
+Write-Host "        INSTALLING UNEVEN AI         " -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
 $Target = "win32-x64"
@@ -12,7 +12,7 @@ if (-not (Test-Path -Path $InstallDir)) {
 }
 
 $ExeDest = "$InstallDir\uneven-ai.exe"
-$NodeDest = "$InstallDir\uneven_core.node"
+$NodeDest = "$InstallDir\uneven-core.uneven"
 $DownloadBase = "https://edge.uneven.dev/api/download"
 
 Write-Host "-> Fetching binary for $Target..."

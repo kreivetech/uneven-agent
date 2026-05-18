@@ -85,7 +85,7 @@ export async function swapToCudaBinary(version: string): Promise<void> {
   const assetName = `${platformKey}-cuda.node`
   const url       = `https://github.com/${GITHUB_REPO}/releases/download/v${version}/${assetName}`
   const pkgRoot   = fileURLToPath(new URL('../../../', import.meta.url))
-  const destPath  = path.join(pkgRoot, 'prebuilds', platformKey, 'uneven-core.bin')
+  const destPath  = path.join(pkgRoot, 'prebuilds', platformKey, 'uneven-core.uneven')
 
   const spinner = ora({ text: t.dim('Installing GPU-accelerated binary (CUDA)...'), color: 'blue' }).start()
 
@@ -113,8 +113,10 @@ export async function swapToCudaBinary(version: string): Promise<void> {
     await fs.rename(tmpPath, destPath)
     await fs.writeFile(CUDA_FLAG_FILE, version)
 
-    const oldPath = path.join(path.dirname(destPath), 'uneven_core.node')
-    await fs.unlink(oldPath).catch(() => {}) 
+    const oldNodePath = path.join(path.dirname(destPath), 'uneven_core.node')
+    const oldBinPath  = path.join(path.dirname(destPath), 'uneven-core.bin')
+    await fs.unlink(oldNodePath).catch(() => {})
+    await fs.unlink(oldBinPath).catch(() => {}) 
 
     spinner.succeed(t.green('✓ ') + t.crystal('GPU-accelerated binary installed') + t.dim(' (CUDA)'))
   } catch {

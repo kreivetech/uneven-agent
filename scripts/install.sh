@@ -2,7 +2,7 @@
 set -e
 
 echo "=================================================="
-echo "        INSTALLING UNEVEN AI (STANDALONE)         "
+echo "        INSTALLING UNEVEN AI         "
 echo "=================================================="
 
 # Detect OS and Architecture
@@ -46,7 +46,7 @@ BIN_DIR="$HOME/.uneven/bin"
 mkdir -p "$BIN_DIR"
 
 BIN_NAME="uneven-ai"
-NODE_NAME="uneven_core.node"
+NODE_NAME="uneven-core.uneven"
 
 DOWNLOAD_BASE="https://edge.uneven.dev/api/download"
 
