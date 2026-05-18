@@ -106,7 +106,7 @@ mod tests {
         
         // Divergence detection
         let err = apply_patch(path, "stale content", "new").await.unwrap_err();
-        assert!(err.to_string().contains("diverged"));
+        assert!(err.to_string().contains("state has changed"));
         
         // Path traversal denial
         let err_traversal = apply_patch("../../etc/passwd", "original", "fixed").await.unwrap_err();
