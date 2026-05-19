@@ -35,6 +35,8 @@ const R = (s: string) => chalk.red(s)
 
 const PROMPT = A('  › ')
 
+const MAX_HISTORY = 6
+
 const HINTS: Partial<Record<ShellAction, string>> = {
   index:   'Project indexed. Try "scan" or ask anything about your code.',
   scan:    'Scan complete. Use "watch" to monitor errors in real time.',
@@ -80,7 +82,7 @@ async function spawnWatch(): Promise<number> {
 
 // spawnBackground removed as askf tasks now run programmatically in-process inside the shell
 
-async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, rl: any): Promise<number> {
+async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, rl: any, history: BrainTurn[]): Promise<number> {
   switch (intent.action) {
 
     case 'index':
@@ -112,13 +114,15 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
 
         console.log(D('  ┌─ Response'))
         process.stdout.write(D('  │  '))
-        await uneven.ask(prompt, (token) => {
+        const answer = await uneven.ask(prompt, (token) => {
           const parts = token.split('\n')
           for (let i = 0; i < parts.length; i++) {
             if (i > 0) process.stdout.write('\n' + D('  │  '))
             process.stdout.write(C(parts[i]))
           }
         }, undefined, getContext('explain'))
+        history.push({ role: 'assistant', content: answer })
+        if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
         if (uneven.lastTokensUsed) {
@@ -158,13 +162,15 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
 
         console.log(D('  ┌─ Response'))
         process.stdout.write(D('  │  '))
-        await uneven.ask(prompt, (token) => {
+        const answer = await uneven.ask(prompt, (token) => {
           const parts = token.split('\n')
           for (let i = 0; i < parts.length; i++) {
             if (i > 0) process.stdout.write('\n' + D('  │  '))
             process.stdout.write(C(parts[i]))
           }
         }, undefined, getContext('docs'))
+        history.push({ role: 'assistant', content: answer })
+        if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
         if (uneven.lastTokensUsed) {
@@ -202,6 +208,8 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
         }, undefined, getContext('askf'))
 
         spinner.stop()
+        history.push({ role: 'assistant', content: answer })
+        if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
 
         let files = parseFilesWithId(answer, sessionId)
         if (files.length === 0) files = parseFiles(answer)
@@ -279,13 +287,15 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
       try {
         console.log(D('  ┌─ Response'))
         process.stdout.write(D('  │  '))
-        await uneven.ask(question, (token) => {
+        const answer = await uneven.ask(question, (token) => {
           const parts = token.split('\n')
           for (let i = 0; i < parts.length; i++) {
             if (i > 0) process.stdout.write('\n' + D('  │  '))
             process.stdout.write(C(parts[i]))
           }
-        })
+        }, history, getContext('ask'))
+        history.push({ role: 'assistant', content: answer })
+        if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
         process.stdout.write('\n')
         console.log(D('  └─ Done'))
         if (uneven.lastTokensUsed) {
@@ -389,6 +399,7 @@ export async function shellCommand(): Promise<void> {
     const incrementalIndex = new (await import('../../application/orchestration/incremental-index.js')).IncrementalIndex(root)
     let filesMap = ''
     try {
+      await incrementalIndex.pruneDeletedFiles()
       filesMap = incrementalIndex.getFilesMap(root)
     } catch {
       // Index empty or not built yet
@@ -423,7 +434,6 @@ export async function shellCommand(): Promise<void> {
 
     // Short rolling history sent to the brain for context (last 3 exchanges = 6 turns).
     const history: BrainTurn[] = []
-    const MAX_HISTORY = 6
 
     for (;;) {
       // Fresh readline each iteration so stdin is free for child processes between prompts.
@@ -475,10 +485,12 @@ export async function shellCommand(): Promise<void> {
       if (message) {
         console.log('')
         console.log(A('  ◈ ') + chalk.hex('#e8edf5')(message))
+        history.push({ role: 'assistant', content: message })
+        if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY)
       }
 
       subcommandRunning = true
-      const code = await execute(intent, uneven, root, rl)
+      const code = await execute(intent, uneven, root, rl, history)
       subcommandRunning = false
 
       rl.close()

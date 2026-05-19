@@ -192,6 +192,27 @@ export class IncrementalIndex {
   }
 
   /**
+   * Scans all indexed files in the state. If any file is no longer accessible on disk,
+   * it removes it from the state and saves the index state file immediately.
+   * Returns the number of pruned files.
+   */
+  async pruneDeletedFiles(): Promise<number> {
+    let pruned = 0
+    for (const absPath of Object.keys(this.state.files)) {
+      try {
+        await fs.access(absPath)
+      } catch {
+        this.removeFile(absPath)
+        pruned++
+      }
+    }
+    if (pruned > 0) {
+      await this.save()
+    }
+    return pruned
+  }
+
+  /**
    * Get stored chunk IDs for a file (needed to remove old chunks from vector store).
    */
   getChunkIds(filePath: string): string[] {

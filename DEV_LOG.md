@@ -5,6 +5,43 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-19 · Estabilização do Chat no Shell, Limpeza Automática do Índice & Experiência de UX Limpa
+
+### Contexto
+Resolução dos devaneios e perda de contexto no shell conversacional interativo do Uneven AI por meio da estabilização e integração do histórico deslizante de mensagens (stateful chat), acoplada à remoção de logs poluentes de tokens físicos em tarefas de criação de arquivos (`askf`) e sincronização imediata do índice de arquivos em disco para evitar referências fantasmas.
+
+### O que foi feito
+
+**1. Histórico Conversacional Stateful e Deslizante no Shell**
+- **Sincronização de Turnos:** Modificado o arquivo `shell.ts` para injetar ativamente todas as respostas dadas pela IA (resumos de execução de `askf`, `explain`, `docs` e respostas gerais de Q&A) no array global de histórico.
+- **Memória Deslizante (`MAX_HISTORY`):** Estabilizado o limite máximo de retenção do histórico em 6 mensagens (3 diálogos completos de ida e volta), balanceando o contexto disponível com o consumo inteligente de tokens.
+- **Roteamento de Conversa:** Passado o array de histórico mantido no shell para o invocador `uneven.ask`, habilitando suporte completo a conversações offline e online com memória de turnos anteriores.
+
+**2. Ocultação de Token Streams em Criações de Arquivos (`askf`)**
+- **UX Polida:** Removida a exibição crua de tokens de código correndo na tela do terminal durante a escrita de arquivos via `askf`.
+- **Feedback de Carregamento:** Substituídos os outputs poluentes por um spinner de carregamento elegante (`ora`) com a mensagem "Generating files...", limpando a interface do shell e do CLI direto.
+
+**3. Limpeza Automática de Arquivos Deletados (Pruning do Índice)**
+- **Pruning Imediato (`pruneDeletedFiles`):** Implementada checagem ativa no `IncrementalIndex` que varre os arquivos cadastrados e expurga registros e hashes de arquivos que não existem mais fisicamente na máquina.
+- **Sincronização Ativa:** Integrado o processo de limpeza na inicialização do shell e no fluxo de indexação do `indexer.ts`, eliminando a ocorrência de "arquivos fantasmas" no prompt da IA.
+
+**4. Estabilização de Mocks de Testes de Integração**
+- **Atualização de Expectativas:** Ajustadas as asserções de teste em `__tests__/shell-interaction.test.ts` para comportar os novos parâmetros posicionais de histórico e contexto injetados na chamada de `ask`.
+- **Status Verde Global:** Toda a suite Jest com **899 testes passou com 100% de sucesso**.
+
+### Resultados
+- **Conversas Sem Devaneios:** A IA não repete mais perguntas anteriores e consegue dar seguimento aos tópicos discutidos no shell interativo.
+- **Visual Premium:** O terminal interativo do desenvolvedor exibe apenas feedbacks limpos e focados, com os logs de streaming limitados estritamente ao chat de texto.
+- **Índice Confiável:** A IA não tenta mais adivinhar alterações em arquivos que o desenvolvedor já apagou do diretório de trabalho.
+
+### Commits
+- `feat(shell): integrate stateful conversational history and cap interactive context to 6 turns`
+- `style(cli): hide token streaming chunks from askf execution replacing them with clean ora spinners`
+- `fix(index): implement index pruning to clean up deleted files and remove stale map mappings`
+- `test(shell): update integration mocks to reflect historical parameters and pass all 899 suite tests`
+
+---
+
 ## Sessão — 2026-05-18 · Rastreamento de Tokens Físicos em Streaming & Estabilização do Loop do Shell (v1.10.3)
 
 ### Contexto

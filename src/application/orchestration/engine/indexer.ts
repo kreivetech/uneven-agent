@@ -42,6 +42,7 @@ export async function doIndex(ctx: EngineCtx, skipPaths: Set<string> = new Set()
     ctx.logger.debug?.(`Indexer: dirs=[${dirs.join(',')}] files=[${files.join(',')}]`)
 
     const tracker      = new ProgressTracker(ctx)
+    await ctx.incrementalIndex.pruneDeletedFiles()
     const fileProcessor = new FileProcessor(ctx, tracker)
     const dbProcessor   = new DatabaseProcessor(ctx, tracker)
     const webProcessor  = new WebProcessor(ctx, tracker)

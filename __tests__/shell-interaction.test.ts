@@ -124,6 +124,11 @@ describe('Shell Command Interaction', () => {
 
     await shellCommand();
 
-    expect(mockUnevenAsk).toHaveBeenCalledWith('hello', expect.any(Function));
+    expect(mockUnevenAsk).toHaveBeenCalledWith(
+      'hello',
+      expect.any(Function),
+      expect.any(Array),
+      expect.any(String)
+    );
   });
 });
