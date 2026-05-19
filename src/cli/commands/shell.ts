@@ -188,29 +188,20 @@ async function execute(intent: ClassifiedIntent, uneven: Uneven, root: string, r
       await license.requirePro()
 
       const sessionId = Math.random().toString(36).substring(2, 8).toUpperCase()
-      console.log(D(`\n  ↳ Running task: ${task}…\n`))
+      const ora = (await import('ora')).default
+      const spinner = ora({ text: D(`Running task: ${task}…`), color: 'blue' }).start()
 
       try {
         const prompt = buildAskfPrompt(task, sessionId)
-        let streamingStarted = false
         let answer = ''
 
-        console.log(D('  ┌─ Response'))
-        process.stdout.write(D('  │  '))
-
-        answer = await uneven.ask(prompt, (token) => {
-          streamingStarted = true
-          const parts = token.split('\n')
-          for (let i = 0; i < parts.length; i++) {
-            if (i > 0) process.stdout.write('\n' + D('  │  '))
-            process.stdout.write(C(parts[i]))
+        answer = await uneven.ask(prompt, () => {
+          if (spinner.text !== D('Generating files...')) {
+            spinner.text = D('Generating files...')
           }
         }, undefined, getContext('askf'))
 
-        if (streamingStarted) {
-          process.stdout.write('\n')
-          console.log(D('  └─ Done'))
-        }
+        spinner.stop()
 
         let files = parseFilesWithId(answer, sessionId)
         if (files.length === 0) files = parseFiles(answer)
