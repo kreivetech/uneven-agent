@@ -104,28 +104,13 @@ export async function askfCommand(
     uneven = new Uneven(config, root)
     await uneven.init()
 
-    let streamingStarted = false
-    const answer = await uneven.ask(buildPrompt(question, sessionId), (token) => {
-      if (spinner.isSpinning) {
-        spinner.stop()
-        blank()
-        console.log(t.dim('  ┌─ Response'))
-        process.stdout.write(t.dim('  │  '))
-        streamingStarted = true
-      }
-      const parts = token.split('\n')
-      for (let i = 0; i < parts.length; i++) {
-        if (i > 0) process.stdout.write('\n' + t.dim('  │  '))
-        process.stdout.write(t.crystal(parts[i]))
+    const answer = await uneven.ask(buildPrompt(question, sessionId), () => {
+      if (spinner.text !== 'Generating files...') {
+        spinner.text = t.dim('Generating files...')
       }
     }, undefined, getContext('askf'))
 
-    if (streamingStarted) {
-      process.stdout.write('\n')
-      console.log(t.dim('  └─ Done'))
-    } else {
-      spinner.stop()
-    }
+    spinner.stop()
 
     let files = parseFilesWithId(answer, sessionId)
     if (files.length === 0) files = parseFiles(answer)
