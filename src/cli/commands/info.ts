@@ -18,7 +18,7 @@ export async function infoAction() {
     const detector = new HardwareDetector(logger)
 
     const pkgPath = path.resolve(__dirname, '../../../package.json')
-    let pkg = { version: '1.10.3' }
+    let pkg = { version: '1.10.4' }
     try {
       pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'))
     } catch { /* graceful fallback */ }

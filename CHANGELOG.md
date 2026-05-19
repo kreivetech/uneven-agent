@@ -5,6 +5,20 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.4] - 2026-05-19
+
+### Added
+- **Stateful Interactive History** — Restored sliding conversational memory capped at 6 turns (`MAX_HISTORY`) inside the shell interactive prompt loop to prevent LLM context repetition and hallucinations.
+- **Index Pruning** — Added `pruneDeletedFiles` method to `IncrementalIndex` that automatically cleans up hashes and data of physically deleted files, ensuring the index and the folder map always stay in sync with the project's current state.
+
+### Changed
+- **Opaque File-Writer Streams** — Intercepted raw code token streams during file generation tasks (`askf`), displaying a clean, interactive spinner feedback instead of dumping token blocks in the conversational shell.
+
+### Fixed
+- **Integration Test Mocks** — Aligned `__tests__/shell-interaction.test.ts` mock parameters and assertions to pass under the stateful history parameter injection.
+
+---
+
 ## [1.10.3] - 2026-05-18
 
 ### Added

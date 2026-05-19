@@ -71,17 +71,17 @@ export default {
         }
 
         if (!ghRes.ok) {
-          return Response.json({ version: '1.10.3' }, { headers: corsHeaders })
+          return Response.json({ version: '1.10.4' }, { headers: corsHeaders })
         }
 
         const data = await ghRes.json() as { tag_name?: string }
-        const version = data.tag_name ? data.tag_name.replace(/^v/, '') : '1.10.3'
+        const version = data.tag_name ? data.tag_name.replace(/^v/, '') : '1.10.4'
 
         return Response.json({ version }, { 
           headers: { ...corsHeaders, 'Cache-Control': 'public, max-age=300' } 
         })
       } catch (err) {
-        return Response.json({ version: '1.10.3' }, { headers: corsHeaders })
+        return Response.json({ version: '1.10.4' }, { headers: corsHeaders })
       }
     }
 

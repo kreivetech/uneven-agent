@@ -16,7 +16,7 @@ import { handleCommandError } from '../../errors.js'
 
 export async function initCommand(): Promise<void> {
   try {
-    let version = '1.10.3' // Versão de desenvolvimento padrão
+    let version = '1.10.4' // Versão de desenvolvimento padrão
     try {
       const pkgPath = new URL('../../../../package.json', import.meta.url)
       const pkgContent = await fs.readFile(pkgPath, 'utf-8')
