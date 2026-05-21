@@ -17,7 +17,7 @@ export async function updateCommand(): Promise<void> {
 
   try {
     // Current version placeholder or check embedded package.json
-    let currentVersion = '1.10.4'
+    let currentVersion = '1.10.5'
     try {
       // Try to read package.json embedded by Bun compile or alongside
       const pkgContent = fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')

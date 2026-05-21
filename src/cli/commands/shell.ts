@@ -19,7 +19,7 @@ import { getContext } from '../../infrastructure/adapters/bridge.js'
 import { buildPrompt as buildAskfPrompt, parseFilesWithId, parseFiles } from './askf.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-let pkg = { version: '1.10.4' }
+let pkg = { version: '1.10.5' }
 try {
   pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 } catch {

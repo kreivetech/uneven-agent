@@ -5286,7 +5286,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-core"
-version = "1.10.4"
+version = "1.10.5"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

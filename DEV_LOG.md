@@ -6765,3 +6765,13 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `refactor(engine): support sysInstructionsOverride in Uneven.ask`
 - `test(mocks): update bridge mocks across all test suites to support granular context`
 - `refactor(providers): convert infer method to use configuration object`
+
+### v1.10.5 (2026-05-21) — Bun Compilation Spawning Fix & Version Tagging
+- **Bun Virtual File System Spawn Correction**: Resolved critical command execution failures (such as `index`, `watch`, `autofix`, and `remote-shell`) when running inside standalone binaries compiled with Bun (`bun build --compile`). We achieved this by detecting internal Bun virtual file system paths starting with `/$bunfs/` in `process.argv[1]` and passing `process.execPath` directly as the command prefix, completely bypassing the virtual path wrapper.
+- **Autofix/Watch Proactive Process Resurrection**: Fixed a silent background daemonization failure under Bun compiled environments where the watchdog and proactive auto-fixing background processes were failing silently with `stdio: 'ignore'` due to the spawning path bug.
+- **Global Tag Propagation**: Synchronized the new `1.10.5` version number across configuration descriptors, CLI entrypoints, update command fallbacks, chaos-network integration tests, and Edge/Proxy distribution layers in the Cloudflare Worker TS/JS controllers.
+
+### Commits
+- `fix(cli): resolve Bun virtual path spawn errors in compiled binaries`
+- `fix(daemon): fix background watch and proactive autofix daemon startup`
+- `chore(release): bump tag to v1.10.5 across all CLI files and cloudflare workers`
