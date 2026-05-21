@@ -59,7 +59,8 @@ function appendHistory(id: string, role: 'user' | 'assistant', content: string):
 
 function spawnCapture(args: string[]): Promise<{ output: string; code: number }> {
   return new Promise(resolve => {
-    const child  = spawn(process.execPath, [process.argv[1]!, ...args], {
+    const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+    const child  = spawn(process.execPath, isBunCompiled ? args : [process.argv[1]!, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env:   process.env,
     })
@@ -72,7 +73,8 @@ function spawnCapture(args: string[]): Promise<{ output: string; code: number }>
 }
 
 function spawnDetached(args: string[]): void {
-  const child = spawn(process.execPath, [process.argv[1]!, ...args], {
+  const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+  const child = spawn(process.execPath, isBunCompiled ? args : [process.argv[1]!, ...args], {
     stdio:    'ignore',
     env:      process.env,
     detached: true,

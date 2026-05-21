@@ -98,7 +98,8 @@ export async function doWatch(ctx: EngineCtx, options: WatchOptions = { terminal
         
         try {
           const { spawn } = await import('child_process')
-          const child = spawn(process.execPath, [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
+          const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+          const child = spawn(process.execPath, isBunCompiled ? ['index'] : [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
           
           await new Promise<void>((resolve) => {
             child.on('close', () => resolve())

@@ -181,7 +181,8 @@ export async function analyzeCommand(options: AnalyzeOptions = {}): Promise<void
           releaseLock()
           try {
             const { spawnSync } = await import('child_process')
-            spawnSync(process.execPath, [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
+            const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+            spawnSync(process.execPath, isBunCompiled ? ['index'] : [process.argv[1], 'index'], { stdio: 'inherit', env: process.env })
           } catch (err: unknown) {
             const { sanitizeEngineError } = await import('../../../infrastructure/utils/llm-error.js')
             console.log(chalk.red(`\n  ✗ Falha ao sincronizar: ${sanitizeEngineError(err)}\n`))

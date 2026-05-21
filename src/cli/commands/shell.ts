@@ -52,7 +52,8 @@ const HINTS: Partial<Record<ShellAction, string>> = {
 
 async function spawnSubcommand(args: string[]): Promise<number> {
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [process.argv[1], ...args], {
+    const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+    const child = spawn(process.execPath, isBunCompiled ? args : [process.argv[1], ...args], {
       stdio: 'inherit',
       env:   process.env,
     })
@@ -67,7 +68,8 @@ async function spawnWatch(): Promise<number> {
   console.log(D('\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n'))
 
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [process.argv[1], 'watch'], {
+    const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+    const child = spawn(process.execPath, isBunCompiled ? ['watch'] : [process.argv[1], 'watch'], {
       stdio: 'inherit',
       env:   process.env,
     })
