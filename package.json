@@ -1,6 +1,6 @@
 {
   "name": "uneven-ai",
-  "version": "1.10.5",
+  "version": "1.10.6",
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -30,7 +30,7 @@
     "lint": "eslint src/**/*.ts",
     "format": "prettier --write src/**/*.ts",
     "release": "npm run build && npm publish --access public",
-    "build:bin": "bun build ./dist/cli/index.js --compile --outfile uneven-ai",
+    "build:bin": "bun build ./dist/cli/index.js --compile --external sqlite3 --external tedious --external oracledb --external mysql --external pg-query-stream --outfile uneven-ai",
     "package:releases": "node scripts/package-binaries.cjs",
     "postinstall": "node scripts/postinstall.cjs"
   },

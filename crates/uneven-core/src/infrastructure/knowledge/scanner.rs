@@ -19,6 +19,17 @@ impl ProjectScanner {
             return Ok(Vec::new());
         }
 
+        let normalized_dirs: Vec<PathBuf> = dirs
+            .iter()
+            .map(|d| {
+                let mut s = d.as_str();
+                if s.starts_with("./") || s.starts_with(".\\") {
+                    s = &s[2..];
+                }
+                PathBuf::from(s)
+            })
+            .collect();
+
         let mut files = Vec::new();
         let walker = WalkBuilder::new(&self.root)
             .hidden(false)
@@ -34,8 +45,8 @@ impl ProjectScanner {
                             let rel_str = rel.to_string_lossy().to_string();
                             
                             // Check if this file is within one of the requested dirs
-                            if dirs.iter().any(|d| {
-                                d == "." || d.is_empty() || rel_str.starts_with(d)
+                            if normalized_dirs.iter().any(|d| {
+                                d.to_str() == Some("") || d.to_str() == Some(".") || rel.starts_with(d)
                             }) {
                                 files.push(rel_str);
                             }
@@ -136,5 +147,39 @@ mod tests {
         assert!(map.contains("file1.txt"));
         assert!(map.contains("file2.txt"));
         assert!(map.contains("... (and 3 more files)"));
+    }
+
+    #[test]
+    fn test_scanner_with_dot_slash() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        
+        fs::create_dir(root.join("app")).unwrap();
+        fs::write(root.join("app/main.ts"), "const a = 1;").unwrap();
+        
+        let scanner = ProjectScanner::new(root);
+        let files = scanner.scan(vec!["./app".to_string()]).unwrap();
+        
+        assert_eq!(files.len(), 1);
+        assert!(files.contains(&"app/main.ts".to_string()));
+    }
+
+    #[test]
+    fn test_scanner_avoid_partial_matching() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        
+        fs::create_dir(root.join("app")).unwrap();
+        fs::write(root.join("app/main.ts"), "const a = 1;").unwrap();
+        
+        fs::create_dir(root.join("apple")).unwrap();
+        fs::write(root.join("apple/main.ts"), "const a = 2;").unwrap();
+        
+        let scanner = ProjectScanner::new(root);
+        let files = scanner.scan(vec!["app".to_string()]).unwrap();
+        
+        assert_eq!(files.len(), 1);
+        assert!(files.contains(&"app/main.ts".to_string()));
+        assert!(!files.contains(&"apple/main.ts".to_string()));
     }
 }

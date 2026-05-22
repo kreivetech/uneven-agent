@@ -16,7 +16,7 @@ export interface ConversationTurn {
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-let pkg = { version: '1.10.5' }
+let pkg = { version: '1.10.6' }
 try {
   pkg = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf-8'))
 } catch {

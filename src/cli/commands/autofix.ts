@@ -84,7 +84,11 @@ export async function autofixCommand(options: { off?: boolean; provider?: string
     console.log(chalk.dim('  Press Ctrl+C to stop or run "uneven-ai autofix --off"\n'))
 
     const { spawn } = await import('child_process')
-    const child = spawn(process.argv[0], process.argv.slice(1), {
+    const isBunCompiled = process.argv[1]?.startsWith('/$bunfs/')
+    const spawnCmd = isBunCompiled ? process.execPath : process.argv[0]
+    const spawnArgs = isBunCompiled ? process.argv.slice(2) : process.argv.slice(1)
+
+    const child = spawn(spawnCmd, spawnArgs, {
       detached: true,
       stdio: 'ignore',
       env: {

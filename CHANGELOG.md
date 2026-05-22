@@ -5,6 +5,16 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.6] - 2026-05-22
+
+### Fixed
+- **Proactive Autofix Binary Spawning** — Corrected the daemonization logic inside `autofix` command to properly resolve and spawn from virtual filesystems (`/$bunfs/`) inside Bun compiled standalone binaries, ensuring background process initialization works identically to Node execution.
+
+### Changed
+- **Version Propagation** — Bumped and synchronized CLI and core configurations, tests, fallbacks, and UI components to version `1.10.6`.
+
+---
+
 ## [1.10.5] - 2026-05-21
 
 ### Added

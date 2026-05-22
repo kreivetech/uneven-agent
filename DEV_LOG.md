@@ -6775,3 +6775,11 @@ Migração completa do motor de orquestração de segurança e autorização ét
 - `fix(cli): resolve Bun virtual path spawn errors in compiled binaries`
 - `fix(daemon): fix background watch and proactive autofix daemon startup`
 - `chore(release): bump tag to v1.10.5 across all CLI files and cloudflare workers`
+
+### v1.10.6 (2026-05-22) — Proactive Autofix Binary Spawn Correction & v1.10.6 Release
+- **Proactive Autofix Background Daemon Spawning**: Corrected the daemonization logic inside the `autofix` command. This ensures it successfully recognizes compiled environments and spawns using the virtual filesystem detection wrapper.
+- **Global Tag Propagation**: Synchronized version `1.10.6` across the CLI configurations, index files, update command fallbacks, tests, and PDF templates.
+
+### Commits
+- `fix(cli): correct proactive autofix background spawn under bun compilation`
+- `chore(release): bump version to v1.10.6 across CLI commands and files`
