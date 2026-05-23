@@ -40,6 +40,7 @@ let loadError: unknown = null
 for (const root of possibleRoots) {
   const bindingPaths = [
     join(root, `prebuilds/${platformKey}/uneven-core.uneven`),
+    join(root, `uneven-core-${platformKey}.uneven`),
     join(root, 'uneven-core.uneven'),
     join(root, `prebuilds/${platformKey}/uneven-core.bin`),
     join(root, 'uneven-core.bin'),
