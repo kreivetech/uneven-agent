@@ -13,30 +13,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         brain: uneven_core::BrainConfig {
             provider: "local".to_string(),
             model: "llama3.2".to_string(),
-            api_key: None,
             temperature: 0.3,
             max_tokens: 2048,
+            ..Default::default()
         },
-        knowledge: uneven_core::KnowledgeConfig {
-            dirs: vec!["./src".to_string()],
-            files: vec!["./README.md".to_string()],
-            urls: vec![],
-            external_project: None,
-        },
-        watch: uneven_core::WatchConfig {
-            terminal: "npm run dev".to_string(),
-            auto_fix: true,
-            confirm_before_fix: false,
-            dirs: vec!["./src".to_string()],
-        },
-        security: uneven_core::SecurityConfig::default(),
+        knowledge: Some(uneven_core::KnowledgeConfig {
+            dirs: Some(vec!["./src".to_string()]),
+            files: Some(vec!["./README.md".to_string()]),
+            urls: Some(vec![]),
+            ..Default::default()
+        }),
+        watch: Some(uneven_core::WatchConfig {
+            terminal: Some("npm run dev".to_string()),
+            auto_fix: Some(true),
+            confirm_before_fix: Some(false),
+            dirs: Some(vec!["./src".to_string()]),
+            ..Default::default()
+        }),
+        security: uneven_core::DataSecurityConfig::default(),
+        ..Default::default()
     };
 
     println!("Configuration created:");
     println!("  Provider: {}", config.brain.provider);
     println!("  Model: {}", config.brain.model);
-    println!("  Knowledge dirs: {:?}", config.knowledge.dirs);
-    println!("  Watch command: {}", config.watch.terminal);
+    println!(
+        "  Knowledge dirs: {:?}",
+        config.knowledge.as_ref().and_then(|k| k.dirs.as_ref())
+    );
+    println!(
+        "  Watch command: {:?}",
+        config.watch.as_ref().and_then(|w| w.terminal.as_ref())
+    );
 
     Ok(())
 }
