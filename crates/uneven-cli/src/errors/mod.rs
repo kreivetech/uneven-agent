@@ -1,6 +1,125 @@
-use console::style;
+use regex::Regex;
 use anyhow::Error;
 
+/// Sanitizes the raw error message to hide sensitive technical details
+/// while preserving UE-XXXXXXXX codes and presenting friendly messages.
+pub fn sanitize_error_msg(raw: &str) -> String {
+    // 1. Extract UE-Code if present (e.g. [UE-05000001])
+    let code_re = Regex::new(r"\[UE-[0-9]{8}\]").unwrap();
+    let code = if let Some(m) = code_re.find(raw) {
+        m.as_str().to_string()
+    } else {
+        "[UE-01999999]".to_string()
+    };
+
+    // 2. Specialized user-friendly messages for common failures using Regex
+    let model_re = Regex::new(r"(?i)(local\s+model|llama|mistral).*not\s+(found|loaded)|cannot\s+open.*models|no\s+such\s+file").unwrap();
+    let tokenizer_re = Regex::new(r"(?i)tokenizer not found").unwrap();
+    let oom_re = Regex::new(r"(?i)out of memory|insufficient memory|oom").unwrap();
+    let timeout_re = Regex::new(r"(?i)timed out|timeout").unwrap();
+    let interrupted_re = Regex::new(r"(?i)interrupted").unwrap();
+    let permission_re = Regex::new(r"(?i)permission denied|eacces").unwrap();
+    let insight_re = Regex::new(r"(?i)insight").unwrap();
+    let safe_passthrough_re = Regex::new(r"(?i)gemini|openai|claude|api|fetch|network|connection|write lock").unwrap();
+    let db_re = Regex::new(r"(?i)sql|sqlite|database|table|column|relationship").unwrap();
+
+    if model_re.is_match(raw) {
+        return format!("{} Local model not found. Run `uneven init` to download it.", code);
+    }
+
+    if tokenizer_re.is_match(raw) {
+        return format!("{} Model tokenizer missing. Run `uneven init` to reinstall.", code);
+    }
+
+    if oom_re.is_match(raw) {
+        return format!("{} Not enough memory for local inference. Try a smaller model.", code);
+    }
+
+    if timeout_re.is_match(raw) {
+        return format!("{} Operation timed out. The hardware may be under too much load.", code);
+    }
+
+    if interrupted_re.is_match(raw) {
+        return format!("{} Operation was interrupted.", code);
+    }
+
+    if permission_re.is_match(raw) {
+        return format!("{} Permission denied. Check your file system permissions.", code);
+    }
+
+    // Friendly explicit guidance messages take precedence over database masking
+    if raw.contains("[UE-03000011]") || insight_re.is_match(raw) {
+        return if raw.starts_with("[UE-") { raw.to_string() } else { format!("{} {}", code, raw) };
+    }
+
+    // Pass-through for safe networking/API messages, but MASK database internals
+    if safe_passthrough_re.is_match(raw) {
+        return if raw.starts_with("[UE-") { raw.to_string() } else { format!("{} {}", code, raw) };
+    }
+
+    if db_re.is_match(raw) {
+        return format!("{} Database operation failed. Check your config and whitelisted tables.", code);
+    }
+
+    // Default fallback that masks technical details unless it's already a clean error code
+    if raw.starts_with("[UE-") {
+        raw.to_string()
+    } else {
+        format!("{} Internal engine error.", code)
+    }
+}
+
 pub fn handle_error(err: Error) {
-    eprintln!("{} {}", style("✗ Error:").red().bold(), style(err).red());
+    let root_cause = err.root_cause();
+    let sanitized_msg = sanitize_error_msg(&root_cause.to_string());
+    
+    // Extrapolate the label/context from the anyhow context chain
+    let full_msg = err.to_string();
+    let root_msg = root_cause.to_string();
+    
+    let label = if full_msg.len() > root_msg.len() {
+        let suffix = format!(": {}", root_msg);
+        if full_msg.ends_with(&suffix) {
+            full_msg[..full_msg.len() - suffix.len()].to_string()
+        } else {
+            "Command failed".to_string()
+        }
+    } else {
+        "Error".to_string()
+    };
+
+    eprintln!("\n  {} {}: {}", 
+        crate::ui::truecolor_bold("✗", 255, 107, 53),
+        crate::ui::truecolor_bold(&label, 255, 107, 53),
+        crate::ui::truecolor(&sanitized_msg, 232, 237, 245)
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_error_msg_model_not_found() {
+        let raw = "Error: local model llama-3.2 not found";
+        let sanitized = sanitize_error_msg(raw);
+        assert!(sanitized.contains("Local model not found. Run `uneven init` to download it."));
+        assert!(sanitized.contains("[UE-01999999]"));
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_oom() {
+        let raw = "[UE-05000003] out of memory during inference";
+        let sanitized = sanitize_error_msg(raw);
+        assert!(sanitized.contains("Not enough memory for local inference."));
+        assert!(sanitized.starts_with("[UE-05000003]"));
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_database() {
+        let raw = "no such table: users in SQL execution";
+        let sanitized = sanitize_error_msg(raw);
+        assert!(sanitized.contains("Database operation failed."));
+        assert!(sanitized.contains("[UE-01999999]"));
+    }
 }
