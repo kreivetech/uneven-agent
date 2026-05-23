@@ -51,6 +51,7 @@ pub use event::*;
 pub use watcher::*;
 pub use consts::prompts::*;
 pub use consts::templates::*;
+pub use consts::models::*;
 
 pub static PROJECT_ROOT: OnceLock<String> = OnceLock::new();
 

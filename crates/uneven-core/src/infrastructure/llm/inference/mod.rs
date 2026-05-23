@@ -20,6 +20,7 @@ pub mod device;
 pub mod loader;
 pub mod engine;
 pub mod grammar;
+pub mod chat_template;
 
 pub use types::GenerateParams;
 pub use loader::LlamaState;
