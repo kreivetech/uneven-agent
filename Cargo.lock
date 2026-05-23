@@ -5372,11 +5372,13 @@ dependencies = [
  "console 0.15.11",
  "futures",
  "indicatif 0.17.11",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
  "uneven-core",
+ "uuid",
 ]
 
 [[package]]

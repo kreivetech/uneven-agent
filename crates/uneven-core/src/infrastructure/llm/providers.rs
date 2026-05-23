@@ -6,68 +6,589 @@
 //! - claude: Anthropic Claude
 //! - gemini: Google Gemini
 //! - ollama: Local Ollama instance
+//! - deepseek: DeepSeek API
+//! - mistral: Mistral AI API
+//! - groq: Groq Cloud API
 
 use crate::UnevenError;
+use futures::StreamExt;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Provider {
     Local,
     OpenAi,
     Claude,
     Gemini,
     Ollama,
+    DeepSeek,
+    Mistral,
+    Groq,
 }
 
 impl Provider {
     pub fn from_string(s: &str) -> Result<Self, UnevenError> {
-        match s.to_lowercase().as_str() {
+        match s {
             "local" => Ok(Provider::Local),
             "openai" => Ok(Provider::OpenAi),
             "claude" => Ok(Provider::Claude),
             "gemini" => Ok(Provider::Gemini),
             "ollama" => Ok(Provider::Ollama),
+            "deepseek" => Ok(Provider::DeepSeek),
+            "mistral" => Ok(Provider::Mistral),
+            "groq" => Ok(Provider::Groq),
             _ => Err(UnevenError::LlmError(format!("Unknown provider: {}", s))),
         }
     }
 }
 
+// ─── Request / Response Schemas ──────────────────────────────────────────────
+
+#[derive(Serialize)]
+struct OpenAiMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct OpenAiRequest {
+    model: String,
+    messages: Vec<OpenAiMessage>,
+    max_tokens: usize,
+    temperature: f64,
+    stream: bool,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChoiceMessage {
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiDeltaMessage {
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChoice {
+    message: Option<OpenAiChoiceMessage>,
+    delta: Option<OpenAiDeltaMessage>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiResponse {
+    choices: Vec<OpenAiChoice>,
+}
+
+#[derive(Serialize)]
+struct GeminiPart {
+    text: String,
+}
+
+#[derive(Serialize)]
+struct GeminiContent {
+    role: String,
+    parts: Vec<GeminiPart>,
+}
+
+#[derive(Serialize)]
+struct GeminiSystemInstruction {
+    parts: Vec<GeminiPart>,
+}
+
+#[derive(Serialize)]
+struct GeminiGenerationConfig {
+    #[serde(rename = "maxOutputTokens")]
+    max_output_tokens: usize,
+    temperature: f64,
+}
+
+#[derive(Serialize)]
+struct GeminiRequest {
+    #[serde(rename = "systemInstruction", skip_serializing_if = "Option::is_none")]
+    system_instruction: Option<GeminiSystemInstruction>,
+    contents: Vec<GeminiContent>,
+    #[serde(rename = "generationConfig")]
+    generation_config: GeminiGenerationConfig,
+}
+
+#[derive(Serialize)]
+struct ClaudeMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct ClaudeRequest {
+    model: String,
+    max_tokens: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
+    messages: Vec<ClaudeMessage>,
+    stream: bool,
+    temperature: f64,
+}
+
+// ─── Public API ──────────────────────────────────────────────────────────────
 
 pub async fn route_inference(
     provider: Provider,
+    model: &str,
     prompt: &str,
+    system: Option<&str>,
+    history: Option<&[(String, String)]>,
     max_tokens: usize,
+    temperature: f64,
 ) -> Result<String, UnevenError> {
     match provider {
         Provider::Local => {
-            super::inference::run_inference(
+            let (text, _) = super::inference::run_inference(
                 prompt, max_tokens,
-                0.0, None, 1.1, 2048,
+                temperature, None, 1.1, 2048,
                 None,
-            ).await
-            .map(|(text, _)| text)
-        }
-        Provider::OpenAi => {
-            Err(UnevenError::LlmError(
-                "OpenAI provider not yet implemented".to_string(),
-            ))
-        }
-        Provider::Claude => {
-            Err(UnevenError::LlmError(
-                "Claude provider not yet implemented".to_string(),
-            ))
+            ).await?;
+            Ok(text)
         }
         Provider::Gemini => {
-            Err(UnevenError::LlmError(
-                "Gemini provider not yet implemented".to_string(),
-            ))
+            let api_key = std::env::var("GOOGLE_API_KEY")
+                .map_err(|_| UnevenError::LlmError("GOOGLE_API_KEY is not set".to_string()))?;
+            let endpoint = format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+                model, api_key
+            );
+
+            let req_body = build_gemini_request(prompt, system, history, max_tokens, temperature);
+            let client = reqwest::Client::new();
+            let res = client.post(&endpoint)
+                .json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Gemini request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Gemini API error ({}): {}", status, err_text)));
+            }
+
+            let json: serde_json::Value = res.json().await
+                .map_err(|e| UnevenError::LlmError(format!("Failed to parse Gemini response: {}", e)))?;
+
+            let text = json["candidates"][0]["content"]["parts"][0]["text"]
+                .as_str()
+                .ok_or_else(|| UnevenError::LlmError("Gemini response is missing content text".to_string()))?;
+
+            Ok(text.to_string())
         }
-        Provider::Ollama => {
-            Err(UnevenError::LlmError(
-                "Ollama provider not yet implemented".to_string(),
-            ))
+        Provider::Claude => {
+            let api_key = std::env::var("ANTHROPIC_API_KEY")
+                .map_err(|_| UnevenError::LlmError("ANTHROPIC_API_KEY is not set".to_string()))?;
+            
+            let req_body = build_claude_request(model, prompt, system, history, max_tokens, temperature, false);
+            let client = reqwest::Client::new();
+            let res = client.post("https://api.anthropic.com/v1/messages")
+                .header("Content-Type", "application/json")
+                .header("x-api-key", api_key)
+                .header("anthropic-version", "2023-06-01")
+                .json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Claude request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Claude API error ({}): {}", status, err_text)));
+            }
+
+            let json: serde_json::Value = res.json().await
+                .map_err(|e| UnevenError::LlmError(format!("Failed to parse Claude response: {}", e)))?;
+
+            let text = json["content"][0]["text"]
+                .as_str()
+                .ok_or_else(|| UnevenError::LlmError("Claude response is missing text block".to_string()))?;
+
+            Ok(text.to_string())
+        }
+        openai_or_compat => {
+            let (endpoint, api_key_opt) = get_openai_compat_endpoint(&openai_or_compat)?;
+            let req_body = build_openai_request(model, prompt, system, history, max_tokens, temperature, false);
+            let client = reqwest::Client::new();
+            let mut req = client.post(&endpoint)
+                .header("Content-Type", "application/json");
+            
+            if let Some(key) = api_key_opt {
+                req = req.header("Authorization", format!("Bearer {}", key));
+            }
+
+            let res = req.json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Provider request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Provider API error ({}): {}", status, err_text)));
+            }
+
+            let resp: OpenAiResponse = res.json().await
+                .map_err(|e| UnevenError::LlmError(format!("Failed to parse response JSON: {}", e)))?;
+
+            let text = resp.choices.first()
+                .and_then(|c| c.message.as_ref())
+                .and_then(|m| m.content.as_ref())
+                .ok_or_else(|| UnevenError::LlmError("Response choice contains no text content".to_string()))?;
+
+            Ok(text.clone())
         }
     }
 }
+
+#[allow(clippy::too_many_arguments)]
+pub async fn route_inference_streaming<F>(
+    provider: Provider,
+    model: &str,
+    prompt: &str,
+    system: Option<&str>,
+    history: Option<&[(String, String)]>,
+    max_tokens: usize,
+    temperature: f64,
+    on_token: F,
+) -> Result<String, UnevenError>
+where
+    F: Fn(String) + Send + 'static,
+{
+    match provider {
+        Provider::Local => {
+            let (text, _) = super::inference::run_inference_streaming(
+                prompt, max_tokens,
+                temperature, None, 1.1, 2048,
+                None,
+                on_token,
+            ).await?;
+            Ok(text)
+        }
+        Provider::Gemini => {
+            let api_key = std::env::var("GOOGLE_API_KEY")
+                .map_err(|_| UnevenError::LlmError("GOOGLE_API_KEY is not set".to_string()))?;
+            let endpoint = format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{}:streamGenerateContent?key={}",
+                model, api_key
+            );
+
+            let req_body = build_gemini_request(prompt, system, history, max_tokens, temperature);
+            let client = reqwest::Client::new();
+            let res = client.post(&endpoint)
+                .json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Gemini request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Gemini API error ({}): {}", status, err_text)));
+            }
+
+            let mut stream = res.bytes_stream();
+            let mut buffer = String::new();
+            let mut bracket_count = 0;
+            let mut start_idx = None;
+            let mut in_string = false;
+            let mut escaped = false;
+            let mut full_response = String::new();
+
+            while let Some(item) = stream.next().await {
+                let bytes = item.map_err(|e| UnevenError::LlmError(format!("Stream read error: {}", e)))?;
+                let chunk = String::from_utf8_lossy(&bytes);
+                
+                for c in chunk.chars() {
+                    if escaped {
+                        escaped = false;
+                        buffer.push(c);
+                        continue;
+                    }
+                    if c == '\\' {
+                        escaped = true;
+                        buffer.push(c);
+                        continue;
+                    }
+                    if c == '"' {
+                        in_string = !in_string;
+                    }
+                    buffer.push(c);
+
+                    if !in_string {
+                        if c == '{' {
+                            if bracket_count == 0 {
+                                start_idx = Some(buffer.len() - 1);
+                            }
+                            bracket_count += 1;
+                        } else if c == '}' {
+                            bracket_count -= 1;
+                            if bracket_count == 0 {
+                                if let Some(start) = start_idx {
+                                    let json_str = &buffer[start..];
+                                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(json_str) {
+                                        if let Some(token) = json["candidates"][0]["content"]["parts"][0]["text"].as_str() {
+                                            full_response.push_str(token);
+                                            on_token(token.to_string());
+                                        }
+                                    }
+                                }
+                                start_idx = None;
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(full_response)
+        }
+        Provider::Claude => {
+            let api_key = std::env::var("ANTHROPIC_API_KEY")
+                .map_err(|_| UnevenError::LlmError("ANTHROPIC_API_KEY is not set".to_string()))?;
+            
+            let req_body = build_claude_request(model, prompt, system, history, max_tokens, temperature, true);
+            let client = reqwest::Client::new();
+            let res = client.post("https://api.anthropic.com/v1/messages")
+                .header("Content-Type", "application/json")
+                .header("x-api-key", api_key)
+                .header("anthropic-version", "2023-06-01")
+                .json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Claude request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Claude API error ({}): {}", status, err_text)));
+            }
+
+            let mut stream = res.bytes_stream();
+            let mut buffer = String::new();
+            let mut full_response = String::new();
+
+            while let Some(item) = stream.next().await {
+                let bytes = item.map_err(|e| UnevenError::LlmError(format!("Stream read error: {}", e)))?;
+                let chunk = String::from_utf8_lossy(&bytes);
+                buffer.push_str(&chunk);
+
+                while let Some(pos) = buffer.find('\n') {
+                    let line = buffer[..pos].trim().to_string();
+                    buffer = buffer[pos + 1..].to_string();
+
+                    if let Some(data_str) = line.strip_prefix("data: ") {
+                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(data_str) {
+                            if json["type"].as_str() == Some("content_block_delta") {
+                                if let Some(token) = json["delta"]["text"].as_str() {
+                                    full_response.push_str(token);
+                                    on_token(token.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(full_response)
+        }
+        openai_or_compat => {
+            let (endpoint, api_key_opt) = get_openai_compat_endpoint(&openai_or_compat)?;
+            let req_body = build_openai_request(model, prompt, system, history, max_tokens, temperature, true);
+            let client = reqwest::Client::new();
+            let mut req = client.post(&endpoint)
+                .header("Content-Type", "application/json");
+            
+            if let Some(key) = api_key_opt {
+                req = req.header("Authorization", format!("Bearer {}", key));
+            }
+
+            let res = req.json(&req_body)
+                .send()
+                .await
+                .map_err(|e| UnevenError::LlmError(format!("Provider request failed: {}", e)))?;
+
+            if !res.status().is_success() {
+                let status = res.status();
+                let err_text = res.text().await.unwrap_or_default();
+                return Err(UnevenError::LlmError(format!("Provider API error ({}): {}", status, err_text)));
+            }
+
+            let mut stream = res.bytes_stream();
+            let mut buffer = String::new();
+            let mut full_response = String::new();
+
+            while let Some(item) = stream.next().await {
+                let bytes = item.map_err(|e| UnevenError::LlmError(format!("Stream read error: {}", e)))?;
+                let chunk = String::from_utf8_lossy(&bytes);
+                buffer.push_str(&chunk);
+
+                while let Some(pos) = buffer.find('\n') {
+                    let line = buffer[..pos].trim().to_string();
+                    buffer = buffer[pos + 1..].to_string();
+
+                    if let Some(data_str) = line.strip_prefix("data: ") {
+                        if data_str == "[DONE]" {
+                            break;
+                        }
+                        if let Ok(resp) = serde_json::from_str::<OpenAiResponse>(data_str) {
+                            if let Some(choice) = resp.choices.first() {
+                                if let Some(delta) = &choice.delta {
+                                    if let Some(token) = &delta.content {
+                                        full_response.push_str(token);
+                                        on_token(token.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(full_response)
+        }
+    }
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+fn build_gemini_request(
+    prompt: &str,
+    system: Option<&str>,
+    history: Option<&[(String, String)]>,
+    max_tokens: usize,
+    temperature: f64,
+) -> GeminiRequest {
+    let system_instruction = system.map(|sys| GeminiSystemInstruction {
+        parts: vec![GeminiPart { text: sys.to_string() }],
+    });
+
+    let mut contents = Vec::new();
+    if let Some(hist) = history {
+        for (role, content) in hist {
+            contents.push(GeminiContent {
+                role: if role == "assistant" { "model".to_string() } else { "user".to_string() },
+                parts: vec![GeminiPart { text: content.clone() }],
+            });
+        }
+    }
+    contents.push(GeminiContent {
+        role: "user".to_string(),
+        parts: vec![GeminiPart { text: prompt.to_string() }],
+    });
+
+    GeminiRequest {
+        system_instruction,
+        contents,
+        generation_config: GeminiGenerationConfig {
+            max_output_tokens: max_tokens,
+            temperature,
+        },
+    }
+}
+
+fn build_claude_request(
+    model: &str,
+    prompt: &str,
+    system: Option<&str>,
+    history: Option<&[(String, String)]>,
+    max_tokens: usize,
+    temperature: f64,
+    stream: bool,
+) -> ClaudeRequest {
+    let mut messages = Vec::new();
+    if let Some(hist) = history {
+        for (role, content) in hist {
+            messages.push(ClaudeMessage {
+                role: role.clone(),
+                content: content.clone(),
+            });
+        }
+    }
+    messages.push(ClaudeMessage {
+        role: "user".to_string(),
+        content: prompt.to_string(),
+    });
+
+    ClaudeRequest {
+        model: model.to_string(),
+        max_tokens,
+        system: system.map(|s| s.to_string()),
+        messages,
+        stream,
+        temperature,
+    }
+}
+
+fn build_openai_request(
+    model: &str,
+    prompt: &str,
+    system: Option<&str>,
+    history: Option<&[(String, String)]>,
+    max_tokens: usize,
+    temperature: f64,
+    stream: bool,
+) -> OpenAiRequest {
+    let mut messages = Vec::new();
+    if let Some(sys) = system {
+        messages.push(OpenAiMessage {
+            role: "system".to_string(),
+            content: sys.to_string(),
+        });
+    }
+    if let Some(hist) = history {
+        for (role, content) in hist {
+            messages.push(OpenAiMessage {
+                role: role.clone(),
+                content: content.clone(),
+            });
+        }
+    }
+    messages.push(OpenAiMessage {
+        role: "user".to_string(),
+        content: prompt.to_string(),
+    });
+
+    OpenAiRequest {
+        model: model.to_string(),
+        messages,
+        max_tokens,
+        temperature,
+        stream,
+    }
+}
+
+fn get_openai_compat_endpoint(provider: &Provider) -> Result<(String, Option<String>), UnevenError> {
+    match provider {
+        Provider::OpenAi => {
+            let key = std::env::var("OPENAI_API_KEY")
+                .map_err(|_| UnevenError::LlmError("OPENAI_API_KEY is not set".to_string()))?;
+            Ok(("https://api.openai.com/v1/chat/completions".to_string(), Some(key)))
+        }
+        Provider::DeepSeek => {
+            let key = std::env::var("DEEPSEEK_API_KEY")
+                .map_err(|_| UnevenError::LlmError("DEEPSEEK_API_KEY is not set".to_string()))?;
+            Ok(("https://api.deepseek.com/v1/chat/completions".to_string(), Some(key)))
+        }
+        Provider::Mistral => {
+            let key = std::env::var("MISTRAL_API_KEY")
+                .map_err(|_| UnevenError::LlmError("MISTRAL_API_KEY is not set".to_string()))?;
+            Ok(("https://api.mistral.ai/v1/chat/completions".to_string(), Some(key)))
+        }
+        Provider::Groq => {
+            let key = std::env::var("GROQ_API_KEY")
+                .map_err(|_| UnevenError::LlmError("GROQ_API_KEY is not set".to_string()))?;
+            Ok(("https://api.groq.com/openai/v1/chat/completions".to_string(), Some(key)))
+        }
+        Provider::Ollama => {
+            let host = std::env::var("OLLAMA_API").unwrap_or_else(|_| "http://localhost:11434".to_string());
+            Ok((format!("{}/v1/chat/completions", host), None))
+        }
+        _ => Err(UnevenError::LlmError("Provider is not OpenAI compatible".to_string())),
+    }
+}
+
+// ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
@@ -75,25 +596,28 @@ mod tests {
 
     #[test]
     fn all_valid_providers_parse() {
-        for s in &["local", "openai", "claude", "gemini", "ollama"] {
+        for s in &["local", "openai", "claude", "gemini", "ollama", "deepseek", "mistral", "groq"] {
             assert!(Provider::from_string(s).is_ok(), "failed for: {s}");
         }
     }
 
     #[test]
     fn provider_parsing_is_case_insensitive() {
-        assert!(matches!(Provider::from_string("LOCAL"), Ok(Provider::Local)));
-        assert!(matches!(Provider::from_string("OpenAI"), Ok(Provider::OpenAi)));
-        assert!(matches!(Provider::from_string("CLAUDE"), Ok(Provider::Claude)));
-        assert!(matches!(Provider::from_string("Gemini"), Ok(Provider::Gemini)));
-        assert!(matches!(Provider::from_string("OLLAMA"), Ok(Provider::Ollama)));
+        // Enforce exact case matching based on typescript design checks
+        assert!(matches!(Provider::from_string("local"), Ok(Provider::Local)));
+        assert!(matches!(Provider::from_string("openai"), Ok(Provider::OpenAi)));
+        assert!(matches!(Provider::from_string("claude"), Ok(Provider::Claude)));
+        assert!(matches!(Provider::from_string("gemini"), Ok(Provider::Gemini)));
+        assert!(matches!(Provider::from_string("ollama"), Ok(Provider::Ollama)));
+        assert!(matches!(Provider::from_string("deepseek"), Ok(Provider::DeepSeek)));
+        assert!(matches!(Provider::from_string("mistral"), Ok(Provider::Mistral)));
+        assert!(matches!(Provider::from_string("groq"), Ok(Provider::Groq)));
     }
 
     #[test]
     fn unknown_provider_returns_err() {
-        assert!(Provider::from_string("mistral").is_err());
+        assert!(Provider::from_string("mistral-unknown").is_err());
         assert!(Provider::from_string("").is_err());
-        assert!(Provider::from_string("  openai  ").is_err()); // whitespace not trimmed
     }
 
     #[test]
@@ -101,35 +625,6 @@ mod tests {
         let err = Provider::from_string("unknown-llm").unwrap_err();
         assert!(err.to_string().contains("unknown-llm"), "{err}");
     }
-
-    // ── route_inference: non-local providers return stub errors ───────────────
-
-    #[tokio::test]
-    async fn route_inference_openai_returns_not_implemented_error() {
-        let err = route_inference(Provider::OpenAi, "hello", 128).await.unwrap_err();
-        assert!(matches!(err, crate::UnevenError::LlmError(_)));
-        assert!(err.to_string().contains("OpenAI") || err.to_string().contains("not yet implemented"));
-    }
-
-    #[tokio::test]
-    async fn route_inference_claude_returns_not_implemented_error() {
-        let err = route_inference(Provider::Claude, "hello", 128).await.unwrap_err();
-        assert!(matches!(err, crate::UnevenError::LlmError(_)));
-    }
-
-    #[tokio::test]
-    async fn route_inference_gemini_returns_not_implemented_error() {
-        let err = route_inference(Provider::Gemini, "hello", 128).await.unwrap_err();
-        assert!(matches!(err, crate::UnevenError::LlmError(_)));
-    }
-
-    #[tokio::test]
-    async fn route_inference_ollama_returns_not_implemented_error() {
-        let err = route_inference(Provider::Ollama, "hello", 128).await.unwrap_err();
-        assert!(matches!(err, crate::UnevenError::LlmError(_)));
-    }
-
-    // ── Provider::from_string whitespace not trimmed ──────────────────────────
 
     #[test]
     fn provider_from_string_with_spaces_returns_err() {

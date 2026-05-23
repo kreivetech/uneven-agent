@@ -49,7 +49,7 @@ tokenizers = { version = "0.22", features = ["http"], optional = true }
 usearch = { version = "2", optional = true }
 
 # HTTP and async
-reqwest = { version = "0.13", features = ["json"], optional = true }
+reqwest = { version = "0.13", features = ["json", "stream"] }
 rust_xlsxwriter = "0.94.0"
 base64 = "0.22"
 
@@ -65,7 +65,7 @@ metal      = ["llm", "candle-core/metal",      "candle-nn/metal",      "candle-t
 mkl        = ["llm", "candle-core/mkl",        "candle-nn/mkl",        "candle-transformers/mkl"]
 accelerate = ["llm", "candle-core/accelerate", "candle-nn/accelerate", "candle-transformers/accelerate"]
 vector-store = ["usearch"]
-pentester    = ["reqwest"]
+pentester    = []
 
 [[example]]
 name = "simple"

@@ -47,7 +47,7 @@ pub fn build_explain_prompt(file_path: &str, content: &str, focus: &str) -> Stri
     )
 }
 
-fn get_free_memory_mb() -> u64 {
+pub fn get_free_memory_mb() -> u64 {
     if let Ok(content) = fs::read_to_string("/proc/meminfo") {
         for line in content.lines() {
             if line.starts_with("MemAvailable:") {
@@ -63,7 +63,7 @@ fn get_free_memory_mb() -> u64 {
     1024
 }
 
-fn get_cpu_stats() -> Option<(u64, u64)> {
+pub fn get_cpu_stats() -> Option<(u64, u64)> {
     let content = fs::read_to_string("/proc/stat").ok()?;
     let line = content.lines().next()?;
     let parts: Vec<&str> = line.split_whitespace().collect();
@@ -201,6 +201,9 @@ pub async fn run(
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
+        provider: Some(config.brain.provider.clone()),
+        system: Some(system_instructions.clone()),
+        history: None,
     };
 
     println!("\n{}", style("  ┌─ Explanation").dim());
@@ -209,7 +212,12 @@ pub async fn run(
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
-    let formatted_prompt_clone = formatted_prompt.clone();
+    let prompt_to_use = if config.brain.provider == "local" {
+        formatted_prompt
+    } else {
+        raw_prompt
+    };
+    let prompt_to_use_clone = prompt_to_use.clone();
     let params_clone = InferParams {
         model: params.model.clone(),
         threads: params.threads,
@@ -218,11 +226,14 @@ pub async fn run(
         repeat_penalty: params.repeat_penalty,
         max_context: params.max_context,
         grammar: params.grammar.clone(),
+        provider: params.provider.clone(),
+        system: params.system.clone(),
+        history: params.history.clone(),
     };
 
     let inference_handle = tokio::spawn(async move {
         infer_with_params_streaming(
-            &formatted_prompt_clone,
+            &prompt_to_use_clone,
             &params_clone,
             move |token| {
                 let _ = tx_clone.blocking_send(token);

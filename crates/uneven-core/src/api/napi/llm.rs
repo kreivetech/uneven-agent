@@ -52,6 +52,9 @@ pub async fn llm_infer(
         repeat_penalty: repeat_penalty as f32,
         max_context:    4096,
         grammar,
+        provider:       Some("local".to_string()),
+        system:         None,
+        history:        None,
     };
     let response = llm::infer_with_params(&prompt, &params).await
         .map_err(|e| to_napi_error(e, "[UE-05000008]"))?;
@@ -78,6 +81,9 @@ pub async fn llm_infer_stream(
         repeat_penalty: repeat_penalty as f32,
         max_context:    4096,
         grammar,
+        provider:       Some("local".to_string()),
+        system:         None,
+        history:        None,
     };
     let response = llm::infer_with_params_streaming(&prompt, &params, move |token: String| {
         on_token.call(Ok(token), ThreadsafeFunctionCallMode::NonBlocking);

@@ -1,10 +1,312 @@
 use anyhow::Result;
-use crate::ui;
+use crate::ui::truecolor;
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::llm::{
+    InferParams, init as init_llm, infer_with_params,
+};
 
-pub async fn run(task: String, provider: Option<String>, model: Option<String>) -> Result<()> {
-    ui::print_info(&format!(
-        "Executing 'askf' command. (Rust CLI Stub)\nTask: {}\nProvider: {:?}\nModel: {:?}",
-        task, provider, model
-    ));
+#[derive(Debug)]
+pub struct ParsedFile {
+    pub filename: String,
+    pub content: String,
+}
+
+pub fn is_safe_filename(name: &str) -> bool {
+    let path = Path::new(name);
+    if path.is_absolute() {
+        return false;
+    }
+    // Traverse checks
+    let normalized = path.to_string_lossy().to_string();
+    if normalized.starts_with("..") || normalized.contains("../") || normalized.contains(r"..\") {
+        return false;
+    }
+    true
+}
+
+pub fn build_prompt(user_request: &str, session_id: &str) -> String {
+    format!(
+        "You are a coding assistant with file creation capability.\n\n\
+         When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:\n\n\
+         FILE_{}:\n\
+         <filename>\n\
+         ```<language>\n\
+         <file content here>\n\
+         ```\n\
+         END_FILE_{}\n\n\
+         Rules:\n\
+         - Use relative paths (e.g. index.html, src/server.ts)\n\
+         - Include the full file content inside markdown code fences\n\
+         - You can create multiple files — repeat the block for each\n\
+         - ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)\n\
+         - After all files, add a short explanation of what was created\n\
+         - If no file creation is needed, answer normally\n\n\
+         User request: {}",
+        session_id, session_id, user_request
+    )
+}
+
+pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
+    let mut files = Vec::new();
+    let pattern = format!(
+        r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_FILE_{}",
+        session_id, session_id
+    );
+    if let Ok(re) = regex::Regex::new(&pattern) {
+        for cap in re.captures_iter(response) {
+            let filename = cap[1].trim().to_string();
+            let content = cap[2].to_string();
+            if is_safe_filename(&filename) {
+                files.push(ParsedFile { filename, content });
+            }
+        }
+    }
+    files
+}
+
+pub fn parse_files(response: &str) -> Vec<ParsedFile> {
+    let mut files = Vec::new();
+    // Regular FILE: <filename>\n```...\n```\nEND_FILE
+    if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*(\S+)\n```[\w]*\n([\s\S]*?)```\s*END_FILE") {
+        for cap in re.captures_iter(response) {
+            let filename = cap[1].trim().to_string();
+            if is_safe_filename(&filename) {
+                files.push(ParsedFile { filename, content: cap[2].to_string() });
+            }
+        }
+    }
+    if !files.is_empty() {
+        return files;
+    }
+
+    // Plain file: FILE: <filename>\n...\nEND_FILE
+    if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*(\S+)\n([\s\S]*?)END_FILE") {
+        for cap in re.captures_iter(response) {
+            let filename = cap[1].trim().to_string();
+            if is_safe_filename(&filename) {
+                files.push(ParsedFile { filename, content: cap[2].to_string() });
+            }
+        }
+    }
+    if !files.is_empty() {
+        return files;
+    }
+
+    // Code block hints: ```lang\n// path/to/file.ext\n...\n```
+    if let Ok(re) = regex::Regex::new(r"```(?:\w+)?\n(?:(?://|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```") {
+        for cap in re.captures_iter(response) {
+            let filename = cap[1].trim().to_string();
+            if is_safe_filename(&filename) {
+                files.push(ParsedFile { filename, content: cap[2].to_string() });
+            }
+        }
+    }
+    files
+}
+
+pub async fn run(
+    task: String,
+    provider_opt: Option<String>,
+    model_opt: Option<String>,
+) -> Result<()> {
+    let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
+
+    // 1. Load config
+    let root = loader::find_project_root(None);
+    let mut config = loader::load_config(&root)?;
+    if let Some(ref p) = provider_opt {
+        config.brain.provider = p.clone();
+    }
+    if let Some(ref m) = model_opt {
+        config.brain.model = m.clone();
+    }
+
+    // 2. Initialize LLM
+    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+
+    println!("  ↳ Thinking...");
+    std::io::stdout().flush()?;
+
+    let prompt = build_prompt(&task, &session_id);
+    let params = InferParams {
+        model: config.brain.model.clone(),
+        threads,
+        max_tokens: config.brain.max_tokens,
+        temperature: config.brain.temperature as f64,
+        repeat_penalty: 1.1,
+        max_context: 4096,
+        grammar: None,
+        provider: Some(config.brain.provider.clone()),
+        system: None,
+        history: None,
+    };
+
+    let res = infer_with_params(&prompt, &params).await?;
+    let answer = res.content;
+
+    let mut files = parse_files_with_id(&answer, &session_id);
+    if files.is_empty() {
+        files = parse_files(&answer);
+    }
+
+    if !files.is_empty() {
+        println!();
+        println!(
+            "{} {}",
+            truecolor("  ◈ ", 168, 200, 255),
+            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+        );
+        println!();
+
+        let mut overwrite_all = false;
+
+        for file in files {
+            // Normalize path separator
+            let safe_filename = file.filename.replace('\\', "/");
+            let file_path = root.join(&safe_filename);
+
+            // Double check safety
+            if !file_path.starts_with(&root) {
+                println!(
+                    "{} {}",
+                    truecolor("  ⚠ ", 255, 107, 53),
+                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
+                );
+                continue;
+            }
+
+            let exists = file_path.exists();
+            if exists && !overwrite_all {
+                print!(
+                    "{} {}",
+                    truecolor("  ? ", 255, 107, 53),
+                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+                );
+                std::io::stdout().flush()?;
+                
+                let mut choice = String::new();
+                io::stdin().read_line(&mut choice)?;
+                let choice = choice.trim().to_lowercase();
+                
+                if choice == "a" {
+                    overwrite_all = true;
+                } else if choice != "y" {
+                    println!("     Skipping {}", file.filename);
+                    continue;
+                }
+            }
+
+            if let Some(parent) = file_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+
+            fs::write(&file_path, &file.content)?;
+
+            let size_kb = (file.content.len() as f64 / 1024.0).to_string();
+            println!(
+                "{} {}{}",
+                truecolor("  ✓ ", 0, 255, 140),
+                truecolor(&file.filename, 232, 237, 245),
+                truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+            );
+        }
+        println!();
+
+        // Strip FILE blocks and print summary
+        let strip_pattern = format!(
+            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+            session_id, session_id
+        );
+        let mut explanation = answer.clone();
+        if let Ok(re) = regex::Regex::new(&strip_pattern) {
+            explanation = re.replace_all(&explanation, "").to_string();
+        }
+        
+        // Strip general FILE blocks too
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?") {
+            explanation = re.replace_all(&explanation, "").to_string();
+        }
+
+        let explanation = explanation.trim().to_string();
+        if !explanation.is_empty() {
+            println!("{} {}", truecolor("  ◈ ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+            for line in explanation.lines() {
+                println!("    {}", truecolor(line, 107, 122, 150));
+            }
+            println!();
+        }
+
+        println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+        println!();
+    } else {
+        println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
+        println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
+        println!();
+        println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+        println!();
+    }
+
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_safe_filename() {
+        assert!(is_safe_filename("src/app.ts"));
+        assert!(is_safe_filename("index.js"));
+        assert!(is_safe_filename("Cargo.toml"));
+        
+        // Unsafe files should be rejected
+        assert!(!is_safe_filename("/etc/passwd"));
+        assert!(!is_safe_filename("../outside.ts"));
+        assert!(!is_safe_filename("src/../../outside.ts"));
+        assert!(!is_safe_filename(r"src\..\..\outside.ts"));
+    }
+
+    #[test]
+    fn test_parse_files_with_id() {
+        let response = "Some explanation before.\n\n\
+                        FILE_SESSION123:\n\
+                        src/index.js\n\
+                        ```javascript\n\
+                        console.log('hello');\n\
+                        ```\n\
+                        END_FILE_SESSION123\n\n\
+                        Some final explanation.";
+        let parsed = parse_files_with_id(response, "SESSION123");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].filename, "src/index.js");
+        assert_eq!(parsed[0].content.trim(), "console.log('hello');");
+    }
+
+    #[test]
+    fn test_parse_files_fallback() {
+        // Fallback format 1: FILE: <name>\n```...\n```\nEND_FILE
+        let response1 = "FILE: index.html\n```html\n<h1>Hello</h1>\n```\nEND_FILE";
+        let parsed1 = parse_files(response1);
+        assert_eq!(parsed1.len(), 1);
+        assert_eq!(parsed1[0].filename, "index.html");
+        assert_eq!(parsed1[0].content.trim(), "<h1>Hello</h1>");
+
+        // Fallback format 2: FILE: <name>\n...\nEND_FILE
+        let response2 = "FILE: style.css\nbody { color: red; }\nEND_FILE";
+        let parsed2 = parse_files(response2);
+        assert_eq!(parsed2.len(), 1);
+        assert_eq!(parsed2[0].filename, "style.css");
+        assert_eq!(parsed2[0].content.trim(), "body { color: red; }");
+
+        // Fallback format 3: ```lang\n// path/to/file.ext\n...\n```
+        let response3 = "```typescript\n// src/utils.ts\nexport fn add(a: number, b: number) { return a + b; }\n```";
+        let parsed3 = parse_files(response3);
+        assert_eq!(parsed3.len(), 1);
+        assert_eq!(parsed3[0].filename, "src/utils.ts");
+        assert_eq!(parsed3[0].content.trim(), "export fn add(a: number, b: number) { return a + b; }");
+    }
 }

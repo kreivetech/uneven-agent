@@ -30,6 +30,9 @@ pub struct InferParams {
     pub repeat_penalty: f32,
     pub max_context:    usize,
     pub grammar:        Option<String>,
+    pub provider:       Option<String>,
+    pub system:         Option<String>,
+    pub history:        Option<Vec<(String, String)>>,
 }
 
 /// Initialize LLM module.
@@ -119,6 +122,26 @@ pub async fn infer_with_params(
     prompt: &str,
     params: &InferParams,
 ) -> Result<LlmResponse, UnevenError> {
+    let provider_str = params.provider.clone().unwrap_or_else(|| "local".to_string());
+    let provider = providers::Provider::from_string(&provider_str)?;
+
+    if provider != providers::Provider::Local {
+        let content = providers::route_inference(
+            provider,
+            &params.model,
+            prompt,
+            params.system.as_deref(),
+            params.history.as_deref(),
+            params.max_tokens,
+            params.temperature,
+        ).await?;
+        return Ok(LlmResponse {
+            content,
+            tokens_used: 0,
+            model: params.model.clone(),
+        });
+    }
+
     tracing::info!(
         "Running LLM inference with params: model={}, max_tokens={}, \
          threads={}, temperature={}, repeat_penalty={}, max_context={}",
@@ -159,6 +182,27 @@ pub async fn infer_with_params_streaming(
     params: &InferParams,
     on_token: impl Fn(String) + Send + 'static,
 ) -> Result<LlmResponse, UnevenError> {
+    let provider_str = params.provider.clone().unwrap_or_else(|| "local".to_string());
+    let provider = providers::Provider::from_string(&provider_str)?;
+
+    if provider != providers::Provider::Local {
+        let content = providers::route_inference_streaming(
+            provider,
+            &params.model,
+            prompt,
+            params.system.as_deref(),
+            params.history.as_deref(),
+            params.max_tokens,
+            params.temperature,
+            on_token,
+        ).await?;
+        return Ok(LlmResponse {
+            content,
+            tokens_used: 0,
+            model: params.model.clone(),
+        });
+    }
+
     tracing::info!(
         "Running streaming LLM inference: model={}, max_tokens={}, temperature={}",
         params.model, params.max_tokens, params.temperature
