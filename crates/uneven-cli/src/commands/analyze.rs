@@ -1,6 +1,7 @@
 use anyhow::Result;
 use crate::ui;
 
+#[allow(clippy::too_many_arguments)]
 pub async fn run(
     db: Option<String>,
     prompt: Option<String>,

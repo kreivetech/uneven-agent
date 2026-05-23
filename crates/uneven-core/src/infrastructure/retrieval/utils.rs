@@ -112,8 +112,8 @@ mod tests {
 
     #[test]
     fn cosine_sim_partial_overlap() {
-        let a = vec![1.0f32, 1.0, 0.0, 0.0];
-        let b = vec![1.0f32, 0.0, 0.0, 0.0];
+        let a = [1.0f32, 1.0, 0.0, 0.0];
+        let b = [1.0f32, 0.0, 0.0, 0.0];
         // Both L2-normalised: a = [0.707, 0.707, 0, 0], b = [1, 0, 0, 0]
         // cos(θ) = 0.707 * 1 + 0.707 * 0 = 0.707
         let a_norm: Vec<f32> = { let n = (a.iter().map(|x| x*x).sum::<f32>()).sqrt(); a.iter().map(|x| x/n).collect() };

@@ -23,6 +23,7 @@ pub mod security_review;
 pub mod testing;
 pub mod event;
 pub mod watcher;
+pub mod consts;
 
 // Re-exports
 pub use config::*;
@@ -48,6 +49,8 @@ pub use security_review::*;
 pub use testing::*;
 pub use event::*;
 pub use watcher::*;
+pub use consts::prompts::*;
+pub use consts::templates::*;
 
 pub static PROJECT_ROOT: OnceLock<String> = OnceLock::new();
 

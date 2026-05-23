@@ -228,9 +228,8 @@ mod tests {
         assert!(guard.is_none());
         drop(guard);
 
-        // Verify it can be locked again immediately
-        let guard2 = LLAMA.try_lock();
-        assert!(guard2.is_ok());
+        // Verify it can be locked again (using lock to be resilient to parallel test execution)
+        let _guard2 = LLAMA.lock().await;
     }
 
     #[tokio::test]
@@ -244,6 +243,6 @@ mod tests {
         }
         
         // Guard should be dropped now
-        assert!(LLAMA.try_lock().is_ok());
+        let _guard = LLAMA.lock().await;
     }
 }

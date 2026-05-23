@@ -309,6 +309,7 @@ mod tests {
     static TEST_MUTEX: Lazy<StdMutex<()>> = Lazy::new(|| StdMutex::new(()));
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn test_hnsw_lifecycle() {
         let _guard = TEST_MUTEX.lock().unwrap();
         // Start clean
@@ -347,6 +348,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn test_hnsw_multi_add() {
         let _guard = TEST_MUTEX.lock().unwrap();
         clear().await.unwrap();
