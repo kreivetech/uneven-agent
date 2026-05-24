@@ -6783,3 +6783,42 @@ Migração completa do motor de orquestração de segurança e autorização ét
 ### Commits
 - `fix(cli): correct proactive autofix background spawn under bun compilation`
 - `chore(release): bump version to v1.10.6 across CLI commands and files`
+
+---
+
+## Sessão — 2026-05-24 · Migração do Grupo A, Saneamento de Warnings/Erros e Validação E2E no CLI em Rust (v1.11.0)
+
+### Contexto
+Finalização da migração nativa em Rust dos comandos do Grupo A (`scan`, `pentest`, `review`) e do subsistema de licenciamento (`license activate/deactivate/status`) para a CLI nativa (`crates/uneven-cli`), com a resolução de stubs, correção de erros de compilação, eliminação de avisos do compilador e validação de linter.
+
+### O que foi feito
+
+**1. Saneamento de Erros de Compilação & Dependências**
+- **Crate Cryptográfica**: Adicionada a dependência da crate `sha2` ao `Cargo.toml` da CLI para permitir o cálculo de hash SHA256 necessário na assinatura de escopos e no fingerprinting da máquina.
+- **Correção de Tipo**: Substituído o método `.length()` por `.len()` em um vetor no arquivo `pentest.rs`.
+
+**2. Eliminação de Warnings do Compilador & Limpeza de Código**
+- **Remoção de Código Morto**: Limpos todos os imports de bibliotecas ociosas e variáveis não utilizadas (ex. `Color`, `PathBuf`, `Instant`, `provider`, `model`, `fmt`) nos arquivos `pentest.rs`, `license.rs` e `review.rs`.
+- **Atributos de Deserialização**: Adicionado o atributo `#[allow(dead_code)]` ao struct `KeyPayload` em `license.rs` para permitir campos preenchidos via JSON externo que não são lidos internamente na CLI.
+
+**3. Resolução de Lints do Clippy**
+- **Manual Strip**: Corrigida a indexação manual de fatias de string em `review.rs` no parsing de estatísticas de diffs para utilizar o método seguro `.strip_prefix()` da biblioteca padrão Rust.
+- **Needless Borrows**: Eliminados os empréstimos desnecessários (`&`) nos parâmetros do método `.post()` em `license.rs`.
+
+**4. Alinhamento da Ponte NAPI e do Workspace**
+- **Inspeção de Redundância**: Analisadas as amarrações do NAPI-RS (`bridge.ts` / `engine.rs` / `laws.rs`) para garantir que a CLI nativa consome diretamente o motor `uneven-core` como dependência de workspace Rust sem wrappers TypeScript intermédios ou recriação de lógica funcional.
+
+### Métricas de Teste & Linter
+
+| Camada / Check | Status | Observação |
+|----------------|--------|------------|
+| Workspace Clippy | **PASS** | `cargo clippy --workspace -- -D warnings` completo com **0 warnings e 0 errors** |
+| CLI Tests | **PASS** | `cargo test -p uneven-cli` completou com **12 testes passando** |
+| Core Tests | **PASS** | `cargo test -p uneven-core` completou com **173 testes passando** |
+| **Workspace Completo** | **PASS** | Total de **185 testes passando com sucesso** |
+
+### Commits
+- `fix(cli): add sha2 dependency to cargo manifest and fix vec length calls`
+- `refactor(cli): clean unused variables and imports in pentest, license and review commands`
+- `fix(clippy): resolve manual-strip and needless-borrows warnings in review and license files`
+- `docs(devlog): document completion of Grupo A command migrations and workspace validations`
