@@ -5368,6 +5368,8 @@ name = "uneven-cli"
 version = "1.10.6"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
+ "chrono",
  "clap",
  "console 0.15.11",
  "futures",
@@ -5376,9 +5378,11 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "uneven-core",
  "uuid",
+ "walkdir",
 ]
 
 [[package]]
