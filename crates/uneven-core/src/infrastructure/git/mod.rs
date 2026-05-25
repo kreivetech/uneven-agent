@@ -106,6 +106,117 @@ pub fn get_status(repo_path: &str) -> Result<Vec<String>, UnevenError> {
     Ok(files)
 }
 
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct FixCommit {
+    pub hash: String,
+    pub date: String,
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GitUndoResult {
+    pub reverted_commit: String,
+    pub revert_commit: String,
+    pub branch: String,
+}
+
+pub fn list_fix_commits(repo_path: &str, limit: usize) -> Result<Vec<FixCommit>, UnevenError> {
+    let repo = Repository::discover(repo_path)
+        .map_err(|e| UnevenError::GitError(format!("Failed to find repo: {}", e)))?;
+    
+    let mut revwalk = repo.revwalk()
+        .map_err(|e| UnevenError::GitError(format!("Failed to create revwalk: {}", e)))?;
+    
+    revwalk.push_head()
+        .map_err(|e| UnevenError::GitError(format!("Failed to push HEAD to revwalk: {}", e)))?;
+    
+    let mut commits = Vec::new();
+    for id in revwalk {
+        let id = match id {
+            Ok(x) => x,
+            Err(_) => continue,
+        };
+        let commit = match repo.find_commit(id) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let message = commit.message().unwrap_or("").trim();
+        if message.contains("fix(uneven):") {
+            let time = commit.time();
+            let datetime = chrono::DateTime::from_timestamp(time.seconds(), 0)
+                .map(|dt| dt.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S %z").to_string())
+                .unwrap_or_else(|| "unknown".to_string());
+
+            commits.push(FixCommit {
+                hash: id.to_string(),
+                date: datetime,
+                message: message.to_string(),
+            });
+            if commits.len() >= limit {
+                break;
+            }
+        }
+    }
+    
+    Ok(commits)
+}
+
+pub fn revert_commit(repo_path: &str, commit_hash: &str) -> Result<GitUndoResult, UnevenError> {
+    let output = std::process::Command::new("git")
+        .args(["revert", "--no-edit", commit_hash])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| UnevenError::GitError(format!("Failed to execute git revert: {}", e)))?;
+
+    if !output.status.success() {
+        let err_msg = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(UnevenError::GitError(format!("Git revert failed: {}", err_msg)));
+    }
+
+    let branch_output = std::process::Command::new("git")
+        .args(["rev-parse", "--abbrev-ref", "HEAD"])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| UnevenError::GitError(format!("Failed to get current branch: {}", e)))?;
+    let branch = String::from_utf8_lossy(&branch_output.stdout).trim().to_string();
+
+    let head_output = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo_path)
+        .output()
+        .map_err(|e| UnevenError::GitError(format!("Failed to get HEAD: {}", e)))?;
+    let revert_commit = String::from_utf8_lossy(&head_output.stdout).trim().to_string();
+
+    Ok(GitUndoResult {
+        reverted_commit: commit_hash.to_string(),
+        revert_commit,
+        branch,
+    })
+}
+
+pub fn undo_last_fix(repo_path: &str) -> Result<GitUndoResult, UnevenError> {
+    let repo = Repository::discover(repo_path)
+        .map_err(|e| UnevenError::GitError(format!("Failed to find repo: {}", e)))?;
+    let head = repo.head()
+        .map_err(|e| UnevenError::GitError(format!("Failed to get HEAD ref: {}", e)))?;
+    let commit = head.peel_to_commit()
+        .map_err(|e| UnevenError::GitError(format!("Failed to peel to commit: {}", e)))?;
+    
+    let last_hash = commit.id().to_string();
+    let last_message = commit.message().unwrap_or("").trim().to_string();
+
+    if !last_message.contains("fix(uneven):") {
+        return Err(UnevenError::GitError(format!(
+            "[UE-05000005] Last commit does not appear to be an Uneven fix:\n\"{}\"\nUse 'git revert' manually if you still want to undo it.",
+            if last_message.len() > 80 { &last_message[..80] } else { &last_message }
+        )));
+    }
+
+    revert_commit(repo_path, &last_hash)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,3 +240,4 @@ mod tests {
         println!("Modified files: {:?}", status);
     }
 }
+
