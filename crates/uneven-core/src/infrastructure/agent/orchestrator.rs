@@ -2,16 +2,29 @@ use crate::UnevenError;
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::{FixSuggestion, strategies, fix};
 use crate::infrastructure::reporting::MarkdownLogger;
+use crate::infrastructure::snapshots::SnapshotManager;
+use crate::infrastructure::utils::test_runner::TestRunner;
+use crate::domain::testing::TestRunnerConfig;
 use crate::infrastructure::llm;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub struct FixResult {
+    pub suggestion: FixSuggestion,
+    pub applied: bool,
+    pub reverted: bool,
+}
 
 pub struct AgentOrchestrator {
     logger: MarkdownLogger,
+    project_root: PathBuf,
 }
 
 impl AgentOrchestrator {
-    pub fn new(log_path: &str) -> Self {
+    pub fn new(log_path: &str, project_root: PathBuf) -> Self {
         Self {
             logger: MarkdownLogger::new(log_path),
+            project_root,
         }
     }
 
@@ -20,7 +33,7 @@ impl AgentOrchestrator {
         error: &ErrorEvent,
         auto_fix: bool,
         confirm_before_fix: bool,
-    ) -> Result<Option<FixSuggestion>, UnevenError> {
+    ) -> Result<Option<FixResult>, UnevenError> {
         self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
 
         // 1. Try Heuristics (Common Fixes)
@@ -47,19 +60,90 @@ impl AgentOrchestrator {
 
         if suggestion.confidence < 0.5 {
             self.logger.warn(&format!("Confidence too low ({}%) — skipping auto-fix.", pct));
-            return Ok(Some(suggestion));
+            return Ok(Some(FixResult {
+                suggestion,
+                applied: false,
+                reverted: false,
+            }));
         }
 
         // 3. Execution Decision
         if auto_fix && !confirm_before_fix {
-            self.logger.info("Auto-fix enabled. Applying immediately...");
-            self.apply_fix_directly(&suggestion).await?;
+            self.logger.info("Auto-fix enabled. Preparing snapshot and applying...");
+            
+            // Snapshot before modify
+            let snapshot_manager = SnapshotManager::new(&self.project_root)?;
+            let snapshot_result = snapshot_manager.take(
+                &suggestion.file, 
+                &format!("autofix error at line {}", error.line)
+            );
+
+            let snapshot = match snapshot_result {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    self.logger.warn(&format!("Failed to take pre-fix snapshot: {}. Applying anyway...", e));
+                    None
+                }
+            };
+
+            // Apply patch
+            match self.apply_fix_directly(&suggestion).await {
+                Ok(_) => {
+                    // Test validation
+                    self.logger.info("Fix applied. Running tests to validate...");
+                    let test_runner = TestRunner::new(&self.project_root);
+                    let test_config = TestRunnerConfig {
+                        target_file: Some(suggestion.file.clone()),
+                        ..Default::default()
+                    };
+
+                    match test_runner.run(test_config).await {
+                        Ok(test_res) => {
+                            if test_res.passed {
+                                self.logger.info("Tests passed! Fix is verified.");
+                                Ok(Some(FixResult {
+                                    suggestion,
+                                    applied: true,
+                                    reverted: false,
+                                }))
+                            } else {
+                                self.logger.warn("Tests failed. Reverting changes...");
+                                if let Some(snap) = snapshot {
+                                    if let Err(err) = snapshot_manager.restore(&snap.id) {
+                                        self.logger.error(&format!("Critical: Failed to restore snapshot {}: {}", snap.id, err));
+                                    }
+                                }
+                                Ok(Some(FixResult {
+                                    suggestion,
+                                    applied: false,
+                                    reverted: true,
+                                }))
+                            }
+                        }
+                        Err(e) => {
+                            self.logger.warn(&format!("Test runner error: {}. Keeping fix but marked unverified.", e));
+                            Ok(Some(FixResult {
+                                suggestion,
+                                applied: true,
+                                reverted: false,
+                            }))
+                        }
+                    }
+                }
+                Err(e) => {
+                    self.logger.error(&format!("Failed to apply fix: {}", e));
+                    Err(e)
+                }
+            }
         } else {
             self.logger.info("Auto-fix requires confirmation. Posting pending diff...");
-            // In a real scenario, this would notify the UI/CLI
+            // Non-automatic mode
+            Ok(Some(FixResult {
+                suggestion,
+                applied: false,
+                reverted: false,
+            }))
         }
-
-        Ok(Some(suggestion))
     }
 
     async fn suggest_llm_fix(&self, error: &ErrorEvent) -> Result<FixSuggestion, UnevenError> {
@@ -115,8 +199,6 @@ CONFIDENCE: <number between 0.0 and 1.0>"#,
     }
 
     async fn apply_fix_directly(&self, suggestion: &FixSuggestion) -> Result<(), UnevenError> {
-        // Integrity check: match the TS logic of not overwriting if changed
-        // In this native version, we use the infrastructure::agent::fix::apply_patch
         fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after).await?;
         
         self.logger.fix_applied(

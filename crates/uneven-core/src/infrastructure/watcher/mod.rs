@@ -8,6 +8,10 @@
 pub mod terminal;
 pub mod file;
 pub mod error_parser;
+pub mod process;
+pub mod session;
+
+pub use session::WatcherSession;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};

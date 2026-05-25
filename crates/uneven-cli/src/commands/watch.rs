@@ -1,5 +1,14 @@
 use anyhow::Result;
-use crate::ui;
+use console::style;
+use indicatif::{ProgressBar, ProgressStyle};
+use tokio::sync::mpsc;
+use tokio::time::Duration;
+use serde_json::json;
+
+use uneven_core::domain::event::EventType;
+use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::watcher::WatcherSession;
+use crate::commands::license;
 
 pub async fn run(
     commands: Vec<String>,
@@ -7,9 +16,287 @@ pub async fn run(
     provider: Option<String>,
     model: Option<String>,
 ) -> Result<()> {
-    ui::print_info(&format!(
-        "Executing 'watch' command. (Rust CLI Stub)\nCommands: {:?}\nIgnore: {:?}\nProvider: {:?}\nModel: {:?}",
-        commands, ignore, provider, model
-    ));
+    let root = loader::find_project_root(None);
+    let mut config = loader::load_config(&root)?;
+
+    // Override provider/model if supplied via CLI args
+    if let Some(p) = provider {
+        config.brain.provider = p;
+    }
+    if let Some(m) = model {
+        config.brain.model = m;
+    }
+
+    // Merge CLI ignores with config ignore patterns
+    let mut all_ignores = config.watch.as_ref()
+        .and_then(|w| w.ignore_patterns.clone())
+        .unwrap_or_default();
+    for p in ignore {
+        if !all_ignores.contains(&p) {
+            all_ignores.push(p);
+        }
+    }
+    if let Some(ref mut w) = config.watch {
+        w.ignore_patterns = Some(all_ignores);
+    }
+
+    // Resolve watch commands
+    let resolved_commands = if !commands.is_empty() {
+        commands.clone()
+    } else if let Some(ref w) = config.watch {
+        if let Some(ref terms) = w.terminals {
+            terms.clone()
+        } else if let Some(ref term) = w.terminal {
+            vec![term.clone()]
+        } else {
+            vec!["npm run dev".to_string()]
+        }
+    } else {
+        vec!["npm run dev".to_string()]
+    };
+
+    if let Some(ref mut w) = config.watch {
+        w.terminals = Some(resolved_commands.clone());
+    }
+
+    let display_label = if resolved_commands.len() > 1 {
+        resolved_commands.iter()
+            .map(|c| label_of_command(c))
+            .collect::<Vec<_>>()
+            .join(", ")
+    } else {
+        resolved_commands[0].clone()
+    };
+
+    // Webhook notifications check
+    let mut webhook_url = None;
+    if let Some(ref notifications) = config.notifications {
+        if let Some(ref url) = notifications.webhook_url {
+            if license::check_team() {
+                webhook_url = Some(url.clone());
+                println!("{}", style(format!("  ◈ Webhook notifications → {}", url)).dim());
+            } else {
+                println!("{}", style("  ⚠ webhookUrl is configured but requires Uneven Team — notifications disabled").yellow());
+            }
+        }
+    }
+
+    let spinner = ProgressBar::new_spinner();
+    spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            .template("{spinner:.cyan} {msg}")?,
+    );
+    spinner.set_message(format!("Starting terminal watcher for: {}", display_label));
+    spinner.enable_steady_tick(Duration::from_millis(80));
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut session = WatcherSession::new(config.clone(), root.clone(), tx);
+    session.start().await?;
+
+    let client = reqwest::Client::new();
+    let is_multi = resolved_commands.len() > 1;
+
+    let event_loop = async {
+        while let Some(event) = rx.recv().await {
+            match event.r#type {
+                EventType::BrainReady => {
+                    spinner.finish_and_clear();
+                    println!(
+                        "{} Watching {} process{}: {}",
+                        style("✓").green().bold(),
+                        resolved_commands.len(),
+                        if is_multi { "es" } else { "" },
+                        style(&display_label).green()
+                    );
+                    println!(
+                        "{}",
+                        style(format!(
+                            "  brain: {}/{}",
+                            config.brain.provider, config.brain.model
+                        ))
+                        .dim()
+                    );
+                    if is_multi {
+                        for (i, cmd) in resolved_commands.iter().enumerate() {
+                            println!("{}", style(format!("  [{}] {}", i + 1, cmd)).dim());
+                        }
+                    }
+                    println!("{}", style("  Press Ctrl+C to stop\n").dim());
+                }
+                EventType::Info => {
+                    // This could be stdout/stderr from process or generic message
+                    if let Some(channel) = event.data.get("channel").and_then(|c| c.as_str()) {
+                        if let Some(data) = event.data.get("data").and_then(|d| d.as_str()) {
+                            // Forward output to terminal
+                            if channel == "stderr" {
+                                eprint!("{}", data);
+                            } else {
+                                print!("{}", data);
+                            }
+                            use std::io::Write;
+                            std::io::stdout().flush().ok();
+                            std::io::stderr().flush().ok();
+                        }
+                    } else if let Some(msg) = event.data.get("message").and_then(|m| m.as_str()) {
+                        println!("  {}", style(msg).dim());
+                    }
+                }
+                EventType::ErrorDetected => {
+                    let proc = event.data.get("process")
+                        .and_then(|p| p.as_str())
+                        .map(|s| format!("[{}] ", s))
+                        .unwrap_or_default();
+                    let file = event.data.get("file").and_then(|f| f.as_str()).unwrap_or("unknown");
+                    let line = event.data.get("line").and_then(|l| l.as_u64()).unwrap_or(0);
+                    let msg = event.data.get("message").and_then(|m| m.as_str()).unwrap_or("");
+
+                    println!(
+                        "\n  {} {}Error detected: {}",
+                        style("✗").red().bold(),
+                        style(proc).cyan(),
+                        style(msg).red()
+                    );
+                    println!("    at {}:{}", file, line);
+
+                    // Send webhook notification
+                    if let Some(ref url) = webhook_url {
+                        let payload = json!({
+                            "type": "error",
+                            "errorMessage": msg,
+                            "file": file,
+                            "line": line,
+                            "processLabel": event.data.get("process").and_then(|p| p.as_str()).unwrap_or(""),
+                        });
+                        let client_clone = client.clone();
+                        let url_clone = url.clone();
+                        tokio::spawn(async move {
+                            let _ = client_clone.post(url_clone)
+                                .json(&payload)
+                                .timeout(Duration::from_secs(5))
+                                .send()
+                                .await;
+                        });
+                    }
+                }
+                EventType::FixSuggested => {
+                    let proc = event.data.get("process")
+                        .and_then(|p| p.as_str())
+                        .map(|s| format!("[{}] ", s))
+                        .unwrap_or_default();
+                    let confidence = event.data.get("confidence")
+                        .and_then(|c| c.as_f64())
+                        .map(|c| format!("{:.0}%", c * 100.0))
+                        .unwrap_or_else(|| "?%".to_string());
+                    let explanation = event.data.get("explanation").and_then(|e| e.as_str()).unwrap_or("");
+
+                    println!(
+                        "\n  {} {}Fix suggested ({}): {}",
+                        style("⚡").color256(111), // soft blue
+                        style(proc).cyan(),
+                        confidence,
+                        explanation
+                    );
+                }
+                EventType::FixApplied => {
+                    let suggestion = event.data.get("suggestion");
+                    let proc = suggestion.and_then(|s| s.get("process"))
+                        .and_then(|p| p.as_str())
+                        .map(|s| format!("[{}] ", s))
+                        .unwrap_or_default();
+                    let confidence = suggestion.and_then(|s| s.get("confidence"))
+                        .and_then(|c| c.as_f64())
+                        .map(|c| format!("{:.0}%", c * 100.0))
+                        .unwrap_or_else(|| "?%".to_string());
+                    let explanation = suggestion.and_then(|s| s.get("explanation"))
+                        .and_then(|e| e.as_str())
+                        .unwrap_or("");
+
+                    println!(
+                        "  {} {}Fix applied ({})",
+                        style("✓").color256(48).bold(), // bright green
+                        style(proc).cyan(),
+                        confidence
+                    );
+                    if !explanation.is_empty() {
+                        println!("    {}", style(explanation).dim());
+                    }
+
+                    // Send webhook notification
+                    if let Some(ref url) = webhook_url {
+                        let payload = json!({
+                            "type": "fix",
+                            "errorMessage": explanation,
+                            "file": suggestion.and_then(|s| s.get("file")).and_then(|f| f.as_str()).unwrap_or(""),
+                            "processLabel": suggestion.and_then(|s| s.get("process")).and_then(|p| p.as_str()).unwrap_or(""),
+                            "fixApplied": explanation,
+                        });
+                        let client_clone = client.clone();
+                        let url_clone = url.clone();
+                        tokio::spawn(async move {
+                            let _ = client_clone.post(url_clone)
+                                .json(&payload)
+                                .timeout(Duration::from_secs(5))
+                                .send()
+                                .await;
+                        });
+                    }
+                }
+                EventType::FixReverted => {
+                    println!(
+                        "  {}",
+                        style("↩ Fix reverted — tests failed, file restored").yellow()
+                    );
+                }
+                EventType::FileChanged => {
+                    if let Some(path) = event.data.get("path").and_then(|p| p.as_str()) {
+                        println!("  ~ {}", style(path).dim());
+                    }
+                }
+                EventType::Warning => {
+                    if let Some(msg) = event.data.get("message").and_then(|m| m.as_str()) {
+                        println!("  {}", style(msg).yellow());
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok::<(), anyhow::Error>(())
+    };
+
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {
+            spinner.finish_and_clear();
+            println!("\n{}", style("  Stopping watch session...").dim());
+        }
+        res = event_loop => {
+            if let Err(e) = res {
+                eprintln!("Error: {}", e);
+            }
+        }
+    }
+
+    session.stop().await?;
+    println!("{}", style("  Goodbye!").dim());
+
     Ok(())
+}
+
+fn label_of_command(cmd: &str) -> String {
+    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    if parts.len() >= 3 && parts[0] == "npm" && parts[1] == "run" {
+        return parts[2].to_string();
+    }
+    if parts.len() >= 3 && parts[0] == "pnpm" && parts[1] == "run" {
+        return parts[2].to_string();
+    }
+    if parts.len() >= 2 && parts[0] == "yarn" && !["add", "install", "remove", "upgrade", "dlx"].contains(&parts[1]) {
+        return parts[1].to_string();
+    }
+    if let Some(last) = parts.last() {
+        if let Some(name) = std::path::Path::new(last).file_name().and_then(|n| n.to_str()) {
+            return name.to_string();
+        }
+    }
+    "process".to_string()
 }

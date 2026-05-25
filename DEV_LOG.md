@@ -6822,3 +6822,41 @@ Finalização da migração nativa em Rust dos comandos do Grupo A (`scan`, `pen
 - `refactor(cli): clean unused variables and imports in pentest, license and review commands`
 - `fix(clippy): resolve manual-strip and needless-borrows warnings in review and license files`
 - `docs(devlog): document completion of Grupo A command migrations and workspace validations`
+
+---
+
+## Sessão — 2026-05-25 · Migração do Grupo B (watch & autofix), Daemonização e Validação no CLI em Rust (v1.12.0)
+
+### Contexto
+Finalização da migração nativa em Rust dos comandos do Grupo B (`watch` e `autofix`) para a CLI nativa (`crates/uneven-cli`), com a resolução de dependências, saneamento de lints/warnings do compilador e validação de linter/clippy no workspace.
+
+### O que foi feito
+
+**1. Resolução de Dependências & Suporte a Daemonização**
+- **Crate Unix libc**: Adicionada a dependência da crate `libc` ao `Cargo.toml` do `uneven-cli` para suportar as chamadas nativas de manipulação de processos em background (`libc::setsid`, `libc::kill`) no comando `autofix` sob sistemas Unix/Linux.
+- **Background Daemon**: Correção e validação do fluxo do daemonizador de autofix com PID lock e persistência do total de tokens consumidos durante a sessão.
+
+**2. Otimização de Regex & Saneamento de warnings**
+- **Uso Estático de Regex**: Movida a construção/compilação das Regex (`save_regex` e `dossier_regex`) para fora do laço principal do `ProcessWatcher`, repassando clones das estruturas já compiladas para a tarefa tokio assíncrona, evitando a recompilação contínua e eliminando o erro de compilador/clippy correspondente.
+- **Uso Inútil de format!**: Substituídas chamadas redundantes a `format!` por `.to_string()` em strings estáticas.
+
+**3. Resolução de Lints do Clippy & Estilo**
+- **Clonagem e Coleção**: Resolvido o lint `map_clone` substituindo o mapeamento manual pelo método nativo `.cloned()`.
+- **Match Guards e Filtros**: Agrupados blocos condicionais aninhados (`if !is_background_child`) diretamente nos braços do `match` utilizando guardas nativas de Rust (`EventType::BrainReady if !is_background_child`).
+- **Remoção de trim() redundante**: Removido o método `.trim()` redundante antes do `.split_whitespace()` nas funções auxiliares de parsing de comandos.
+- **Código Morto e Imports**: Limpos os imports e variáveis não utilizadas (`anyhow`, `UnevenEvent`, `PathBuf`, `is_running`) nos arquivos do cli.
+
+### Métricas de Teste & Linter
+
+| Camada / Check | Status | Observação |
+|----------------|--------|------------|
+| Workspace Clippy | **PASS** | `cargo clippy --workspace --all-targets -- -D warnings` completo com **0 warnings e 0 errors** |
+| Workspace Tests | **PASS** | `cargo test --workspace` completou com **175 testes passando com sucesso** |
+
+### Commits
+- `fix(cli): add libc dependency to uneven-cli cargo manifest for daemonization support`
+- `refactor(core): optimize regex compilation in ProcessWatcher loop and clean useless formats`
+- `refactor(cli): clean unused variables and collapse conditions using match guards`
+- `fix(clippy): resolve map_clone, trim_split_whitespace and collapsible_match warnings`
+- `docs(devlog): document completion of Grupo B command migrations and workspace clippy checks`
+
