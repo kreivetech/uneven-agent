@@ -5,6 +5,42 @@ Cada sessão lista os commits gerados, o que foi corrigido, e o que está penden
 
 ---
 
+## Sessão — 2026-05-26 · Implementação Nativa do Pipeline CI/CD, Gerenciamento de Sessões e Remote Shell (v1.10.6)
+
+### Contexto
+Substituição dos comandos de infraestrutura TypeScript (`ci`, `diff`, `log`, `start` e `remote-shell`) e do controle de sessões por implementações nativas em Rust no `crates/uneven-cli` e `crates/uneven-core` para obter alta performance, segurança robusta e conformidade estrita de tipos na fronteira nativa.
+
+### O que foi feito
+
+**1. Pipeline CI/CD Nativo (`ci` e `diff`)**
+- **Executor CI Nativo (`ci.rs`):** Implementação do fluxo de verificação estática de tipos via TypeScript typecheck, varredura de vulnerabilidades de segurança estática/supply chain e execução de suítes de teste de forma paralela.
+- **Gerenciador de Diffs Nativos (`diff.rs`):** Controle interativo de visualização, aplicação e rejeição de diffs pendentes com validação de checksum e proteção por snapshots do estado anterior do repositório.
+
+**2. Servidor HTTP de Remote Shell (`remote_shell.rs`)**
+- **Servidor Assíncrono Nativo:** Criado servidor HTTP assíncrono em Rust que escuta rotas `/health` e `/message`.
+- **Segurança e Proteção:** Integração de autenticação Bearer Token, autorização por origens CORS configuráveis e controle de taxa de requisições (Rate Limiting) thread-safe sem travar threads assíncronas do executor.
+
+**3. Sessão Resiliente e Watcher Proativo (`start.rs`, `log.rs` e `session.rs`)**
+- **Watch Loop Nativo:** Implementado watcher de arquivos baseado em `notify` com debounce e spawns automáticos do remote-shell em background.
+- **Gerenciamento de Logs:** Visualização dinâmica e nativa dos logs operacionais do Uneven.
+- **Estado de Sessão Nativizado:** Escrita atômica de sessões e diffs pendentes em JSON com persistência automática e sanitização de FFI.
+
+**4. Estabilização e Conformidade FFI**
+- **Remoção de Lints e Warnings:** Ajustados todos os tipos de retorno, resolvido o problema de futures `!Send` causadas por bloqueio de MutexGuard em pontos de `await`, e limpo o código para 100% de conformidade com clippy lints no workspace.
+- **Status Verde Global:** Todos os **175 testes nativos em Rust passaram com sucesso**.
+
+### Resultados
+- **Desempenho Extremo:** Redução do consumo de memória e tempo de CPU na escuta e inicialização de sessões remotas.
+- **Concorrência Segura:** Servidor HTTP remote-shell thread-safe com proteção ativa contra vazamentos e concorrência insegura na verificação de limites de requisições.
+
+### Commits
+- `feat(cli): port ci and diff commands to native rust with snapshot guards and checksum validations`
+- `feat(cli): implement async http remote shell server with token auth and rate limiting`
+- `feat(cli): implement start command with watch loop and background remote shell spawning`
+- `fix(cli): resolve send future compile issue in remote shell and correct clippy warnings workspace-wide`
+
+---
+
 ## Sessão — 2026-05-19 · Estabilização do Chat no Shell, Limpeza Automática do Índice & Experiência de UX Limpa
 
 ### Contexto

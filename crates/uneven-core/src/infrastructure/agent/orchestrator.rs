@@ -138,6 +138,43 @@ impl AgentOrchestrator {
         } else {
             self.logger.info("Auto-fix requires confirmation. Posting pending diff...");
             // Non-automatic mode
+            let manager = crate::infrastructure::session::SessionManager::new(&self.project_root);
+            
+            let abs_file = if std::path::Path::new(&suggestion.file).is_absolute() {
+                PathBuf::from(&suggestion.file)
+            } else {
+                self.project_root.join(&suggestion.file)
+            };
+            
+            let expected_checksum = if let Ok(content) = std::fs::read_to_string(&abs_file) {
+                use sha2::{Sha256, Digest};
+                let mut hasher = Sha256::new();
+                hasher.update(content.as_bytes());
+                format!("{:x}", hasher.finalize())
+            } else {
+                String::new()
+            };
+            
+            let pending_diff = crate::domain::session::PendingDiff {
+                id: uuid::Uuid::new_v4().to_string(),
+                created_at: chrono::Utc::now().to_rfc3339(),
+                file: suggestion.file.clone(),
+                error_code: String::new(),
+                error_message: error.message.clone(),
+                error_line: error.line as u32,
+                explanation: suggestion.explanation.clone(),
+                suggested_fix: suggestion.suggested_fix.clone(),
+                before_code: suggestion.before.clone(),
+                after_code: suggestion.after.clone(),
+                confidence: suggestion.confidence as f64,
+                expected_checksum,
+                status: crate::domain::session::DiffStatus::Pending,
+            };
+            
+            if let Err(e) = manager.add_pending_diff(pending_diff) {
+                self.logger.error(&format!("Failed to post pending diff to session: {}", e));
+            }
+
             Ok(Some(FixResult {
                 suggestion,
                 applied: false,

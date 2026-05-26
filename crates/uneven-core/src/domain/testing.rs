@@ -38,3 +38,22 @@ pub struct TestRunnerConfig {
     pub target_file: Option<String>,
     pub env: Option<HashMap<String, String>>,
 }
+
+impl std::fmt::Display for TestFramework {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            TestFramework::Jest => "Jest",
+            TestFramework::Vitest => "Vitest",
+            TestFramework::Mocha => "Mocha",
+            TestFramework::Jasmine => "Jasmine",
+            TestFramework::Pytest => "Pytest",
+            TestFramework::CargoTest => "Cargo Test",
+            TestFramework::GoTest => "Go Test",
+            TestFramework::Phpunit => "PHPUnit",
+            TestFramework::Rspec => "RSpec",
+            TestFramework::Unknown => "Unknown",
+        };
+        write!(f, "{}", s)
+    }
+}
+

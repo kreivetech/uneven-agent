@@ -23,6 +23,7 @@ pub mod security_review;
 pub mod testing;
 pub mod event;
 pub mod watcher;
+pub mod session;
 pub mod consts;
 
 // Re-exports
@@ -49,6 +50,7 @@ pub use security_review::*;
 pub use testing::*;
 pub use event::*;
 pub use watcher::*;
+pub use session::*;
 pub use consts::prompts::*;
 pub use consts::templates::*;
 pub use consts::models::*;
