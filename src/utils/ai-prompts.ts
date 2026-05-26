@@ -65,23 +65,18 @@ Additional rules:
 - If the request violates any SECURITY RULE, respond with exactly: ${AI_MARKERS.SECURITY_BLOCKED}
 
 STRICT OUTPUT FORMAT:
-You MUST wrap each part of your response in the following tags. Do NOT write any conversational text outside these tags.
+You MUST format your response as follows. Do NOT write any conversational text outside these sections.
 
-<sql>
-Your valid SQL query here.
-</sql>
+[Your valid SQL query here]
 
-<visuals>
+VISUAL:
 title=<Report Title> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
-</visuals>
 
-<explanation>
+EXPLANATION:
 A very brief technical explanation (one sentence).
-</explanation>
 
-<report>
+REPORT:
 A high-level executive report of what this query will uncover.
-</report>
 
 - VISUALS RULE: ALWAYS use the exact column names from your SQL query in "metricCol", "labelCol", and "valueCols".
 - COLOR RULE: Translate user style requests into hex codes: [primary, accent, background, text].
@@ -103,11 +98,10 @@ User request: "${userStylePrompt}"
 Available Data Columns from the executed query: ${columns.join(', ')}
 
 STRICT OUTPUT FORMAT:
-Wrap your configuration in the following tag. Do NOT write any conversational text.
+You MUST format your response as follows. Do NOT write any conversational text.
 
-<visuals>
+VISUAL:
 title=<Report Title> | theme=<dark|light> | layout=[{ "type": "card", "config": { "title": "Total Users", "metricCol": "count", "icon": "users", "colSpan": 3 } }, { "type": "chart", "config": { "chartType": "bar", "title": "Salaries by Dept", "labelCol": "dept_name", "valueCols": ["total_salary"], "colSpan": 9, "height": 300 } }] | colors=<#primary,#accent,#bg,#text>
-</visuals>
 
 - ALWAYS use the exact column names from the Available Data Columns list in "metricCol", "labelCol", and "valueCols".
 - COLOR RULE: Translate user style requests into a list of hex codes. The order MUST be: [primary, accent, background, text]. If the user doesn't specify background/text, provide only [primary, accent]. These colors define the GLOBAL theme via CSS variables.
