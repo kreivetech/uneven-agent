@@ -15,7 +15,7 @@ use uneven_core::infrastructure::llm::{
 };
 use uneven_core::infrastructure::knowledge::scanner::ProjectScanner;
 use uneven_core::UnevenConfig;
-use crate::ui::{truecolor, truecolor_bold};
+use crate::ui::{self, truecolor, truecolor_bold};
 use super::explain;
 use super::docs;
 use super::askf;
@@ -553,27 +553,9 @@ fn get_hint(action: &ShellAction) -> Option<&'static str> {
 }
 
 fn print_welcome(version: &str, brain: &str) {
-    let w = 52;
-    let line1 = format!("◈  U N E V E N   A I   v{}", version);
-    let line2 = "Agent: Snatchy (Senior Engineer)".to_string();
-    let line3 = format!("Brain: {}", brain);
-
-    let a = |s: &str| truecolor(s, 168, 200, 255);
     let d = |s: &str| truecolor(s, 107, 122, 150);
-    let c = |s: &str| truecolor(s, 232, 237, 245);
-
     println!();
-    println!("{}", a(&format!("  ╭{}╮", "─".repeat(w))));
-    println!("{} {} {}", a("  │"), " ".repeat(w), a("│"));
-    println!("{} {} {}", a("  │  "), c(&format!("{:width$}", line1, width = w - 4)), a("  │"));
-    println!("{} {} {}", a("  │  "), d(&format!("{:width$}", line2, width = w - 4)), a("  │"));
-    println!("{} {} {}", a("  │  "), d(&format!("{:width$}", line3, width = w - 4)), a("  │"));
-    println!("{} {} {}", a("  │"), " ".repeat(w), a("│"));
-    println!("{}", a(&format!("  ╰{}╯", "─".repeat(w))));
-    println!();
-    println!();
-    println!();
-    println!();
+    ui::box_welcome(version, brain);
     println!();
     println!("{}", d("  How can I help you today? (type \"help\" or \"exit\")"));
     println!();
@@ -1063,7 +1045,7 @@ pub async fn run() -> Result<()> {
     }
 
     println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
-    Ok(())
+    std::process::exit(0);
 }
 
 #[cfg(test)]

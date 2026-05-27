@@ -54,3 +54,4 @@ implementation_plan.md
 cloudflare-worker.js
 cloudflare-worker.ts
 .antigravitycli
+models/

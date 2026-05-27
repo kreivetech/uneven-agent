@@ -383,6 +383,12 @@ enum LicenseCommands {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 2 && (args[1] == "-h" || args[1] == "--help") {
+        commands::help::run().await?;
+        std::process::exit(0);
+    }
+
     let cli = Cli::parse();
 
     if let Some(autofix_val) = cli.autofix {
