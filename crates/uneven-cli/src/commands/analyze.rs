@@ -60,7 +60,7 @@ pub async fn run(
     }
 
     if clear_cache {
-        let cache_dir = root.join(".uneven").join("cache").join("analyst");
+        let cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("analyst");
         let mut count = 0;
         if cache_dir.exists() {
             if let Ok(entries) = std::fs::read_dir(&cache_dir) {
@@ -703,7 +703,7 @@ async fn run_batch_dashboard(
     };
 
     let project_root = loader::find_project_root(None);
-    let cache_dir = project_root.join(".uneven").join("cache").join("analyst");
+    let cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&project_root).join("analyst");
     std::fs::create_dir_all(&cache_dir)?;
     let job_path = cache_dir.join(format!("job_{}.json", job_id));
     std::fs::write(&job_path, serde_json::to_string_pretty(&job)?)?;

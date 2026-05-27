@@ -15,9 +15,8 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
     license::require_pro()?;
 
     let root = loader::find_project_root(None);
-    let uneven_dir = root.join(".uneven");
-    let pid_file = uneven_dir.join("autofix.pid");
-    let tokens_file = uneven_dir.join("autofix_tokens.txt");
+    let pid_file = uneven_core::infrastructure::utils::paths::project_pid_file(&root, "autofix");
+    let tokens_file = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("autofix_tokens.txt");
 
     if off {
         if pid_file.exists() {
@@ -83,7 +82,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
                         style("⚠").yellow().bold(),
                         pid
                     );
-                    println!("{}", style("  To stop it, run: uneven-ai autofix --off").dim());
+                    println!("{}", style("  To stop it, run: uneven autofix --off").dim());
                     return Ok(());
                 } else {
                     // Stale pid file
@@ -134,7 +133,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
             .and_then(|p| p.dirs.clone())
             .unwrap_or_else(|| vec!["project root".to_string()]);
         println!("{}", style(format!("  Observing: {}", obs_dirs.join(", "))).dim());
-        println!("{}", style("  Press Ctrl+C to stop or run \"uneven-ai autofix --off\"\n").dim());
+        println!("{}", style("  Press Ctrl+C to stop or run \"uneven autofix --off\"\n").dim());
 
         let exe = std::env::current_exe()?;
         let args: Vec<String> = std::env::args().collect();
@@ -161,7 +160,9 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
         let child_pid = child.id();
 
         // Write PID file for the child
-        fs::create_dir_all(&uneven_dir)?;
+        if let Some(parent) = pid_file.parent() {
+            fs::create_dir_all(parent)?;
+        }
         fs::write(&pid_file, child_pid.to_string())?;
 
         // Exit parent immediately
@@ -169,8 +170,14 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
     }
 
     // Child process or foreground interactive mode
-    fs::create_dir_all(&uneven_dir)?;
+    if let Some(parent) = pid_file.parent() {
+        fs::create_dir_all(parent)?;
+    }
     fs::write(&pid_file, std::process::id().to_string())?;
+
+    if let Some(parent) = tokens_file.parent() {
+        fs::create_dir_all(parent)?;
+    }
 
     let (tx, mut rx) = mpsc::unbounded_channel();
     

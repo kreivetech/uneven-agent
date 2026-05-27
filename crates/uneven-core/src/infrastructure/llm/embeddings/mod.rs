@@ -7,9 +7,7 @@ pub mod candle;
 
 pub use fallback::{EMBEDDING_DIM, hash_embed};
 
-const MODEL_PATH:      &str = "./.uneven/models/embeddings/model.safetensors";
-const TOKENIZER_PATH:  &str = "./.uneven/models/embeddings/tokenizer.json";
-const CONFIG_PATH:     &str = "./.uneven/models/embeddings/config.json";
+
 
 #[cfg(feature = "llm")]
 static BERT: Lazy<std::sync::RwLock<Option<candle::BertState>>> =
@@ -51,13 +49,21 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
 
     #[cfg(feature = "llm")]
     {
-        let all_exist = std::path::Path::new(MODEL_PATH).exists()
-            && std::path::Path::new(TOKENIZER_PATH).exists()
-            && std::path::Path::new(CONFIG_PATH).exists();
+        let models_dir = crate::infrastructure::utils::paths::global_models_dir();
+        let model_path = models_dir.join("embeddings").join("model.safetensors");
+        let tokenizer_path = models_dir.join("embeddings").join("tokenizer.json");
+        let config_path = models_dir.join("embeddings").join("config.json");
+
+        let all_exist = model_path.exists()
+            && tokenizer_path.exists()
+            && config_path.exists();
 
         if all_exist {
             tracing::info!("Embeddings: loading Candle BERT");
-            match candle::try_load(MODEL_PATH, TOKENIZER_PATH, CONFIG_PATH) {
+            let m_str = model_path.to_string_lossy();
+            let t_str = tokenizer_path.to_string_lossy();
+            let c_str = config_path.to_string_lossy();
+            match candle::try_load(&m_str, &t_str, &c_str) {
                 Ok(state) => {
                     *write_bert() = Some(state);
                     tracing::info!("Embeddings: BERT model loaded");

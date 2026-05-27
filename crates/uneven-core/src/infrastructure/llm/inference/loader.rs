@@ -39,11 +39,12 @@ pub struct LlamaState<M: ModelBackend = AnyModel> {
 
 pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<LlamaState<AnyModel>> {
     let device_name = device_label(&device);
-    let model_path = format!("./.uneven/models/{model_name}.gguf");
-    tracing::info!("Inference: loading GGUF from {model_path} on {device_name}");
+    let models_dir = crate::infrastructure::utils::paths::global_models_dir();
+    let model_path = models_dir.join(format!("{model_name}.gguf"));
+    tracing::info!("Inference: loading GGUF from {} on {device_name}", model_path.display());
 
     let mut file = std::fs::File::open(&model_path)
-        .map_err(|e| anyhow::anyhow!("Cannot open {model_path}: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("Cannot open {}: {e}", model_path.display()))?;
 
     let content = gguf_file::Content::read(&mut file)
         .map_err(|e| anyhow::anyhow!("GGUF read failed: {e}"))?;
@@ -88,11 +89,12 @@ pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<Ll
         }
     };
 
-    let tokenizer_path = format!("./.uneven/models/{model_name}-tokenizer.json");
+    let tokenizer_path = models_dir.join(format!("{model_name}-tokenizer.json"));
     let tokenizer = Tokenizer::from_file(&tokenizer_path)
         .map_err(|e| anyhow::anyhow!(
-            "Tokenizer not found at {tokenizer_path}: {e}\n\
-             Run `uneven init` to download it."
+            "Tokenizer not found at {}: {e}\n\
+             Run `uneven init` to download it.",
+             tokenizer_path.display()
         ))?;
 
     let eos_token = eos_from_gguf

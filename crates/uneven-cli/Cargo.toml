@@ -25,3 +25,7 @@ base64 = "0.22"
 sha2 = "0.10"
 libc = "0.2"
 
+[[bin]]
+name = "uneven"
+path = "src/main.rs"
+

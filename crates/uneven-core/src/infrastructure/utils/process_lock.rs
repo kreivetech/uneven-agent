@@ -22,7 +22,7 @@ pub struct ProcessLock {
 
 impl ProcessLock {
     pub fn new<P: AsRef<Path>>(project_root: P) -> Self {
-        let lock_path = project_root.as_ref().join(".uneven").join("uneven.lock");
+        let lock_path = super::paths::project_lock_file(project_root);
         Self {
             lock_path,
             held: false,

@@ -52,8 +52,8 @@ pub async fn run() -> Result<()> {
     // 2. Prepares workspace
     let spinner = indicatif::ProgressBar::new_spinner();
     spinner.set_message(ui::dim("Preparing workspace..."));
-    fs::create_dir_all(".uneven/cache")?;
-    fs::create_dir_all(".uneven/models/embeddings")?;
+    let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
+    fs::create_dir_all(global_models_dir.join("embeddings"))?;
     fs::create_dir_all(".uneven/logs")?;
     fs::create_dir_all("uneven-reports")?;
     spinner.finish_and_clear();
@@ -258,14 +258,16 @@ pub async fn run() -> Result<()> {
     ui::info("Used for semantic search across your codebase — always required.");
     ui::blank();
 
+    let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
     for file_entry in EMBEDDING_FILES {
-        let dest = Path::new(file_entry.dest);
-        let label = Path::new(file_entry.dest).file_name().unwrap_or_default().to_string_lossy();
+        let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+        let dest = global_models_dir.join(suffix);
+        let label = dest.file_name().unwrap_or_default().to_string_lossy();
         if dest.exists() {
             ui::info(&format!("{} already present — skipping", label));
             continue;
         }
-        download_file(file_entry.url, dest, &label).await?;
+        download_file(file_entry.url, &dest, &label).await?;
     }
 
     // 8. Downloads local LLM model files if local provider selected
@@ -279,13 +281,14 @@ pub async fn run() -> Result<()> {
         ui::blank();
 
         for file_entry in catalog_entry.files {
-            let dest = Path::new(file_entry.dest);
-            let label = Path::new(file_entry.dest).file_name().unwrap_or_default().to_string_lossy();
+            let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+            let dest = global_models_dir.join(suffix);
+            let label = dest.file_name().unwrap_or_default().to_string_lossy();
             if dest.exists() {
                 ui::info(&format!("{} already present — skipping", label));
                 continue;
             }
-            if let Err(err) = download_file(file_entry.url, dest, &label).await {
+            if let Err(err) = download_file(file_entry.url, &dest, &label).await {
                 ui::blank();
                 ui::warn(&format!("Could not download {} automatically: {}", label, err));
                 ui::hint("If the model requires a HuggingFace token, set HF_TOKEN env var.");
