@@ -3,8 +3,11 @@ use sha2::{Sha256, Digest};
 
 pub fn home_dir() -> PathBuf {
     std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/home/kreive"))
+        .unwrap_or_else(|_| {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        })
 }
 
 pub fn global_uneven_dir() -> PathBuf {
