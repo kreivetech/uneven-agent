@@ -8,6 +8,7 @@ use crate::infrastructure::knowledge::database_loader::DatabaseAnalyst;
 static ANALYST: OnceLock<Arc<RwLock<DatabaseAnalyst>>> = OnceLock::new();
 
 use super::error_utils::{to_napi_error, to_napi_invalid_arg};
+#[allow(deprecated)]
 async fn get_analyst() -> Result<Arc<RwLock<DatabaseAnalyst>>> {
     if let Some(analyst) = ANALYST.get() {
         return Ok(analyst.clone());
@@ -16,12 +17,24 @@ async fn get_analyst() -> Result<Arc<RwLock<DatabaseAnalyst>>> {
     let engine = super::ENGINE.get().ok_or_else(|| to_napi_error("Engine not initialized", "[UE-03000004]"))?;
     let config = engine.get_config().await;
     
+    let allowed_tables = config.knowledge.as_ref()
+        .and_then(|k| k.db.as_ref())
+        .and_then(|db| {
+            db.allowed_tables.clone()
+                .or_else(|| db.tables.clone())
+        })
+        .unwrap_or_default();
+
+    if allowed_tables.is_empty() {
+        return Err(to_napi_error("Database access blocked: No whitelisted tables found in uneven.config.ts", "[UE-03000012]"));
+    }
+
     let security = Arc::new(crate::infrastructure::security::SecurityContext::new(
         config.security.blocked_columns.clone(),
         config.security.blocked_tables.clone(),
     ));
     
-    let analyst = Arc::new(RwLock::new(DatabaseAnalyst::new(security)));
+    let analyst = Arc::new(RwLock::new(DatabaseAnalyst::new(security, allowed_tables)));
     let _ = ANALYST.set(analyst.clone());
     Ok(analyst)
 }

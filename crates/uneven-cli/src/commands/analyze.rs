@@ -38,6 +38,7 @@ struct AnalystJob {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(deprecated)]
 pub async fn run(
     db: Option<String>,
     prompt: Option<String>,
@@ -95,6 +96,21 @@ pub async fn run(
     let report_dir = std::env::current_dir()?.join("uneven-reports").join("analysis").join(&session_id);
     std::fs::create_dir_all(&report_dir)?;
 
+    let allowed_tables = config.knowledge.as_ref()
+        .and_then(|k| k.db.as_ref())
+        .and_then(|db| {
+            db.allowed_tables.clone()
+                .or_else(|| db.tables.clone())
+        })
+        .unwrap_or_default();
+
+    if allowed_tables.is_empty() {
+        println!("{}", crate::ui::rust("\n  [UE-03000012] ✗ Database access restricted."));
+        println!("{}", crate::ui::dim("  To analyze your database, you must explicitly list allowed tables in uneven.config.ts."));
+        println!("{}", crate::ui::dim("  Example: knowledge: { db: { allowedTables: [\"users\", \"orders\"] } }\n"));
+        anyhow::bail!("[UE-03000012] Database access blocked: No whitelisted tables found in uneven.config.ts");
+    }
+
     let blocked_columns = config.security.blocked_columns.clone();
     let blocked_tables = config.security.blocked_tables.clone();
     let security = std::sync::Arc::new(uneven_core::infrastructure::security::SecurityContext::new(
@@ -102,7 +118,7 @@ pub async fn run(
         blocked_tables,
     ));
 
-    let mut analyst = DatabaseAnalyst::new(security.clone());
+    let mut analyst = DatabaseAnalyst::new(security.clone(), allowed_tables);
 
     let system_instructions = laws::get_context("analyze");
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);

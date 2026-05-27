@@ -16,13 +16,15 @@ pub enum DbConnection {
 pub struct DatabaseAnalyst {
     pub connection: Option<DbConnection>,
     security: Arc<SecurityContext>,
+    pub allowed_tables: Vec<String>,
 }
 
 impl DatabaseAnalyst {
-    pub fn new(security: Arc<SecurityContext>) -> Self {
+    pub fn new(security: Arc<SecurityContext>, allowed_tables: Vec<String>) -> Self {
         Self { 
             connection: None,
             security,
+            allowed_tables,
         }
     }
 
@@ -59,44 +61,52 @@ impl DatabaseAnalyst {
         let conn = self.connection.as_ref()
             .ok_or_else(|| UnevenError::KnowledgeError("Not connected to database".to_string()))?;
 
-        match conn {
+        let raw_tables: Vec<String> = match conn {
             DbConnection::Sqlite(pool) => {
                 let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM sqlite_master WHERE type='table'")
                     .fetch_all(pool).await
                     .map_err(|e| UnevenError::KnowledgeError(format!("SQLite list tables failed: {}", e)))?;
-                Ok(rows.into_iter().map(|(n,)| n).collect())
+                rows.into_iter().map(|(n,)| n).collect()
             }
             DbConnection::Postgres(pool) => {
                 let rows: Vec<(String,)> = sqlx::query_as("SELECT table_name FROM information_schema.tables WHERE table_schema='public'")
                     .fetch_all(pool).await
                     .map_err(|e| UnevenError::KnowledgeError(format!("Postgres list tables failed: {}", e)))?;
-                Ok(rows.into_iter().map(|(n,)| n).collect())
+                rows.into_iter().map(|(n,)| n).collect()
             }
             DbConnection::Mysql(pool) => {
                 let rows: Vec<(String,)> = sqlx::query_as("SHOW TABLES")
                     .fetch_all(pool).await
                     .map_err(|e| UnevenError::KnowledgeError(format!("MySQL list tables failed: {}", e)))?;
-                Ok(rows.into_iter().map(|(n,)| n).collect())
+                rows.into_iter().map(|(n,)| n).collect()
             }
             DbConnection::Mongo(client) => {
                 let db = client.default_database()
                     .ok_or_else(|| UnevenError::KnowledgeError("No default database in MongoDB URL".to_string()))?;
                 let collections = db.list_collection_names().await
                     .map_err(|e| UnevenError::KnowledgeError(format!("MongoDB list collections failed: {}", e)))?;
-                Ok(collections)
+                collections
             }
             DbConnection::Redis(conn) => {
                 let mut conn = conn.clone();
                 let keys: Vec<String> = conn.keys("*").await
                     .map_err(|e| UnevenError::KnowledgeError(format!("Redis list keys failed: {}", e)))?;
-                Ok(keys)
+                keys
             }
-        }
+        };
+
+        let filtered: Vec<String> = raw_tables
+            .into_iter()
+            .filter(|t| self.allowed_tables.contains(t))
+            .collect();
+        Ok(filtered)
     }
 
     pub async fn introspect(&self, only_tables: Option<Vec<String>>) -> Result<Vec<crate::domain::database::TableSchema>, UnevenError> {
         let tables = if let Some(t) = only_tables {
-            t
+            t.into_iter()
+                .filter(|x| self.allowed_tables.contains(x))
+                .collect()
         } else {
             self.list_tables().await?
         };
@@ -369,7 +379,7 @@ mod tests {
     #[tokio::test]
     async fn test_sqlite_connection_and_list() {
         let security = Arc::new(SecurityContext::new(vec![], vec![]));
-        let mut analyst = DatabaseAnalyst::new(security);
+        let mut analyst = DatabaseAnalyst::new(security, vec!["test_table".to_string()]);
         // Use an in-memory SQLite database for testing
         analyst.connect("sqlite::memory:").await.unwrap();
         

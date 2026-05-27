@@ -666,7 +666,20 @@ pub async fn run() -> Result<()> {
             .and_then(|k| k.dirs.clone())
             .unwrap_or_else(|| vec![".".to_string()]);
         let scanner = ProjectScanner::new(&root);
-        let files = scanner.scan(dirs.clone()).unwrap_or_default();
+        let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
+
+        if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+            for f in extra_files {
+                let normalized_f = f.replace('\\', "/");
+                let abs_path = root.join(&normalized_f);
+                if abs_path.exists() && abs_path.is_file() {
+                    files.push(normalized_f);
+                }
+            }
+            files.sort();
+            files.dedup();
+        }
+
         let files_map = files.join("\n");
 
         let (intent, message) = classify(trimmed, &history, &files_map, &config).await;
