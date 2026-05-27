@@ -47,6 +47,72 @@ pub fn build_explain_prompt(file_path: &str, content: &str, focus: &str) -> Stri
     )
 }
 
+#[cfg(windows)]
+mod win32 {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    pub struct MEMORYSTATUSEX {
+        pub dwLength: u32,
+        pub dwMemoryLoad: u32,
+        pub ullTotalPhys: u64,
+        pub ullAvailPhys: u64,
+        pub ullTotalPageFile: u64,
+        pub ullAvailPageFile: u64,
+        pub ullTotalVirtual: u64,
+        pub ullAvailVirtual: u64,
+        pub ullAvailExtendedVirtual: u64,
+    }
+
+    #[repr(C)]
+    pub struct FILETIME {
+        pub dwLowDateTime: u32,
+        pub dwHighDateTime: u32,
+    }
+
+    extern "system" {
+        pub fn GlobalMemoryStatusEx(lpBuffer: *mut MEMORYSTATUSEX) -> i32;
+        pub fn GetSystemTimes(
+            lpIdleTime: *mut FILETIME,
+            lpKernelTime: *mut FILETIME,
+            lpUserTime: *mut FILETIME,
+        ) -> i32;
+    }
+
+    pub fn filetime_to_u64(ft: &FILETIME) -> u64 {
+        ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    pub const HOST_CPU_LOAD_INFO: i32 = 3;
+    pub const HOST_CPU_LOAD_INFO_COUNT: usize = 4;
+
+    #[repr(C)]
+    #[derive(Debug, Copy, Clone)]
+    pub struct host_cpu_load_info {
+        pub cpu_ticks: [u32; 4],
+    }
+
+    extern "C" {
+        pub fn mach_host_self() -> u32;
+        pub fn host_statistics(
+            host_priv: u32,
+            flavor: i32,
+            info_out: *mut i32,
+            info_out_cnt: *mut u32,
+        ) -> i32;
+        pub fn sysctlbyname(
+            name: *const i8,
+            oldp: *mut std::ffi::c_void,
+            oldlenp: *mut usize,
+            newp: *mut std::ffi::c_void,
+            newlen: usize,
+        ) -> i32;
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub fn get_free_memory_mb() -> u64 {
     if let Ok(content) = fs::read_to_string("/proc/meminfo") {
         for line in content.lines() {
@@ -63,6 +129,7 @@ pub fn get_free_memory_mb() -> u64 {
     1024
 }
 
+#[cfg(target_os = "linux")]
 pub fn get_cpu_stats() -> Option<(u64, u64)> {
     let content = fs::read_to_string("/proc/stat").ok()?;
     let line = content.lines().next()?;
@@ -77,6 +144,107 @@ pub fn get_cpu_stats() -> Option<(u64, u64)> {
     } else {
         None
     }
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_free_memory_mb() -> u64 {
+    unsafe {
+        let mut status = win32::MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<win32::MEMORYSTATUSEX>() as u32,
+            dwMemoryLoad: 0,
+            ullTotalPhys: 0,
+            ullAvailPhys: 0,
+            ullTotalPageFile: 0,
+            ullAvailPageFile: 0,
+            ullTotalVirtual: 0,
+            ullAvailVirtual: 0,
+            ullAvailExtendedVirtual: 0,
+        };
+        if win32::GlobalMemoryStatusEx(&mut status) != 0 {
+            return status.ullAvailPhys / (1024 * 1024);
+        }
+    }
+    1024
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_cpu_stats() -> Option<(u64, u64)> {
+    unsafe {
+        let mut idle_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let mut kernel_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let mut user_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        
+        if win32::GetSystemTimes(&mut idle_ft, &mut kernel_ft, &mut user_ft) != 0 {
+            let idle = win32::filetime_to_u64(&idle_ft);
+            let kernel = win32::filetime_to_u64(&kernel_ft);
+            let user = win32::filetime_to_u64(&user_ft);
+            let total = kernel + user;
+            return Some((idle, total));
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+pub fn get_free_memory_mb() -> u64 {
+    unsafe {
+        let mut page_size: u64 = 0;
+        let mut size = std::mem::size_of::<u64>();
+        if macos::sysctlbyname(
+            b"hw.pagesize\0".as_ptr() as *const i8,
+            &mut page_size as *mut u64 as *mut std::ffi::c_void,
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        ) != 0 {
+            page_size = 4096;
+        }
+
+        let mut vm_stats = [0i32; 15];
+        let mut count = 15u32;
+        let host_port = macos::mach_host_self();
+        if macos::host_statistics(host_port, 2, vm_stats.as_mut_ptr(), &mut count) == 0 {
+            let free_pages = vm_stats[0] as u64;
+            let inactive_pages = vm_stats[2] as u64;
+            let available_mem = (free_pages + inactive_pages) * page_size;
+            return available_mem / (1024 * 1024);
+        }
+    }
+    1024
+}
+
+#[cfg(target_os = "macos")]
+pub fn get_cpu_stats() -> Option<(u64, u64)> {
+    unsafe {
+        let host_port = macos::mach_host_self();
+        let mut cpu_info = macos::host_cpu_load_info { cpu_ticks: [0; 4] };
+        let mut count = macos::HOST_CPU_LOAD_INFO_COUNT as u32;
+        
+        if macos::host_statistics(
+            host_port,
+            macos::HOST_CPU_LOAD_INFO,
+            &mut cpu_info as *mut macos::host_cpu_load_info as *mut i32,
+            &mut count,
+        ) == 0 {
+            let user = cpu_info.cpu_ticks[0] as u64;
+            let system = cpu_info.cpu_ticks[1] as u64;
+            let idle = cpu_info.cpu_ticks[2] as u64;
+            let nice = cpu_info.cpu_ticks[3] as u64;
+            let total = user + system + idle + nice;
+            return Some((idle, total));
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+pub fn get_free_memory_mb() -> u64 {
+    1024
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+pub fn get_cpu_stats() -> Option<(u64, u64)> {
+    None
 }
 
 pub async fn run(
