@@ -82,6 +82,8 @@ pub enum ShellAction {
     Unknown,
 }
 
+static SUBPROCESS_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Debug, Clone)]
 pub struct ClassifiedIntent {
     pub action: ShellAction,
@@ -604,11 +606,13 @@ async fn run_inference_streaming(
 }
 
 async fn spawn_subcommand(args: &[&str]) -> Result<i32> {
+    SUBPROCESS_RUNNING.store(true, std::sync::atomic::Ordering::Relaxed);
     let current_exe = std::env::current_exe()?;
     let mut child = tokio::process::Command::new(current_exe)
         .args(args)
         .spawn()?;
     let status = child.wait().await?;
+    SUBPROCESS_RUNNING.store(false, std::sync::atomic::Ordering::Relaxed);
     Ok(status.code().unwrap_or(0))
 }
 
@@ -672,6 +676,16 @@ pub async fn run() -> Result<()> {
     let version = "1.10.6";
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
     print_welcome(version, &active_brain);
+
+    tokio::spawn(async {
+        loop {
+            let _ = tokio::signal::ctrl_c().await;
+            if !SUBPROCESS_RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
+                println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
+                std::process::exit(0);
+            }
+        }
+    });
 
     let project_name = root.file_name()
         .and_then(|n| n.to_str())
