@@ -103,6 +103,79 @@ struct BrainResponse {
     message: String,
 }
 
+fn tokenize_shell_input(input: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_double_quotes = false;
+    let mut in_single_quotes = false;
+    let mut escaped = false;
+
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if escaped {
+            current.push(c);
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' && !in_single_quotes {
+            in_double_quotes = !in_double_quotes;
+        } else if c == '\'' && !in_double_quotes {
+            in_single_quotes = !in_single_quotes;
+        } else if c.is_whitespace() && !in_double_quotes && !in_single_quotes {
+            if !current.is_empty() {
+                tokens.push(current.clone());
+                current.clear();
+            }
+        } else {
+            current.push(c);
+        }
+        i += 1;
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn parse_analyze_input(input_after_analyze: &str) -> Vec<String> {
+    let raw_tokens = tokenize_shell_input(input_after_analyze);
+    let mut args = vec!["analyze".to_string()];
+    let mut prompt_words = Vec::new();
+    
+    let mut i = 0;
+    while i < raw_tokens.len() {
+        let token = &raw_tokens[i];
+        if token == "--db" || token == "--report" || token == "--theme" || token == "--provider" || token == "--model" || token == "--prompt" {
+            // Flag with argument
+            args.push(token.clone());
+            if i + 1 < raw_tokens.len() {
+                args.push(raw_tokens[i + 1].clone());
+                i += 2;
+            } else {
+                i += 1;
+            }
+        } else if token == "--package-exe" || token == "--clear-cache" {
+            // Flag without argument
+            args.push(token.clone());
+            i += 1;
+        } else {
+            // Word belonging to the prompt
+            prompt_words.push(token.clone());
+            i += 1;
+        }
+    }
+    
+    if !prompt_words.is_empty() {
+        let prompt_str = prompt_words.join(" ");
+        args.push("--prompt".to_string());
+        args.push(prompt_str);
+    }
+    
+    args
+}
+
 fn extract_file_path(input: &str) -> Option<String> {
     let re = regex::Regex::new(
         r"^(\.{1,2}/)?([\w.-]+/)*[\w.-]+\.[\w]{1,6}$"
@@ -600,6 +673,12 @@ pub async fn run() -> Result<()> {
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
     print_welcome(version, &active_brain);
 
+    let project_name = root.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("project");
+
+    let project_name_watcher = project_name.to_string();
+
     let pending_index = Arc::new(AtomicBool::new(false));
     let pending_index_clone = pending_index.clone();
     
@@ -609,10 +688,12 @@ pub async fn run() -> Result<()> {
         if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |_path| {
             pending_index_clone.store(true, Ordering::Relaxed);
             print!(
-                "\n\n{} {} \n{}",
+                "\n\n{} {} \n  {} {} {} ",
                 style("  [Config]").yellow(),
                 truecolor("uneven.config.ts modificado. Pressione Enter para recarregar o índice.", 107, 122, 150),
-                truecolor("  › ", 168, 200, 255)
+                truecolor("uneven", 232, 237, 245),
+                truecolor(&format!("({})", project_name_watcher), 107, 122, 150),
+                truecolor("◈", 168, 200, 255)
             );
             let _ = std::io::stdout().flush();
         }) {
@@ -638,7 +719,12 @@ pub async fn run() -> Result<()> {
             }
         }
 
-        print!("{}", truecolor("  › ", 168, 200, 255));
+        print!(
+            "  {} {} {} ",
+            truecolor("uneven", 232, 237, 245),
+            truecolor(&format!("({})", project_name), 107, 122, 150),
+            truecolor("◈", 168, 200, 255)
+        );
         std::io::stdout().flush()?;
 
         let input = tokio::select! {
@@ -661,28 +747,213 @@ pub async fn run() -> Result<()> {
             continue;
         }
 
-        // Get project files map for brain classifier
-        let dirs = config.knowledge.as_ref()
-            .and_then(|k| k.dirs.clone())
-            .unwrap_or_else(|| vec![".".to_string()]);
-        let scanner = ProjectScanner::new(&root);
-        let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
-
-        if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
-            for f in extra_files {
-                let normalized_f = f.replace('\\', "/");
-                let abs_path = root.join(&normalized_f);
-                if abs_path.exists() && abs_path.is_file() {
-                    files.push(normalized_f);
-                }
-            }
-            files.sort();
-            files.dedup();
+        let tokens = tokenize_shell_input(trimmed);
+        if tokens.is_empty() {
+            continue;
         }
 
-        let files_map = files.join("\n");
+        let cmd = tokens[0].to_lowercase();
 
-        let (intent, message) = classify(trimmed, &history, &files_map, &config).await;
+        let is_subprocess_cmd = matches!(
+            cmd.as_str(),
+            "init"
+                | "info"
+                | "start"
+                | "watch"
+                | "index"
+                | "chat"
+                | "autofix"
+                | "analyze"
+                | "review"
+                | "pentest"
+                | "scan"
+                | "test"
+                | "undo"
+                | "restore"
+                | "diff"
+                | "ci"
+                | "remote-shell"
+                | "log"
+                | "reset"
+                | "license"
+                | "update"
+        );
+
+        if is_subprocess_cmd {
+            let args = if cmd == "analyze" {
+                let input_after_analyze = trimmed.strip_prefix("analyze").unwrap_or("").trim();
+                parse_analyze_input(input_after_analyze)
+            } else {
+                tokens.clone()
+            };
+
+            let args_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+
+            // Elegant execution message
+            let action_desc = match cmd.as_str() {
+                "init" => "Initializing Uneven…",
+                "info" => "Loading system diagnostics…",
+                "start" => "Starting Uneven agent…",
+                "watch" => "Starting watcher… Press Ctrl+C to stop and return to the shell.",
+                "index" => "Indexing your project…",
+                "chat" => "Starting chat mode…",
+                "autofix" => "Starting proactive autofix service…",
+                "analyze" => "Running database analysis and BI generation…",
+                "review" => "Running code review…",
+                "pentest" => "Running security pentest…",
+                "scan" => "Scanning for vulnerabilities and malicious patterns…",
+                "test" => "Running project tests…",
+                "undo" => "Reverting last fix…",
+                "restore" => "Restoring file snapshot…",
+                "diff" => "Reviewing pending fix suggestions…",
+                "ci" => "Running CI pipeline…",
+                "remote-shell" => "Starting remote shell server…",
+                "log" => "Loading activity log…",
+                "reset" => "Clearing memory and starting fresh…",
+                "license" => "Managing Uneven license…",
+                "update" => "Checking for updates…",
+                _ => "Running command…",
+            };
+
+            println!("\n{}", truecolor(&format!("  ↳ {}", action_desc), 107, 122, 150));
+            println!();
+
+            let code = spawn_subcommand(&args_refs).await.unwrap_or(1);
+
+            // Success hint if code == 0
+            if code == 0 {
+                let hint = match cmd.as_str() {
+                    "index" => Some("Project indexed. Try \"scan\" or ask anything about your code."),
+                    "scan" => Some("Scan complete. Use \"watch\" to monitor errors in real time."),
+                    "watch" => Some("Watcher stopped. Back to interactive mode."),
+                    "review" => Some("Review done. Use \"watch\" to catch live errors or \"undo\" to revert the last fix."),
+                    "undo" => Some("Fix reverted. The code is back to its previous state."),
+                    _ => None,
+                };
+                if let Some(h) = hint {
+                    println!("\n{} {}", truecolor("  ◈ ", 0, 255, 140), truecolor(h, 107, 122, 150));
+                    println!();
+                }
+            }
+
+            continue;
+        }
+
+        let is_inline_cmd = matches!(
+            cmd.as_str(),
+            "exit" | "quit" | "help" | "ask" | "askf" | "explain" | "docs"
+        );
+
+        let (intent, message) = if is_inline_cmd {
+            let mut intent = ClassifiedIntent {
+                action: ShellAction::Unknown,
+                file: None,
+                task: None,
+                question: None,
+                commit: None,
+                from: None,
+                staged: false,
+                confidence: "high".to_string(),
+            };
+
+            match cmd.as_str() {
+                "exit" | "quit" => {
+                    intent.action = ShellAction::Exit;
+                }
+                "help" => {
+                    intent.action = ShellAction::Help;
+                }
+                "ask" => {
+                    intent.action = ShellAction::Ask;
+                    let raw_args = trimmed.strip_prefix("ask").unwrap_or("").trim();
+                    let question = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
+                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
+                    {
+                        if raw_args.len() >= 2 {
+                            &raw_args[1..raw_args.len() - 1]
+                        } else {
+                            raw_args
+                        }
+                    } else {
+                        raw_args
+                    };
+                    intent.question = Some(question.to_string());
+                }
+                "askf" => {
+                    intent.action = ShellAction::Askf;
+                    let raw_args = trimmed.strip_prefix("askf").unwrap_or("").trim();
+                    let task = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
+                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
+                    {
+                        if raw_args.len() >= 2 {
+                            &raw_args[1..raw_args.len() - 1]
+                        } else {
+                            raw_args
+                        }
+                    } else {
+                        raw_args
+                    };
+                    intent.task = Some(task.to_string());
+                }
+                "explain" => {
+                    intent.action = ShellAction::Explain;
+                    let raw_args = trimmed.strip_prefix("explain").unwrap_or("").trim();
+                    let file = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
+                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
+                    {
+                        if raw_args.len() >= 2 {
+                            &raw_args[1..raw_args.len() - 1]
+                        } else {
+                            raw_args
+                        }
+                    } else {
+                        raw_args
+                    };
+                    intent.file = if file.is_empty() { None } else { Some(file.to_string()) };
+                }
+                "docs" => {
+                    intent.action = ShellAction::Docs;
+                    let raw_args = trimmed.strip_prefix("docs").unwrap_or("").trim();
+                    let file = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
+                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
+                    {
+                        if raw_args.len() >= 2 {
+                            &raw_args[1..raw_args.len() - 1]
+                        } else {
+                            raw_args
+                        }
+                    } else {
+                        raw_args
+                    };
+                    intent.file = if file.is_empty() { None } else { Some(file.to_string()) };
+                }
+                _ => {}
+            }
+
+            (intent, String::new())
+        } else {
+            // Get project files map for brain classifier
+            let dirs = config.knowledge.as_ref()
+                .and_then(|k| k.dirs.clone())
+                .unwrap_or_else(|| vec![".".to_string()]);
+            let scanner = ProjectScanner::new(&root);
+            let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
+
+            if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+                for f in extra_files {
+                    let normalized_f = f.replace('\\', "/");
+                    let abs_path = root.join(&normalized_f);
+                    if abs_path.exists() && abs_path.is_file() {
+                        files.push(normalized_f);
+                    }
+                }
+                files.sort();
+                files.dedup();
+            }
+
+            let files_map = files.join("\n");
+            classify(trimmed, &history, &files_map, &config).await
+        };
 
         history.push(BrainTurn { role: "user".to_string(), content: trimmed.to_string() });
         if history.len() > 6 {
@@ -1123,5 +1394,50 @@ mod tests {
         let askf_intent = classify_intent("crie uma rota de autenticação com jwt");
         assert_eq!(askf_intent.action, ShellAction::Askf);
         assert_eq!(askf_intent.task, Some("crie uma rota de autenticação com jwt".to_string()));
+    }
+
+    #[test]
+    fn test_tokenize_shell_input() {
+        let tokens = tokenize_shell_input("scan -d \"./src dir\" --report");
+        assert_eq!(tokens, vec!["scan", "-d", "./src dir", "--report"]);
+
+        let tokens_single = tokenize_shell_input("explain 'src/utils/math.rs'");
+        assert_eq!(tokens_single, vec!["explain", "src/utils/math.rs"]);
+
+        let escaped = tokenize_shell_input("hello\\ world");
+        assert_eq!(escaped, vec!["hello world"]);
+    }
+
+    #[test]
+    fn test_parse_analyze_input() {
+        // Pure prompt without flags
+        let parsed = parse_analyze_input("como está o faturamento?");
+        assert_eq!(
+            parsed,
+            vec![
+                "analyze".to_string(),
+                "--prompt".to_string(),
+                "como está o faturamento?".to_string()
+            ]
+        );
+
+        // Mixed flags and prompt
+        let parsed_mixed = parse_analyze_input("qual tabela tem mais registros --theme light --report html");
+        assert_eq!(
+            parsed_mixed,
+            vec![
+                "analyze".to_string(),
+                "--theme".to_string(),
+                "light".to_string(),
+                "--report".to_string(),
+                "html".to_string(),
+                "--prompt".to_string(),
+                "qual tabela tem mais registros".to_string()
+            ]
+        );
+
+        // Flags only
+        let parsed_only_flags = parse_analyze_input("--clear-cache");
+        assert_eq!(parsed_only_flags, vec!["analyze".to_string(), "--clear-cache".to_string()]);
     }
 }

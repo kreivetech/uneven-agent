@@ -29,9 +29,9 @@ impl ProcessLock {
         }
     }
 
-    /// Tenta adquirir a trava para o comando especificado.
-    /// Retorna Ok(None) em caso de sucesso.
-    /// Retorna Ok(Some(LockData)) se a trava já pertencer a outro processo ativo.
+    /// Tries to acquire the lock for the specified command.
+    /// Returns Ok(None) on success.
+    /// Returns Ok(Some(LockData)) if the lock already belongs to another active process.
     pub fn acquire(&mut self, command: &str) -> Result<Option<LockData>, UnevenError> {
         let parent = self.lock_path.parent().ok_or_else(|| {
             UnevenError::IoError(std::io::Error::new(
@@ -42,7 +42,7 @@ impl ProcessLock {
 
         fs::create_dir_all(parent)?;
 
-        // Verifica trava existente
+        // Check existing lock
         if self.lock_path.exists() {
             if let Some(existing) = self.read_lock() {
                 if is_process_alive(existing.pid) {
@@ -61,7 +61,7 @@ impl ProcessLock {
 
         let content = serde_json::to_string_pretty(&data)?;
 
-        // Abertura atômica usando create_new(true) (semelhante a O_CREAT | O_EXCL)
+        // Atomic opening using create_new(true) (similar to O_CREAT | O_EXCL)
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -78,7 +78,7 @@ impl ProcessLock {
                         return Ok(Some(existing));
                     }
                 }
-                // Dono antigo inativo, tenta remover e criar novamente
+                // Old owner inactive, try to remove and create again
                 self.remove_lock();
                 match fs::OpenOptions::new()
                     .write(true)
@@ -97,7 +97,7 @@ impl ProcessLock {
         }
     }
 
-    /// Libera a trava removendo o arquivo.
+    /// Releases the lock by removing the file.
     pub fn release(&mut self) {
         if self.held {
             self.held = false;
@@ -121,11 +121,11 @@ impl Drop for ProcessLock {
     }
 }
 
-/// Verifica se um processo está ativo no sistema de forma robusta e multiplataforma.
+/// Checks if a process is active in the system in a robust and cross-platform way.
 pub fn is_process_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
-        // No Unix/Linux/macOS, o comando `kill -0 <pid>` verifica a existência do processo
+        // On Unix/Linux/macOS, the command `kill -0 <pid>` checks for the process existence
         if let Ok(status) = std::process::Command::new("kill")
             .arg("-0")
             .arg(pid.to_string())
@@ -137,13 +137,13 @@ pub fn is_process_alive(pid: u32) -> bool {
                 return true;
             }
         }
-        // Fallback: verificar se o diretório no /proc existe (funciona na grande maioria das distros Linux)
+        // Fallback: check if the directory in /proc exists (works on the vast majority of Linux distros)
         Path::new(&format!("/proc/{}", pid)).exists()
     }
 
     #[cfg(windows)]
     {
-        // No Windows, usa `tasklist` com filtro por PID
+        // On Windows, use `tasklist` with PID filtering
         if let Ok(status) = std::process::Command::new("tasklist")
             .arg("/FI")
             .arg(format!("PID eq {}", pid))
@@ -153,7 +153,7 @@ pub fn is_process_alive(pid: u32) -> bool {
         {
             status.success()
         } else {
-            // Se tasklist falhar, assume ativo para ser cauteloso
+            // If tasklist fails, assume active to be cautious
             true
         }
     }
