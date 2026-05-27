@@ -74,9 +74,35 @@ fn next_token<M: ModelBackend>(
     p: &GenerateParams,
     step: usize,
 ) -> anyhow::Result<u32> {
-    let context_start = if step == 0 { 0 } else { tokens.len() - 1 };
-    let input = Tensor::new(&tokens[context_start..], &state.device)?.unsqueeze(0)?;
-    let logits = state.model.forward(&input, context_start)?;
+    let logits = if step == 0 {
+        let chunk_size = 64;
+        let n = tokens.len();
+        if n <= chunk_size {
+            let input = Tensor::new(tokens, &state.device)?.unsqueeze(0)?;
+            state.model.forward(&input, 0)?
+        } else {
+            let mut last_logits = None;
+            let mut start = 0;
+            while start < n {
+                let end = (start + chunk_size).min(n);
+                let chunk = &tokens[start..end];
+                let input = Tensor::new(chunk, &state.device)?.unsqueeze(0)?;
+                let lg = state.model.forward(&input, start)?;
+                if end == n {
+                    last_logits = Some(lg);
+                } else {
+                    std::thread::yield_now();
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                start += chunk_size;
+            }
+            last_logits.ok_or_else(|| anyhow::anyhow!("Chunked prefill failed to produce logits"))?
+        }
+    } else {
+        let context_start = tokens.len() - 1;
+        let input = Tensor::new(&tokens[context_start..], &state.device)?.unsqueeze(0)?;
+        state.model.forward(&input, context_start)?
+    };
 
     let last = {
         let l = logits.squeeze(0)?;

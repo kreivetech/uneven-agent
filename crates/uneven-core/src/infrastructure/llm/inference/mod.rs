@@ -1,13 +1,31 @@
 use crate::UnevenError;
 use once_cell::sync::{Lazy, OnceCell};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering, AtomicU64};
 use tokio::sync::RwLock;
+use std::time::{Instant, Duration};
+use tokio::time::sleep;
+
+static LAST_ACTIVITY: Lazy<std::sync::Mutex<Option<Instant>>> =
+    Lazy::new(|| std::sync::Mutex::new(None));
+
+static UNLOAD_TASK_SPAWNED: Lazy<AtomicBool> =
+    Lazy::new(|| AtomicBool::new(false));
+
+static UNLOAD_TIMEOUT_SECS: Lazy<AtomicU64> =
+    Lazy::new(|| AtomicU64::new(300));
 
 static RAYON_POOL_INIT: OnceCell<()> = OnceCell::new();
 
 fn init_thread_pool(threads: u32) {
     RAYON_POOL_INIT.get_or_init(|| {
-        let n = threads.max(1) as usize;
+        let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
+        let mut n = threads.max(1) as usize;
+        if let Ok(info) = detector.detect_system() {
+            if info.is_weak_system {
+                n = n.min(2);
+                tracing::info!("Inference: low-resource system detected. Throttling Rayon threads to {}", n);
+            }
+        }
         match rayon::ThreadPoolBuilder::new().num_threads(n).build_global() {
             Ok(_) => tracing::info!("Inference: Rayon thread pool limited to {} threads", n),
             Err(e) => tracing::warn!("Inference: could not configure Rayon thread pool: {e}"),
@@ -76,6 +94,53 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
         *current = Some(model_name.to_string());
         MODEL_LOADED.store(true, Ordering::Release);
         tracing::info!("Inference: model '{model_name}' ready on {device_name}");
+
+        let root = crate::infrastructure::config::loader::find_project_root(None);
+        let timeout = crate::infrastructure::config::loader::load_config(&root)
+            .ok()
+            .and_then(|c| c.brain.local.and_then(|l| l.unload_timeout))
+            .unwrap_or(300);
+        
+        UNLOAD_TIMEOUT_SECS.store(timeout, Ordering::Release);
+        
+        {
+            if let Ok(mut act) = LAST_ACTIVITY.lock() {
+                *act = Some(Instant::now());
+            }
+        }
+
+        if !UNLOAD_TASK_SPAWNED.swap(true, Ordering::SeqCst) {
+            tokio::spawn(async {
+                loop {
+                    sleep(Duration::from_secs(1)).await;
+                    
+                    if !MODEL_LOADED.load(Ordering::Acquire) {
+                        UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
+                        break;
+                    }
+
+                    let last_act = {
+                        match LAST_ACTIVITY.lock() {
+                            Ok(act) => *act,
+                            Err(_) => None,
+                        }
+                    };
+
+                    if let Some(last) = last_act {
+                        let timeout_secs = UNLOAD_TIMEOUT_SECS.load(Ordering::Acquire);
+                        if last.elapsed() >= Duration::from_secs(timeout_secs) {
+                            tracing::info!(
+                                "Inference: model auto-unload triggered due to {} seconds of inactivity",
+                                timeout_secs
+                            );
+                            unload_model().await;
+                            UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
     }
     #[cfg(not(feature = "llm"))]
     return Err(UnevenError::LlmError("LLM feature disabled".into()));
@@ -125,6 +190,9 @@ pub async fn run_inference(
         };
 
         let result = tokio::task::block_in_place(|| engine::generate(state, prompt, &params));
+        if let Ok(mut act) = LAST_ACTIVITY.lock() {
+            *act = Some(Instant::now());
+        }
 
         match result {
             Ok(r) => Ok(r),
@@ -164,6 +232,9 @@ pub async fn run_inference_streaming(
         let result = tokio::task::block_in_place(|| {
             engine::generate_streaming(state, prompt, &params, &on_token, &INTERRUPT)
         });
+        if let Ok(mut act) = LAST_ACTIVITY.lock() {
+            *act = Some(Instant::now());
+        }
 
         match result {
             Ok(r) => Ok(r),
@@ -245,5 +316,58 @@ mod tests {
         
         // Guard should be dropped now
         let _guard = LLAMA.lock().await;
+    }
+
+    #[tokio::test]
+    async fn test_auto_unload_trigger() {
+        // Setup initial states
+        MODEL_LOADED.store(true, Ordering::Release);
+        {
+            let mut current = LOADED_MODEL.write().await;
+            *current = Some("test-model".to_string());
+        }
+        UNLOAD_TIMEOUT_SECS.store(1, Ordering::Release);
+        {
+            if let Ok(mut act) = LAST_ACTIVITY.lock() {
+                *act = Some(Instant::now());
+            }
+        }
+        
+        // Spawn the task manually for this test if it's not spawned
+        if !UNLOAD_TASK_SPAWNED.swap(true, Ordering::SeqCst) {
+            tokio::spawn(async {
+                loop {
+                    sleep(Duration::from_secs(1)).await;
+                    
+                    if !MODEL_LOADED.load(Ordering::Acquire) {
+                        UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
+                        break;
+                    }
+
+                    let last_act = {
+                        match LAST_ACTIVITY.lock() {
+                            Ok(act) => *act,
+                            Err(_) => None,
+                        }
+                    };
+
+                    if let Some(last) = last_act {
+                        let timeout_secs = UNLOAD_TIMEOUT_SECS.load(Ordering::Acquire);
+                        if last.elapsed() >= Duration::from_secs(timeout_secs) {
+                            unload_model().await;
+                            UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+
+        // Wait for it to trigger
+        tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
+
+        // Verify model is unloaded
+        assert!(!is_model_loaded());
+        assert!(loaded_model_name().is_none());
     }
 }

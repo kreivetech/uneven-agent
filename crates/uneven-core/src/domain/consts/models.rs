@@ -34,6 +34,42 @@ pub static EMBEDDING_FILES: &[ModelFile] = &[
 
 pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
     LocalModelEntry {
+        id: "smollm2-135m-q4",
+        label: "SmolLM2 135M Q4 (Ultra-Light)",
+        ram: "~200 MB",
+        storage: "~90 MB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/smollm2-135m-q4.gguf",
+                size: "~90 MB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/smollm2-135m-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "qwen-2.5-0.5b-q4",
+        label: "Qwen 2.5 0.5B Q4 (Ultra-Light)",
+        ram: "~500 MB",
+        storage: "~390 MB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/qwen-2.5-0.5b-q4.gguf",
+                size: "~390 MB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/qwen-2.5-0.5b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
         id: "llama-3.2-1b-q4",
         label: "Llama 3.2 1B Q4",
         ram: "~1.5 GB",

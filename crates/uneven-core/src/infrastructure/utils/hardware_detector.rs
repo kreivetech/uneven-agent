@@ -63,6 +63,10 @@ impl HardwareDetector {
                 recommended_model_id = "qwen-2.5-3b-q4".to_string();
             } else if ram_total_mb > 7500 {
                 recommended_model_id = "deepseek-r1-1.5b-q8".to_string();
+            } else if ram_total_mb > 4500 {
+                recommended_model_id = "qwen-2.5-0.5b-q4".to_string();
+            } else {
+                recommended_model_id = "smollm2-135m-q4".to_string();
             }
         }
 
