@@ -50,13 +50,14 @@ pub async fn run(
     model: Option<String>,
 ) -> Result<()> {
     let root = loader::find_project_root(None);
-    let mut config = loader::load_config(&root)?;
+    let config = loader::load_config(&root)?;
+    let mut brain = config.get_brain_for_command("analyze");
 
     if let Some(ref p) = provider {
-        config.brain.provider = p.clone();
+        brain.provider = p.clone();
     }
     if let Some(ref m) = model {
-        config.brain.model = m.clone();
+        brain.model = m.clone();
     }
 
     if clear_cache {
@@ -121,20 +122,20 @@ pub async fn run(
     let mut analyst = DatabaseAnalyst::new(security.clone(), allowed_tables);
 
     let system_instructions = laws::get_context("analyze");
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     
     // Initialize LLM
-    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+    init_llm(&brain.provider, &brain.model, threads).await?;
 
     let params = InferParams {
-        model: config.brain.model.clone(),
+        model: brain.model.clone(),
         threads,
-        max_tokens: config.brain.max_tokens,
-        temperature: config.brain.temperature as f64,
+        max_tokens: brain.max_tokens,
+        temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 2048,
         grammar: None,
-        provider: Some(config.brain.provider.clone()),
+        provider: Some(brain.provider.clone()),
         system: Some(system_instructions.clone()),
         history: None,
     };
@@ -443,14 +444,14 @@ pub async fn run(
                 println!("  Extraindo customização visual...");
                 let custom_style_prompt = build_style_extraction_prompt(&style_prompt, &columns);
                 let style_params = InferParams {
-                    model: config.brain.model.clone(),
+                    model: brain.model.clone(),
                     threads,
-                    max_tokens: config.brain.max_tokens,
-                    temperature: config.brain.temperature as f64,
+                    max_tokens: brain.max_tokens,
+                    temperature: brain.temperature as f64,
                     repeat_penalty: 1.1,
                     max_context: 2048,
                     grammar: None,
-                    provider: Some(config.brain.provider.clone()),
+                    provider: Some(brain.provider.clone()),
                     system: Some(system_instructions.clone()),
                     history: None,
                 };
@@ -866,15 +867,16 @@ async fn suggest_analyses(
     let schema_text = format_schema_for_suggestion(schema);
     let prompt = build_analysis_prompt(&schema_text);
 
+    let brain = config.get_brain_for_command("analyze");
     let params = InferParams {
-        model: config.brain.model.clone(),
+        model: brain.model.clone(),
         threads,
         max_tokens: 200,
-        temperature: config.brain.temperature as f64,
+        temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 2048,
         grammar: None,
-        provider: Some(config.brain.provider.clone()),
+        provider: Some(brain.provider.clone()),
         system: Some(system_instructions.to_string()),
         history: None,
     };

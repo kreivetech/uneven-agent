@@ -3,7 +3,7 @@ use futures::StreamExt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
-use uneven_core::domain::consts::models::{EMBEDDING_FILES, LOCAL_MODEL_CATALOG};
+use uneven_core::domain::consts::models::{EMBEDDING_FILES, LOCAL_MODEL_CATALOG, SUPPORTED_LOCAL_MODELS};
 use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
 use uneven_core::infrastructure::config::loader;
 use crate::ui;
@@ -19,7 +19,7 @@ pub async fn run() -> Result<()> {
     let recommended_threads = hardware.cpu_cores.clamp(2, 8);
     let recommended_gpu_layers = if hardware.gpu.detected { hardware.gpu.gpu_layers } else { 0 };
 
-    let recommended_model = LOCAL_MODEL_CATALOG.iter().find(|m| m.id == hardware.recommended_model_id);
+    let recommended_model = SUPPORTED_LOCAL_MODELS.iter().find(|m| m.id == hardware.recommended_model_id);
 
     if hardware.is_weak_system {
         ui::warn("Low hardware detected!");
@@ -154,6 +154,10 @@ pub async fn run() -> Result<()> {
         } else {
             LOCAL_MODEL_CATALOG.iter()
                 .find(|m| m.id == hardware.recommended_model_id)
+                .or_else(|| {
+                    SUPPORTED_LOCAL_MODELS.iter()
+                        .find(|m| m.id == hardware.recommended_model_id)
+                })
                 .unwrap_or(&LOCAL_MODEL_CATALOG[0])
         };
 
@@ -214,7 +218,58 @@ pub async fn run() -> Result<()> {
         fs::write(config_ts_path, template)?;
         ui::ok("uneven.config.ts created");
     } else {
-        ui::info("uneven.config.ts already exists — skipping creation");
+        ui::info("uneven.config.ts already exists — checking for brain updates...");
+        if let Ok(mut content) = fs::read_to_string(config_ts_path) {
+            let re_provider = regex::Regex::new(r#"(?m)(^\s*provider\s*:\s*['"`])([^'"`]*)(['"`]\s*,?)"#).unwrap();
+            let re_model = regex::Regex::new(r#"(?m)(^\s*model\s*:\s*['"`])([^'"`]*)(['"`]\s*,?)"#).unwrap();
+            
+            let mut updated = false;
+            let mut old_provider = String::new();
+            let mut old_model = String::new();
+
+            if let Some(caps) = re_provider.captures(&content) {
+                old_provider = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
+            }
+            if let Some(caps) = re_model.captures(&content) {
+                old_model = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
+            }
+
+            if old_provider != provider || old_model != model_id {
+                // Replace the first occurrence of provider and model (the main active brain)
+                content = re_provider.replace(&content, |caps: &regex::Captures| {
+                    format!("{}{}{}", &caps[1], provider, &caps[3])
+                }).to_string();
+
+                content = re_model.replace(&content, |caps: &regex::Captures| {
+                    format!("{}{}{}", &caps[1], model_id, &caps[3])
+                }).to_string();
+
+                // If switching to a local brain, also try to update threads and gpuLayers inside local: { ... }
+                if provider == "local" {
+                    let re_threads = regex::Regex::new(r#"(?m)(^\s*threads\s*:\s*)([0-9]+)(\s*,?)"#).unwrap();
+                    let re_gpu = regex::Regex::new(r#"(?m)(^\s*gpuLayers\s*:\s*)([0-9]+)(\s*,?)"#).unwrap();
+                    
+                    content = re_threads.replace(&content, |caps: &regex::Captures| {
+                        format!("{}{}{}", &caps[1], recommended_threads, &caps[3])
+                    }).to_string();
+
+                    content = re_gpu.replace(&content, |caps: &regex::Captures| {
+                        format!("{}{}{}", &caps[1], recommended_gpu_layers, &caps[3])
+                    }).to_string();
+                }
+
+                fs::write(config_ts_path, content)?;
+                ui::ok(&format!("Updated active brain in uneven.config.ts ({} → {})", 
+                    ui::dim(&format!("{}/{}", old_provider, old_model)), 
+                    ui::bright(&format!("{}/{}", provider, model_id))
+                ));
+                updated = true;
+            }
+
+            if !updated {
+                ui::info("uneven.config.ts already matches chosen brain — skipping updates");
+            }
+        }
     }
 
     // 5. Sincroniza config.json usando o loader nativo do Rust
@@ -272,7 +327,7 @@ pub async fn run() -> Result<()> {
 
     // 8. Downloads local LLM model files if local provider selected
     if provider == "local" {
-        let catalog_entry = LOCAL_MODEL_CATALOG.iter()
+        let catalog_entry = SUPPORTED_LOCAL_MODELS.iter()
             .find(|m| m.id == model_id)
             .unwrap_or(&LOCAL_MODEL_CATALOG[0]);
 

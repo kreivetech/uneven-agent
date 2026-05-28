@@ -2,14 +2,17 @@ use super::types::RetrievalResult;
 
 pub fn assemble_context(results: &RetrievalResult) -> String {
     let mut ctx = String::from("## RELEVANT CONTEXT\n\n");
-    if results.documents.is_empty() {
-        ctx.push_str("(No relevant documents found)\n");
-    } else {
-        for (doc, score) in results.documents.iter().zip(&results.scores) {
+    let mut added = 0;
+    for (doc, score) in results.documents.iter().zip(&results.scores) {
+        if *score >= 0.40 {
             ctx.push_str(&format!("**Relevance: {:.2}%**\n\n", score * 100.0));
             ctx.push_str(doc);
             ctx.push_str("\n\n---\n\n");
+            added += 1;
         }
+    }
+    if added == 0 {
+        ctx.push_str("(No relevant documents found)\n");
     }
     ctx
 }

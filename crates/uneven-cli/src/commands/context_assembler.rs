@@ -16,6 +16,7 @@ impl ContextAssembler {
     pub async fn assemble(
         question: &str,
         config: &UnevenConfig,
+        brain: &uneven_core::domain::config::BrainConfig,
         root: &Path,
     ) -> Result<String> {
         let dirs = config.knowledge.as_ref()
@@ -27,11 +28,11 @@ impl ContextAssembler {
         let files_map = files.join("\n");
 
         let mut relevant_paths = Vec::new();
-        let provider = &config.brain.provider;
+        let provider = &brain.provider;
 
         // Try routing only if provider is not "local" (cloud routing is fast)
         if provider != "local" && !files_map.is_empty() {
-            if let Ok(paths) = Self::detect_relevant_paths(&files_map, question, config).await {
+            if let Ok(paths) = Self::detect_relevant_paths(&files_map, question, brain).await {
                 relevant_paths = paths;
             }
         }
@@ -65,7 +66,7 @@ impl ContextAssembler {
     async fn detect_relevant_paths(
         files_map: &str,
         question: &str,
-        config: &UnevenConfig,
+        brain: &uneven_core::domain::config::BrainConfig,
     ) -> Result<Vec<String>> {
         let router_system = "You are a context router for a coding assistant. Your only job is to identify which files (MAX 5) are relevant to the user's question and return them as a JSON array. Output ONLY the JSON array — no explanation, no markdown, no extra text.";
         let router_user = format!(
@@ -74,14 +75,14 @@ impl ContextAssembler {
         );
 
         let params = InferParams {
-            model: config.brain.model.clone(),
+            model: brain.model.clone(),
             threads: 4,
             max_tokens: 128,
             temperature: 0.0,
             repeat_penalty: 1.1,
             max_context: 4096,
             grammar: None,
-            provider: Some(config.brain.provider.clone()),
+            provider: Some(brain.provider.clone()),
             system: Some(router_system.to_string()),
             history: None,
         };

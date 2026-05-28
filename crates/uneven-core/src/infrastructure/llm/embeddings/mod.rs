@@ -63,7 +63,12 @@ pub async fn init_embeddings() -> Result<(), UnevenError> {
             let m_str = model_path.to_string_lossy();
             let t_str = tokenizer_path.to_string_lossy();
             let c_str = config_path.to_string_lossy();
-            match candle::try_load(&m_str, &t_str, &c_str) {
+            let load_res = tokio::task::block_in_place(|| {
+                crate::infrastructure::llm::run_in_llm_pool(|| {
+                    candle::try_load(&m_str, &t_str, &c_str)
+                })
+            });
+            match load_res {
                 Ok(state) => {
                     *write_bert() = Some(state);
                     tracing::info!("Embeddings: BERT model loaded");
@@ -90,8 +95,10 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
     #[cfg(feature = "llm")]
     {
         let result = tokio::task::block_in_place(|| {
-            let guard = read_bert();
-            guard.as_ref().map(|state| candle::embed_text(text, state))
+            crate::infrastructure::llm::run_in_llm_pool(|| {
+                let guard = read_bert();
+                guard.as_ref().map(|state| candle::embed_text(text, state))
+            })
         });
         if let Some(embed_result) = result {
             return embed_result.map_err(|e| UnevenError::LlmError(format!("BERT failed: {e}")));
@@ -103,7 +110,9 @@ pub async fn generate_embedding(text: &str) -> Result<Vec<f32>, UnevenError> {
 pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError> {
     use rayon::prelude::*;
     tokio::task::block_in_place(|| {
-        texts.par_iter().map(|t| embed_sync(t)).collect()
+        crate::infrastructure::llm::run_in_llm_pool(|| {
+            texts.par_iter().map(|t| embed_sync(t)).collect()
+        })
     })
 }
 

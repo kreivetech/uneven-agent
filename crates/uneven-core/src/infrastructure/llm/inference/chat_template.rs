@@ -13,9 +13,9 @@ pub fn detect_template(model_id: &str) -> ChatTemplate {
     let id = model_id.to_lowercase();
     if id.starts_with("deepseek") {
         ChatTemplate::DeepseekR1
-    } else if id.starts_with("llama") || id.starts_with("smollm") {
+    } else if id.starts_with("llama") {
         ChatTemplate::Llama3
-    } else if id.starts_with("qwen") {
+    } else if id.starts_with("smollm") || id.starts_with("qwen") {
         ChatTemplate::Chatml
     } else if id.starts_with("gemma") {
         ChatTemplate::Gemma3
@@ -138,6 +138,7 @@ mod tests {
     fn test_detect_template() {
         assert_eq!(detect_template("llama-3-8b"), ChatTemplate::Llama3);
         assert_eq!(detect_template("qwen-2.5"), ChatTemplate::Chatml);
+        assert_eq!(detect_template("smollm2-1.7b-q8"), ChatTemplate::Chatml);
         assert_eq!(detect_template("deepseek-r1-7b"), ChatTemplate::DeepseekR1);
     }
 

@@ -75,8 +75,33 @@ fn next_token<M: ModelBackend>(
     step: usize,
 ) -> anyhow::Result<u32> {
     let logits = if step == 0 {
-        let chunk_size = 64;
+        let threads = std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(4);
+        let is_weak = crate::infrastructure::utils::hardware_detector::HardwareDetector::new()
+            .detect_system()
+            .map(|info| info.is_weak_system)
+            .unwrap_or(true);
+
+        let max_chunk = if is_weak { 32 } else { 128 };
+        let alignment = (threads * 4).max(8);
         let n = tokens.len();
+
+        let chunk_size = if n <= max_chunk {
+            let aligned = n.div_ceil(alignment) * alignment;
+            aligned.min(max_chunk)
+        } else {
+            let aligned = (max_chunk / alignment) * alignment;
+            if aligned == 0 { max_chunk } else { aligned }
+        };
+
+        let sleep_ms = if is_weak { 10 } else { 2 };
+        tracing::info!(
+            "Inference prefill: total_tokens={}, chunk_size={}, threads={}, sleep_ms={}",
+            n, chunk_size, threads, sleep_ms
+        );
+
         if n <= chunk_size {
             let input = Tensor::new(tokens, &state.device)?.unsqueeze(0)?;
             state.model.forward(&input, 0)?
@@ -92,7 +117,7 @@ fn next_token<M: ModelBackend>(
                     last_logits = Some(lg);
                 } else {
                     std::thread::yield_now();
-                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::thread::sleep(std::time::Duration::from_millis(sleep_ms));
                 }
                 start += chunk_size;
             }
@@ -137,6 +162,11 @@ pub fn generate<M: ModelBackend>(
         if INTERRUPT.load(Ordering::SeqCst) { break; }
         let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
+        if let Some(token_str) = state.tokenizer.id_to_token(next) {
+            if token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>" {
+                break;
+            }
+        }
         tokens.push(next);
         generated.push(next);
     }
@@ -164,6 +194,11 @@ pub fn generate_streaming<M: ModelBackend>(
         if INTERRUPT.load(Ordering::SeqCst) { break; }
         let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
+        if let Some(token_str) = state.tokenizer.id_to_token(next) {
+            if token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>" {
+                break;
+            }
+        }
         tokens.push(next);
         generated.push(next);
 

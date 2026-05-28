@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use indicatif::{ProgressBar, ProgressStyle};
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
@@ -192,35 +193,24 @@ fn extract_file_path(input: &str) -> Option<String> {
     None
 }
 
-const QUESTION_STARTERS: &[&str] = &[
-    "what ", "how ", "why ", "when ", "where ", "who ", "which ", "is ", "are ", "does ",
-    "do ", "can ", "could ", "should ", "would ", "will ",
-    "o que ", "como ", "por que ", "porque ", "quando ", "onde ", "quem ", "qual ", "quais ",
-    "é ", "são ", "será ", "existe ", "tem ", "há ",
-    "qué ", "cómo ", "por qué ", "cuándo ", "dónde ", "quién ", "cuál ",
-];
-
-fn looks_like_question(low: &str, raw: &str) -> bool {
-    if raw.trim().ends_with('?') {
-        return true;
-    }
-    QUESTION_STARTERS.iter().any(|&s| low.starts_with(s))
-}
-
-fn has_any(low: &str, words: &[&str]) -> bool {
-    words.iter().any(|&w| {
-        if let Ok(re) = regex::Regex::new(&format!(r"\b{}\b", regex::escape(w))) {
-            re.is_match(low)
-        } else {
-            false
-        }
-    })
-}
 
 pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     let input = raw.trim();
-    let low = input.to_lowercase();
-    let first = low.split_whitespace().next().unwrap_or("").to_string();
+    if input.is_empty() {
+        return ClassifiedIntent {
+            action: ShellAction::Unknown,
+            file: None,
+            task: None,
+            question: None,
+            commit: None,
+            from: None,
+            staged: false,
+            confidence: "low".to_string(),
+        };
+    }
+
+    let tokens = tokenize_shell_input(input);
+    let first = tokens.first().map(|s| s.to_lowercase()).unwrap_or_default();
 
     let mut intent = ClassifiedIntent {
         action: ShellAction::Unknown,
@@ -233,29 +223,26 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         confidence: "low".to_string(),
     };
 
-    if has_any(&low, &["exit", "quit", "bye"]) {
+    if first == "exit" || first == "quit" || first == "bye" {
         intent.action = ShellAction::Exit;
         intent.confidence = "high".to_string();
         return intent;
     }
-    if has_any(&low, &["help"]) {
+    if first == "help" {
         intent.action = ShellAction::Help;
         intent.confidence = "high".to_string();
         return intent;
     }
-    if let Ok(re) = regex::Regex::new(r"\blog\b") {
-        if re.is_match(&low) {
-            intent.action = ShellAction::Log;
-            intent.confidence = "high".to_string();
-            return intent;
-        }
+    if first == "log" {
+        intent.action = ShellAction::Log;
+        intent.confidence = "high".to_string();
+        return intent;
     }
-    if has_any(&low, &["undo"]) {
+    if first == "undo" {
         intent.action = ShellAction::Undo;
         intent.confidence = "high".to_string();
         return intent;
     }
-
     if first == "index" {
         intent.action = ShellAction::Index;
         intent.confidence = "high".to_string();
@@ -275,6 +262,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     if first == "review" {
         intent.action = ShellAction::Review;
         intent.confidence = "high".to_string();
+        let low = input.to_lowercase();
         if let Ok(re_hash) = regex::Regex::new(r"\b([0-9a-f]{7,40})\b") {
             if let Some(cap) = re_hash.captures(&low) {
                 intent.commit = Some(cap[1].to_string());
@@ -305,6 +293,14 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         return intent;
     }
 
+    if first == "askf" {
+        intent.action = ShellAction::Askf;
+        intent.confidence = "high".to_string();
+        let task_content = input.strip_prefix(&tokens[0]).unwrap_or(input).trim().to_string();
+        intent.task = Some(task_content);
+        return intent;
+    }
+
     let file = extract_file_path(input);
     if let Some(ref f) = file {
         if input == f {
@@ -315,15 +311,9 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         }
     }
 
-    if looks_like_question(&low, input) {
-        intent.action = ShellAction::Ask;
-        intent.confidence = "high".to_string();
-        intent.question = Some(input.to_string());
-    } else {
-        intent.action = ShellAction::Askf;
-        intent.confidence = "high".to_string();
-        intent.task = Some(input.to_string());
-    }
+    intent.action = ShellAction::Ask;
+    intent.confidence = "high".to_string();
+    intent.question = Some(input.to_string());
 
     intent
 }
@@ -409,7 +399,7 @@ async fn classify_with_brain(
     history: &[BrainTurn],
     files_map: &str,
     config: &UnevenConfig,
-) -> Option<(ClassifiedIntent, String)> {
+) -> Option<(ClassifiedIntent, String, usize)> {
     let system_instructions = SYSTEM.to_string();
     let mut prompt_lines = vec![system_instructions, "".to_string()];
     if !files_map.is_empty() {
@@ -444,7 +434,7 @@ async fn classify_with_brain(
     let res = uneven_core::infrastructure::llm::infer_with_params(&prompt, &params).await.ok()?;
     let parsed = extract_json(&res.content)?;
     let intent = json_to_intent(&parsed);
-    Some((intent, parsed.message))
+    Some((intent, parsed.message, res.tokens_used))
 }
 
 pub async fn classify(
@@ -452,7 +442,7 @@ pub async fn classify(
     history: &[BrainTurn],
     files_map: &str,
     config: &UnevenConfig,
-) -> (ClassifiedIntent, String) {
+) -> (ClassifiedIntent, String, usize) {
     let quick = classify_intent(input);
     let is_utility = matches!(
         quick.action,
@@ -466,28 +456,33 @@ pub async fn classify(
     );
 
     if quick.confidence == "high" && is_utility {
-        return (quick, String::new());
+        return (quick, String::new(), 0);
     }
 
     if config.brain.provider != "local" && !config.brain.provider.is_empty() {
-        if let Some((intent, message)) = classify_with_brain(input, history, files_map, config).await {
-            return (intent, message);
+        if let Some((intent, message, tokens)) = classify_with_brain(input, history, files_map, config).await {
+            return (intent, message, tokens);
         }
     }
 
-    (quick, String::new())
+    (quick, String::new(), 0)
 }
 
 async fn run_inference_streaming(
     prompt: &str,
     system_instructions: &str,
-    config: &UnevenConfig,
+    _config: &UnevenConfig,
+    brain: &uneven_core::domain::config::BrainConfig,
+    classifier_tokens: usize,
+    elapsed_classify: std::time::Duration,
+    total_session_tokens: Arc<std::sync::atomic::AtomicUsize>,
 ) -> Result<String> {
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+    let start_time = std::time::Instant::now();
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
 
-    let chat_template = detect_template(&config.brain.model);
-    let prompt_to_use = if config.brain.provider == "local" {
+    let chat_template = detect_template(&brain.model);
+    let prompt_to_use = if brain.provider == "local" {
         apply_template(&chat_template, system_instructions, &[], prompt)
     } else {
         prompt.to_string()
@@ -496,7 +491,7 @@ async fn run_inference_streaming(
     let stop_guardian = Arc::new(AtomicBool::new(false));
     let stop_guardian_clone = stop_guardian.clone();
 
-    if config.brain.provider == "local" {
+    if brain.provider == "local" {
         tokio::spawn(async move {
             let mut cpu_sample = explain::get_cpu_stats();
             let mut cpu_violations = 0;
@@ -540,14 +535,14 @@ async fn run_inference_streaming(
     }
 
     let params = InferParams {
-        model: config.brain.model.clone(),
+        model: brain.model.clone(),
         threads,
-        max_tokens: config.brain.max_tokens,
-        temperature: config.brain.temperature as f64,
+        max_tokens: brain.max_tokens,
+        temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
-        provider: Some(config.brain.provider.clone()),
+        provider: Some(brain.provider.clone()),
         system: Some(system_instructions.to_string()),
         history: None,
     };
@@ -583,6 +578,8 @@ async fn run_inference_streaming(
         ).await
     });
 
+    drop(tx);
+
     let mut full_response = String::new();
     while let Some(token) = rx.recv().await {
         let parts: Vec<&str> = token.split('\n').collect();
@@ -599,8 +596,11 @@ async fn run_inference_streaming(
     stop_guardian.store(true, Ordering::Relaxed);
 
     let result = inference_handle.await??;
+    total_session_tokens.fetch_add(result.tokens_used, std::sync::atomic::Ordering::Relaxed);
+    let elapsed = start_time.elapsed() + elapsed_classify;
+    let total_tokens = result.tokens_used + classifier_tokens;
     println!("\n{}", truecolor("  └─ Done", 107, 122, 150));
-    println!("{}", truecolor(&format!("     [Tokens used: {}]", result.tokens_used), 107, 122, 150));
+    println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
     
     Ok(full_response)
 }
@@ -614,6 +614,26 @@ async fn spawn_subcommand(args: &[&str]) -> Result<i32> {
     let status = child.wait().await?;
     SUBPROCESS_RUNNING.store(false, std::sync::atomic::Ordering::Relaxed);
     Ok(status.code().unwrap_or(0))
+}
+
+fn format_duration(d: std::time::Duration) -> String {
+    let secs_f = d.as_secs_f64();
+    if secs_f < 1.0 {
+        let ms = (secs_f * 1000.0).round() as u64;
+        format!("{}ms", ms)
+    } else if secs_f < 60.0 {
+        let secs = secs_f.round() as u64;
+        format!("{}s", secs)
+    } else {
+        let total_secs = secs_f.round() as u64;
+        let mins = total_secs / 60;
+        let secs = total_secs % 60;
+        if secs == 0 {
+            format!("{}m", mins)
+        } else {
+            format!("{}m {}s", mins, secs)
+        }
+    }
 }
 
 fn get_hint(action: &ShellAction) -> Option<&'static str> {
@@ -677,10 +697,17 @@ pub async fn run() -> Result<()> {
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
     print_welcome(version, &active_brain);
 
-    tokio::spawn(async {
+    let total_session_tokens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let total_session_tokens_ctrlc = total_session_tokens.clone();
+
+    tokio::spawn(async move {
         loop {
             let _ = tokio::signal::ctrl_c().await;
             if !SUBPROCESS_RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
+                let total = total_session_tokens_ctrlc.load(std::sync::atomic::Ordering::Relaxed);
+                if total > 0 {
+                    println!("\n{}", truecolor(&format!("  [Total tokens used in this session: {}]", total), 107, 122, 150));
+                }
                 println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
                 std::process::exit(0);
             }
@@ -707,7 +734,7 @@ pub async fn run() -> Result<()> {
                 truecolor("uneven.config.ts modificado. Pressione Enter para recarregar o índice.", 107, 122, 150),
                 truecolor("uneven", 232, 237, 245),
                 truecolor(&format!("({})", project_name_watcher), 107, 122, 150),
-                truecolor("◈", 168, 200, 255)
+                truecolor("›", 168, 200, 255)
             );
             let _ = std::io::stdout().flush();
         }) {
@@ -724,7 +751,7 @@ pub async fn run() -> Result<()> {
         if pending_index.swap(false, Ordering::Relaxed) {
             println!(
                 "\n{} {}",
-                truecolor("  ◈ ", 168, 200, 255),
+                truecolor("  › ", 168, 200, 255),
                 truecolor("Sincronizando novas configurações (index)...", 107, 122, 150)
             );
             let _ = spawn_subcommand(&["index"]).await;
@@ -737,23 +764,16 @@ pub async fn run() -> Result<()> {
             "  {} {} {} ",
             truecolor("uneven", 232, 237, 245),
             truecolor(&format!("({})", project_name), 107, 122, 150),
-            truecolor("◈", 168, 200, 255)
+            truecolor("›", 168, 200, 255)
         );
         std::io::stdout().flush()?;
 
-        let input = tokio::select! {
-            res = tokio::task::spawn_blocking(|| {
-                let mut buf = String::new();
-                std::io::stdin().read_line(&mut buf).map(|_| buf)
-            }) => {
-                match res {
-                    Ok(Ok(line)) => line,
-                    _ => break,
-                }
-            }
-            _ = tokio::signal::ctrl_c() => {
-                break;
-            }
+        let input = match tokio::task::spawn_blocking(|| {
+            let mut buf = String::new();
+            std::io::stdin().read_line(&mut buf).map(|_| buf)
+        }).await {
+            Ok(Ok(line)) => line,
+            _ => break,
         };
 
         let trimmed = input.trim();
@@ -845,7 +865,7 @@ pub async fn run() -> Result<()> {
                     _ => None,
                 };
                 if let Some(h) = hint {
-                    println!("\n{} {}", truecolor("  ◈ ", 0, 255, 140), truecolor(h, 107, 122, 150));
+                    println!("\n{} {}", truecolor("  › ", 0, 255, 140), truecolor(h, 107, 122, 150));
                     println!();
                 }
             }
@@ -857,6 +877,9 @@ pub async fn run() -> Result<()> {
             cmd.as_str(),
             "exit" | "quit" | "help" | "ask" | "askf" | "explain" | "docs"
         );
+
+        let mut classifier_tokens = 0;
+        let mut elapsed_classify = std::time::Duration::from_secs(0);
 
         let (intent, message) = if is_inline_cmd {
             let mut intent = ClassifiedIntent {
@@ -966,7 +989,12 @@ pub async fn run() -> Result<()> {
             }
 
             let files_map = files.join("\n");
-            classify(trimmed, &history, &files_map, &config).await
+            let start_classify = std::time::Instant::now();
+            let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config).await;
+            elapsed_classify = start_classify.elapsed();
+            classifier_tokens = tokens;
+            total_session_tokens.fetch_add(tokens, std::sync::atomic::Ordering::Relaxed);
+            (intent, msg)
         };
 
         history.push(BrainTurn { role: "user".to_string(), content: trimmed.to_string() });
@@ -975,6 +1003,10 @@ pub async fn run() -> Result<()> {
         }
 
         if intent.action == ShellAction::Exit {
+            let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
+            if total > 0 {
+                println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
+            }
             break;
         }
 
@@ -982,9 +1014,11 @@ pub async fn run() -> Result<()> {
             println!();
             println!(
                 "{} {}",
-                truecolor("  ◈ ", 168, 200, 255),
+                truecolor("  › ", 168, 200, 255),
                 truecolor(&message, 232, 237, 245)
             );
+            println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
+            println!();
             history.push(BrainTurn { role: "assistant".to_string(), content: message });
             if history.len() > 6 {
                 history.drain(0..history.len() - 6);
@@ -1066,8 +1100,8 @@ pub async fn run() -> Result<()> {
                             println!();
                             let prompt = explain::build_explain_prompt(&file, &content, "");
                             let system_instructions = laws::get_context("explain");
-                            
-                            match run_inference_streaming(&prompt, &system_instructions, &config).await {
+                            let explain_brain = config.get_brain_for_command("explain");
+                            match run_inference_streaming(&prompt, &system_instructions, &config, &explain_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
                                 Ok(answer) => {
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                     if history.len() > 6 {
@@ -1114,8 +1148,8 @@ pub async fn run() -> Result<()> {
                             println!();
                             let prompt = docs::build_docs_prompt(&file, &content, "", "md");
                             let system_instructions = laws::get_context("docs");
-                            
-                            match run_inference_streaming(&prompt, &system_instructions, &config).await {
+                            let docs_brain = config.get_brain_for_command("docs");
+                            match run_inference_streaming(&prompt, &system_instructions, &config, &docs_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
                                 Ok(answer) => {
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                     if history.len() > 6 {
@@ -1147,13 +1181,15 @@ pub async fn run() -> Result<()> {
                         println!("\n{}", truecolor("  ↳ Looking up context… Press Ctrl+C to cancel.", 107, 122, 150));
                         println!();
 
-                        let context = ContextAssembler::assemble(&question, &config, &root).await
+                        let ask_brain = config.get_brain_for_command("ask");
+                        let context = ContextAssembler::assemble(&question, &config, &ask_brain, &root).await
                             .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
 
                         let system_instructions = laws::get_context("ask");
                         let user_content = format!("{}\nQuestion: {}", context, question);
 
-                        match run_inference_streaming(&user_content, &system_instructions, &config).await {
+                        let chat_brain = config.get_brain_for_command("chat");
+                        match run_inference_streaming(&user_content, &system_instructions, &config, &chat_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
                             Ok(answer) => {
                                 history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                 if history.len() > 6 {
@@ -1178,33 +1214,53 @@ pub async fn run() -> Result<()> {
                 };
                 if !task.is_empty() {
                     let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
-                    println!("  ↳ Thinking...");
-                    let _ = std::io::stdout().flush();
+                    let spinner = ProgressBar::new_spinner();
+                    spinner.set_style(
+                        ProgressStyle::default_spinner()
+                            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+                            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+                    );
+                    spinner.set_message(style("Thinking...").dim().to_string());
+                    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
                     let prompt = askf::build_prompt(&task, &session_id);
-                    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-                    let llm_init_res = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+                    let askf_brain = config.get_brain_for_command("askf");
+                    let threads = askf_brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                    let llm_init_res = init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
 
                     if let Err(e) = llm_init_res {
+                        spinner.finish_and_clear();
                         println!("{}", style(format!("  Failed to initialize LLM: {}", e)).red());
                         1
                     } else {
                         let params = InferParams {
-                            model: config.brain.model.clone(),
+                            model: askf_brain.model.clone(),
                             threads,
-                            max_tokens: config.brain.max_tokens,
-                            temperature: config.brain.temperature as f64,
+                            max_tokens: askf_brain.max_tokens,
+                            temperature: askf_brain.temperature as f64,
                             repeat_penalty: 1.1,
                             max_context: 4096,
                             grammar: None,
-                            provider: Some(config.brain.provider.clone()),
+                            provider: Some(askf_brain.provider.clone()),
                             system: None,
                             history: None,
                         };
 
-                        let infer_res = uneven_core::infrastructure::llm::infer_with_params(&prompt, &params).await;
+                        let start_time = std::time::Instant::now();
+                        let spinner_clone = spinner.clone();
+                        let first_token = Arc::new(AtomicBool::new(true));
+                        let first_token_clone = first_token.clone();
+
+                        let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
+                            if first_token_clone.swap(false, Ordering::Relaxed) {
+                                spinner_clone.set_message(style("Generating files...").dim().to_string());
+                            }
+                        }).await;
+                        let elapsed = start_time.elapsed() + elapsed_classify;
+                        spinner.finish_and_clear();
                         match infer_res {
                             Ok(res) => {
+                                total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
                                 let answer = res.content;
                                 history.push(BrainTurn { role: "assistant".to_string(), content: answer.clone() });
                                 if history.len() > 6 {
@@ -1220,7 +1276,7 @@ pub async fn run() -> Result<()> {
                                     println!();
                                     println!(
                                         "{} {}",
-                                        truecolor("  ◈ ", 168, 200, 255),
+                                        truecolor("  › ", 168, 200, 255),
                                         truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
                                     );
                                     println!();
@@ -1293,20 +1349,22 @@ pub async fn run() -> Result<()> {
 
                                     let explanation = explanation.trim().to_string();
                                     if !explanation.is_empty() {
-                                        println!("{} {}", truecolor("  ◈ ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+                                        println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
                                         for line in explanation.lines() {
                                             println!("    {}", truecolor(line, 107, 122, 150));
                                         }
                                         println!();
                                     }
 
-                                    println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+                                    let total_tokens = res.tokens_used + classifier_tokens;
+                                    println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
                                     println!();
                                 } else {
                                     println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
                                     println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
                                     println!();
-                                    println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+                                    let total_tokens = res.tokens_used + classifier_tokens;
+                                    println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
                                     println!();
                                 }
                                 0
@@ -1336,12 +1394,16 @@ pub async fn run() -> Result<()> {
         if code == 0 {
             if let Some(hint) = get_hint(&intent.action) {
                 println!();
-                println!("{} {}", truecolor("  ◈ ", 0, 255, 140), truecolor(hint, 107, 122, 150));
+                println!("{} {}", truecolor("  › ", 0, 255, 140), truecolor(hint, 107, 122, 150));
                 println!();
             }
         }
     }
 
+    let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
+    if total > 0 {
+        println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
+    }
     println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
     std::process::exit(0);
 }
@@ -1350,14 +1412,6 @@ pub async fn run() -> Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_looks_like_question() {
-        assert!(looks_like_question("como funciona o banco?", "como funciona o banco?"));
-        assert!(looks_like_question("what is this", "what is this"));
-        assert!(looks_like_question("o que é isso", "o que é isso"));
-        assert!(looks_like_question("qual arquivo mudar", "qual arquivo mudar"));
-        assert!(!looks_like_question("crie um arquivo", "crie um arquivo"));
-    }
 
     #[test]
     fn test_classify_intent_utility() {
@@ -1399,13 +1453,19 @@ mod tests {
 
     #[test]
     fn test_classify_intent_fallback() {
-        // Question fallback -> Ask
+        // Natural language query without prefix -> Ask
         let ask_intent = classify_intent("como configurar o banco?");
         assert_eq!(ask_intent.action, ShellAction::Ask);
         assert_eq!(ask_intent.question, Some("como configurar o banco?".to_string()));
 
-        // General natural language task -> Askf
-        let askf_intent = classify_intent("crie uma rota de autenticação com jwt");
+        let ask_ola = classify_intent("ola");
+        assert_eq!(ask_ola.action, ShellAction::Ask);
+
+        let ask_natural = classify_intent("crie uma rota de autenticação com jwt");
+        assert_eq!(ask_natural.action, ShellAction::Ask);
+
+        // With askf prefix -> Askf
+        let askf_intent = classify_intent("askf crie uma rota de autenticação com jwt");
         assert_eq!(askf_intent.action, ShellAction::Askf);
         assert_eq!(askf_intent.task, Some("crie uma rota de autenticação com jwt".to_string()));
     }

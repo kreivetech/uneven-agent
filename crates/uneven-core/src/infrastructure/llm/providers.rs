@@ -257,7 +257,7 @@ pub async fn route_inference_streaming<F>(
     on_token: F,
 ) -> Result<String, UnevenError>
 where
-    F: Fn(String) + Send + 'static,
+    F: Fn(String) + Send + Sync + 'static,
 {
     match provider {
         Provider::Local => {

@@ -3,10 +3,14 @@ use crate::ui::truecolor;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+use indicatif::{ProgressBar, ProgressStyle};
+use console::style;
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::llm::{
-    InferParams, init as init_llm, infer_with_params,
+    InferParams, init as init_llm, infer_with_params_streaming,
 };
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug)]
 pub struct ParsedFile {
@@ -116,36 +120,62 @@ pub async fn run(
 
     // 1. Load config
     let root = loader::find_project_root(None);
-    let mut config = loader::load_config(&root)?;
+    let config = loader::load_config(&root)?;
+    let mut brain = config.get_brain_for_command("askf");
     if let Some(ref p) = provider_opt {
-        config.brain.provider = p.clone();
+        brain.provider = p.clone();
     }
     if let Some(ref m) = model_opt {
-        config.brain.model = m.clone();
+        brain.model = m.clone();
     }
 
     // 2. Initialize LLM
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
 
-    println!("  ↳ Thinking...");
-    std::io::stdout().flush()?;
+    let spinner = ProgressBar::new_spinner();
+    spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+    );
+    spinner.set_message(style("Thinking...").dim().to_string());
+    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let prompt = build_prompt(&task, &session_id);
     let params = InferParams {
-        model: config.brain.model.clone(),
+        model: brain.model.clone(),
         threads,
-        max_tokens: config.brain.max_tokens,
-        temperature: config.brain.temperature as f64,
+        max_tokens: brain.max_tokens,
+        temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
-        provider: Some(config.brain.provider.clone()),
+        provider: Some(brain.provider.clone()),
         system: None,
         history: None,
     };
 
-    let res = infer_with_params(&prompt, &params).await?;
+    let start_time = std::time::Instant::now();
+    let spinner_clone = spinner.clone();
+    let first_token = Arc::new(AtomicBool::new(true));
+    let first_token_clone = first_token.clone();
+
+    let res = match infer_with_params_streaming(&prompt, &params, move |_token| {
+        if first_token_clone.swap(false, Ordering::Relaxed) {
+            spinner_clone.set_message(style("Generating files...").dim().to_string());
+        }
+    }).await {
+        Ok(r) => {
+            spinner.finish_and_clear();
+            r
+        }
+        Err(e) => {
+            spinner.finish_and_clear();
+            return Err(e.into());
+        }
+    };
+    let elapsed = start_time.elapsed();
     let answer = res.content;
 
     let mut files = parse_files_with_id(&answer, &session_id);
@@ -157,7 +187,7 @@ pub async fn run(
         println!();
         println!(
             "{} {}",
-            truecolor("  ◈ ", 168, 200, 255),
+            truecolor("  › ", 168, 200, 255),
             truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
         );
         println!();
@@ -233,24 +263,43 @@ pub async fn run(
 
         let explanation = explanation.trim().to_string();
         if !explanation.is_empty() {
-            println!("{} {}", truecolor("  ◈ ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
             for line in explanation.lines() {
                 println!("    {}", truecolor(line, 107, 122, 150));
             }
             println!();
         }
 
-        println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
         println!();
     } else {
         println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
         println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
         println!();
-        println!("{}", truecolor(&format!("  [Tokens used: {}]", res.tokens_used), 107, 122, 150));
+        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
         println!();
     }
 
     Ok(())
+}
+fn format_duration(d: std::time::Duration) -> String {
+    let secs_f = d.as_secs_f64();
+    if secs_f < 1.0 {
+        let ms = (secs_f * 1000.0).round() as u64;
+        format!("{}ms", ms)
+    } else if secs_f < 60.0 {
+        let secs = secs_f.round() as u64;
+        format!("{}s", secs)
+    } else {
+        let total_secs = secs_f.round() as u64;
+        let mins = total_secs / 60;
+        let secs = total_secs % 60;
+        if secs == 0 {
+            format!("{}m", mins)
+        } else {
+            format!("{}m {}s", mins, secs)
+        }
+    }
 }
 
 #[cfg(test)]

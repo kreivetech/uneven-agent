@@ -40,20 +40,21 @@ pub async fn run(
     model_opt: Option<String>,
 ) -> Result<()> {
     let root = loader::find_project_root(None);
-    let mut config = loader::load_config(&root)?;
+    let config = loader::load_config(&root)?;
+    let mut brain = config.get_brain_for_command("chat");
     
     if let Some(ref p) = provider_opt {
-        config.brain.provider = p.clone();
+        brain.provider = p.clone();
     }
     if let Some(ref m) = model_opt {
-        config.brain.model = m.clone();
+        brain.model = m.clone();
     }
 
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
 
     let version = "1.10.6"; // standard CLI version
-    let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
+    let active_brain = format!("{} / {}", brain.provider, brain.model);
     print_welcome(version, &active_brain);
 
     println!("\n\n\n\n");
@@ -67,7 +68,7 @@ pub async fn run(
     let stop_guardian = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop_guardian_clone = stop_guardian.clone();
 
-    if config.brain.provider == "local" {
+    if brain.provider == "local" {
         tokio::spawn(async move {
             let mut cpu_sample = get_cpu_stats();
             let mut cpu_violations = 0;
@@ -146,7 +147,7 @@ pub async fn run(
 
         let system_instructions = laws::get_context("chat");
         
-        let chat_template = detect_template(&config.brain.model);
+        let chat_template = detect_template(&brain.model);
         let chat_history: Vec<uneven_core::infrastructure::llm::inference::chat_template::ChatTurn> = history.iter().map(|(r, c)| {
             uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
                 role: r.clone(),
@@ -156,14 +157,14 @@ pub async fn run(
         let formatted_prompt = apply_template(&chat_template, &system_instructions, &chat_history, question);
 
         let params = InferParams {
-            model: config.brain.model.clone(),
+            model: brain.model.clone(),
             threads,
-            max_tokens: config.brain.max_tokens,
-            temperature: config.brain.temperature as f64,
+            max_tokens: brain.max_tokens,
+            temperature: brain.temperature as f64,
             repeat_penalty: 1.1,
             max_context: 4096,
             grammar: None,
-            provider: Some(config.brain.provider.clone()),
+            provider: Some(brain.provider.clone()),
             system: Some(system_instructions.clone()),
             history: Some(history.clone()),
         };
@@ -171,7 +172,7 @@ pub async fn run(
         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
         let tx_clone = tx.clone();
         
-        let prompt_to_use = if config.brain.provider == "local" {
+        let prompt_to_use = if brain.provider == "local" {
             formatted_prompt
         } else {
             question.to_string()
@@ -200,6 +201,8 @@ pub async fn run(
                 }
             ).await
         });
+
+        drop(tx);
 
         let mut answer = String::new();
         while let Some(token) = rx.recv().await {

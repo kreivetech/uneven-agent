@@ -119,23 +119,24 @@ pub async fn run(
     );
 
     // 2. Load configuration
-    let mut config = loader::load_config(&root)?;
+    let config = loader::load_config(&root)?;
+    let mut brain = config.get_brain_for_command("docs");
     if let Some(ref p) = provider_opt {
-        config.brain.provider = p.clone();
+        brain.provider = p.clone();
     }
     if let Some(ref m) = model_opt {
-        config.brain.model = m.clone();
+        brain.model = m.clone();
     }
 
     // 3. Initialize LLM
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    init_llm(&config.brain.provider, &config.brain.model, threads).await?;
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
 
     // 4. Setup Resource Guardian (only if local provider is active)
     let stop_guardian = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop_guardian_clone = stop_guardian.clone();
 
-    if config.brain.provider == "local" {
+    if brain.provider == "local" {
         tokio::spawn(async move {
             let mut cpu_sample = get_cpu_stats();
             let mut cpu_violations = 0;
@@ -183,18 +184,18 @@ pub async fn run(
     let raw_prompt = build_docs_prompt(&rel_path.to_string_lossy(), &content, &symbol_str, &format);
     let system_instructions = laws::get_context("docs");
 
-    let chat_template = detect_template(&config.brain.model);
+    let chat_template = detect_template(&brain.model);
     let formatted_prompt = apply_template(&chat_template, &system_instructions, &[], &raw_prompt);
 
     let params = InferParams {
-        model: config.brain.model.clone(),
+        model: brain.model.clone(),
         threads,
-        max_tokens: config.brain.max_tokens,
-        temperature: config.brain.temperature as f64,
+        max_tokens: brain.max_tokens,
+        temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
-        provider: Some(config.brain.provider.clone()),
+        provider: Some(brain.provider.clone()),
         system: Some(system_instructions.clone()),
         history: None,
     };
@@ -207,7 +208,7 @@ pub async fn run(
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
     
-    let prompt_to_use = if config.brain.provider == "local" {
+    let prompt_to_use = if brain.provider == "local" {
         formatted_prompt
     } else {
         raw_prompt
@@ -236,6 +237,8 @@ pub async fn run(
             }
         ).await
     });
+
+    drop(tx);
 
     let mut docs_text = String::new();
     while let Some(token) = rx.recv().await {

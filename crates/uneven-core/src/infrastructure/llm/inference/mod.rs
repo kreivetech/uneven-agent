@@ -22,7 +22,7 @@ fn init_thread_pool(threads: u32) {
         let mut n = threads.max(1) as usize;
         if let Ok(info) = detector.detect_system() {
             if info.is_weak_system {
-                n = n.min(2);
+                n = n.min(3);
                 tracing::info!("Inference: low-resource system detected. Throttling Rayon threads to {}", n);
             }
         }
@@ -83,8 +83,12 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
         // Model loading is synchronous and CPU/disk-bound — use block_in_place so
         // the tokio executor is not blocked while we read the GGUF file.
         let model_name_owned = model_name.to_string();
-        let state = tokio::task::block_in_place(|| loader::try_load(&model_name_owned))
-            .map_err(|e| UnevenError::LlmError(format!("Failed to load model: {e}")))?;
+        let state = tokio::task::block_in_place(|| {
+            crate::infrastructure::llm::run_in_llm_pool(|| {
+                loader::try_load(&model_name_owned)
+            })
+        })
+        .map_err(|e| UnevenError::LlmError(format!("Failed to load model: {e}")))?;
 
         let device_name = state.device_name.clone();
         *guard = Some(state);
@@ -96,12 +100,13 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
         tracing::info!("Inference: model '{model_name}' ready on {device_name}");
 
         let root = crate::infrastructure::config::loader::find_project_root(None);
-        let timeout = crate::infrastructure::config::loader::load_config(&root)
+        let timeout_mins = crate::infrastructure::config::loader::load_config(&root)
             .ok()
-            .and_then(|c| c.brain.local.and_then(|l| l.unload_timeout))
-            .unwrap_or(300);
+            .and_then(|c| c.brain.local.as_ref().and_then(|l| l.unload_timeout))
+            .unwrap_or(5); // Default 5 minutes
         
-        UNLOAD_TIMEOUT_SECS.store(timeout, Ordering::Release);
+        let timeout_secs = timeout_mins * 60;
+        UNLOAD_TIMEOUT_SECS.store(timeout_secs, Ordering::Release);
         
         {
             if let Ok(mut act) = LAST_ACTIVITY.lock() {
@@ -109,7 +114,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
             }
         }
 
-        if !UNLOAD_TASK_SPAWNED.swap(true, Ordering::SeqCst) {
+        if timeout_secs > 0 && !UNLOAD_TASK_SPAWNED.swap(true, Ordering::SeqCst) {
             tokio::spawn(async {
                 loop {
                     sleep(Duration::from_secs(1)).await;
@@ -128,7 +133,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
 
                     if let Some(last) = last_act {
                         let timeout_secs = UNLOAD_TIMEOUT_SECS.load(Ordering::Acquire);
-                        if last.elapsed() >= Duration::from_secs(timeout_secs) {
+                        if timeout_secs > 0 && last.elapsed() >= Duration::from_secs(timeout_secs) {
                             tracing::info!(
                                 "Inference: model auto-unload triggered due to {} seconds of inactivity",
                                 timeout_secs
@@ -151,7 +156,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
 #[cfg(feature = "llm")]
 async fn cpu_fallback<F>(run: F) -> Result<(String, usize), UnevenError>
 where
-    F: FnOnce(&mut LlamaState<loader::AnyModel>) -> anyhow::Result<(String, usize)>,
+    F: FnOnce(&mut LlamaState<loader::AnyModel>) -> anyhow::Result<(String, usize)> + Send,
 {
     let model_name = LOADED_MODEL.read().await.clone().unwrap_or_default();
     tracing::warn!("Inference: OOM on GPU, falling back to CPU for '{model_name}'");
@@ -159,11 +164,17 @@ where
     // Model loading is synchronous and CPU/disk-bound — block_in_place prevents
     // stalling the tokio executor during the fallback GGUF read.
     let mut cpu_state = tokio::task::block_in_place(|| {
-        loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
+        crate::infrastructure::llm::run_in_llm_pool(|| {
+            loader::try_load_on_device(&model_name, candle_core::Device::Cpu)
+        })
     })
     .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
 
-    let retry = tokio::task::block_in_place(|| run(&mut cpu_state));
+    let retry = tokio::task::block_in_place(|| {
+        crate::infrastructure::llm::run_in_llm_pool(|| {
+            run(&mut cpu_state)
+        })
+    });
 
     let mut guard = LLAMA.lock().await;
     *guard = Some(cpu_state);
@@ -189,7 +200,11 @@ pub async fn run_inference(
             return Err(UnevenError::ModelNotFound("Model not loaded".into()));
         };
 
-        let result = tokio::task::block_in_place(|| engine::generate(state, prompt, &params));
+        let result = tokio::task::block_in_place(|| {
+            crate::infrastructure::llm::run_in_llm_pool(|| {
+                engine::generate(state, prompt, &params)
+            })
+        });
         if let Ok(mut act) = LAST_ACTIVITY.lock() {
             *act = Some(Instant::now());
         }
@@ -217,7 +232,7 @@ pub async fn run_inference_streaming(
     repeat_penalty: f32,
     max_context: usize,
     grammar: Option<String>,
-    on_token: impl Fn(String) + Send + 'static,
+    on_token: impl Fn(String) + Send + Sync + 'static,
 ) -> Result<(String, usize), UnevenError> {
     INTERRUPT.store(false, Ordering::SeqCst);
     let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context, grammar };
@@ -230,7 +245,9 @@ pub async fn run_inference_streaming(
         };
 
         let result = tokio::task::block_in_place(|| {
-            engine::generate_streaming(state, prompt, &params, &on_token, &INTERRUPT)
+            crate::infrastructure::llm::run_in_llm_pool(|| {
+                engine::generate_streaming(state, prompt, &params, &on_token, &INTERRUPT)
+            })
         });
         if let Ok(mut act) = LAST_ACTIVITY.lock() {
             *act = Some(Instant::now());

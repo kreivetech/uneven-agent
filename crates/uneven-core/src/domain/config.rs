@@ -260,3 +260,19 @@ pub struct UnevenConfig {
     pub remote_shell: Option<RemoteShellConfig>,
     pub proactive: Option<ProactiveConfig>,
 }
+
+impl UnevenConfig {
+    pub fn get_brain_for_command(&self, command_name: &str) -> BrainConfig {
+        self.routing.as_ref()
+            .and_then(|r| r.get(command_name))
+            .and_then(|bid| {
+                self.brains.as_ref()
+                    .and_then(|brains| {
+                        brains.iter()
+                            .find(|b| b.id.as_ref() == Some(bid))
+                            .cloned()
+                    })
+            })
+            .unwrap_or_else(|| self.brain.clone())
+    }
+}

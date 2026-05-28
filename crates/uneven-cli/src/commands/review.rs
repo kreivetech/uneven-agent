@@ -181,17 +181,18 @@ pub async fn run(
     }
 
     // 4. Load Configuration
-    let mut config = loader::load_config(&root)?;
+    let config = loader::load_config(&root)?;
+    let mut brain = config.get_brain_for_command("review");
     if let Some(p) = provider {
-        config.brain.provider = p;
+        brain.provider = p;
     }
     if let Some(m) = model {
-        config.brain.model = m;
+        brain.model = m;
     }
 
     // 5. Initialize LLM
-    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    llm::init(&config.brain.provider, &config.brain.model, threads).await?;
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    llm::init(&brain.provider, &brain.model, threads).await?;
 
     println!();
     println!(
@@ -199,8 +200,8 @@ pub async fn run(
         style(format!(
             "  ┌─ Code Review  [{}]",
             brain_label(
-                &config.brain.provider,
-                &config.brain.model
+                &brain.provider,
+                &brain.model
             )
         ))
         .dim()
@@ -213,24 +214,23 @@ pub async fn run(
 
     let prompt = build_review_prompt(&diff, context.as_deref().unwrap_or(""));
     let prompt_clone = prompt.clone();
-    let config_clone = config.clone();
-
+    let brain_clone = brain.clone();
     let params = InferParams {
-        model: config_clone.brain.model.clone(),
+        model: brain_clone.model.clone(),
         threads,
-        max_tokens: config_clone.brain.max_tokens,
-        temperature: config_clone.brain.temperature as f64,
+        max_tokens: brain_clone.max_tokens,
+        temperature: brain_clone.temperature as f64,
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
-        provider: Some(config_clone.brain.provider.clone()),
+        provider: Some(brain_clone.provider.clone()),
         system: Some(uneven_core::infrastructure::security::laws::get_context("review")),
         history: None,
     };
 
-    let prompt_to_use = if config_clone.brain.provider == "local" {
+    let prompt_to_use = if brain_clone.provider == "local" {
         let system_instructions = uneven_core::infrastructure::security::laws::get_context("review");
-        let chat_template = llm::inference::chat_template::detect_template(&config_clone.brain.model);
+        let chat_template = llm::inference::chat_template::detect_template(&brain_clone.model);
         llm::inference::chat_template::apply_template(&chat_template, &system_instructions, &[], &prompt_clone)
     } else {
         prompt_clone
@@ -246,6 +246,8 @@ pub async fn run(
             }
         ).await
     });
+
+    drop(tx);
 
     let mut review_text = String::new();
     while let Some(token) = rx.recv().await {
@@ -281,8 +283,8 @@ pub async fn run(
             stats.lines_added,
             stats.lines_removed,
             brain_label(
-                &config.brain.provider,
-                &config.brain.model
+                &brain.provider,
+                &brain.model
             )
         );
 

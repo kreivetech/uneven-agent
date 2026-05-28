@@ -9,6 +9,23 @@ pub mod providers;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
+use once_cell::sync::Lazy;
+
+pub static LLM_POOL: Lazy<std::sync::Mutex<Option<rayon::ThreadPool>>> =
+    Lazy::new(|| std::sync::Mutex::new(None));
+
+pub fn run_in_llm_pool<F, R>(f: F) -> R
+where
+    F: FnOnce() -> R + Send,
+    R: Send,
+{
+    let guard = LLM_POOL.lock().unwrap();
+    if let Some(ref pool) = *guard {
+        pool.install(f)
+    } else {
+        f()
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LlmResponse {
@@ -42,12 +59,33 @@ pub struct InferParams {
 /// For API providers (claude, openai, gemini, ollama) the local model is
 /// never loaded, keeping RAM usage below 512 MB.
 pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
-    tracing::info!("Initializing LLM module (provider={}, model={}, threads={})", provider, model, threads);
+    let mut n = threads.max(1);
+    let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
+    if let Ok(info) = detector.detect_system() {
+        if info.is_weak_system {
+            n = n.min(3);
+        }
+    }
+    std::env::set_var("RAYON_NUM_THREADS", n.to_string());
+
+    // Initialize custom LLM thread pool with the dynamic threads count
+    match rayon::ThreadPoolBuilder::new().num_threads(n as usize).build() {
+        Ok(pool) => {
+            let mut guard = LLM_POOL.lock().unwrap();
+            *guard = Some(pool);
+            tracing::info!("LLM: custom thread pool initialized with {} threads", n);
+        }
+        Err(e) => {
+            tracing::error!("LLM: failed to build custom thread pool: {:?}", e);
+        }
+    }
+
+    tracing::info!("Initializing LLM module (provider={}, model={}, threads={})", provider, model, n);
 
     embeddings::init_embeddings().await?;
 
     if provider == "local" {
-        match inference::load_model(model, threads).await {
+        match inference::load_model(model, n).await {
             Ok(()) => tracing::info!("LLM: local model '{}' loaded", model),
             Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
                 tracing::warn!(
@@ -135,9 +173,11 @@ pub async fn infer_with_params(
             params.max_tokens,
             params.temperature,
         ).await?;
+        let system_len = params.system.as_ref().map_or(0, |s| s.len());
+        let estimated_tokens = ((prompt.len() + system_len + content.len()) as f64 / 4.0).ceil() as usize;
         return Ok(LlmResponse {
             content,
-            tokens_used: 0,
+            tokens_used: estimated_tokens,
             model: params.model.clone(),
         });
     }
@@ -180,7 +220,7 @@ pub async fn infer_with_params(
 pub async fn infer_with_params_streaming(
     prompt: &str,
     params: &InferParams,
-    on_token: impl Fn(String) + Send + 'static,
+    on_token: impl Fn(String) + Send + Sync + 'static,
 ) -> Result<LlmResponse, UnevenError> {
     let provider_str = params.provider.clone().unwrap_or_else(|| "local".to_string());
     let provider = providers::Provider::from_string(&provider_str)?;
@@ -196,9 +236,11 @@ pub async fn infer_with_params_streaming(
             params.temperature,
             on_token,
         ).await?;
+        let system_len = params.system.as_ref().map_or(0, |s| s.len());
+        let estimated_tokens = ((prompt.len() + system_len + content.len()) as f64 / 4.0).ceil() as usize;
         return Ok(LlmResponse {
             content,
-            tokens_used: 0,
+            tokens_used: estimated_tokens,
             model: params.model.clone(),
         });
     }

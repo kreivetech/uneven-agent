@@ -10,10 +10,18 @@ use super::error_utils::{to_napi_error, to_napi_invalid_arg};
 
 #[napi]
 pub async fn init_engine(config_json: String, threads: u32) -> Result<String> {
-    tracing::info!("napi: initializing Uneven engine (threads={})", threads);
+    let mut n = threads.max(1) as usize;
+    let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
+    if let Ok(info) = detector.detect_system() {
+        if info.is_weak_system {
+            n = n.min(3);
+            tracing::info!("napi: weak system detected. Capping Rayon global thread pool to {}", n);
+        }
+    }
+    tracing::info!("napi: initializing Uneven engine (threads={})", n);
 
     if let Err(e) = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads as usize)
+        .num_threads(n)
         .build_global()
     {
         tracing::warn!("napi: rayon thread pool init failed ({}); using rayon defaults", e);
