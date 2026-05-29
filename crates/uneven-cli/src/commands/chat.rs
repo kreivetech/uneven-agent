@@ -197,7 +197,7 @@ pub async fn run(
                 &prompt_to_use_clone,
                 &params_clone,
                 move |token| {
-                    let _ = tx_clone.blocking_send(token);
+                    let _ = tx_clone.try_send(token);
                 }
             ).await
         });

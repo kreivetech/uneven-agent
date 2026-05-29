@@ -537,7 +537,7 @@ async fn run_inference_streaming(
             &prompt_to_use_clone,
             &params_clone,
             move |token| {
-                let _ = tx_clone.blocking_send(token);
+                let _ = tx_clone.try_send(token);
             }
         ).await
     });
