@@ -11,6 +11,7 @@ pub const CONTEXT_CI: &str = include_str!("../../../../../uneven-contexts/intern
 pub const CONTEXT_DOCS: &str = include_str!("../../../../../uneven-contexts/internal/docs.md");
 pub const CONTEXT_EXPLAIN: &str = include_str!("../../../../../uneven-contexts/internal/explain.md");
 pub const CONTEXT_REVIEW: &str = include_str!("../../../../../uneven-contexts/internal/review.md");
+pub const CONTEXT_SHELL: &str = include_str!("../../../../../uneven-contexts/internal/shell.md");
 
 pub const AGENT_RULES: &str = include_str!("../../../../../uneven-contexts/external-agents/agent-rules.md");
 
@@ -27,6 +28,7 @@ pub fn get_context(command: &str) -> String {
         "docs" => CONTEXT_DOCS.to_string(),
         "explain" => CONTEXT_EXPLAIN.to_string(),
         "review" => CONTEXT_REVIEW.to_string(),
+        "shell" => CONTEXT_SHELL.to_string(),
         _ => CONTEXT_ASK.to_string(),
     }
 }

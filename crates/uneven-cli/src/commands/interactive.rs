@@ -22,42 +22,6 @@ use super::docs;
 use super::askf;
 use super::context_assembler::ContextAssembler;
 
-const SYSTEM: &str = "You are the interactive shell assistant for Uneven AI, a developer tool.
-The user types free-form messages (any language). You must:
-  1. Understand their intent.
-  2. Reply conversationally in the same language they used.
-  3. Return ONLY a valid JSON object — no markdown, no extra text.
-
-Available commands:
-  index              — learn/index the codebase
-  scan               — check for vulnerabilities and malware
-  watch              — monitor errors and fix them automatically
-  explain <file>     — explain a file in plain English
-  review             — review the latest commit (optional: --commit <hash>, --from <ref>, --staged)
-  docs <file>        — generate Markdown documentation for a file
-  askf <task>        — create or edit files for the described task (runs in background)
-  ask <question>     — ask a question about the project (uses RAG over the indexed codebase)
-  log                — show Uneven activity history
-  undo               — revert the last fix applied by Uneven
-  help               — list available commands
-  exit               — leave the interactive shell
-  none               — no command needed; just reply conversationally
-
-JSON schema (respond ONLY with this, no markdown fences):
-{
-  \"command\": \"<one of the commands above>\",
-  \"args\": [\"<arg1>\", \"<arg2>\"],
-  \"message\": \"<your conversational reply in the user's language>\"
-}
-
-Rules:
-- args is always an array of strings (empty [] when the command takes no arguments).
-- For askf: args[0] is the full task description in English, concise and clear.
-- For explain/docs: args[0] is the file path extracted from the user's message.
-- For review: args may contain \"--commit <hash>\", \"--from <ref>\", or \"--staged\".
-- For ask: args[0] is the user's question verbatim.
-- For none: args is [].
-- Never invent file paths or commit hashes — only use what the user provided.";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct BrainTurn {
@@ -400,8 +364,8 @@ async fn classify_with_brain(
     files_map: &str,
     config: &UnevenConfig,
 ) -> Option<(ClassifiedIntent, String, usize)> {
-    let system_instructions = SYSTEM.to_string();
-    let mut prompt_lines = vec![system_instructions, "".to_string()];
+    let system_instructions = laws::get_context("shell");
+    let mut prompt_lines = Vec::new();
     if !files_map.is_empty() {
         prompt_lines.push("PROJECT FILES MAP (Relative paths):".to_string());
         prompt_lines.push(files_map.to_string());
@@ -427,7 +391,7 @@ async fn classify_with_brain(
         max_context: 4096,
         grammar: None,
         provider: Some(config.brain.provider.clone()),
-        system: Some(SYSTEM.to_string()),
+        system: Some(system_instructions),
         history: None,
     };
 
@@ -1009,8 +973,9 @@ pub async fn run() -> Result<()> {
             }
             break;
         }
+        let has_files_in_message = intent.action == ShellAction::Askf && !askf::parse_files(&message).is_empty();
 
-        if !message.is_empty() {
+        if !message.is_empty() && !has_files_in_message {
             println!();
             println!(
                 "{} {}",
@@ -1019,7 +984,7 @@ pub async fn run() -> Result<()> {
             );
             println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
             println!();
-            history.push(BrainTurn { role: "assistant".to_string(), content: message });
+            history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
             if history.len() > 6 {
                 history.drain(0..history.len() - 6);
             }
@@ -1214,164 +1179,265 @@ pub async fn run() -> Result<()> {
                 };
                 if !task.is_empty() {
                     let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
-                    let spinner = ProgressBar::new_spinner();
-                    spinner.set_style(
-                        ProgressStyle::default_spinner()
-                            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-                            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
-                    );
-                    spinner.set_message(style("Thinking...").dim().to_string());
-                    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
-                    let prompt = askf::build_prompt(&task, &session_id);
-                    let askf_brain = config.get_brain_for_command("askf");
-                    let threads = askf_brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-                    let llm_init_res = init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
+                    let mut files = askf::parse_files_with_id(&message, &session_id);
+                    if files.is_empty() {
+                        files = askf::parse_files(&message);
+                    }
 
-                    if let Err(e) = llm_init_res {
-                        spinner.finish_and_clear();
-                        println!("{}", style(format!("  Failed to initialize LLM: {}", e)).red());
-                        1
-                    } else {
-                        let params = InferParams {
-                            model: askf_brain.model.clone(),
-                            threads,
-                            max_tokens: askf_brain.max_tokens,
-                            temperature: askf_brain.temperature as f64,
-                            repeat_penalty: 1.1,
-                            max_context: 4096,
-                            grammar: None,
-                            provider: Some(askf_brain.provider.clone()),
-                            system: None,
-                            history: None,
-                        };
+                    if !files.is_empty() {
+                        println!();
+                        println!(
+                            "{} {}",
+                            truecolor("  › ", 168, 200, 255),
+                            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+                        );
+                        println!();
 
-                        let start_time = std::time::Instant::now();
-                        let spinner_clone = spinner.clone();
-                        let first_token = Arc::new(AtomicBool::new(true));
-                        let first_token_clone = first_token.clone();
+                        let mut overwrite_all = false;
 
-                        let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
-                            if first_token_clone.swap(false, Ordering::Relaxed) {
-                                spinner_clone.set_message(style("Generating files...").dim().to_string());
+                        for file in files {
+                            let safe_filename = file.filename.replace('\\', "/");
+                            let file_path = root.join(&safe_filename);
+
+                            if !file_path.starts_with(&root) {
+                                println!(
+                                    "{} {}",
+                                    truecolor("  ⚠ ", 255, 107, 53),
+                                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
+                                );
+                                continue;
                             }
-                        }).await;
-                        let elapsed = start_time.elapsed() + elapsed_classify;
-                        spinner.finish_and_clear();
-                        match infer_res {
-                            Ok(res) => {
-                                total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
-                                let answer = res.content;
-                                history.push(BrainTurn { role: "assistant".to_string(), content: answer.clone() });
-                                if history.len() > 6 {
-                                    history.drain(0..history.len() - 6);
+
+                            let exists = file_path.exists();
+                            if exists && !overwrite_all {
+                                print!(
+                                    "{} {}",
+                                    truecolor("  ? ", 255, 107, 53),
+                                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+                                );
+                                let _ = std::io::stdout().flush();
+                                
+                                let mut choice = String::new();
+                                if std::io::stdin().read_line(&mut choice).is_ok() {
+                                    let choice = choice.trim().to_lowercase();
+                                    if choice == "a" {
+                                        overwrite_all = true;
+                                    } else if choice != "y" {
+                                        println!("     Skipping {}", file.filename);
+                                        continue;
+                                    }
+                                } else {
+                                    break;
                                 }
+                            }
 
-                                let mut files = askf::parse_files_with_id(&answer, &session_id);
-                                if files.is_empty() {
-                                    files = askf::parse_files(&answer);
+                            if let Some(parent) = file_path.parent() {
+                                let _ = fs::create_dir_all(parent);
+                            }
+
+                            if fs::write(&file_path, &file.content).is_ok() {
+                                let size_kb = (file.content.len() as f64 / 1024.0).to_string();
+                                println!(
+                                    "{} {}{}",
+                                    truecolor("  ✓ ", 0, 255, 140),
+                                    truecolor(&file.filename, 232, 237, 245),
+                                    truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+                                );
+                            }
+                        }
+                        println!();
+
+                        let strip_pattern = format!(
+                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+                            session_id, session_id
+                        );
+                        let mut explanation = message.clone();
+                        if let Ok(re) = regex::Regex::new(&strip_pattern) {
+                            explanation = re.replace_all(&explanation, "").to_string();
+                        }
+                        if let Some(ref re) = static_strip_re {
+                            explanation = re.replace_all(&explanation, "").to_string();
+                        }
+
+                        let explanation = explanation.trim().to_string();
+                        if !explanation.is_empty() {
+                            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+                            for line in explanation.lines() {
+                                println!("    {}", truecolor(line, 107, 122, 150));
+                            }
+                            println!();
+                        }
+
+                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
+                        println!();
+
+                        history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
+                        if history.len() > 6 {
+                            history.drain(0..history.len() - 6);
+                        }
+
+                        0
+                    } else {
+                        let spinner = ProgressBar::new_spinner();
+                        spinner.set_style(
+                            ProgressStyle::default_spinner()
+                                .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+                                .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+                        );
+                        spinner.set_message(style("Thinking...").dim().to_string());
+                        spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
+                        let prompt = askf::build_prompt(&task, &session_id);
+                        let askf_brain = config.get_brain_for_command("askf");
+                        let threads = askf_brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                        let llm_init_res = init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
+
+                        if let Err(e) = llm_init_res {
+                            spinner.finish_and_clear();
+                            println!("{}", style(format!("  Failed to initialize LLM: {}", e)).red());
+                            1
+                        } else {
+                            let params = InferParams {
+                                model: askf_brain.model.clone(),
+                                threads,
+                                max_tokens: askf_brain.max_tokens,
+                                temperature: askf_brain.temperature as f64,
+                                repeat_penalty: 1.1,
+                                max_context: 4096,
+                                grammar: None,
+                                provider: Some(askf_brain.provider.clone()),
+                                system: Some(laws::get_context("askf")),
+                                history: None,
+                            };
+
+                            let start_time = std::time::Instant::now();
+                            let spinner_clone = spinner.clone();
+                            let first_token = Arc::new(AtomicBool::new(true));
+                            let first_token_clone = first_token.clone();
+
+                            let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
+                                if first_token_clone.swap(false, Ordering::Relaxed) {
+                                    spinner_clone.set_message(style("Generating files...").dim().to_string());
                                 }
+                            }).await;
+                            let elapsed = start_time.elapsed() + elapsed_classify;
+                            spinner.finish_and_clear();
+                            match infer_res {
+                                Ok(res) => {
+                                    total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
+                                    let answer = res.content;
+                                    history.push(BrainTurn { role: "assistant".to_string(), content: answer.clone() });
+                                    if history.len() > 6 {
+                                        history.drain(0..history.len() - 6);
+                                    }
 
-                                if !files.is_empty() {
-                                    println!();
-                                    println!(
-                                        "{} {}",
-                                        truecolor("  › ", 168, 200, 255),
-                                        truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
-                                    );
-                                    println!();
+                                    let mut files = askf::parse_files_with_id(&answer, &session_id);
+                                    if files.is_empty() {
+                                        files = askf::parse_files(&answer);
+                                    }
 
-                                    let mut overwrite_all = false;
+                                    if !files.is_empty() {
+                                        println!();
+                                        println!(
+                                            "{} {}",
+                                            truecolor("  › ", 168, 200, 255),
+                                            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+                                        );
+                                        println!();
 
-                                    for file in files {
-                                        let safe_filename = file.filename.replace('\\', "/");
-                                        let file_path = root.join(&safe_filename);
+                                        let mut overwrite_all = false;
 
-                                        if !file_path.starts_with(&root) {
-                                            println!(
-                                                "{} {}",
-                                                truecolor("  ⚠ ", 255, 107, 53),
-                                                truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
-                                            );
-                                            continue;
-                                        }
+                                        for file in files {
+                                            let safe_filename = file.filename.replace('\\', "/");
+                                            let file_path = root.join(&safe_filename);
 
-                                        let exists = file_path.exists();
-                                        if exists && !overwrite_all {
-                                            print!(
-                                                "{} {}",
-                                                truecolor("  ? ", 255, 107, 53),
-                                                truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
-                                            );
-                                            let _ = std::io::stdout().flush();
-                                            
-                                            let mut choice = String::new();
-                                            if std::io::stdin().read_line(&mut choice).is_ok() {
-                                                let choice = choice.trim().to_lowercase();
-                                                if choice == "a" {
-                                                    overwrite_all = true;
-                                                } else if choice != "y" {
-                                                    println!("     Skipping {}", file.filename);
-                                                    continue;
+                                            if !file_path.starts_with(&root) {
+                                                println!(
+                                                    "{} {}",
+                                                    truecolor("  ⚠ ", 255, 107, 53),
+                                                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
+                                                );
+                                                continue;
+                                            }
+
+                                            let exists = file_path.exists();
+                                            if exists && !overwrite_all {
+                                                print!(
+                                                    "{} {}",
+                                                    truecolor("  ? ", 255, 107, 53),
+                                                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+                                                );
+                                                let _ = std::io::stdout().flush();
+                                                
+                                                let mut choice = String::new();
+                                                if std::io::stdin().read_line(&mut choice).is_ok() {
+                                                    let choice = choice.trim().to_lowercase();
+                                                    if choice == "a" {
+                                                        overwrite_all = true;
+                                                    } else if choice != "y" {
+                                                        println!("     Skipping {}", file.filename);
+                                                        continue;
+                                                    }
+                                                } else {
+                                                    break;
                                                 }
-                                            } else {
-                                                break;
+                                            }
+
+                                            if let Some(parent) = file_path.parent() {
+                                                let _ = fs::create_dir_all(parent);
+                                            }
+
+                                            if fs::write(&file_path, &file.content).is_ok() {
+                                                let size_kb = (file.content.len() as f64 / 1024.0).to_string();
+                                                println!(
+                                                    "{} {}{}",
+                                                    truecolor("  ✓ ", 0, 255, 140),
+                                                    truecolor(&file.filename, 232, 237, 245),
+                                                    truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+                                                );
                                             }
                                         }
+                                        println!();
 
-                                        if let Some(parent) = file_path.parent() {
-                                            let _ = fs::create_dir_all(parent);
+                                        let strip_pattern = format!(
+                                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+                                            session_id, session_id
+                                        );
+                                        let mut explanation = answer.clone();
+                                        if let Ok(re) = regex::Regex::new(&strip_pattern) {
+                                            explanation = re.replace_all(&explanation, "").to_string();
+                                        }
+                                        if let Some(ref re) = static_strip_re {
+                                            explanation = re.replace_all(&explanation, "").to_string();
                                         }
 
-                                        if fs::write(&file_path, &file.content).is_ok() {
-                                            let size_kb = (file.content.len() as f64 / 1024.0).to_string();
-                                            println!(
-                                                "{} {}{}",
-                                                truecolor("  ✓ ", 0, 255, 140),
-                                                truecolor(&file.filename, 232, 237, 245),
-                                                truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
-                                            );
+                                        let explanation = explanation.trim().to_string();
+                                        if !explanation.is_empty() {
+                                            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+                                            for line in explanation.lines() {
+                                                println!("    {}", truecolor(line, 107, 122, 150));
+                                            }
+                                            println!();
                                         }
-                                    }
-                                    println!();
 
-                                    let strip_pattern = format!(
-                                        r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
-                                        session_id, session_id
-                                    );
-                                    let mut explanation = answer.clone();
-                                    if let Ok(re) = regex::Regex::new(&strip_pattern) {
-                                        explanation = re.replace_all(&explanation, "").to_string();
-                                    }
-                                    if let Some(ref re) = static_strip_re {
-                                        explanation = re.replace_all(&explanation, "").to_string();
-                                    }
-
-                                    let explanation = explanation.trim().to_string();
-                                    if !explanation.is_empty() {
-                                        println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
-                                        for line in explanation.lines() {
-                                            println!("    {}", truecolor(line, 107, 122, 150));
-                                        }
+                                        let total_tokens = res.tokens_used + classifier_tokens;
+                                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
+                                        println!();
+                                    } else {
+                                        println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
+                                        println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
+                                        println!();
+                                        let total_tokens = res.tokens_used + classifier_tokens;
+                                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
                                         println!();
                                     }
-
-                                    let total_tokens = res.tokens_used + classifier_tokens;
-                                    println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
-                                    println!();
-                                } else {
-                                    println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
-                                    println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
-                                    println!();
-                                    let total_tokens = res.tokens_used + classifier_tokens;
-                                    println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
-                                    println!();
+                                    0
                                 }
-                                0
-                            }
-                            Err(e) => {
-                                println!("{}", style(format!("  Failed to run task: {}", e)).red());
-                                1
+                                Err(e) => {
+                                    println!("{}", style(format!("  Failed to run task: {}", e)).red());
+                                    1
+                                }
                             }
                         }
                     }

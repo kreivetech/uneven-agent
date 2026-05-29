@@ -152,7 +152,7 @@ pub async fn run(
         max_context: 4096,
         grammar: None,
         provider: Some(brain.provider.clone()),
-        system: None,
+        system: Some(uneven_core::infrastructure::security::laws::get_context("askf")),
         history: None,
     };
 
