@@ -159,6 +159,8 @@ impl WatcherSession {
         let active_fixes = self.active_fixes.clone();
         let debounce_tasks = self.debounce_tasks.clone();
         let fix_attempts = self.fix_attempts.clone();
+        let project_root_clone = self.project_root.clone();
+        let config_clone = self.config.clone();
 
         tokio::spawn(async move {
             event_tx.send(UnevenEvent {
@@ -238,6 +240,7 @@ impl WatcherSession {
                                             let orchestrator_clone = orchestrator.clone();
                                             let active_fixes_clone = active_fixes.clone();
                                             let fix_attempts_clone = fix_attempts.clone();
+                                            let config_clone_inner = config_clone.clone();
 
                                             event_tx.send(UnevenEvent {
                                                 r#type: EventType::ErrorDetected,
@@ -285,11 +288,13 @@ impl WatcherSession {
                                                 *count += 1;
                                                 drop(attempts);
 
+                                                let brain = config_clone_inner.get_brain_for_command("watch");
                                                 // Trigger fix
                                                 let res = orchestrator_clone.run_fix_for_error(
                                                     &error_clone,
                                                     auto_fix,
-                                                    confirm_before_fix
+                                                    confirm_before_fix,
+                                                    &brain,
                                                 ).await;
 
                                                 if let Ok(Some(fix_res)) = res {
@@ -321,6 +326,22 @@ impl WatcherSession {
                                                             timestamp: Utc::now(),
                                                             data: json!({}),
                                                         }).ok();
+                                                    } else if let Some(pending_id) = fix_res.pending_id {
+                                                        event_tx_clone.send(UnevenEvent {
+                                                            r#type: EventType::FixPending,
+                                                            timestamp: Utc::now(),
+                                                            data: json!({
+                                                                "id": pending_id,
+                                                                "file": fix_res.suggestion.file,
+                                                                "line": error_clone.line,
+                                                                "message": error_clone.message,
+                                                                "suggestedFix": fix_res.suggestion.suggested_fix,
+                                                                "explanation": fix_res.suggestion.explanation,
+                                                                "confidence": fix_res.suggestion.confidence,
+                                                                "beforeCode": fix_res.suggestion.before,
+                                                                "afterCode": fix_res.suggestion.after,
+                                                            }),
+                                                        }).ok();
                                                     }
                                                 }
 
@@ -333,6 +354,9 @@ impl WatcherSession {
                                 }
                             }
                             WatcherInternalEvent::FileChanged(path) => {
+                                if should_ignore_path(&path, &project_root_clone, &config_clone) {
+                                    continue;
+                                }
                                 event_tx.send(UnevenEvent {
                                     r#type: EventType::FileChanged,
                                     timestamp: Utc::now(),
@@ -361,6 +385,7 @@ impl WatcherSession {
                                 let event_tx_clone = event_tx.clone();
                                 let orchestrator_clone = orchestrator.clone();
                                 let active_fixes_clone = active_fixes.clone();
+                                let config_clone_inner = config_clone.clone();
 
                                 let handle = tokio::spawn(async move {
                                     tokio::time::sleep(tokio::time::Duration::from_millis(1500)).await;
@@ -380,10 +405,12 @@ impl WatcherSession {
                                         stack_trace: "PROACTIVE_SCAN_TRIGGERED".to_string(),
                                     };
 
+                                    let brain = config_clone_inner.get_brain_for_command("autofix");
                                     let res = orchestrator_clone.run_fix_for_error(
                                         &virtual_error,
                                         auto_fix,
-                                        confirm_before_fix
+                                        confirm_before_fix,
+                                        &brain,
                                     ).await;
 
                                     if let Ok(Some(fix_res)) = res {
@@ -398,6 +425,24 @@ impl WatcherSession {
                                                     }
                                                 }),
                                             }).ok();
+                                        } else if !fix_res.reverted {
+                                            if let Some(pending_id) = fix_res.pending_id {
+                                                event_tx_clone.send(UnevenEvent {
+                                                    r#type: EventType::FixPending,
+                                                    timestamp: Utc::now(),
+                                                    data: json!({
+                                                        "id": pending_id,
+                                                        "file": fix_res.suggestion.file,
+                                                        "line": virtual_error.line,
+                                                        "message": virtual_error.message,
+                                                        "suggestedFix": fix_res.suggestion.suggested_fix,
+                                                        "explanation": fix_res.suggestion.explanation,
+                                                        "confidence": fix_res.suggestion.confidence,
+                                                        "beforeCode": fix_res.suggestion.before,
+                                                        "afterCode": fix_res.suggestion.after,
+                                                    }),
+                                                }).ok();
+                                            }
                                         }
                                     }
 
@@ -454,4 +499,43 @@ fn label_of_command(cmd: &str) -> String {
         }
     }
     "process".to_string()
+}
+
+fn should_ignore_path(path_str: &str, project_root: &Path, config: &UnevenConfig) -> bool {
+    let path = Path::new(path_str);
+    let path_normalized = path_str.replace('\\', "/");
+    
+    if path_normalized.contains("/.git/") || path_normalized.contains(".git/")
+        || path_normalized.contains("/.uneven/") || path_normalized.contains(".uneven/")
+        || path_normalized.contains("/node_modules/") || path_normalized.contains("node_modules/")
+        || path_normalized.contains("/target/") || path_normalized.contains("target/")
+    {
+        return true;
+    }
+
+    if let Some(ref log_cfg) = config.log {
+        if let Some(ref log_p) = log_cfg.path {
+            let log_path_buf = PathBuf::from(log_p);
+            let abs_log = if log_path_buf.is_absolute() {
+                log_path_buf
+            } else {
+                project_root.join(log_path_buf)
+            };
+            
+            let abs_log_str = abs_log.to_string_lossy().replace('\\', "/");
+            if path_normalized == abs_log_str {
+                return true;
+            }
+
+            if let Ok(abs_log_canon) = std::fs::canonicalize(&abs_log) {
+                if let Ok(path_canon) = std::fs::canonicalize(path) {
+                    if path_canon == abs_log_canon {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    false
 }

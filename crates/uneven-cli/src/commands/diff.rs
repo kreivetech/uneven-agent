@@ -94,7 +94,7 @@ pub async fn run(apply: Option<String>, reject: Option<String>, clear: bool) -> 
     Ok(())
 }
 
-async fn apply_diff(root: &Path, manager: &SessionManager, diff: &PendingDiff) -> Result<()> {
+pub async fn apply_diff(root: &Path, manager: &SessionManager, diff: &PendingDiff) -> Result<()> {
     let abs_path = if Path::new(&diff.file).is_absolute() {
         PathBuf::from(&diff.file)
     } else {

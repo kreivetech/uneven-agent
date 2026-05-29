@@ -199,6 +199,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
     session.start().await?;
 
     let mut total_tokens = 0;
+    let root_clone = root.clone();
 
     let event_loop = async {
         while let Some(event) = rx.recv().await {
@@ -241,6 +242,69 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
                             name,
                             explanation
                         );
+                    }
+                }
+                EventType::FixPending if !is_background_child => {
+                    let id = event.data.get("id").and_then(|i| i.as_str()).unwrap_or("");
+                    let file = event.data.get("file").and_then(|f| f.as_str()).unwrap_or("");
+                    let line = event.data.get("line").and_then(|l| l.as_u64()).unwrap_or(0);
+                    let message = event.data.get("message").and_then(|m| m.as_str()).unwrap_or("");
+                    let suggested_fix = event.data.get("suggestedFix").and_then(|s| s.as_str()).unwrap_or("");
+                    let explanation = event.data.get("explanation").and_then(|e| e.as_str()).unwrap_or("");
+                    let confidence = event.data.get("confidence").and_then(|c| c.as_f64()).unwrap_or(0.0);
+                    let after_code = event.data.get("afterCode").and_then(|a| a.as_str()).unwrap_or("");
+
+                    let name = std::path::Path::new(file)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(file);
+
+                    println!();
+                    println!("{}", style("  ⚡ UNEVEN AUTO-FIX — Authorization Required").bold().yellow());
+                    println!("{}", style("  ".to_string() + &"─".repeat(50)).dim());
+                    println!("  File       : {}:{}", file, line);
+                    println!("  Error      : {}", message);
+                    println!("  Fix        : {}", suggested_fix);
+                    println!("  Confidence : {:.0}%", confidence * 100.0);
+
+                    if !after_code.is_empty() {
+                        println!("{}", style("\n  Proposed code:").dim());
+                        let lines: Vec<&str> = after_code.lines().take(10).collect();
+                        for l in lines {
+                            println!("    {}", style(l).color256(250));
+                        }
+                    }
+                    println!();
+
+                    print!("  [A]pply fix / [S]kip > ");
+                    use std::io::Write;
+                    std::io::stdout().flush().ok();
+
+                    let mut input = String::new();
+                    let mut reader = tokio::io::BufReader::new(tokio::io::stdin());
+                    if tokio::io::AsyncBufReadExt::read_line(&mut reader, &mut input).await.is_ok() {
+                        let choice = input.trim().to_uppercase();
+                        if choice == "A" || choice == "APPLY" || choice == "Y" || choice == "YES" {
+                            let manager = uneven_core::infrastructure::session::SessionManager::new(&root_clone);
+                            let diffs = manager.get_pending_diffs();
+                            if let Some(diff) = diffs.iter().find(|d| d.id == id) {
+                                total_tokens += 500;
+                                if let Err(e) = crate::commands::diff::apply_diff(&root_clone, &manager, diff).await {
+                                    println!("{}", style(format!("  ✗ Failed to apply fix: {}", e)).red());
+                                } else {
+                                    println!(
+                                        "  {} Applied fix {}: {}",
+                                        style("✓").color256(48).bold(),
+                                        name,
+                                        explanation
+                                    );
+                                }
+                            }
+                        } else {
+                            let manager = uneven_core::infrastructure::session::SessionManager::new(&root_clone);
+                            let _ = manager.resolve_diff(id, uneven_core::domain::session::DiffStatus::Rejected);
+                            println!("{}", style("  ✗ Fix skipped.").dim());
+                        }
                     }
                 }
                 _ => {}

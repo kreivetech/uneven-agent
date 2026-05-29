@@ -7,12 +7,14 @@ use crate::infrastructure::utils::test_runner::TestRunner;
 use crate::domain::testing::TestRunnerConfig;
 use crate::infrastructure::llm;
 use std::path::PathBuf;
+use crate::domain::config::BrainConfig;
 
 #[derive(Debug, Clone)]
 pub struct FixResult {
     pub suggestion: FixSuggestion,
     pub applied: bool,
     pub reverted: bool,
+    pub pending_id: Option<String>,
 }
 
 pub struct AgentOrchestrator {
@@ -33,6 +35,7 @@ impl AgentOrchestrator {
         error: &ErrorEvent,
         auto_fix: bool,
         confirm_before_fix: bool,
+        brain: &BrainConfig,
     ) -> Result<Option<FixResult>, UnevenError> {
         self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
 
@@ -42,7 +45,7 @@ impl AgentOrchestrator {
         // 2. LLM Fallback if heuristics failed or low confidence
         if suggestion.is_none() || suggestion.as_ref().unwrap().confidence < 0.6 {
             self.logger.info("Heuristics insufficient. Calling IA for deep analysis...");
-            if let Ok(llm_suggestion) = self.suggest_llm_fix(error).await {
+            if let Ok(llm_suggestion) = self.suggest_llm_fix(error, brain).await {
                 suggestion = Some(llm_suggestion);
             }
         }
@@ -64,6 +67,7 @@ impl AgentOrchestrator {
                 suggestion,
                 applied: false,
                 reverted: false,
+                pending_id: None,
             }));
         }
 
@@ -105,6 +109,7 @@ impl AgentOrchestrator {
                                     suggestion,
                                     applied: true,
                                     reverted: false,
+                                    pending_id: None,
                                 }))
                             } else {
                                 self.logger.warn("Tests failed. Reverting changes...");
@@ -117,6 +122,7 @@ impl AgentOrchestrator {
                                     suggestion,
                                     applied: false,
                                     reverted: true,
+                                    pending_id: None,
                                 }))
                             }
                         }
@@ -126,6 +132,7 @@ impl AgentOrchestrator {
                                 suggestion,
                                 applied: true,
                                 reverted: false,
+                                pending_id: None,
                             }))
                         }
                     }
@@ -171,6 +178,7 @@ impl AgentOrchestrator {
                 status: crate::domain::session::DiffStatus::Pending,
             };
             
+            let pending_id = pending_diff.id.clone();
             if let Err(e) = manager.add_pending_diff(pending_diff) {
                 self.logger.error(&format!("Failed to post pending diff to session: {}", e));
             }
@@ -179,11 +187,12 @@ impl AgentOrchestrator {
                 suggestion,
                 applied: false,
                 reverted: false,
+                pending_id: Some(pending_id),
             }))
         }
     }
 
-    async fn suggest_llm_fix(&self, error: &ErrorEvent) -> Result<FixSuggestion, UnevenError> {
+    async fn suggest_llm_fix(&self, error: &ErrorEvent, brain: &BrainConfig) -> Result<FixSuggestion, UnevenError> {
         let content = std::fs::read_to_string(&error.file)
             .map_err(UnevenError::IoError)?;
 
@@ -213,7 +222,20 @@ CONFIDENCE: <number between 0.0 and 1.0>"#,
             error.message, error.file, error.line, context_window
         );
 
-        let response = llm::infer(&prompt).await?;
+        let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+        let params = llm::InferParams {
+            model: brain.model.clone(),
+            threads,
+            max_tokens: if brain.max_tokens > 0 { brain.max_tokens } else { 512 },
+            temperature: brain.temperature as f64,
+            repeat_penalty: 1.1,
+            max_context: 4096,
+            grammar: None,
+            provider: Some(brain.provider.clone()),
+            system: None,
+            history: None,
+        };
+        let response = llm::infer_with_params(&prompt, &params).await?;
         let text = response.content.trim();
 
         // Basic field extraction (matching TS extractField logic)
