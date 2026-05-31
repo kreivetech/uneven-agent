@@ -1,5 +1,5 @@
 use crate::UnevenError;
-use notify::{Watcher, RecursiveMode, Config, EventKind, event::ModifyKind};
+use notify::{Watcher, RecursiveMode, Config};
 use std::path::Path;
 
 
@@ -21,12 +21,18 @@ impl FileWatcher {
             for res in rx {
                 match res {
                     Ok(event) => {
-                        if let EventKind::Modify(ModifyKind::Data(_)) = event.kind {
-                            for path in event.paths {
-                                if let Some(path_str) = path.to_str() {
-                                    on_change(path_str.to_string());
+                        use notify::EventKind;
+                        match event.kind {
+                            EventKind::Modify(_) | EventKind::Create(_) => {
+                                for path in event.paths {
+                                    if path.is_file() {
+                                        if let Some(path_str) = path.to_str() {
+                                            on_change(path_str.to_string());
+                                        }
+                                    }
                                 }
                             }
+                            _ => {}
                         }
                     }
                     Err(e) => tracing::error!("watch error: {:?}", e),

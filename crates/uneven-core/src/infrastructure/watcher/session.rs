@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::UnevenError;
 use crate::domain::UnevenConfig;
+use crate::domain::parsed_error::ErrorType;
 use crate::domain::event::{UnevenEvent, EventType};
 use crate::infrastructure::watcher::process::{ProcessWatcher, ProcessWatcherEvent};
 use crate::infrastructure::watcher::file::FileWatcher;
@@ -403,6 +404,8 @@ impl WatcherSession {
                                         column: 0,
                                         message: "Proactive quality scan on file save.".to_string(),
                                         stack_trace: "PROACTIVE_SCAN_TRIGGERED".to_string(),
+                                        error_type: Some(ErrorType::ProactiveScan),
+                                        code: Some("SCAN".to_string()),
                                     };
 
                                     let brain = config_clone_inner.get_brain_for_command("autofix");

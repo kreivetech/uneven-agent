@@ -1,4 +1,5 @@
 use crate::UnevenError;
+use crate::domain::parsed_error::ErrorType;
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::{FixSuggestion, strategies, fix};
 use crate::infrastructure::reporting::MarkdownLogger;
@@ -37,23 +38,44 @@ impl AgentOrchestrator {
         confirm_before_fix: bool,
         brain: &BrainConfig,
     ) -> Result<Option<FixResult>, UnevenError> {
-        self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
+        let is_proactive = error.error_type == Some(ErrorType::ProactiveScan);
 
-        // 1. Try Heuristics (Common Fixes)
-        let mut suggestion = strategies::find_heuristic_fix(error);
+        if is_proactive {
+            // Check file validity - match TS behavior where empty/invalid file aborts silently
+            let path = std::path::Path::new(&error.file);
+            if error.file == "unknown" || !path.exists() || !path.is_file() {
+                return Ok(None);
+            }
+        }
 
-        // 2. LLM Fallback if heuristics failed or low confidence
-        if suggestion.is_none() || suggestion.as_ref().unwrap().confidence < 0.6 {
-            self.logger.info("Heuristics insufficient. Calling IA for deep analysis...");
-            if let Ok(llm_suggestion) = self.suggest_llm_fix(error, brain).await {
-                suggestion = Some(llm_suggestion);
+        let mut suggestion = None;
+
+        if is_proactive {
+            self.logger.info(&format!("Running proactive quality scan on {}", error.file));
+            if let Ok(proactive_suggestion) = self.suggest_proactive_scan(error, brain).await {
+                suggestion = proactive_suggestion;
+            }
+        } else {
+            self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
+
+            // 1. Try Heuristics (Common Fixes)
+            suggestion = strategies::find_heuristic_fix(error);
+
+            // 2. LLM Fallback if heuristics failed or low confidence
+            if suggestion.is_none() || suggestion.as_ref().unwrap().confidence < 0.6 {
+                self.logger.info("Heuristics insufficient. Calling IA for deep analysis...");
+                if let Ok(llm_suggestion) = self.suggest_llm_fix(error, brain).await {
+                    suggestion = Some(llm_suggestion);
+                }
             }
         }
 
         let suggestion = match suggestion {
             Some(s) => s,
             None => {
-                self.logger.warn("No fix suggestion could be generated.");
+                if !is_proactive {
+                    self.logger.warn("No fix suggestion could be generated.");
+                }
                 return Ok(None);
             }
         };
@@ -268,6 +290,132 @@ CONFIDENCE: <number between 0.0 and 1.0>"#,
         );
         
         Ok(())
+    }
+
+    async fn suggest_proactive_scan(&self, error: &ErrorEvent, brain: &BrainConfig) -> Result<Option<FixSuggestion>, UnevenError> {
+        let content = std::fs::read_to_string(&error.file)
+            .map_err(UnevenError::IoError)?;
+
+        if content.trim().is_empty() {
+            return Ok(None);
+        }
+
+        // Keep first 4000 characters of file for simplicity, matching TS fallback
+        let scan_content = if content.len() > 4000 {
+            &content[..4000]
+        } else {
+            &content
+        };
+
+        let file_name = std::path::Path::new(&error.file)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file");
+
+        let prompt = format!(
+            r#"You are a Senior Software Engineer and Security Auditor. 
+Analyze the following code for:
+1. Logical bugs or edge cases not handled.
+2. Performance bottlenecks or memory leaks.
+3. Security vulnerabilities (SQLi, XSS, etc.).
+4. Style or consistency issues with modern best practices.
+
+### CODE TO ANALYZE ({} - Lines 1 onwards):
+```
+{}
+```
+
+### INSTRUCTIONS:
+- If you find NO issues, respond exactly with: NO_ISSUES_FOUND.
+- If you find a potential issue, respond STRICTLY in JSON format (do not add any conversational text before or after the JSON). Keep keys in the exact order below.
+
+JSON format:
+{{
+  "explanation": "<one sentence describing the issue found>",
+  "suggestedFix": "<specific change required>",
+  "beforeCode": "<the original version of the affected code block>",
+  "afterCode": "<the corrected version of the affected code block>",
+  "confidence": <number between 0.0 and 1.0>
+}}"#,
+            file_name, scan_content
+        );
+
+        let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+        let params = llm::InferParams {
+            model: brain.model.clone(),
+            threads,
+            max_tokens: if brain.max_tokens > 0 { brain.max_tokens } else { 512 },
+            temperature: 0.7,
+            repeat_penalty: 1.1,
+            max_context: 4096,
+            grammar: None,
+            provider: Some(brain.provider.clone()),
+            system: None,
+            history: None,
+        };
+        let response = llm::infer_with_params(&prompt, &params).await?;
+        let text = response.content.trim();
+
+        if text.contains("NO_ISSUES_FOUND") {
+            return Ok(None);
+        }
+
+        // Clean markdown fences
+        let mut clean_text = text;
+        if clean_text.starts_with("```") {
+            clean_text = clean_text.trim_start_matches("```");
+            if clean_text.starts_with("json") {
+                clean_text = clean_text.trim_start_matches("json");
+            }
+            clean_text = clean_text.trim_end_matches("```");
+            clean_text = clean_text.trim();
+        }
+
+        // Try parsing JSON
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(clean_text) {
+            let explanation = parsed.get("explanation").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let suggested_fix = parsed.get("suggestedFix").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let before_code = parsed.get("beforeCode").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let after_code = parsed.get("afterCode").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let confidence = parsed.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.8) as f32;
+
+            if explanation.is_empty() && suggested_fix.is_empty() && after_code.is_empty() {
+                return Ok(None);
+            }
+
+            return Ok(Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: before_code,
+                after: after_code,
+                confidence,
+                explanation,
+                suggested_fix,
+            }));
+        }
+
+        // Fallback: extract using extract_field
+        let explanation = self.extract_field(clean_text, "explanation").unwrap_or_default();
+        let suggested_fix = self.extract_field(clean_text, "suggestedFix").unwrap_or_default();
+        let before_code = self.extract_field(clean_text, "beforeCode").unwrap_or_default();
+        let after_code = self.extract_field(clean_text, "afterCode").unwrap_or_default();
+        let confidence = self.extract_field(clean_text, "confidence")
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(0.8);
+
+        if explanation.is_empty() && suggested_fix.is_empty() && after_code.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(FixSuggestion {
+            file: error.file.clone(),
+            line: error.line,
+            before: before_code,
+            after: after_code,
+            confidence,
+            explanation,
+            suggested_fix,
+        }))
     }
 
     fn extract_field(&self, text: &str, field: &str) -> Option<String> {

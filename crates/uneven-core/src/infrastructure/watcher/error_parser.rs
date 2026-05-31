@@ -39,6 +39,8 @@ impl ErrorParser {
             column,
             message,
             stack_trace: output.to_string(),
+            error_type: None,
+            code: None,
         })
     }
 }

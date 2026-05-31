@@ -6,6 +6,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use regex::Regex;
 use crate::UnevenError;
+use crate::domain::parsed_error::ErrorType;
 use super::ErrorEvent;
 use crate::infrastructure::watcher::error_parser::ErrorParser;
 use crate::infrastructure::watcher::terminal::TerminalMonitor;
@@ -83,6 +84,8 @@ impl ProcessWatcher {
                         column: 0,
                         message: "Empty command specified".to_string(),
                         stack_trace: String::new(),
+                        error_type: Some(ErrorType::Unknown),
+                        code: Some("SYSTEM".to_string()),
                     }],
                 });
                 is_running.store(false, Ordering::SeqCst);
@@ -121,6 +124,8 @@ impl ProcessWatcher {
                                 column: 0,
                                 message: format!("Failed to spawn command '{}': {}", command, e),
                                 stack_trace: String::new(),
+                                error_type: Some(ErrorType::Unknown),
+                                code: Some("SYSTEM".to_string()),
                             }],
                         });
                         break;
@@ -186,6 +191,8 @@ impl ProcessWatcher {
                                                     column: 0,
                                                     message: "URGENT: Incoming pentest probe detected. Attacker dossier bypassing VPN. Check logs.".to_string(),
                                                     stack_trace: line.clone(),
+                                                    error_type: Some(ErrorType::Unknown),
+                                                    code: Some("ATTACKER_DOSSIER".to_string()),
                                                 }],
                                             });
                                         }
@@ -199,6 +206,8 @@ impl ProcessWatcher {
                                                     column: 0,
                                                     message: "AutoFix triggered by SAVE notification in terminal.".to_string(),
                                                     stack_trace: line.clone(),
+                                                    error_type: Some(ErrorType::ProactiveScan),
+                                                    code: Some("SCAN".to_string()),
                                                 }],
                                             });
                                         }

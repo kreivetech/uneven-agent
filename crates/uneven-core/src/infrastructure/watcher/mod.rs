@@ -14,16 +14,19 @@ pub mod session;
 pub use session::WatcherSession;
 
 use crate::UnevenError;
+use crate::domain::parsed_error::ErrorType;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path};
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct ErrorEvent {
     pub file: String,
     pub line: usize,
     pub column: usize,
     pub message: String,
     pub stack_trace: String,
+    pub error_type: Option<ErrorType>,
+    pub code: Option<String>,
 }
 
 /// Initialize watcher
