@@ -15,11 +15,15 @@ pub mod node;
 pub mod linter;
 pub mod runtime;
 pub mod legacy;
+pub mod frameworks;
 
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
 pub fn find_heuristic_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
+    if let Some(suggestion) = frameworks::find_framework_fix(error) {
+        return Some(suggestion);
+    }
     if let Some(suggestion) = javascript::suggest(error) {
         return Some(suggestion);
     }

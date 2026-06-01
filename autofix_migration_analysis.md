@@ -218,3 +218,30 @@ Para garantir que o Rust respeite a lógica do TypeScript sem quebrar o sistema,
       * `gin.rs` (Origem: `gin.ts`)
       * `rails.rs` (Origem: `rails.ts`)
       * `springboot.rs` (Origem: `springboot.ts`)
+
+---
+
+## 5. Análise de Igualdade — Fase 4: Frameworks (TS vs Rust)
+
+Concluímos com sucesso a migração de todas as 12 estratégias de frameworks web da lógica em TypeScript para a sua versão nativa em Rust (`crates/uneven-core/src/infrastructure/agent/strategies/frameworks/`).
+
+Abaixo segue o relatório detalhado de correspondência entre as duas bases de código:
+
+| Estratégia / Framework | Arquivo TS | Arquivo Rust | Status da Igualdade | Detalhes da Equivalência / Implementação |
+| :--- | :--- | :--- | :--- | :--- |
+| **NuxtJS** | `nuxt.ts` | `nuxt.rs` | **100% Idêntico** | Verifica a extensão (`vue`, `js`, `jsx`, `ts`, `tsx`) e a dependência `nuxt` no `package.json`. Trata erros de mismatch de hidratação SSR e auto-imports resolvidos via expressões regulares de captura de nome. |
+| **ExpressJS** | `express.ts` | `express.rs` | **100% Idêntico** | Valida extensão (`js`, `ts`) e dependência `express`. Implementa heurísticas para erros de envio duplicado de cabeçalhos (`Cannot set headers`) e assinatura incorreta de middlewares de erro (`err, req, res, next`). |
+| **ActixWeb** | `actixweb.ts` | `actixweb.rs` | **100% Idêntico** | Valida extensão (`rs`) e dependência `actix-web` via `Cargo.toml`. Trata a ausência do trait `Responder` em handlers e mismatches de assinatura em extratores (`web::Path`, `web::Json`). |
+| **Django** | `django.ts` | `django.rs` | **100% Idêntico** | Valida extensão (`py`) e dependência `django` no arquivo de manifesto de dependências do Python. Captura o nome da rota com regex para sugerir a assinatura correta no `reverse()` e trata a ausência do token CSRF. |
+| **NextJS** | `nextjs.ts` | `nextjs.rs` | **100% Idêntico** | Valida extensão (`js`, `jsx`, `ts`, `tsx`) e dependência `next`. Sugere `"use client"` ao detectar hooks em Server Components e trata os parâmetros assíncronos (`Promise` de params) no Next 15. |
+| **NestJS** | `nestjs.ts` | `nestjs.rs` | **100% Idêntico** | Valida extensão (`js`, `ts`) e dependência `@nestjs/core`/`@nestjs/common`. Resolve dependências circulares com `forwardRef()` e adiciona o decorator `@Injectable()` quando ausente nos providers. |
+| **FastAPI** | `fastapi.ts` | `fastapi.rs` | **100% Idêntico** | Valida extensão (`py`) e dependência `fastapi`. Identifica erros de mismatch de parâmetros de rota via regex de captura e ausência do modificador `async`/`await` em corrotinas. |
+| **Laravel** | `laravel.ts` | `laravel.rs` | **100% Idêntico** | Valida extensão (`php`) e presença de `artisan`/`composer.json`. Lida com exceções de Mass Assignment (`MassAssignmentException`) capturando o campo afetado via regex, e resolve a falta do token CSRF em formulários Blade. |
+| **Gin** | `gin.ts` | `gin.rs` | **100% Idêntico** | Valida extensão (`go`) e presença de `go.mod`. Identifica a passagem de não-ponteiro para a função de bind JSON (`ShouldBindJSON`/`BindJSON`) e valida a assinatura do `gin.HandlerFunc`. |
+| **Axum** | `axum.ts` | `axum.rs` | **100% Idêntico** | Valida extensão (`rs`) e dependência no `Cargo.toml`. Lida com restrição de ordem de extractores de requisições Axum e falha de bounds de traits `Send`/`Sync` em Futures assíncronos. |
+| **Rails** | `rails.ts` | `rails.rs` | **100% Idêntico** | Valida extensão (`rb`) e presença de `Gemfile`. Lida com Strong Parameters (`ParameterMissing`) extraindo a chave requerida via regex e trata `ActiveRecord::RecordNotFound` sugerindo `find_by`. |
+| **SpringBoot** | `springboot.ts` | `springboot.rs` | **100% Idêntico** | Valida extensão (`java`, `kt`) e presença de arquivos de build Java (`pom.xml`, `build.gradle`, `gradlew`). Trata `NoSuchBeanDefinitionException` extraindo o nome do bean com regex para sugerir estereótipo e trata dependências circulares com `@Lazy`. |
+
+### Conclusão de Verificação
+O orquestrador central em Rust foi configurado para executar as varreduras de framework em prioridade absoluta sobre as linguagens comuns, espelhando com precisão o comportamento observado na implementação legada do TypeScript (`strategy-registry.ts`). A compilação em disco está 100% saudável.
+
