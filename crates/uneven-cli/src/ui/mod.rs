@@ -1,4 +1,5 @@
 use console::style;
+use std::io::Write;
 
 // ─── Cores do Tema (Tokens de Design do Uneven) ───────────────────────────────
 
@@ -150,3 +151,27 @@ pub fn truecolor(text: &str, r: u8, g: u8, b: u8) -> String {
 pub fn truecolor_bold(text: &str, r: u8, g: u8, b: u8) -> String {
     format!("\x1b[1;38;2;{};{};{}m{}\x1b[0m", r, g, b, text)
 }
+
+pub struct StreamRenderer {
+    prefix: String,
+}
+
+impl StreamRenderer {
+    pub fn new() -> Self {
+        Self {
+            prefix: dim("  │  "),
+        }
+    }
+
+    pub fn push(&mut self, token: &str) {
+        for c in token.chars() {
+            if c == '\n' {
+                print!("\n{}", self.prefix);
+            } else {
+                print!("{}", crystal(&c.to_string()));
+            }
+        }
+        let _ = std::io::stdout().flush();
+    }
+}
+

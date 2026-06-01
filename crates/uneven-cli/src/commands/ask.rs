@@ -1,6 +1,6 @@
 use anyhow::Result;
-use crate::ui::{truecolor, truecolor_bold};
 use std::io::Write;
+use indicatif::{ProgressBar, ProgressStyle};
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
@@ -11,7 +11,7 @@ use uneven_core::infrastructure::llm::{
     InferParams, init as init_llm, infer_with_params_streaming,
 };
 use super::context_assembler::ContextAssembler;
-use super::explain::{get_free_memory_mb, get_cpu_stats};
+use super::resource_guardian::ResourceGuardian;
 
 pub async fn run(
     question: String,
@@ -20,10 +20,10 @@ pub async fn run(
 ) -> Result<()> {
     let root = loader::find_project_root(None);
     
-    // 1. Safety Guard Validation
+    // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();
     if let Err(err) = safety.validate_intent(&question) {
-        println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+        println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
         return Ok(());
     }
 
@@ -45,52 +45,8 @@ pub async fn run(
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
-    // 5. Setup Resource Guardian (only if local provider is active)
-    let stop_guardian = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let stop_guardian_clone = stop_guardian.clone();
-
-    if brain.provider == "local" {
-        tokio::spawn(async move {
-            let mut cpu_sample = get_cpu_stats();
-            let mut cpu_violations = 0;
-
-            while !stop_guardian_clone.load(std::sync::atomic::Ordering::Relaxed) {
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-
-                // Memory check
-                let free_mem = get_free_memory_mb();
-                if free_mem < 200 {
-                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53));
-                    std::process::exit(0);
-                }
-
-                // CPU check
-                if let Some((idle1, total1)) = cpu_sample {
-                    if let Some((idle2, total2)) = get_cpu_stats() {
-                        let idle_diff = idle2.saturating_sub(idle1);
-                        let total_diff = total2.saturating_sub(total1);
-                        if total_diff > 0 {
-                            let usage = (1.0 - (idle_diff as f64) / (total_diff as f64)) * 100.0;
-                            if usage > 87.0 {
-                                cpu_violations += 1;
-                                if cpu_violations >= 3 {
-                                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Sustained CPU usage too high", 255, 107, 53));
-                                    std::process::exit(0);
-                                }
-                            } else {
-                                cpu_violations = 0;
-                            }
-                        }
-                        cpu_sample = Some((idle2, total2));
-                    }
-                } else {
-                    cpu_sample = get_cpu_stats();
-                }
-            }
-        });
-    }
+    // 5. Setup Resource Guardian
+    let guardian = ResourceGuardian::start(brain.provider.clone(), root.clone());
 
     // 6. Prompt formatting
     let system_instructions = laws::get_context("ask");
@@ -112,9 +68,15 @@ pub async fn run(
         history: None,
     };
 
-    println!("\n{}", truecolor("  ┌─ Response", 107, 122, 150));
-    print!("  │\n  │  ");
-    std::io::stdout().flush()?;
+    // Initialize Progress Spinner
+    let spinner = ProgressBar::new_spinner();
+    spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            .template("  {spinner:.blue} {msg}").unwrap(),
+    );
+    spinner.set_message(crate::ui::dim("Thinking..."));
+    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
@@ -151,24 +113,48 @@ pub async fn run(
 
     drop(tx);
 
+    let mut renderer = crate::ui::StreamRenderer::new();
+    let mut streaming_started = false;
+
     while let Some(token) = rx.recv().await {
-        let parts: Vec<&str> = token.split('\n').collect();
-        for (i, part) in parts.iter().enumerate() {
-            if i > 0 {
-                print!("\n  │  ");
-            }
-            print!("{}", truecolor(part, 232, 237, 245));
+        if !streaming_started {
+            spinner.finish_and_clear();
+            println!("\n{}", crate::ui::dim("  ┌─ Response"));
+            print!("  │  ");
+            let _ = std::io::stdout().flush();
+            streaming_started = true;
         }
-        std::io::stdout().flush()?;
+        renderer.push(&token);
     }
 
     // Stop guardian thread
-    stop_guardian.store(true, std::sync::atomic::Ordering::Relaxed);
+    guardian.stop();
 
     let result = inference_handle.await??;
-    println!("\n{}", truecolor("  └─ Done", 107, 122, 150));
-    println!("{}", truecolor(&format!("  [Tokens used: {}]", result.tokens_used), 107, 122, 150));
-    println!();
+
+    // Handle streaming vs fallback formatting
+    if !streaming_started {
+        spinner.finish_and_clear();
+        println!("\n{}", crate::ui::dim("  ┌─ Question"));
+        println!("  │  {}", crate::ui::accent(&question));
+        println!("  │");
+        println!("{}", crate::ui::dim("  └─ Answer"));
+        crate::ui::blank();
+        for line in result.content.lines() {
+            println!("     {}", crate::ui::crystal(line));
+        }
+    } else {
+        println!("\n{}", crate::ui::dim("  └─ Done"));
+    }
+
+    // Safety Response Censorship Check
+    let sanitized_content = safety.sanitize_response(&result.content);
+    if sanitized_content != result.content {
+        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+    }
+
+    println!("{}", crate::ui::dim(&format!("  [Tokens used: {}]", result.tokens_used)));
+    crate::ui::blank();
 
     Ok(())
 }
