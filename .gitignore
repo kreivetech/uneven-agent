@@ -4,7 +4,6 @@ dist/
 *.tgz
 package-lock.json.bak
 npm-debug.log*
-src/
 
 # Rust
 target/

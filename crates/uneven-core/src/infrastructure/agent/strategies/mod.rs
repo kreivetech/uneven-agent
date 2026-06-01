@@ -1,16 +1,73 @@
 pub mod typescript;
 pub mod detector;
+pub mod javascript;
+pub mod rust;
+pub mod python;
+pub mod go;
+pub mod java;
+pub mod php;
+pub mod ruby;
+pub mod cobol;
+pub mod assembly;
+pub mod solidity;
+pub mod markup;
+pub mod node;
+pub mod linter;
+pub mod runtime;
+pub mod legacy;
 
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
 pub fn find_heuristic_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
-    // Priority 1: TypeScript
+    if let Some(suggestion) = javascript::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = cobol::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = assembly::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = solidity::suggest(error) {
+        return Some(suggestion);
+    }
     if let Some(suggestion) = typescript::suggest(error) {
         return Some(suggestion);
     }
-
-    // Add more strategies here (Rust, Go, Python, etc.)
+    if let Some(suggestion) = rust::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = go::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = java::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = php::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = ruby::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = python::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = node::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = markup::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = legacy::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = runtime::suggest(error) {
+        return Some(suggestion);
+    }
+    if let Some(suggestion) = linter::suggest(error) {
+        return Some(suggestion);
+    }
 
     None
 }
