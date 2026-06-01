@@ -1,4 +1,5 @@
 pub mod typescript;
+pub mod detector;
 
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
