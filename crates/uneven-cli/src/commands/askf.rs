@@ -6,6 +6,7 @@ use std::path::Path;
 use indicatif::{ProgressBar, ProgressStyle};
 use console::style;
 use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::security::SafetyGuard;
 use uneven_core::infrastructure::llm::{
     InferParams, init as init_llm, infer_with_params_streaming,
 };
@@ -116,9 +117,19 @@ pub async fn run(
     provider_opt: Option<String>,
     model_opt: Option<String>,
 ) -> Result<()> {
+    // 0. Pro License Verification
+    super::license::require_pro()?;
+
+    // 1. Safety Guard Validation (Shield)
+    let safety = SafetyGuard::new();
+    if let Err(err) = safety.validate_intent(&task) {
+        println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+        return Ok(());
+    }
+
     let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
 
-    // 1. Load config
+    // 2. Load config
     let root = loader::find_project_root(None);
     let config = loader::load_config(&root)?;
     let mut brain = config.get_brain_for_command("askf");
@@ -129,7 +140,11 @@ pub async fn run(
         brain.model = m.clone();
     }
 
-    // 2. Initialize LLM
+    // 3. Assemble Context
+    let context = super::context_assembler::ContextAssembler::assemble(&task, &config, &brain, &root).await
+        .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+
+    // 4. Initialize LLM
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
@@ -142,7 +157,8 @@ pub async fn run(
     spinner.set_message(style("Thinking...").dim().to_string());
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
-    let prompt = build_prompt(&task, &session_id);
+    let user_content = format!("{}\nUser request: {}", context, task);
+    let prompt = build_prompt(&user_content, &session_id);
     let params = InferParams {
         model: brain.model.clone(),
         threads,
