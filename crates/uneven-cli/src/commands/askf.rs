@@ -7,6 +7,7 @@ use indicatif::{ProgressBar, ProgressStyle};
 use console::style;
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::SafetyGuard;
+use uneven_core::infrastructure::knowledge::incremental_index::IncrementalIndex;
 use uneven_core::infrastructure::llm::{
     InferParams, init as init_llm, infer_with_params_streaming,
 };
@@ -192,7 +193,11 @@ pub async fn run(
         }
     };
     let elapsed = start_time.elapsed();
-    let answer = res.content;
+    
+    // Safety Response Censorship Check
+    let sanitized_answer = safety.sanitize_response(&res.content);
+    let censored = sanitized_answer != res.content;
+    let answer = sanitized_answer;
 
     let mut files = parse_files_with_id(&answer, &session_id);
     if files.is_empty() {
@@ -209,6 +214,7 @@ pub async fn run(
         println!();
 
         let mut overwrite_all = false;
+        let mut index = IncrementalIndex::new(&root);
 
         for file in files {
             // Normalize path separator
@@ -252,6 +258,12 @@ pub async fn run(
 
             fs::write(&file_path, &file.content)?;
 
+            // Index file incrementally
+            let hash = IncrementalIndex::hash_buffer(file.content.as_bytes());
+            if let Some(path_str) = file_path.to_str() {
+                index.mark_indexed_with_hash(path_str, hash, file.content.len() as u64, Vec::new());
+            }
+
             let size_kb = (file.content.len() as f64 / 1024.0).to_string();
             println!(
                 "{} {}{}",
@@ -260,6 +272,7 @@ pub async fn run(
                 truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
             );
         }
+        let _ = index.save();
         println!();
 
         // Strip FILE blocks and print summary
@@ -286,12 +299,21 @@ pub async fn run(
             println!();
         }
 
+        if censored {
+            println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+        }
+
         println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
         println!();
     } else {
         println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
         println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
         println!();
+        
+        if censored {
+            println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+        }
+
         println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
         println!();
     }

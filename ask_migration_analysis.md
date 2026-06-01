@@ -74,3 +74,23 @@ Implementar a escrita limpa e atualização de estado no disco em `askf.rs`:
 ### Fase 4: Validação do Sistema e Compilação
 - Executar verificações de compilação em desenvolvimento (`cargo check -p uneven-cli`) e builds nativos (`npm run build:rust`).
 - Testar a execução e comportamento interativo de ambos os comandos.
+
+---
+
+## 4. Status Final de Execução e Análise de Igualdade (TS vs Rust)
+
+Concluímos com sucesso todas as fases de alinhamento dos comandos `ask` e `askf` para o Rust. O sistema agora possui paridade funcional total com o TypeScript, com melhorias de segurança e indexação no Rust:
+
+| Funcionalidade / Comando | Implementação TS | Implementação Rust | Equivalência | Melhorias Realizadas no Rust |
+| :--- | :--- | :--- | :--- | :--- |
+| **`ask` - Spinner de UX** | Sim (`ora` spinner) | Sim (`indicatif` progress bar) | **Equivalente** | Spinner azul interativo que é limpo automaticamente no recebimento do primeiro token do LLM. |
+| **`ask` - Resource Guardian** | Sim (`ResourceGuardian`) | Sim (`ResourceGuardian` struct) | **Superior** | Implementado como módulo estruturado e reutilizável (`resource_guardian.rs`). Grava logs em `.uneven/logs/guardian.md` e exibe avisos contextualizados para local/remoto. |
+| **`ask` - Streaming UX** | Sim (`StreamRenderer`) | Sim (`StreamRenderer` struct) | **Equivalente** | Renderizador com buffer dinâmico em `ui/mod.rs` que formata novas linhas (`\n`) com recuo visual no terminal. |
+| **`ask` - Filtro Ético (Saída)** | Sim (`sanitizeResponse`) | Sim (`sanitize_response`) | **Equivalente** | Censura trechos de risco e notifica o usuário no console caso o conteúdo gerado tenha sido alterado por segurança. |
+| **`askf` - Licença Pro** | Sim (`requirePro`) | Sim (`require_pro`) | **Equivalente** | Bloqueia o uso do criador de arquivos nativos se o usuário não possuir licença Pro ativada. |
+| **`askf` - Filtro Ético (Entrada)** | Não validava prompt | Sim (`validate_intent`) | **Superior** | Valida a pergunta do usuário contra políticas de segurança antes de gastar tokens do modelo. |
+| **`askf` - Context Assembly** | Sim (`ContextAssembler`) | Sim (`ContextAssembler`) | **Equivalente** | Injeta o mapa de arquivos e trechos relevantes do repositório no prompt final usando busca semântica/vetorial. |
+| **`askf` - Indexação Incremental** | Sim (`IncrementalIndex`) | Sim (`IncrementalIndex`) | **Equivalente** | Atualiza hashes SHA-256 e o arquivo de estado `.uneven/index-state.json` sob demanda para os arquivos gerados. |
+| **`askf` - Filtro Ético (Saída)** | Não sanitizava escrita | Sim (`sanitize_response`) | **Superior** | Sanitiza a resposta *antes* de escrever os arquivos, prevenindo a gravação involuntária de trechos nocivos (como reverse shells) no disco. |
+
+A compilação e empacotamento em disco encontram-se 100% saudáveis e funcionais.
