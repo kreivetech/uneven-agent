@@ -1,5 +1,5 @@
 use anyhow::Result;
-use crate::ui::{truecolor, truecolor_bold};
+use crate::ui::truecolor;
 use std::io::{self, Write};
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
@@ -10,7 +10,7 @@ use uneven_core::infrastructure::llm::inference::chat_template::{
 use uneven_core::infrastructure::llm::{
     InferParams, init as init_llm, infer_with_params_streaming,
 };
-use super::explain::{get_free_memory_mb, get_cpu_stats};
+use super::resource_guardian::ResourceGuardian;
 
 pub const MAX_HISTORY_TURNS: usize = 10;
 
@@ -64,52 +64,8 @@ pub async fn run(
     let mut history: Vec<(String, String)> = Vec::new();
     let safety = SafetyGuard::new();
 
-    // Take over SIGINT so we exit cleanly
-    let stop_guardian = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let stop_guardian_clone = stop_guardian.clone();
-
-    if brain.provider == "local" {
-        tokio::spawn(async move {
-            let mut cpu_sample = get_cpu_stats();
-            let mut cpu_violations = 0;
-
-            while !stop_guardian_clone.load(std::sync::atomic::Ordering::Relaxed) {
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-
-                // Memory check
-                let free_mem = get_free_memory_mb();
-                if free_mem < 200 {
-                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53));
-                    std::process::exit(0);
-                }
-
-                // CPU check
-                if let Some((idle1, total1)) = cpu_sample {
-                    if let Some((idle2, total2)) = get_cpu_stats() {
-                        let idle_diff = idle2.saturating_sub(idle1);
-                        let total_diff = total2.saturating_sub(total1);
-                        if total_diff > 0 {
-                            let usage = (1.0 - (idle_diff as f64) / (total_diff as f64)) * 100.0;
-                            if usage > 87.0 {
-                                cpu_violations += 1;
-                                if cpu_violations >= 3 {
-                                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Sustained CPU usage too high", 255, 107, 53));
-                                    std::process::exit(0);
-                                }
-                            } else {
-                                cpu_violations = 0;
-                            }
-                        }
-                        cpu_sample = Some((idle2, total2));
-                    }
-                } else {
-                    cpu_sample = get_cpu_stats();
-                }
-            }
-        });
-    }
+    // Setup Resource Guardian
+    let guardian = ResourceGuardian::start(brain.provider.clone(), root.clone());
 
     loop {
         print!("{}", truecolor("  › ", 168, 200, 255));
@@ -135,7 +91,7 @@ pub async fn run(
 
         // Validate intent using SafetyGuard
         if let Err(err) = safety.validate_intent(question) {
-            println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+            println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
             println!();
             continue;
         }
@@ -204,16 +160,10 @@ pub async fn run(
 
         drop(tx);
 
+        let mut renderer = crate::ui::StreamRenderer::new();
         let mut answer = String::new();
         while let Some(token) = rx.recv().await {
-            let parts: Vec<&str> = token.split('\n').collect();
-            for (i, part) in parts.iter().enumerate() {
-                if i > 0 {
-                    print!("\n  │  ");
-                }
-                print!("{}", truecolor(part, 232, 237, 245));
-            }
-            std::io::stdout().flush()?;
+            renderer.push(&token);
             answer.push_str(&token);
         }
 
@@ -228,6 +178,14 @@ pub async fn run(
         };
 
         println!("\n{}", truecolor(&format!("  └─ Done  {}", hint), 107, 122, 150));
+
+        // Safety Response Censorship Check
+        let sanitized_answer = safety.sanitize_response(&answer);
+        if sanitized_answer != answer {
+            println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+            answer = sanitized_answer;
+        }
+
         println!("{}", truecolor(&format!("  [Tokens used: {}]", result.tokens_used), 107, 122, 150));
         println!();
 
@@ -238,7 +196,8 @@ pub async fn run(
         }
     }
 
-    stop_guardian.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Stop guardian thread
+    guardian.stop();
     println!("{}", truecolor("  Goodbye.", 107, 122, 150));
     println!();
 
