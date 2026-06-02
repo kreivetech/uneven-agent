@@ -63,11 +63,12 @@ pub fn is_sensitive_value(value: &str) -> bool {
 pub struct SecurityContext {
     pub blocked_columns: Vec<String>,
     pub blocked_tables: Vec<String>,
+    pub masked_columns: Vec<String>,
 }
 
 impl SecurityContext {
-    pub fn new(blocked_columns: Vec<String>, blocked_tables: Vec<String>) -> Self {
-        Self { blocked_columns, blocked_tables }
+    pub fn new(blocked_columns: Vec<String>, blocked_tables: Vec<String>, masked_columns: Vec<String>) -> Self {
+        Self { blocked_columns, blocked_tables, masked_columns }
     }
 
     pub fn is_blocked_column(&self, name: &str) -> bool {
@@ -91,6 +92,17 @@ impl SecurityContext {
                 lower.ends_with(&suffix)
             } else {
                 lower == pattern.to_lowercase()
+            }
+        })
+    }
+
+    pub fn is_masked_column(&self, name: &str) -> bool {
+        let lower = name.to_lowercase();
+        self.masked_columns.iter().any(|p| {
+            if let Some(stripped) = p.strip_prefix('*') {
+                lower.ends_with(&stripped.to_lowercase())
+            } else {
+                lower == p.to_lowercase()
             }
         })
     }
@@ -164,7 +176,7 @@ impl SecurityContext {
     }
 
     pub fn mask_value(&self, col_name: &str, value: &str) -> String {
-        if self.is_blocked_column(col_name) || is_sensitive_value(value) {
+        if self.is_blocked_column(col_name) || self.is_masked_column(col_name) || is_sensitive_value(value) {
             "***REDACTED***".to_string()
         } else {
             value.to_string()
@@ -174,9 +186,10 @@ impl SecurityContext {
 
 // Global fallback for quick masking when context is not available
 pub fn mask_value(col_name: &str, value: &str) -> String {
-    let ctx = SecurityContext::new(vec![], vec![]);
+    let ctx = SecurityContext::new(vec![], vec![], vec![]);
     ctx.mask_value(col_name, value)
 }
+
 
 #[cfg(test)]
 mod tests {

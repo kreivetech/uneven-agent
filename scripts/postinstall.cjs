@@ -20,11 +20,12 @@ const arch = process.arch
 const platformKey = `${platform}-${arch}`
 
 const root = path.resolve(__dirname, '..')
-const prebuildPath = path.join(root, `prebuilds/${platformKey}/uneven_core.node`)
+const binaryName = platform === 'win32' ? 'uneven.exe' : 'uneven'
+const binaryPath = path.join(root, 'bin', platformKey, binaryName)
 
 // ─── Check native binary ──────────────────────────────────────────────────────
 
-const binaryExists = fs.existsSync(prebuildPath)
+const binaryExists = fs.existsSync(binaryPath)
 
 if (!binaryExists) {
   const supported = ['linux-x64', 'linux-arm64', 'darwin-arm64', 'win32-x64']
@@ -32,14 +33,14 @@ if (!binaryExists) {
   if (!supported.includes(platformKey)) {
     console.warn(`\n[uneven-ai] ⚠ Platform '${platformKey}' is not officially supported.`)
     console.warn(`         Supported platforms: ${supported.join(', ')}`)
-    console.warn(`         You can build from source: cargo build --release -p uneven-core\n`)
+    console.warn(`         You can build from source: cargo build --release -p uneven-cli\n`)
   } else {
     console.warn(`\n[uneven-ai] ⚠ Native binary for ${platformKey} not found.`)
     console.warn(`         This is unexpected for a supported platform.`)
     console.warn(`         Please report this at https://github.com/kreivesler/uneven/issues\n`)
   }
 } else {
-  const size = (fs.statSync(prebuildPath).size / 1024 / 1024).toFixed(1)
+  const size = (fs.statSync(binaryPath).size / 1024 / 1024).toFixed(1)
   console.log(`\n[uneven-ai] ✓ Native binary loaded for ${platformKey} (${size} MB)`)
 }
 

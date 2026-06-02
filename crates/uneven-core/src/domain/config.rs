@@ -237,9 +237,12 @@ pub struct DataSecurityConfig {
     pub blocked_columns: Vec<String>,
     #[serde(default, alias = "blocked_tables")]
     pub blocked_tables: Vec<String>,
+    #[serde(default, alias = "masked_columns")]
+    pub masked_columns: Vec<String>,
     #[serde(alias = "report_redactions")]
     pub report_redactions: Option<bool>,
 }
+
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]

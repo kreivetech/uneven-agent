@@ -3,9 +3,12 @@ use console::style;
 use indicatif::{ProgressBar, ProgressStyle};
 use tokio::sync::mpsc;
 use tokio::time::Duration;
-use serde_json::json;
 
+
+use std::sync::Arc;
 use uneven_core::domain::event::EventType;
+use uneven_core::domain::notifications::{NotificationPayload, NotificationType};
+use uneven_core::infrastructure::notifications::WebhookNotifier;
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::watcher::WatcherSession;
 use crate::commands::license;
@@ -69,12 +72,14 @@ pub async fn run(
     };
 
     // Webhook notifications check
-    let mut webhook_url = None;
+    let mut notifier = None;
     if let Some(ref notifications) = config.notifications {
-        if let Some(ref url) = notifications.webhook_url {
+        if notifications.webhook_url.is_some() {
             if license::check_team() {
-                webhook_url = Some(url.clone());
-                println!("{}", style(format!("  ◈ Webhook notifications → {}", url)).dim());
+                notifier = Some(Arc::new(WebhookNotifier::new(notifications.clone())));
+                if let Some(ref url) = notifications.webhook_url {
+                    println!("{}", style(format!("  ◈ Webhook notifications → {}", url)).dim());
+                }
             } else {
                 println!("{}", style("  ⚠ webhookUrl is configured but requires Uneven Team — notifications disabled").yellow());
             }
@@ -82,6 +87,7 @@ pub async fn run(
     }
 
     let spinner = ProgressBar::new_spinner();
+
     spinner.set_style(
         ProgressStyle::default_spinner()
             .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
@@ -95,8 +101,8 @@ pub async fn run(
     session.start().await?;
 
     let root_clone = root.clone();
-    let client = reqwest::Client::new();
     let is_multi = resolved_commands.len() > 1;
+
 
     let event_loop = async {
         while let Some(event) = rx.recv().await {
@@ -161,22 +167,18 @@ pub async fn run(
                     println!("    at {}:{}", file, line);
 
                     // Send webhook notification
-                    if let Some(ref url) = webhook_url {
-                        let payload = json!({
-                            "type": "error",
-                            "errorMessage": msg,
-                            "file": file,
-                            "line": line,
-                            "processLabel": event.data.get("process").and_then(|p| p.as_str()).unwrap_or(""),
-                        });
-                        let client_clone = client.clone();
-                        let url_clone = url.clone();
+                    if let Some(ref notifier_instance) = notifier {
+                        let payload = NotificationPayload {
+                            r#type: Some(NotificationType::Error),
+                            error_message: msg.to_string(),
+                            file: Some(file.to_string()),
+                            line: Some(line as u32),
+                            process_label: event.data.get("process").and_then(|p| p.as_str()).map(|s| s.to_string()),
+                            fix_applied: None,
+                        };
+                        let notifier_clone = notifier_instance.clone();
                         tokio::spawn(async move {
-                            let _ = client_clone.post(url_clone)
-                                .json(&payload)
-                                .timeout(Duration::from_secs(5))
-                                .send()
-                                .await;
+                            let _ = notifier_clone.notify(&payload).await;
                         });
                     }
                 }
@@ -224,22 +226,18 @@ pub async fn run(
                     }
 
                     // Send webhook notification
-                    if let Some(ref url) = webhook_url {
-                        let payload = json!({
-                            "type": "fix",
-                            "errorMessage": explanation,
-                            "file": suggestion.and_then(|s| s.get("file")).and_then(|f| f.as_str()).unwrap_or(""),
-                            "processLabel": suggestion.and_then(|s| s.get("process")).and_then(|p| p.as_str()).unwrap_or(""),
-                            "fixApplied": explanation,
-                        });
-                        let client_clone = client.clone();
-                        let url_clone = url.clone();
+                    if let Some(ref notifier_instance) = notifier {
+                        let payload = NotificationPayload {
+                            r#type: Some(NotificationType::Fix),
+                            error_message: explanation.to_string(),
+                            file: suggestion.and_then(|s| s.get("file")).and_then(|f| f.as_str()).map(|s| s.to_string()),
+                            line: None, // Line number not directly passed in fix applied event structure
+                            process_label: suggestion.and_then(|s| s.get("process")).and_then(|p| p.as_str()).map(|s| s.to_string()),
+                            fix_applied: Some(explanation.to_string()),
+                        };
+                        let notifier_clone = notifier_instance.clone();
                         tokio::spawn(async move {
-                            let _ = client_clone.post(url_clone)
-                                .json(&payload)
-                                .timeout(Duration::from_secs(5))
-                                .send()
-                                .await;
+                            let _ = notifier_clone.notify(&payload).await;
                         });
                     }
                 }

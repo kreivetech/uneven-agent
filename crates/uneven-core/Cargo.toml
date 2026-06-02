@@ -8,11 +8,9 @@ publish = false
 
 [lib]
 name = "uneven_core"
-crate-type = ["cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [dependencies]
-napi = { version = "3", features = ["tokio_rt"] }
-napi-derive = "3"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -41,6 +39,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 git2 = { version = "0.20", features = ["vendored-libgit2", "vendored-openssl"] }
 toml = "0.8"
 libc = "0.2"
+zip = { version = "2.2.0", default-features = false, features = ["deflate"] }
 
 # LLM and embeddings
 candle-core = { version = "0.10", optional = true }
@@ -49,13 +48,16 @@ candle-transformers = { version = "0.10", optional = true }
 tokenizers = { version = "0.22", features = ["http"], optional = true }
 usearch = { version = "2", optional = true }
 
-# HTTP and async
 reqwest = { version = "0.13", features = ["json", "stream"] }
 rust_xlsxwriter = "0.94.0"
 base64 = "0.22"
+rustls = "0.23"
+tokio-rustls = "0.26"
+x509-parser = "0.16"
+rustls-pemfile = "2.1"
+
 
 [dev-dependencies]
-napi-build = "2"
 tempfile = "3"
 
 [features]
@@ -72,8 +74,6 @@ pentester    = []
 name = "simple"
 path = "examples/simple.rs"
 
-[build-dependencies]
-napi-build = "2"
 
 [profile.release]
 lto = true

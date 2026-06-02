@@ -110,6 +110,30 @@ impl DocumentLoader {
             Ok(format!("## PDF Document: {:?}\n\n{}", path.file_name().unwrap_or_default(), content))
         }).await.map_err(|e| UnevenError::KnowledgeError(format!("Task failed: {e}")))?
     }
+
+    pub async fn load_docx(&self, path: &Path) -> Result<String, UnevenError> {
+        let path = path.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            use std::io::Read;
+            let file = std::fs::File::open(&path)
+                .map_err(|e| UnevenError::KnowledgeError(format!("Failed to open DOCX: {e}")))?;
+            let mut archive = zip::ZipArchive::new(file)
+                .map_err(|e| UnevenError::KnowledgeError(format!("Failed to read ZIP: {e}")))?;
+            let mut xml_file = archive.by_name("word/document.xml")
+                .map_err(|e| UnevenError::KnowledgeError(format!("Failed to find word/document.xml: {e}")))?;
+            let mut xml_content = String::new();
+            xml_file.read_to_string(&mut xml_content)
+                .map_err(|e| UnevenError::KnowledgeError(format!("Failed to read word/document.xml: {e}")))?;
+
+            let re = regex::Regex::new(r"<w:t[^>]*>([^<]*)</w:t>").unwrap();
+            let mut text = String::new();
+            for cap in re.captures_iter(&xml_content) {
+                text.push_str(&cap[1]);
+            }
+            
+            Ok(format!("## Word Document: {}\n\n{}", path.file_name().unwrap_or_default().to_string_lossy(), text))
+        }).await.map_err(|e| UnevenError::KnowledgeError(format!("Task failed: {e}")))?
+    }
 }
 
 #[cfg(test)]
@@ -123,7 +147,7 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "name,age\nAlice,30\nBob,25").unwrap();
         
-        let security = Arc::new(SecurityContext::new(vec![], vec![]));
+        let security = Arc::new(SecurityContext::new(vec![], vec![], vec![]));
         let loader = DocumentLoader::new(security);
         let markdown = loader.load_csv(file.path()).await.unwrap();
         
@@ -137,13 +161,32 @@ mod tests {
         let mut file = NamedTempFile::new().unwrap();
         writeln!(file, "name,password,token\nAlice,secret123,eyJhbGciOiJIUzI1NiJ9...").unwrap();
         
-        let security = Arc::new(SecurityContext::new(vec![], vec![]));
+        let security = Arc::new(SecurityContext::new(vec![], vec![], vec![]));
         let loader = DocumentLoader::new(security);
         let markdown = loader.load_csv(file.path()).await.unwrap();
         
         assert!(markdown.contains("| name | password | token |"));
         assert!(markdown.contains("| Alice | ***REDACTED*** | ***REDACTED*** |"));
         assert!(!markdown.contains("secret123"));
+    }
+
+    #[tokio::test]
+    async fn test_load_docx() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        
+        {
+            let mut zip = zip::ZipWriter::new(temp_file.as_file_mut());
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file("word/document.xml", options).unwrap();
+            zip.write_all(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello from docx!</w:t></w:r></w:p></w:body></w:document>"#.as_bytes()).unwrap();
+            zip.finish().unwrap();
+        }
+
+        let security = Arc::new(SecurityContext::new(vec![], vec![], vec![]));
+        let loader = DocumentLoader::new(security);
+        let content = loader.load_docx(temp_file.path()).await.unwrap();
+
+        assert!(content.contains("Hello from docx!"));
     }
 }
 

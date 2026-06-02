@@ -51,7 +51,6 @@ impl ResourceGuardian {
                 // Log stats to guardian.md
                 if let Ok(mut file) = OpenOptions::new()
                     .create(true)
-                    .write(true)
                     .append(true)
                     .open(&log_path)
                 {
@@ -94,7 +93,6 @@ impl ResourceGuardian {
     fn log_interrupt(log_path: &std::path::Path, provider: &str, reason: &str) {
         if let Ok(mut file) = OpenOptions::new()
             .create(true)
-            .write(true)
             .append(true)
             .open(log_path)
         {

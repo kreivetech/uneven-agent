@@ -218,23 +218,135 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
     }
 }
 
+enum MaybeTlsStream {
+    Plain(tokio::net::TcpStream),
+    Tls(Box<tokio_rustls::server::TlsStream<tokio::net::TcpStream>>),
+}
+
+impl tokio::io::AsyncRead for MaybeTlsStream {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            MaybeTlsStream::Plain(s) => std::pin::Pin::new(s).poll_read(cx, buf),
+            MaybeTlsStream::Tls(s) => std::pin::Pin::new(s.as_mut()).poll_read(cx, buf),
+        }
+    }
+}
+
+impl tokio::io::AsyncWrite for MaybeTlsStream {
+    fn poll_write(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        match self.get_mut() {
+            MaybeTlsStream::Plain(s) => std::pin::Pin::new(s).poll_write(cx, buf),
+            MaybeTlsStream::Tls(s) => std::pin::Pin::new(s.as_mut()).poll_write(cx, buf),
+        }
+    }
+
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            MaybeTlsStream::Plain(s) => std::pin::Pin::new(s).poll_flush(cx),
+            MaybeTlsStream::Tls(s) => std::pin::Pin::new(s.as_mut()).poll_flush(cx),
+        }
+    }
+
+    fn poll_shutdown(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        match self.get_mut() {
+            MaybeTlsStream::Plain(s) => std::pin::Pin::new(s).poll_shutdown(cx),
+            MaybeTlsStream::Tls(s) => std::pin::Pin::new(s.as_mut()).poll_shutdown(cx),
+        }
+    }
+}
+
+fn load_certs(path: &str) -> Result<Vec<tokio_rustls::rustls::pki_types::CertificateDer<'static>>> {
+    let file = std::fs::File::open(path)?;
+    let mut reader = std::io::BufReader::new(file);
+    let certs = rustls_pemfile::certs(&mut reader)
+        .collect::<std::io::Result<Vec<_>>>()?;
+    Ok(certs)
+}
+
+fn load_key(path: &str) -> Result<tokio_rustls::rustls::pki_types::PrivateKeyDer<'static>> {
+    let file = std::fs::File::open(path)?;
+    let mut reader = std::io::BufReader::new(file);
+    let key = rustls_pemfile::private_key(&mut reader)?
+        .ok_or_else(|| anyhow::anyhow!("No private key found in {}", path))?;
+    Ok(key)
+}
+
+struct IpLockInfo {
+    failures: usize,
+    last_failure: Instant,
+}
+
+fn is_ip_locked(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: &str) -> bool {
+    let map = tracker.lock().unwrap();
+    if let Some(info) = map.get(ip) {
+        if info.failures >= 5 && info.last_failure.elapsed() < Duration::from_secs(300) {
+            return true;
+        }
+    }
+    false
+}
+
+fn record_auth_failure(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: String) {
+    let mut map = tracker.lock().unwrap();
+    let entry = map.entry(ip).or_insert(IpLockInfo {
+        failures: 0,
+        last_failure: Instant::now(),
+    });
+    if entry.last_failure.elapsed() >= Duration::from_secs(300) {
+        entry.failures = 1;
+    } else {
+        entry.failures += 1;
+    }
+    entry.last_failure = Instant::now();
+}
+
+fn reset_auth_failures(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: &str) {
+    let mut map = tracker.lock().unwrap();
+    map.remove(ip);
+}
+
 pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     let port = config.port;
     let secret = config.secret.clone();
     let allowed_origins = config.cors.as_ref().and_then(|c| c.allowed_origins.clone());
 
-    if config.https.is_some() {
-        println!("{}", style("  ⚠ TLS/HTTPS configured. HTTPS server is only supported in TS version. Starting in HTTP mode...").yellow());
-    }
+    let acceptor = if let Some(ref https_cfg) = config.https {
+        let certs = load_certs(&https_cfg.cert)?;
+        let key = load_key(&https_cfg.key)?;
+        let provider = tokio_rustls::rustls::crypto::ring::default_provider();
+        let server_config = tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(certs, key)?;
+        Some(tokio_rustls::TlsAcceptor::from(Arc::new(server_config)))
+    } else {
+        None
+    };
 
     let addr = format!("0.0.0.0:{}", port);
     let listener = TcpListener::bind(&addr).await?;
+
+    let proto = if acceptor.is_some() { "https" } else { "http" };
 
     println!("\n  ┌─────────────────────────────────────────────────┐");
     println!("  │  ◈  UNEVEN REMOTE SHELL                         │");
     println!("  │  Listening for messages from external tools     │");
     println!("  └─────────────────────────────────────────────────┘\n");
-    println!("  {} Server running on http://{}", style("✓").green().bold(), addr);
+    println!("  {} Server running on {}://{}", style("✓").green().bold(), proto, addr);
     println!("  {} Endpoints:", style("◈").dim());
     println!("    {} POST /message    {}", style("POST").cyan(), style("{ \"text\": \"index my project\" }").dim());
     println!("    {} GET  /health     {}", style("GET ").cyan(), style("→ { \"status\": \"ok\", \"version\": \"...\" }").dim());
@@ -246,9 +358,10 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
     let rate_limit_map = Arc::new(Mutex::new(HashMap::<String, Vec<Instant>>::new()));
     let limit_rpm = config.rate_limit.as_ref().and_then(|r| r.requests_per_minute).unwrap_or(60);
+    let brute_force_tracker = Arc::new(Mutex::new(HashMap::<String, IpLockInfo>::new()));
 
     loop {
-        let (mut stream, _) = match listener.accept().await {
+        let (stream, peer_addr) = match listener.accept().await {
             Ok(val) => val,
             Err(_) => continue,
         };
@@ -256,8 +369,38 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
         let secret_clone = secret.clone();
         let origins_clone = allowed_origins.clone();
         let rate_limit_map_clone = rate_limit_map.clone();
+        let brute_force_tracker_clone = brute_force_tracker.clone();
+        let tls_acceptor_clone = acceptor.clone();
+
+        let ip = match peer_addr {
+            std::net::SocketAddr::V4(a) => a.ip().to_string(),
+            std::net::SocketAddr::V6(a) => a.ip().to_string(),
+        };
 
         tokio::spawn(async move {
+            let mut stream = if let Some(ref tls_acceptor) = tls_acceptor_clone {
+                match tls_acceptor.accept(stream).await {
+                    Ok(tls_stream) => MaybeTlsStream::Tls(Box::new(tls_stream)),
+                    Err(e) => {
+                        eprintln!("TLS handshake failed: {}", e);
+                        return;
+                    }
+                }
+            } else {
+                MaybeTlsStream::Plain(stream)
+            };
+
+            if is_ip_locked(&brute_force_tracker_clone, &ip) {
+                let body = "{\"error\":\"Locked\",\"code\":\"UE-02000004\",\"message\":\"Too many auth failures. Locked for 5 min.\"}";
+                let res = format!(
+                    "HTTP/1.1 423 Locked\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(res.as_bytes()).await;
+                return;
+            }
+
             let mut buf = [0; 4096];
             let mut request_bytes = Vec::new();
             
@@ -272,7 +415,6 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     break;
                 }
                 if request_bytes.len() > 16384 {
-                    // Limit headers size
                     return;
                 }
             }
@@ -323,9 +465,12 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                 let auth_header = headers.get("authorization").cloned().unwrap_or_default();
                 let provided = auth_header.replace("Bearer ", "");
                 if provided != *sec {
+                    record_auth_failure(&brute_force_tracker_clone, ip.clone());
                     let res = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 25\r\n\r\n{\"error\":\"Unauthorized\"}";
                     let _ = stream.write_all(res.as_bytes()).await;
                     return;
+                } else {
+                    reset_auth_failures(&brute_force_tracker_clone, &ip);
                 }
             }
 
@@ -430,6 +575,33 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
             let res = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
             let _ = stream.write_all(res.as_bytes()).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ip_lock_logic() {
+        let tracker = Arc::new(Mutex::new(HashMap::new()));
+        let ip = "127.0.0.1".to_string();
+
+        assert!(!is_ip_locked(&tracker, &ip));
+
+        // Record 4 failures
+        for _ in 0..4 {
+            record_auth_failure(&tracker, ip.clone());
+        }
+        assert!(!is_ip_locked(&tracker, &ip));
+
+        // Record 5th failure -> should lock
+        record_auth_failure(&tracker, ip.clone());
+        assert!(is_ip_locked(&tracker, &ip));
+
+        // Reset failures -> should unlock
+        reset_auth_failures(&tracker, &ip);
+        assert!(!is_ip_locked(&tracker, &ip));
     }
 }
 

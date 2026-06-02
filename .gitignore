@@ -55,3 +55,7 @@ cloudflare-worker.js
 cloudflare-worker.ts
 .antigravitycli
 models/
+
+# Legacy / Obsolete files
+obsolete/
+

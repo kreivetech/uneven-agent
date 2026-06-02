@@ -286,7 +286,9 @@ pub async fn run(
     let security = Arc::new(SecurityContext::new(
         config.security.blocked_columns.clone(),
         config.security.blocked_tables.clone(),
+        config.security.masked_columns.clone(),
     ));
+
     let doc_loader = DocumentLoader::new(security);
     let chunker = Chunker::new(None);
     let mut warnings = 0;
@@ -303,23 +305,27 @@ pub async fn run(
         let metadata = fs::metadata(&abs_path)?;
         let size_bytes = metadata.len();
 
+        let ext = abs_path.extension().and_then(|e| e.to_str()).unwrap_or("txt").to_lowercase();
+        let doc_type = get_doc_type(&ext);
+
+        let is_supported_binary = matches!(ext.as_str(), "pdf" | "xlsx" | "xls" | "ods" | "docx");
+
         // Check if binary
-        if let Ok(is_binary) = check_binary(&abs_path).await {
-            if is_binary {
+        if !is_supported_binary {
+            if let Ok(is_binary) = check_binary(&abs_path).await {
+                if is_binary {
+                    continue;
+                }
+            } else {
                 continue;
             }
-        } else {
-            continue;
         }
 
-        // Load content
-        let ext = abs_path.extension().and_then(|e| e.to_str()).unwrap_or("txt");
-        let doc_type = get_doc_type(ext);
-
-        let content_res = match ext.to_lowercase().as_str() {
+        let content_res = match ext.as_str() {
             "csv" => doc_loader.load_csv(&abs_path).await,
             "xlsx" | "xls" | "ods" => doc_loader.load_excel(&abs_path).await,
             "pdf" => doc_loader.load_pdf(&abs_path).await,
+            "docx" => doc_loader.load_docx(&abs_path).await,
             _ => uneven_core::infrastructure::knowledge::file_loader::load_file_content(&abs_path.to_string_lossy()).await,
         };
 
@@ -348,7 +354,7 @@ pub async fn run(
             &doc_id,
             1024,
             256,
-            ext,
+            &ext,
             &HashMap::new(),
         );
 
@@ -379,6 +385,68 @@ pub async fn run(
             size_bytes,
             chunk_ids,
         );
+    }
+
+    // Index URLs from config
+    if let Some(ref k) = config.knowledge {
+        if let Some(ref urls) = k.urls {
+            if !urls.is_empty() {
+                spinner.set_message(format!("Scraping and indexing {} URL(s)...", urls.len()));
+                let scraper = uneven_core::infrastructure::knowledge::web_loader::WebScraper::new();
+                for url in urls {
+                    match scraper.fetch_url(url).await {
+                        Ok(doc) => {
+                            let chunks = chunker.chunk_document(
+                                &doc.content,
+                                &doc.id,
+                                1024,
+                                256,
+                                "md",
+                                &HashMap::new(),
+                            );
+                            
+                            let mut stored_docs = Vec::new();
+                            let mut chunk_ids = Vec::new();
+                            for chunk in &chunks {
+                                if let Ok(embedding) = embeddings::generate_embedding(&chunk.content).await {
+                                    let stored_doc = StoredDocument {
+                                        id: chunk.id.clone(),
+                                        path: url.clone(),
+                                        content: chunk.content.clone(),
+                                        doc_type: "url".to_string(),
+                                    };
+                                    stored_docs.push((stored_doc, embedding));
+                                    chunk_ids.push(chunk.id.clone());
+                                }
+                            }
+                            
+                            if !stored_docs.is_empty() {
+                                if let Err(e) = retrieval::add_documents(stored_docs).await {
+                                    warnings += 1;
+                                    let log_path = root.join(".uneven").join("log.md");
+                                    let warning_msg = format!("  ⚠ Warning storing chunks for URL {}: {}\n", url, e);
+                                    let _ = fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open(log_path)
+                                        .and_then(|mut file| file.write_all(warning_msg.as_bytes()));
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            warnings += 1;
+                            let log_path = root.join(".uneven").join("log.md");
+                            let warning_msg = format!("  ⚠ Warning loading URL {}: {}\n", url, e);
+                            let _ = fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(log_path)
+                                .and_then(|mut file| file.write_all(warning_msg.as_bytes()));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     retrieval::flush_store().await?;

@@ -80,6 +80,7 @@ fn get_defaults() -> UnevenConfig {
             block: None,
             blocked_columns: vec![],
             blocked_tables: vec![],
+            masked_columns: vec![],
             report_redactions: Some(true),
         },
         remote_shell: None,
@@ -526,6 +527,10 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
         if let Some(blocked_columns) = arr_val(&security_src, "blockedColumns") {
             s_map.insert("blockedColumns".to_string(), serde_json::json!(blocked_columns));
         }
+        if let Some(masked_columns) = arr_val(&security_src, "maskedColumns") {
+            s_map.insert("maskedColumns".to_string(), serde_json::json!(masked_columns));
+        }
+
         if let Some(blocked_tables) = arr_val(&security_src, "blockedTables") {
             s_map.insert("blockedTables".to_string(), serde_json::json!(blocked_tables));
         }

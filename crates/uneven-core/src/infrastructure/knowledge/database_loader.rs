@@ -378,7 +378,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_sqlite_connection_and_list() {
-        let security = Arc::new(SecurityContext::new(vec![], vec![]));
+        let security = Arc::new(SecurityContext::new(vec![], vec![], vec![]));
+
         let mut analyst = DatabaseAnalyst::new(security, vec!["test_table".to_string()]);
         // Use an in-memory SQLite database for testing
         analyst.connect("sqlite::memory:").await.unwrap();

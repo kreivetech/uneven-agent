@@ -14,6 +14,8 @@ pub mod indexer;
 pub mod file_loader;
 pub mod database_loader;
 pub mod document_loader;
+pub mod web_loader;
+pub mod format_readers;
 pub mod scanner;
 pub mod chunker;
 pub mod dependency_graph;
@@ -22,6 +24,7 @@ pub mod prompts;
 pub mod parser;
 
 pub use document_loader::DocumentLoader;
+pub use web_loader::{WebScraper, WebDocument};
 pub use chunker::{Chunker, Chunk};
 pub use dependency_graph::DependencyGraph;
 pub use incremental_index::IncrementalIndex;

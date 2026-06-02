@@ -114,10 +114,13 @@ pub async fn run(
 
     let blocked_columns = config.security.blocked_columns.clone();
     let blocked_tables = config.security.blocked_tables.clone();
+    let masked_columns = config.security.masked_columns.clone();
     let security = std::sync::Arc::new(uneven_core::infrastructure::security::SecurityContext::new(
         blocked_columns,
         blocked_tables,
+        masked_columns,
     ));
+
 
     let mut analyst = DatabaseAnalyst::new(security.clone(), allowed_tables);
 
