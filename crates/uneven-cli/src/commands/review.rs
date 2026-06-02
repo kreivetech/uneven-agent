@@ -114,8 +114,7 @@ pub async fn run(
         .unwrap_or(false);
 
     if !is_git {
-        eprintln!("{}", style("  [UE-01000002] ✗ Not a git repository.").red());
-        std::process::exit(1);
+        return Err(anyhow::anyhow!("[UE-03000003] Not a git repository. Please initialize git to run a review."));
     }
 
     // 3. Extract Diff using subprocess Command

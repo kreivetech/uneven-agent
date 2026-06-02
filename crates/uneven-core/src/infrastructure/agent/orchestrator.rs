@@ -254,7 +254,7 @@ CONFIDENCE: <number between 0.0 and 1.0>"#,
             max_context: 4096,
             grammar: None,
             provider: Some(brain.provider.clone()),
-            system: None,
+            system: Some(crate::infrastructure::security::laws::get_context("fix")),
             history: None,
         };
         let response = llm::infer_with_params(&prompt, &params).await?;
@@ -350,7 +350,7 @@ JSON format:
             max_context: 4096,
             grammar: None,
             provider: Some(brain.provider.clone()),
-            system: None,
+            system: Some(crate::infrastructure::security::laws::get_context("fix")),
             history: None,
         };
         let response = llm::infer_with_params(&prompt, &params).await?;

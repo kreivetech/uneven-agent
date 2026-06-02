@@ -331,9 +331,7 @@ pub async fn run(
             println!("\n{}", style("  Stopping watch session...").dim());
         }
         res = event_loop => {
-            if let Err(e) = res {
-                eprintln!("Error: {}", e);
-            }
+            res?;
         }
     }
 

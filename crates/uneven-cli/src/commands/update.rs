@@ -37,7 +37,7 @@ pub async fn run() -> Result<()> {
         if let Ok(content) = std::fs::read_to_string(&check_file) {
             if let Ok(last_check) = content.trim().parse::<i64>() {
                 let elapsed = now - last_check;
-                if elapsed < 300 && elapsed >= 0 {
+                if (0..300).contains(&elapsed) {
                     let wait_secs = 300 - elapsed;
                     ui::print_warning(&format!(
                         "You checked for updates recently. Please wait {} seconds before checking again.",

@@ -61,9 +61,31 @@ pub fn sanitize_error_msg(raw: &str) -> String {
         return format!("{} Database operation failed. Check your config and whitelisted tables.", code);
     }
 
-    // Default fallback that masks technical details unless it's already a clean error code
+    // 3. Final Fallback: Mask raw technical details unless it matches a friendly whitelist
+    let friendly_re = Regex::new(
+        r"(?i)pro license|team license|requires uneven|policy violation|interrupted by user|not initialized|not a git repository|no relationships found|access restricted|file state has changed|license|lockout|webhook|insight|remoteshell"
+    ).unwrap();
+
     if raw.starts_with("[UE-") {
-        raw.to_string()
+        if friendly_re.is_match(raw) {
+            raw.to_string()
+        } else {
+            // Extract the category prefix (e.g., characters at index 4 and 5 in "[UE-03000001]")
+            let category = if code.len() >= 6 {
+                &code[4..6]
+            } else {
+                "01"
+            };
+            match category {
+                "02" => format!("{} Configuration or security error.", code),
+                "03" => format!("{} Infrastructure error.", code),
+                "04" => format!("{} Knowledge base error.", code),
+                "05" => format!("{} LLM inference error.", code),
+                "06" => format!("{} Automation or watcher error.", code),
+                "07" => format!("{} Security analyzer error.", code),
+                _ => format!("{} Internal engine error.", code),
+            }
+        }
     } else {
         format!("{} Internal engine error.", code)
     }
@@ -121,5 +143,33 @@ mod tests {
         let sanitized = sanitize_error_msg(raw);
         assert!(sanitized.contains("Database operation failed."));
         assert!(sanitized.contains("[UE-01999999]"));
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_whitelist_pro_license() {
+        let raw = "[UE-01000005] This feature requires Uneven Pro.";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-01000005] This feature requires Uneven Pro.");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_mask_internal_io() {
+        let raw = "[UE-03000001] IO error: file not found (os error 2) at /path/to/some/file";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-03000001] Infrastructure error.");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_mask_unknown_category() {
+        let raw = "[UE-99000001] Unknown runtime exception: thread panicked";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-99000001] Internal engine error.");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_whitelist_remoteshell() {
+        let raw = "[UE-02000001] remoteShell is not configured in uneven.config.ts";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-02000001] remoteShell is not configured in uneven.config.ts");
     }
 }

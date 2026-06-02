@@ -33,10 +33,9 @@ pub async fn run() -> Result<()> {
     let shell_config = match config.remote_shell {
         Some(c) => c,
         None => {
-            eprintln!("{}", style("\n  ✗ remoteShell is not configured in uneven.config.ts\n").red());
-            println!("{}", style("  Add a remoteShell section to your config:\n").dim());
-            println!("{}", style("  remoteShell: {\n    port: 4242,\n    secret: 'your-secret-token'\n  }").cyan());
-            std::process::exit(1);
+            return Err(anyhow::anyhow!(
+                "[UE-02000001] remoteShell is not configured in uneven.config.ts. Please add a remoteShell section to your config:\n  remoteShell: {{\n    port: 4242,\n    secret: 'your-secret-token'\n  }}"
+            ));
         }
     };
 

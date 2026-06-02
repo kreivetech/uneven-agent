@@ -96,9 +96,7 @@ pub async fn run() -> Result<()> {
             println!("\n  Stopping watch session...");
         }
         res = event_loop => {
-            if let Err(e) = res {
-                eprintln!("Error: {}", e);
-            }
+            res?;
         }
     }
 
