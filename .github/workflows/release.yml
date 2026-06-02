@@ -1,18 +1,18 @@
 name: Release
 
-# Triggered by tag push (e.g. v1.0.9).
-# Builds all platform prebuilds in CI, packages standalone executables via Bun,
+# Triggered by tag push (e.g. v1.11.0).
+# Builds all platform standalone binaries in CI, packages them,
 # and publishes directly to the private uneven-releases repository.
 #
 # Acceleration features per platform:
-#   linux-x64        — base  (MKL requires runtime install, not safe for prebuilts)
-#   linux-x64-cuda   — cuda  (downloaded by 'uneven-ai init' when NVIDIA GPU detected)
-#   linux-arm64      — base  (cross-compiled from ubuntu-latest)
-#   darwin-arm64     — metal + accelerate (Apple system frameworks, always present)
+#   linux-x64        — base
+#   linux-x64-cuda   — cuda (candle-core CUDA backend)
+#   linux-arm64      — base (cross-compiled from ubuntu-latest)
+#   darwin-arm64     — metal + accelerate (Apple Metal/Accelerate frameworks)
 #   win32-x64        — base
-#   win32-x64-cuda   — cuda  (downloaded by 'uneven-ai init' when NVIDIA GPU detected)
+#   win32-x64-cuda   — cuda (candle-core CUDA backend)
 #
-# Secrets required (repository Settings → Secrets and variables → Actions):
+# Secrets required:
 #   RELEASES_REPO_TOKEN — GitHub Personal Access Token (PAT) with Contents: write access to kreivesler/uneven-releases
 
 on:
@@ -21,7 +21,7 @@ on:
       - 'v*'
 
 jobs:
-  # ── Build all platform prebuilds ─────────────────────────────────────────────
+  # ── Build all platform binaries ──────────────────────────────────────────────
   build:
     name: Build ${{ matrix.prebuild }}
     runs-on: ${{ matrix.os }}
@@ -74,6 +74,7 @@ jobs:
       - name: Install ARM64 cross-compile toolchain
         if: matrix.cross == true
         run: |
+          sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
           echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> $GITHUB_ENV
           echo "CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++" >> $GITHUB_ENV
@@ -113,52 +114,52 @@ jobs:
           workspaces: . -> target
           key: ${{ matrix.prebuild }}-${{ matrix.features }}
 
-      - name: Build native binary
+      - name: Build native CLI binary
         shell: bash
         env:
           RUSTFLAGS: ${{ contains(matrix.target, 'x86_64') && (runner.os == 'Windows' && '-C target-cpu=generic -C target-feature=+crt-static' || '-C target-cpu=generic') || '' }}
         run: |
           if [ -n "${{ matrix.features }}" ]; then
-            cargo build --release -p uneven-core \
+            cargo build --release -p uneven-cli \
               --target ${{ matrix.target }} \
               --features "${{ matrix.features }}"
           else
-            cargo build --release -p uneven-core \
+            cargo build --release -p uneven-cli \
               --target ${{ matrix.target }}
           fi
 
-      - name: Stage binary (Linux)
-        if: runner.os == 'Linux'
+      - name: Stage and Rename Binaries
+        shell: bash
         run: |
-          mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libuneven_core.so \
-             prebuilds/${{ matrix.prebuild }}/uneven-core.uneven
+          mkdir -p dist-bin
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # Name executable appropriately for Windows
+            if [ "${{ matrix.prebuild }}" = "win32-x64-cuda" ]; then
+              cp target/${{ matrix.target }}/release/uneven.exe dist-bin/uneven-ai-windows-x64-cuda.exe
+            else
+              cp target/${{ matrix.target }}/release/uneven.exe dist-bin/uneven-ai-windows-x64.exe
+            fi
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            cp target/${{ matrix.target }}/release/uneven dist-bin/uneven-ai-darwin-arm64
+          else
+            # Linux binaries
+            if [ "${{ matrix.prebuild }}" = "linux-x64-cuda" ]; then
+              cp target/${{ matrix.target }}/release/uneven dist-bin/uneven-ai-linux-x64-cuda
+            else
+              cp target/${{ matrix.target }}/release/uneven dist-bin/uneven-ai-${{ matrix.prebuild }}
+            fi
+          fi
 
-      - name: Stage binary (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p prebuilds/${{ matrix.prebuild }}
-          cp target/${{ matrix.target }}/release/libuneven_core.dylib \
-             prebuilds/${{ matrix.prebuild }}/uneven-core.uneven
-
-      - name: Stage binary (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path prebuilds\${{ matrix.prebuild }}
-          Copy-Item target\${{ matrix.target }}\release\uneven_core.dll `
-                    prebuilds\${{ matrix.prebuild }}\uneven-core.uneven
-
-      - name: Upload prebuild artifact
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: prebuild-${{ matrix.prebuild }}
-          path: prebuilds/${{ matrix.prebuild }}/uneven-core.uneven
+          name: binary-${{ matrix.prebuild }}
+          path: dist-bin/*
           if-no-files-found: error
 
-  # ── Package Standalone Binaries and Release to Private Repo ────────────────
-  release-binaries:
-    name: Package and Release to Private Repo
+  # ── Package and Publish Release to Private Releases Repo ──────────────────────
+  release:
+    name: Publish Release to Private Repo
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 20
@@ -166,43 +167,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 'latest'
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Compile TypeScript
-        run: npx tsc
-
-      - name: Download all prebuild artifacts
+      - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
-          path: artifact-downloads
-          merge-multiple: false
+          path: release-binaries
+          merge-multiple: true
 
-      - name: Arrange prebuilds for packaging
+      - name: Verify downloaded binaries
         run: |
-          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
-            mkdir -p prebuilds/$platform
-            mv artifact-downloads/prebuild-$platform/uneven-core.uneven \
-               prebuilds/$platform/uneven-core.uneven
-          done
-
-      - name: Compile Executables via Bun
-        run: npm run package:releases
-
-      - name: Attach Optional CUDA Prebuilds
-        run: |
-          cp artifact-downloads/prebuild-linux-x64-cuda/uneven-core.uneven releases/uneven-core-linux-x64-cuda.uneven
-          cp artifact-downloads/prebuild-win32-x64-cuda/uneven-core.uneven releases/uneven-core-win32-x64-cuda.uneven
+          ls -la release-binaries/
 
       - name: Publish Release to Private Repository
         run: |
@@ -210,6 +183,6 @@ jobs:
             --repo kreivesler/uneven-releases \
             --title "Uneven AI ${GITHUB_REF_NAME}" \
             --generate-notes \
-            releases/*
+            release-binaries/*
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}

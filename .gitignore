@@ -23,7 +23,7 @@ Thumbs.db
 .claude
 
 # Misc
-.github/
+# .github/
 .env
 .tmp
 *.tmp

@@ -657,7 +657,7 @@ pub async fn run() -> Result<()> {
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
 
-    let version = "1.10.6";
+    let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
     print_welcome(version, &active_brain);
 

@@ -25,10 +25,38 @@ pub async fn run() -> Result<()> {
     // 1. Detect target platform key
     let target = get_target_platform(std::env::consts::OS, std::env::consts::ARCH)?;
 
+    // Local Rate Limiting: 5 minutes (300 seconds) between checks
+    let home_dir = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".to_string());
+    let uneven_dir = std::path::Path::new(&home_dir).join(".uneven");
+    let check_file = uneven_dir.join("last_update_check");
+    let now = chrono::Utc::now().timestamp();
+
+    if check_file.exists() {
+        if let Ok(content) = std::fs::read_to_string(&check_file) {
+            if let Ok(last_check) = content.trim().parse::<i64>() {
+                let elapsed = now - last_check;
+                if elapsed < 300 && elapsed >= 0 {
+                    let wait_secs = 300 - elapsed;
+                    ui::print_warning(&format!(
+                        "You checked for updates recently. Please wait {} seconds before checking again.",
+                        wait_secs
+                    ));
+                    return Ok(());
+                }
+            }
+        }
+    }
+
     println!("Checking for Uneven AI updates...");
 
+    // Save current check timestamp
+    let _ = std::fs::create_dir_all(&uneven_dir);
+    let _ = std::fs::write(&check_file, now.to_string());
+
     let client = reqwest::Client::new();
-    let version_res = client.get("https://edge.uneven.dev/api/version")
+    let version_res = client.get(obfstr::obfstr!("https://edge.uneven.dev/api/version"))
         .send()
         .await
         .map_err(|e| anyhow!("Failed to connect to version API: {}", e))?;
@@ -72,7 +100,7 @@ pub async fn run() -> Result<()> {
     println!("Downloading update v{} for {}...", latest_version, target);
 
     // 3. Download binary asset
-    let bin_url = format!("https://edge.uneven.dev/api/download?target={}&asset=bin", target);
+    let bin_url = format!("{}?target={}&asset=bin&reason=update", obfstr::obfstr!("https://edge.uneven.dev/api/download"), target);
     let tmp_exe = PathBuf::from(format!("{}.tmp", current_exe.to_string_lossy()));
     download_file(&client, &bin_url, &tmp_exe, "Binary").await?;
 
@@ -116,7 +144,11 @@ pub async fn run() -> Result<()> {
 }
 
 async fn download_file(client: &reqwest::Client, url: &str, dest_path: &PathBuf, label: &str) -> Result<()> {
-    let res = client.get(url).send().await
+    let device_id = uneven_core::infrastructure::utils::device::get_or_create_device_id();
+    let res = client.get(url)
+        .header("X-Device-ID", &device_id)
+        .send()
+        .await
         .map_err(|e| anyhow!("Failed to download {}: {}", label, e))?;
 
     if !res.status().is_success() {

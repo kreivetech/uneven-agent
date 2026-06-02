@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Sha256, Digest};
 
-const API_BASE: &str = "https://api.uneven.dev";
+// API_BASE is now obfuscated inline
 const GRACE_EXTENSION_DAYS: i64 = 7;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -243,7 +243,7 @@ pub async fn run_activate(key: String) -> Result<()> {
         .timeout(Duration::from_secs(10))
         .build()?;
 
-    let res = client.post(format!("{}/license/activate", API_BASE))
+    let res = client.post(format!("{}/license/activate", obfstr::obfstr!("https://api.uneven.dev")))
         .json(&serde_json::json!({
             "key": key,
             "machineId": machine_id,
@@ -348,7 +348,7 @@ pub async fn run_deactivate() -> Result<()> {
             .timeout(Duration::from_secs(8))
             .build()?;
 
-        let _ = client.post(format!("{}/license/deactivate", API_BASE))
+        let _ = client.post(format!("{}/license/deactivate", obfstr::obfstr!("https://api.uneven.dev")))
             .json(&serde_json::json!({
                 "key": cached.key,
                 "machineId": cached.machine_id,

@@ -53,7 +53,7 @@ pub async fn run(
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
-    let version = "1.10.6"; // standard CLI version
+    let version = env!("CARGO_PKG_VERSION"); // standard CLI version
     let active_brain = format!("{} / {}", brain.provider, brain.model);
     print_welcome(version, &active_brain);
 

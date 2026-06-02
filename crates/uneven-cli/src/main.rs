@@ -391,6 +391,10 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
+    tokio::spawn(async {
+        uneven_core::infrastructure::utils::telemetry::send_telemetry_ping().await;
+    });
+
     if let Some(autofix_val) = cli.autofix {
         ui::print_info(&format!("Session auto-fix flag set to: {}", autofix_val));
     }
