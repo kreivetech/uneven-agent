@@ -423,7 +423,11 @@ JSON format:
         if let Some(start) = text.find(&marker) {
             let start = start + marker.len();
             let sub = &text[start..];
-            let next_marker_pos = ["EXPLANATION:", "FIX:", "AFTER_CODE:", "CONFIDENCE:"]
+            let next_marker_pos = [
+                "EXPLANATION:", "FIX:", "BEFORE_CODE:", "AFTER_CODE:", "CONFIDENCE:",
+                "explanation:", "suggestedFix:", "beforeCode:", "afterCode:", "confidence:",
+                "\"explanation\":", "\"suggestedFix\":", "\"beforeCode\":", "\"afterCode\":", "\"confidence\":"
+            ]
                 .iter()
                 .filter_map(|&m| sub.find(m))
                 .min();
@@ -432,7 +436,7 @@ JSON format:
                 Some(pos) => &sub[..pos],
                 None => sub,
             };
-            return Some(val.trim().to_string());
+            return Some(val.trim().trim_matches(|c| c == '"' || c == ',' || c == '{' || c == '}').trim().to_string());
         }
         None
     }
