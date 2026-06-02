@@ -8,6 +8,7 @@
   "description": "Autonomous local development agent for Node.js. Zero cloud. Zero API keys required.",
   "type": "module",
   "main": "bin/uneven-ai.cjs",
+  "types": "types/index.d.ts",
   "bin": {
     "uneven-ai": "bin/uneven-ai.cjs"
   },
@@ -19,6 +20,7 @@
   },
   "files": [
     "bin/",
+    "types/",
     "scripts/postinstall.cjs",
     "examples/",
     "README.md",

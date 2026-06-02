@@ -42,7 +42,7 @@ pub async fn run() -> Result<()> {
         .map_err(|e| anyhow!("Failed to parse version response JSON: {}", e))?;
 
     let current_version = env!("CARGO_PKG_VERSION");
-    let latest_version = data.version;
+    let latest_version = data.version.clone();
 
     if current_version == latest_version {
         ui::print_success(&format!("Uneven AI is already up to date (v{}).", current_version));
@@ -52,20 +52,20 @@ pub async fn run() -> Result<()> {
     let current_exe = std::env::current_exe()
         .map_err(|e| anyhow!("Failed to determine current executable path: {}", e))?;
 
-    // 2. Identify if companion native module exists in same folder
+    // 2. Identify and delete companion native modules from legacy installations
     let exe_dir = current_exe.parent()
         .ok_or_else(|| anyhow!("Failed to get executable directory"))?;
     
     let native_module_paths = [
         exe_dir.join("uneven-core.uneven"),
         exe_dir.join(format!("uneven-core-{}.uneven", target)),
+        exe_dir.join("uneven_core.node"),
+        exe_dir.join("uneven.uneven"),
     ];
     
-    let mut native_module_to_update = None;
     for path in &native_module_paths {
         if path.exists() {
-            native_module_to_update = Some(path.clone());
-            break;
+            let _ = std::fs::remove_file(path);
         }
     }
 
@@ -76,29 +76,17 @@ pub async fn run() -> Result<()> {
     let tmp_exe = PathBuf::from(format!("{}.tmp", current_exe.to_string_lossy()));
     download_file(&client, &bin_url, &tmp_exe, "Binary").await?;
 
-    // 4. Download native module asset if companion exists
-    let mut tmp_node_opt = None;
-    if let Some(ref native_path) = native_module_to_update {
-        let node_url = format!("https://edge.uneven.dev/api/download?target={}&asset=node", target);
-        let tmp_node = PathBuf::from(format!("{}.tmp", native_path.to_string_lossy()));
-        download_file(&client, &node_url, &tmp_node, "Native Runtime").await?;
-        tmp_node_opt = Some(tmp_node);
-    }
-
-    // 5. Apply executable permissions (Unix only)
+    // 4. Apply executable permissions (Unix only)
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Err(e) = std::fs::set_permissions(&tmp_exe, std::fs::Permissions::from_mode(0o755)) {
-            warn_cleanup(&tmp_exe, &tmp_node_opt, &format!("Failed to set executable permissions: {}", e));
+            warn_cleanup(&tmp_exe, &format!("Failed to set executable permissions: {}", e));
             return Err(anyhow!("Failed to set binary permissions: {}", e));
-        }
-        if let Some(ref tmp_n) = tmp_node_opt {
-            let _ = std::fs::set_permissions(tmp_n, std::fs::Permissions::from_mode(0o755));
         }
     }
 
-    // 6. Apply replacement atomically
+    // 5. Apply replacement atomically
     println!("Applying atomic update...");
     
     if cfg!(target_os = "windows") {
@@ -107,40 +95,19 @@ pub async fn run() -> Result<()> {
             let _ = std::fs::remove_file(&old_exe);
         }
         if let Err(e) = std::fs::rename(&current_exe, &old_exe) {
-            warn_cleanup(&tmp_exe, &tmp_node_opt, &format!("Failed to rename running executable: {}", e));
+            warn_cleanup(&tmp_exe, &format!("Failed to rename running executable: {}", e));
             return Err(anyhow!("Failed to replace running binary: {}", e));
         }
         if let Err(e) = std::fs::rename(&tmp_exe, &current_exe) {
             // Rollback Windows rename
             let _ = std::fs::rename(&old_exe, &current_exe);
-            warn_cleanup(&tmp_exe, &tmp_node_opt, &format!("Failed to move new executable: {}", e));
+            warn_cleanup(&tmp_exe, &format!("Failed to move new executable: {}", e));
             return Err(anyhow!("Failed to apply update: {}", e));
-        }
-        
-        if let Some(ref native_path) = native_module_to_update {
-            if let Some(ref tmp_n) = tmp_node_opt {
-                let old_node = PathBuf::from(format!("{}.old", native_path.to_string_lossy()));
-                if old_node.exists() {
-                    let _ = std::fs::remove_file(&old_node);
-                }
-                let _ = std::fs::rename(native_path, &old_node);
-                if let Err(e) = std::fs::rename(tmp_n, native_path) {
-                    let _ = std::fs::rename(&old_node, native_path);
-                    ui::print_warning(&format!("Failed to replace native module: {}", e));
-                }
-            }
         }
     } else {
         if let Err(e) = std::fs::rename(&tmp_exe, &current_exe) {
-            warn_cleanup(&tmp_exe, &tmp_node_opt, &format!("Failed to replace binary: {}", e));
+            warn_cleanup(&tmp_exe, &format!("Failed to replace binary: {}", e));
             return Err(anyhow!("Failed to apply update: {}", e));
-        }
-        if let Some(ref native_path) = native_module_to_update {
-            if let Some(ref tmp_n) = tmp_node_opt {
-                if let Err(e) = std::fs::rename(tmp_n, native_path) {
-                    ui::print_warning(&format!("Failed to replace native module: {}", e));
-                }
-            }
         }
     }
 
@@ -183,12 +150,9 @@ async fn download_file(client: &reqwest::Client, url: &str, dest_path: &PathBuf,
     Ok(())
 }
 
-fn warn_cleanup(tmp_exe: &PathBuf, tmp_node_opt: &Option<PathBuf>, err: &str) {
+fn warn_cleanup(tmp_exe: &PathBuf, err: &str) {
     ui::print_warning(err);
     let _ = std::fs::remove_file(tmp_exe);
-    if let Some(ref tmp_n) = tmp_node_opt {
-        let _ = std::fs::remove_file(tmp_n);
-    }
 }
 
 #[cfg(test)]
