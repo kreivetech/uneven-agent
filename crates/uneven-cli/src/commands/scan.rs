@@ -239,12 +239,12 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
         fs::create_dir_all(&reports_dir)?;
         
         let md_report = build_markdown_report(&all_findings, &root.to_string_lossy(), &dir);
-        let md_path = reports_dir.join("security-report.md");
+        let md_path = reports_dir.join("scan-report.md");
         fs::write(&md_path, md_report)?;
         println!("{}", style(format!("  📄 Markdown : {}", md_path.to_string_lossy())).cyan());
 
         let html_report = build_html_report(&all_findings, &root.to_string_lossy(), &dir);
-        let html_path = reports_dir.join("security-report.html");
+        let html_path = reports_dir.join("scan-report.html");
         fs::write(&html_path, html_report)?;
         println!("{}", style(format!("  🌐 HTML     : {}", html_path.to_string_lossy())).cyan());
         println!();
