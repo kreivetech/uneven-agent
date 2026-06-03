@@ -46,6 +46,15 @@ impl KnowledgeIndexer {
             )));
         }
 
+        let root_path = crate::infrastructure::config::loader::find_project_root(None);
+        let low_cpu_mode = crate::infrastructure::config::loader::load_config(&root_path)
+            .ok()
+            .map(|config| {
+                config.watch.as_ref().and_then(|w| w.low_cpu_mode).unwrap_or(false)
+                    || config.proactive.as_ref().and_then(|p| p.low_cpu_mode).unwrap_or(false)
+            })
+            .unwrap_or(false);
+
         let loader = FileLoader::new();
         let mut queue: VecDeque<PathBuf> = VecDeque::new();
         queue.push_back(root);
@@ -77,6 +86,9 @@ impl KnowledgeIndexer {
                     queue.push_back(path);
                 } else if file_type.is_file() && loader.is_supported(&path) {
                     if let Some(path_str) = path.to_str() {
+                        if low_cpu_mode {
+                            tokio::time::sleep(tokio::time::Duration::from_millis(5)).await;
+                        }
                         let doc = self.load_single_doc(path_str).await?;
                         stats.total_documents += 1;
                         stats.disk_size += doc.content.len() as u64;

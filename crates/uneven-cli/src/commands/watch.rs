@@ -21,6 +21,9 @@ pub async fn run(
 ) -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
+    let confirm_before_fix = config.watch.as_ref()
+        .and_then(|w| w.confirm_before_fix)
+        .unwrap_or(false);
 
     // Override provider/model if supplied via CLI args
     if let Some(p) = provider {
@@ -309,7 +312,7 @@ pub async fn run(
                         }
                     }
                 }
-                EventType::FileChanged => {
+                EventType::FileChanged if !confirm_before_fix => {
                     if let Some(path) = event.data.get("path").and_then(|p| p.as_str()) {
                         println!("  ~ {}", style(path).dim());
                     }

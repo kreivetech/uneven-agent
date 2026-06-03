@@ -290,11 +290,15 @@ impl WatcherSession {
                                                 drop(attempts);
 
                                                 let brain = config_clone_inner.get_brain_for_command("watch");
+                                                let only_use_strategies = config_clone_inner.watch.as_ref()
+                                                    .and_then(|w| w.only_use_strategies)
+                                                    .unwrap_or(false);
                                                 // Trigger fix
                                                 let res = orchestrator_clone.run_fix_for_error(
                                                     &error_clone,
                                                     auto_fix,
                                                     confirm_before_fix,
+                                                    only_use_strategies,
                                                     &brain,
                                                 ).await;
 
@@ -409,10 +413,14 @@ impl WatcherSession {
                                     };
 
                                     let brain = config_clone_inner.get_brain_for_command("autofix");
+                                    let only_use_strategies = config_clone_inner.proactive.as_ref()
+                                        .and_then(|p| p.only_use_strategies)
+                                        .unwrap_or(false);
                                     let res = orchestrator_clone.run_fix_for_error(
                                         &virtual_error,
                                         auto_fix,
                                         confirm_before_fix,
+                                        only_use_strategies,
                                         &brain,
                                     ).await;
 

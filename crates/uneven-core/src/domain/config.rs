@@ -151,6 +151,10 @@ pub struct WatchConfig {
     #[serde(alias = "alert_only")]
     pub alert_only: Option<bool>,
     pub dirs: Option<Vec<String>>,
+    #[serde(alias = "only_use_strategies")]
+    pub only_use_strategies: Option<bool>,
+    #[serde(alias = "low_cpu_mode")]
+    pub low_cpu_mode: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
@@ -164,6 +168,10 @@ pub struct ProactiveConfig {
     pub dirs: Option<Vec<String>>,
     pub ignore: Option<Vec<String>>,
     pub vendor: Option<Vec<String>>,
+    #[serde(alias = "only_use_strategies")]
+    pub only_use_strategies: Option<bool>,
+    #[serde(alias = "low_cpu_mode")]
+    pub low_cpu_mode: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]

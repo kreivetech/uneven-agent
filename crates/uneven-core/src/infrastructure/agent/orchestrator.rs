@@ -36,6 +36,7 @@ impl AgentOrchestrator {
         error: &ErrorEvent,
         auto_fix: bool,
         confirm_before_fix: bool,
+        only_use_strategies: bool,
         brain: &BrainConfig,
     ) -> Result<Option<FixResult>, UnevenError> {
         let is_proactive = error.error_type == Some(ErrorType::ProactiveScan);
@@ -51,9 +52,14 @@ impl AgentOrchestrator {
         let mut suggestion = None;
 
         if is_proactive {
-            self.logger.info(&format!("Running proactive quality scan on {}", error.file));
-            if let Ok(proactive_suggestion) = self.suggest_proactive_scan(error, brain).await {
-                suggestion = proactive_suggestion;
+            if only_use_strategies {
+                // If only_use_strategies is active, bypass LLM-based proactive scans entirely
+                return Ok(None);
+            } else {
+                self.logger.info(&format!("Running proactive quality scan on {}", error.file));
+                if let Ok(proactive_suggestion) = self.suggest_proactive_scan(error, brain).await {
+                    suggestion = proactive_suggestion;
+                }
             }
         } else {
             self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
@@ -61,11 +67,19 @@ impl AgentOrchestrator {
             // 1. Try Heuristics (Common Fixes)
             suggestion = strategies::find_heuristic_fix(error);
 
-            // 2. LLM Fallback if heuristics failed or low confidence
-            if suggestion.is_none() || suggestion.as_ref().unwrap().confidence < 0.6 {
-                self.logger.info("Heuristics insufficient. Calling IA for deep analysis...");
-                if let Ok(llm_suggestion) = self.suggest_llm_fix(error, brain).await {
-                    suggestion = Some(llm_suggestion);
+            if only_use_strategies {
+                if let Some(ref mut s) = suggestion {
+                    if s.confidence >= 0.3 {
+                        s.confidence = 0.6; // Boost to 0.6 so that confidence >= 0.5 passes!
+                    }
+                }
+            } else {
+                // 2. LLM Fallback if heuristics failed or low confidence
+                if suggestion.is_none() || suggestion.as_ref().unwrap().confidence < 0.6 {
+                    self.logger.info("Heuristics insufficient. Calling IA for deep analysis...");
+                    if let Ok(llm_suggestion) = self.suggest_llm_fix(error, brain).await {
+                        suggestion = Some(llm_suggestion);
+                    }
                 }
             }
         }

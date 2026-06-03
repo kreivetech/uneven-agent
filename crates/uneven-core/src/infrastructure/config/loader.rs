@@ -66,6 +66,8 @@ fn get_defaults() -> UnevenConfig {
             confirm_before_fix: Some(false),
             alert_only: Some(false),
             dirs: Some(vec!["./src".to_string()]),
+            only_use_strategies: Some(false),
+            low_cpu_mode: Some(false),
         }),
         pentester: None,
         log: Some(crate::domain::config::LogConfig {
@@ -91,6 +93,8 @@ fn get_defaults() -> UnevenConfig {
             dirs: Some(vec!["./src".to_string()]),
             ignore: Some(vec![]),
             vendor: Some(vec![]),
+            only_use_strategies: Some(false),
+            low_cpu_mode: Some(false),
         }),
     }
 }
@@ -461,6 +465,12 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
         if let Some(dirs) = arr_val(&watch_src, "dirs") {
             w_map.insert("dirs".to_string(), serde_json::json!(dirs));
         }
+        if let Some(ous) = bool_val(&watch_src, "onlyUseStrategies") {
+            w_map.insert("onlyUseStrategies".to_string(), serde_json::json!(ous));
+        }
+        if let Some(lcm) = bool_val(&watch_src, "lowCpuMode") {
+            w_map.insert("lowCpuMode".to_string(), serde_json::json!(lcm));
+        }
         map.insert("watch".to_string(), serde_json::Value::Object(w_map));
     }
 
@@ -481,6 +491,12 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
         }
         if let Some(ignore) = arr_val(&proactive_src, "ignore") {
             p_map.insert("ignore".to_string(), serde_json::json!(ignore));
+        }
+        if let Some(ous) = bool_val(&proactive_src, "onlyUseStrategies") {
+            p_map.insert("onlyUseStrategies".to_string(), serde_json::json!(ous));
+        }
+        if let Some(lcm) = bool_val(&proactive_src, "lowCpuMode") {
+            p_map.insert("lowCpuMode".to_string(), serde_json::json!(lcm));
         }
         map.insert("proactive".to_string(), serde_json::Value::Object(p_map));
     }

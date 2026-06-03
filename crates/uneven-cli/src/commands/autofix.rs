@@ -217,7 +217,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
                     println!("{}", style(format!("  Observing: {}", obs_dirs.join(", "))).dim());
                     println!("{}", style("  Press Ctrl+C to stop or run \"uneven-ai autofix --off\"\n").dim());
                 }
-                EventType::FileChanged if !is_background_child => {
+                EventType::FileChanged if !is_background_child && !confirm_before_fix => {
                     if let Some(path) = event.data.get("path").and_then(|p| p.as_str()) {
                         let name = std::path::Path::new(path)
                             .file_name()
