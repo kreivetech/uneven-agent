@@ -15,23 +15,17 @@ use super::resource_guardian::ResourceGuardian;
 pub const MAX_HISTORY_TURNS: usize = 10;
 
 pub fn print_welcome(version: &str, brain: &str) {
-    let inner_width = 52;
     let line1 = format!("◈  U N E V E N   A I   v{}", version);
     let line2 = "Agent: Snatchy (Senior Engineer)".to_string();
     let line3 = format!("Brain: {}", brain);
     
-    let accent_color = |s: &str| truecolor(s, 168, 200, 255);
     let bright_color = |s: &str| truecolor(s, 208, 232, 255);
     let dim_color = |s: &str| truecolor(s, 107, 122, 150);
 
     println!();
-    println!("{}", accent_color(&format!("  ╭{}╮", "─".repeat(inner_width))));
-    println!("{} {} {}", accent_color("  │"), " ".repeat(inner_width), accent_color("│"));
-    println!("{} {} {}", accent_color("  │  "), bright_color(&format!("{:width$}", line1, width = inner_width - 4)), accent_color("  │"));
-    println!("{} {} {}", accent_color("  │  "), dim_color(&format!("{:width$}", line2, width = inner_width - 4)), accent_color("  │"));
-    println!("{} {} {}", accent_color("  │  "), dim_color(&format!("{:width$}", line3, width = inner_width - 4)), accent_color("  │"));
-    println!("{} {} {}", accent_color("  │"), " ".repeat(inner_width), accent_color("│"));
-    println!("{}", accent_color(&format!("  ╰{}╯", "─".repeat(inner_width))));
+    println!("  {}", bright_color(&line1));
+    println!("  {}", dim_color(&line2));
+    println!("  {}", dim_color(&line3));
     println!();
 }
 

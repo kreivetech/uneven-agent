@@ -85,9 +85,9 @@ pub async fn run(apply: Option<String>, reject: Option<String>, clear: bool) -> 
     }
 
     if pending_count > 0 {
-        println!("{}", style("Apply:  uneven-ai diff --apply <id>").dim());
-        println!("{}", style("Reject: uneven-ai diff --reject <id>").dim());
-        println!("{}", style("Clear:  uneven-ai diff --clear").dim());
+        println!("{}", style("Apply:  uneven diff --apply <id>").dim());
+        println!("{}", style("Reject: uneven diff --reject <id>").dim());
+        println!("{}", style("Clear:  uneven diff --clear").dim());
     }
     println!();
 
@@ -115,7 +115,7 @@ pub async fn apply_diff(root: &Path, manager: &SessionManager, diff: &PendingDif
         if current != diff.expected_checksum {
             return Err(anyhow!(
                 "File was modified after the diff was created — cannot safely apply.\n\
-                 Use 'uneven-ai diff --reject {}' to discard it.",
+                 Use 'uneven diff --reject {}' to discard it.",
                 &diff.id[..8]
             ));
         }

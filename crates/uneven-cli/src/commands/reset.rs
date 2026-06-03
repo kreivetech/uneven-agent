@@ -56,7 +56,7 @@ pub async fn run() -> Result<()> {
 
     spinner.finish_and_clear();
     println!("{} Uneven reset successfully", style("✓").green().bold());
-    println!("{}", style("\nNext step: uneven-ai index\n").dim());
+    println!("{}", style("\nNext step: uneven index\n").dim());
 
     Ok(())
 }

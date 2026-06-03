@@ -48,6 +48,7 @@ pub fn pad(str: &str, total: usize) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub fn center(str: &str, total: usize) -> String {
     let clean = console::strip_ansi_codes(str);
     let len = clean.chars().count();
@@ -62,18 +63,15 @@ pub fn center(str: &str, total: usize) -> String {
 
 // ─── Componentes Visuais do CLI ───────────────────────────────────────────────
 
+#[allow(dead_code)]
 const W: usize = 52; // Largura interna do box de diálogo
 
 pub fn box_header(version: &str) {
     let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗜   {}  ◈", version);
     let line2 = "autonomous development agent";
     println!();
-    println!("{}", accent(&format!("  ╭{}╮", "─".repeat(W))));
-    println!("{} {} {}", accent("  │"), " ".repeat(W), accent("│"));
-    println!("{} {} {}", accent("  │  "), bright(&center(&line1, W - 4)), accent("  │"));
-    println!("{} {} {}", accent("  │  "), dim(&center(line2, W - 4)), accent("  │"));
-    println!("{} {} {}", accent("  │"), " ".repeat(W), accent("│"));
-    println!("{}", accent(&format!("  ╰{}╯", "─".repeat(W))));
+    println!("  {}", bright(&line1));
+    println!("  {}", dim(line2));
     println!();
 }
 
@@ -82,13 +80,10 @@ pub fn box_welcome(version: &str, brain: &str) {
     let line2 = "Agent: Snatchy (Senior Engineer)";
     let line3 = format!("Brain: {}", brain);
 
-    println!("{}", accent(&format!("  ╭{}╮", "─".repeat(W))));
-    println!("{} {} {}", accent("  │"), " ".repeat(W), accent("│"));
-    println!("{} {} {}", accent("  │  "), bright(&pad(&line1, W - 4)), accent("  │"));
-    println!("{} {} {}", accent("  │  "), dim(&pad(line2, W - 4)), accent("  │"));
-    println!("{} {} {}", accent("  │  "), dim(&pad(&line3, W - 4)), accent("  │"));
-    println!("{} {} {}", accent("  │"), " ".repeat(W), accent("│"));
-    println!("{}", accent(&format!("  ╰{}╯", "─".repeat(W))));
+    println!("  {}", bright(&line1));
+    println!("  {}", dim(line2));
+    println!("  {}", dim(&line3));
+    println!();
 }
 
 pub fn section(title: &str) {

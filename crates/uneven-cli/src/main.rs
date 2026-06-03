@@ -6,7 +6,7 @@ mod ui;
 mod errors;
 
 #[derive(Parser)]
-#[command(name = "uneven-ai")]
+#[command(name = "uneven")]
 #[command(about = "Autonomous local development agent. Zero cloud. Zero API keys required.", long_about = None)]
 #[command(version)]
 struct Cli {
@@ -395,9 +395,15 @@ enum LicenseCommands {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() == 2 && (args[1] == "-h" || args[1] == "--help") {
-        commands::help::run().await?;
-        std::process::exit(0);
+    if args.len() == 2 {
+        if args[1] == "-h" || args[1] == "--help" {
+            commands::help::run().await?;
+            std::process::exit(0);
+        }
+        if args[1] == "-v" || args[1] == "--version" || args[1] == "-V" {
+            println!("uneven {}", env!("CARGO_PKG_VERSION"));
+            std::process::exit(0);
+        }
     }
 
     let cli = Cli::parse();

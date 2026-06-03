@@ -200,7 +200,7 @@ pub fn check_pro() -> bool {
 pub fn require_pro() -> Result<()> {
     if !check_pro() {
         return Err(anyhow!(
-            "\n  [UE-02000001] This feature requires Uneven Pro.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven-ai license activate <your-key>\n"
+            "\n  [UE-02000001] This feature requires Uneven Pro.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
         ));
     }
     Ok(())
@@ -219,7 +219,7 @@ pub fn check_team() -> bool {
 pub fn require_team() -> Result<()> {
     if !check_team() {
         return Err(anyhow!(
-            "\n  [UE-02000002] This feature requires Uneven Team.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven-ai license activate <your-key>\n"
+            "\n  [UE-02000002] This feature requires Uneven Team.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
         ));
     }
     Ok(())

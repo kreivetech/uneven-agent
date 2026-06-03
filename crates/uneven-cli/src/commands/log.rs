@@ -23,7 +23,7 @@ pub async fn run() -> Result<()> {
     }
 
     if !found {
-        println!("{}", style("No log file found. Run: uneven-ai init").yellow());
+        println!("{}", style("No log file found. Run: uneven init").yellow());
     }
 
     Ok(())

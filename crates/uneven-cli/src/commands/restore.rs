@@ -62,8 +62,8 @@ pub async fn run(file: Option<String>, id: Option<String>, list: bool) -> Result
             style(format!("Total: {} snapshots, {:.2} MB", filtered.len(), usage_mb)).dim()
         );
         println!();
-        println!("{}", style("Restore with: uneven-ai restore --id <id>").dim());
-        println!("{}", style("Restore latest for a file: uneven-ai restore --file <path>").dim());
+        println!("{}", style("Restore with: uneven restore --id <id>").dim());
+        println!("{}", style("Restore latest for a file: uneven restore --file <path>").dim());
         return Ok(());
     }
 
@@ -130,7 +130,7 @@ pub async fn run(file: Option<String>, id: Option<String>, list: bool) -> Result
                         println!();
                         println!(
                             "{}",
-                            style(format!("To see all snapshots for this file: uneven-ai restore --file {} --list", f)).dim()
+                            style(format!("To see all snapshots for this file: uneven restore --file {} --list", f)).dim()
                         );
                     }
                     Err(err) => {
@@ -148,13 +148,13 @@ pub async fn run(file: Option<String>, id: Option<String>, list: bool) -> Result
     }
 
     println!();
-    println!("{}", style("uneven-ai restore — Revert files to pre-fix state").bold());
+    println!("{}", style("uneven restore — Revert files to pre-fix state").bold());
     println!();
     println!("Usage:");
-    println!("  {}              List all snapshots", style("uneven-ai restore --list").cyan());
-    println!("  {} List snapshots for a file", style("uneven-ai restore --list --file <path>").cyan());
-    println!("  {}       Restore latest snapshot for file", style("uneven-ai restore --file <path>").cyan());
-    println!("  {}           Restore specific snapshot by ID", style("uneven-ai restore --id <id>").cyan());
+    println!("  {}              List all snapshots", style("uneven restore --list").cyan());
+    println!("  {} List snapshots for a file", style("uneven restore --list --file <path>").cyan());
+    println!("  {}       Restore latest snapshot for file", style("uneven restore --file <path>").cyan());
+    println!("  {}           Restore specific snapshot by ID", style("uneven restore --id <id>").cyan());
     println!();
 
     Ok(())

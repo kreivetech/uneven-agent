@@ -645,7 +645,7 @@ fn print_shell_help() {
     w("\"undo\"", "Revert the last fix that was applied");
     w("\"exit\"", "Leave the interactive shell");
     println!();
-    println!("{}", d("  Tip: all CLI subcommands still work directly (uneven-ai watch, etc.)"));
+    println!("{}", d("  Tip: all CLI subcommands still work directly (uneven watch, etc.)"));
     println!();
 }
 

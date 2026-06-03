@@ -14,20 +14,9 @@ pub async fn run() -> Result<()> {
         format!("  {}{}", a(&ui::pad(cmd, 34)), d(desc))
     };
 
-    println!();
-    println!("{}", a("  ┌─────────────────────────────────────────────────┐"));
-    let version_tag = format!("  v{}", version);
-    let pad_len = if 49 > (16 + version_tag.len()) { 49 - 16 - version_tag.len() } else { 0 };
-    println!(
-        "{}{}{}{}{}",
-        a("  │"),
-        b("  ◈  U N E V E N"),
-        d(&version_tag),
-        " ".repeat(pad_len),
-        a("│")
-    );
-    println!("{}{}{}", a("  │"), d("  Autonomous local development agent             "), a("│"));
-    println!("{}", a("  └─────────────────────────────────────────────────┘"));
+    let version_tag = format!("v{}", version);
+    println!("  {} {}", b("◈  U N E V E N"), d(&version_tag));
+    println!("  {}", d("Autonomous local development agent"));
     println!();
 
     println!("{}", b("  What is Uneven?"));
@@ -41,9 +30,9 @@ pub async fn run() -> Result<()> {
 
     println!("{}", b("  Quick start — three commands to get going:"));
     println!();
-    println!("  {} {}   {}", g("1."), a("uneven-ai init"), d("→ creates uneven.config.ts in your project"));
-    println!("  {} {}  {}", g("2."), a("uneven-ai index"), d("→ Uneven reads and learns your codebase"));
-    println!("  {} {}  {}", g("3."), a("uneven-ai watch"), d("→ Uneven runs your dev server and fixes errors live"));
+    println!("  {} {}   {}", g("1."), a("uneven init"), d("→ creates uneven.config.ts in your project"));
+    println!("  {} {}  {}", g("2."), a("uneven index"), d("→ Uneven reads and learns your codebase"));
+    println!("  {} {}  {}", g("3."), a("uneven watch"), d("→ Uneven runs your dev server and fixes errors live"));
     println!();
 
     print_section("Setup & Utilities (Free)");
@@ -134,10 +123,10 @@ pub async fn run() -> Result<()> {
     println!("{}", w("-h, --help", "Show this help"));
     println!();
 
-    println!("{} {} {}", d("  Run"), a("uneven-ai <command> --help"), d("for full options of any command."));
+    println!("{} {} {}", d("  Run"), a("uneven <command> --help"), d("for full options of any command."));
     println!("{} {}", d("  Docs: "), a("https://uneven.dev/docs"));
     println!();
-    println!("{} {} {}", d("  ◈  Tip: run "), a("uneven-ai"), d("without arguments to enter the unified conversational shell"));
+    println!("{} {} {}", d("  ◈  Tip: run "), a("uneven"), d("without arguments to enter the unified conversational shell"));
     println!("{}", d("     (ask questions, surgically write code, or execute commands in the same place)"));
     println!();
 

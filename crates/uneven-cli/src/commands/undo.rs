@@ -17,7 +17,7 @@ pub async fn run(commit: Option<String>, list: bool) -> Result<()> {
         .unwrap_or(false);
 
     if !is_git {
-        println!("{}", style("  [UE-01000002] ✗ Not a Git repository. uneven-ai undo requires Git.").red());
+        println!("{}", style("  [UE-01000002] ✗ Not a Git repository. uneven undo requires Git.").red());
         std::process::exit(1);
     }
 
@@ -43,8 +43,8 @@ pub async fn run(commit: Option<String>, list: bool) -> Result<()> {
             println!();
         }
 
-        println!("{}", style("Revert a specific commit: uneven-ai undo --commit <hash>").dim());
-        println!("{}", style("Revert last fix: uneven-ai undo").dim());
+        println!("{}", style("Revert a specific commit: uneven undo --commit <hash>").dim());
+        println!("{}", style("Revert last fix: uneven undo").dim());
         return Ok(());
     }
 

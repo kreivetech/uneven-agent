@@ -105,7 +105,7 @@ pub async fn run(
     let db_url = match db_url {
         Some(url) => url,
         None => {
-            anyhow::bail!("\n  ✗ No database URL provided.\n  Use: uneven-ai analyze --db <url>\n  Or:  export DATABASE_URL=<url>");
+            anyhow::bail!("\n  ✗ No database URL provided.\n  Use: uneven analyze --db <url>\n  Or:  export DATABASE_URL=<url>");
         }
     };
 

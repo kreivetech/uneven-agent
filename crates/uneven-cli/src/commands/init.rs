@@ -373,7 +373,7 @@ pub async fn run() -> Result<()> {
             println!("  {}  {}", ui::dim(&format!("{:width$}", lbl, width = 20)), ui::accent(cmd));
         }
         ui::blank();
-        ui::info("Manage your Pro license:  uneven-ai license activate <key>");
+        ui::info("Manage your Pro license:  uneven license activate <key>");
     }
 
     // Sync Agent Protocols
@@ -388,10 +388,10 @@ pub async fn run() -> Result<()> {
     println!();
     println!("{}", ui::bright("  ◈  You're all set! Here's what to do next:"));
     println!();
-    ui::cmd_line("uneven-ai index", "— index your codebase for semantic search");
-    ui::cmd_line("uneven-ai ask \"hello\"", "— test the brain");
-    ui::cmd_line("uneven-ai start", "— launch the full autonomous agent");
-    ui::cmd_line("uneven-ai pentest", "— run a security analysis");
+    ui::cmd_line("uneven index", "— index your codebase for semantic search");
+    ui::cmd_line("uneven ask \"hello\"", "— test the brain");
+    ui::cmd_line("uneven start", "— launch the full autonomous agent");
+    ui::cmd_line("uneven pentest", "— run a security analysis");
     ui::blank();
 
     Ok(())
