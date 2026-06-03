@@ -60,11 +60,14 @@ struct SecurityFindingJson {
     description: String,
     recommendation: String,
     cvss: Option<f64>,
+    llm_verdict: Option<String>,
+    llm_note: Option<String>,
 }
 
 pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
     let start_time = Instant::now();
     let root = loader::find_project_root(None);
+    let config = loader::load_config(&root)?;
     
     // Ensure .uneven/logs exists
     let uneven_dir = root.join(".uneven");
@@ -101,6 +104,10 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
     let mut all_findings = static_findings;
     all_findings.extend(supply_findings);
 
+    // LLM Review
+    let reviewer = uneven_core::infrastructure::pentester::reviewer::LLMSecurityReviewer::new(&config.brain);
+    let _ = reviewer.review_findings(&mut all_findings).await;
+
     // Compute dependencies scanned
     let dependencies_scanned = count_dependencies_scanned(&root);
 
@@ -115,6 +122,8 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
             description: f.description.clone(),
             recommendation: f.recommendation.clone(),
             cvss: f.cvss,
+            llm_verdict: f.llm_verdict.clone(),
+            llm_note: f.llm_note.clone(),
         }).collect();
 
         let result = ScanResultJson {
@@ -548,14 +557,19 @@ fn build_markdown_report(findings: &[SecurityFinding], project_root: &str, targe
         ));
 
         for f in findings {
-            md.push_str(&format!(
-                "### [{:?}] {} in `{}`\n- **Description**: {}\n- **Recommendation**: {}\n\n",
+            let mut detail = format!(
+                "### [{:?}] {} in `{}`\n- **Description**: {}\n- **Recommendation**: {}\n",
                 f.severity,
                 f.finding_type,
                 f.file.clone().unwrap_or_else(|| "N/A".to_string()),
                 f.description,
                 f.recommendation
-            ));
+            );
+            if let Some(ref note) = f.llm_note {
+                detail.push_str(&format!("- **AI Audit Note**: {}\n", note));
+            }
+            detail.push('\n');
+            md.push_str(&detail);
         }
     }
     md
@@ -621,6 +635,12 @@ fn build_html_report(findings: &[SecurityFinding], project_root: &str, target: &
             "N/A".to_string()
         };
 
+        let desc = if let Some(ref note) = f.llm_note {
+            format!("{}<br/><small style=\"color: #6a737d;\"><strong>AI Note:</strong> {}</small>", f.description, note)
+        } else {
+            f.description.clone()
+        };
+
         content.push_str(&format!(
             r#"<tr>
               <td><strong>{:?}</strong></td>
@@ -629,7 +649,7 @@ fn build_html_report(findings: &[SecurityFinding], project_root: &str, target: &
               <td>{}</td>
               <td>{}</td>
             </tr>"#,
-            f.severity, f.finding_type, file_loc, f.description, f.recommendation
+            f.severity, f.finding_type, file_loc, desc, f.recommendation
         ));
     }
 
