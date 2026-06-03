@@ -40,3 +40,7 @@ metal = ["uneven-core/metal"]
 mkl = ["uneven-core/mkl"]
 accelerate = ["uneven-core/accelerate"]
 
+[dev-dependencies]
+tempfile = "3"
+
+

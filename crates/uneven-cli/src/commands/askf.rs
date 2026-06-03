@@ -118,8 +118,15 @@ pub async fn run(
     provider_opt: Option<String>,
     model_opt: Option<String>,
 ) -> Result<()> {
-    // 0. Pro License Verification
-    super::license::require_pro()?;
+    // 0. License Verification & Rate Limiting for Free tier
+    if !super::license::check_pro() {
+        let count = super::license::check_and_increment_usage("askf")?;
+        println!(
+            "\n{}",
+            crate::ui::truecolor(&format!("  ℹ Free tier: {} of 20 daily queries used.", count), 168, 200, 255)
+        );
+    }
+
 
     // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();

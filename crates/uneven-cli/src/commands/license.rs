@@ -48,6 +48,12 @@ struct ServerActivationResult {
 // ─── Fingerprint Utilities ───────────────────────────────────────────────────
 
 pub fn get_home_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        if let Ok(path) = std::env::var("UNEVEN_TEST_HOME") {
+            return Some(PathBuf::from(path));
+        }
+    }
     std::env::var("HOME")
         .ok()
         .or_else(|| std::env::var("USERPROFILE").ok())
@@ -367,3 +373,147 @@ pub async fn run_deactivate() -> Result<()> {
     }
     Ok(())
 }
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct UsageData {
+    pub date: String,
+    pub askf_count: usize,
+    pub analyze_count: usize,
+}
+
+pub fn get_usage_path() -> Option<PathBuf> {
+    let mut path = get_home_dir()?;
+    path.push(".config");
+    path.push("uneven-ai");
+    path.push("usage.json");
+    Some(path)
+}
+
+pub fn read_usage() -> Option<UsageData> {
+    let path = get_usage_path()?;
+    if !path.exists() {
+        return None;
+    }
+    let content = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+pub fn write_usage(data: &UsageData) -> Result<()> {
+    let path = get_usage_path().ok_or_else(|| anyhow!("Home directory not resolved"))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("tmp");
+    let content = serde_json::to_string_pretty(data)?;
+    fs::write(&tmp, content)?;
+    fs::rename(tmp, path)?;
+    Ok(())
+}
+
+pub fn check_and_increment_usage(command: &str) -> Result<usize> {
+    if check_pro() {
+        return Ok(0);
+    }
+
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mut usage = read_usage().unwrap_or_else(|| UsageData {
+        date: today.clone(),
+        askf_count: 0,
+        analyze_count: 0,
+    });
+
+    if usage.date != today {
+        usage.date = today;
+        usage.askf_count = 0;
+        usage.analyze_count = 0;
+    }
+
+    let count = if command == "askf" {
+        if usage.askf_count >= 20 {
+            return Err(anyhow!(
+                "\n  [UE-02000006] Daily limit of 20 queries for 'askf' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
+            ));
+        }
+        usage.askf_count += 1;
+        usage.askf_count
+    } else if command == "analyze" {
+        if usage.analyze_count >= 3 {
+            return Err(anyhow!(
+                "\n  [UE-02000007] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
+            ));
+        }
+        usage.analyze_count += 1;
+        usage.analyze_count
+    } else {
+        return Err(anyhow!("Unknown command for limit check: {}", command));
+    };
+
+    write_usage(&usage)?;
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_license_rate_limiting_all() {
+        // Run test 1: usage limits
+        {
+            let temp = tempdir().unwrap();
+            std::env::set_var("UNEVEN_TEST_HOME", temp.path());
+
+            assert!(read_usage().is_none());
+
+            for i in 1..=20 {
+                let res = check_and_increment_usage("askf");
+                assert!(res.is_ok());
+                assert_eq!(res.unwrap(), i);
+            }
+
+            let res_fail = check_and_increment_usage("askf");
+            assert!(res_fail.is_err());
+            let err_msg = res_fail.unwrap_err().to_string();
+            assert!(err_msg.contains("[UE-02000006]"));
+
+            for i in 1..=3 {
+                let res = check_and_increment_usage("analyze");
+                assert!(res.is_ok());
+                assert_eq!(res.unwrap(), i);
+            }
+
+            let res_fail_an = check_and_increment_usage("analyze");
+            assert!(res_fail_an.is_err());
+            let err_msg_an = res_fail_an.unwrap_err().to_string();
+            assert!(err_msg_an.contains("[UE-02000007]"));
+
+            std::env::remove_var("UNEVEN_TEST_HOME");
+        }
+
+        // Run test 2: date reset
+        {
+            let temp = tempdir().unwrap();
+            std::env::set_var("UNEVEN_TEST_HOME", temp.path());
+
+            let old_usage = UsageData {
+                date: "1970-01-01".to_string(),
+                askf_count: 15,
+                analyze_count: 2,
+            };
+            assert!(write_usage(&old_usage).is_ok());
+
+            let res = check_and_increment_usage("askf");
+            assert!(res.is_ok());
+            assert_eq!(res.unwrap(), 1);
+
+            let current = read_usage().unwrap();
+            assert_eq!(current.askf_count, 1);
+            assert_eq!(current.analyze_count, 0);
+            assert_eq!(current.date, chrono::Local::now().format("%Y-%m-%d").to_string());
+
+            std::env::remove_var("UNEVEN_TEST_HOME");
+        }
+    }
+}
+

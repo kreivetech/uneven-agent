@@ -81,6 +81,22 @@ pub async fn run(
         return Ok(());
     }
 
+    // License & Limit validation for Free tier
+    if !super::license::check_pro() {
+        if theme != "dark" {
+            anyhow::bail!("\n  [UE-02000005] Theme customization requires a Pro license. Only the default 'dark' theme is available on Free tier.\n");
+        }
+        let usage = super::license::read_usage().unwrap_or_else(|| super::license::UsageData {
+            date: chrono::Local::now().format("%Y-%m-%d").to_string(),
+            askf_count: 0,
+            analyze_count: 0,
+        });
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        if usage.date == today && usage.analyze_count >= 3 {
+            anyhow::bail!("\n  [UE-02000007] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n");
+        }
+    }
+
     let db_url = db.clone()
         .or_else(|| config.knowledge.as_ref().and_then(|k| k.db.as_ref().and_then(|d| d.url.clone())))
         .or_else(|| std::env::var("DATABASE_URL").ok())
@@ -104,6 +120,10 @@ pub async fn run(
                 .or_else(|| db.tables.clone())
         })
         .unwrap_or_default();
+
+    if !super::license::check_pro() && allowed_tables.len() > 5 {
+        anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+    }
 
     if allowed_tables.is_empty() {
         println!("{}", crate::ui::rust("\n  [UE-03000012] ✗ Database access restricted."));
@@ -159,11 +179,22 @@ pub async fn run(
 
     // Automated flow if prompt is provided
     if let Some(ref prompt_str) = prompt {
+        if !super::license::check_pro() {
+            let c = super::license::check_and_increment_usage("analyze")?;
+            println!(
+                "\n{}",
+                crate::ui::truecolor(&format!("  ℹ Free tier: {} of 3 daily queries used.", c), 168, 200, 255)
+            );
+        }
+
         println!("{}", crate::ui::truecolor(&format!("\n  🚀 Automated Analysis: \"{}\"", prompt_str), 168, 200, 255));
         analyst.connect(&db_url).await?;
         println!("  Connected to {}", db_type.unwrap_or("SQL"));
 
         let schema = analyst.introspect(None).await?;
+        if !super::license::check_pro() && schema.len() > 5 {
+            anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+        }
         let schema_text = format_schema_for_ai(&schema);
         let prompt_rules = build_prompt_rules(&security, &system_instructions);
 
@@ -200,11 +231,16 @@ pub async fn run(
         let report_type = report.to_lowercase();
 
         if report_type == "html" || report_type == "both" {
+            let visual_suggestions = if !super::license::check_pro() {
+                None
+            } else {
+                generated.visual_suggestions.as_ref()
+            };
             let html = generate_dashboard(
                 &rows,
                 prompt_str,
                 &theme,
-                generated.visual_suggestions.as_ref(),
+                visual_suggestions,
             );
             let html_filename = format!("auto-report-{}.html", label_truncated);
             let html_path = report_dir.join(&html_filename);
@@ -267,6 +303,13 @@ pub async fn run(
         selected_tables = prompt_table_selection(&all_table_names)?;
     }
 
+    if !super::license::check_pro() {
+        let selected_count = selected_tables.as_ref().map(|s| s.len()).unwrap_or(all_table_names.len());
+        if selected_count > 5 {
+            anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+        }
+    }
+
     if let Some(ref selected) = selected_tables {
         if !selected.is_empty() {
             print!("\n  Generate Auto-Dashboard for selected tables? [y/N] > ");
@@ -274,6 +317,9 @@ pub async fn run(
             let mut run_auto = String::new();
             std::io::stdin().read_line(&mut run_auto)?;
             if run_auto.trim().to_lowercase() == "y" {
+                if !super::license::check_pro() {
+                    anyhow::bail!("\n  [UE-02000005] Batch dashboard generation requires a Pro license. Please upgrade to Pro.\n");
+                }
                 run_batch_dashboard(&mut analyst, &security, selected, &report_dir, &db_url, package_exe).await?;
                 return Ok(());
             }
@@ -281,6 +327,9 @@ pub async fn run(
     }
 
     let schema = analyst.introspect(selected_tables.clone()).await?;
+    if !super::license::check_pro() && schema.len() > 5 {
+        anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+    }
     println!("  {} tables loaded\n", schema.len());
 
     print_schema(&schema);
@@ -309,6 +358,13 @@ pub async fn run(
         let user_request = user_request.trim().to_string();
         if user_request.is_empty() || user_request.to_lowercase() == "quit" || user_request.to_lowercase() == "q" {
             break;
+        }
+        if !super::license::check_pro() {
+            let c = super::license::check_and_increment_usage("analyze")?;
+            println!(
+                "{}",
+                crate::ui::truecolor(&format!("  ℹ Free tier: {} of 3 daily queries used.", c), 168, 200, 255)
+            );
         }
         if user_request.to_lowercase() == "schema" {
             print_schema(&schema);
@@ -434,46 +490,52 @@ pub async fn run(
         }
 
         if choice == "D" || choice == "B" {
-            print!("{}", crate::ui::truecolor("\n  [Visual] Como deseja o visual do relatório? (Enter para usar o padrão) > ", 168, 200, 255));
-            std::io::stdout().flush()?;
-            let mut style_prompt = String::new();
-            std::io::stdin().read_line(&mut style_prompt)?;
-            let style_prompt = style_prompt.trim().to_string();
+            let (final_theme, final_suggestions) = if !super::license::check_pro() {
+                println!("{}", crate::ui::truecolor("  ℹ Dashboard theme customization requires a Pro license. Generating using default dark theme...", 168, 200, 255));
+                ("dark".to_string(), None)
+            } else {
+                print!("{}", crate::ui::truecolor("\n  [Visual] Como deseja o visual do relatório? (Enter para usar o padrão) > ", 168, 200, 255));
+                std::io::stdout().flush()?;
+                let mut style_prompt = String::new();
+                std::io::stdin().read_line(&mut style_prompt)?;
+                let style_prompt = style_prompt.trim().to_string();
 
-            let mut final_theme = theme.clone();
-            let mut final_suggestions = generated.visual_suggestions.clone();
+                let mut final_theme = theme.clone();
+                let mut final_suggestions = generated.visual_suggestions.clone();
 
-            if !style_prompt.is_empty() {
-                println!("  Extraindo customização visual...");
-                let custom_style_prompt = build_style_extraction_prompt(&style_prompt, &columns);
-                let style_params = InferParams {
-                    model: brain.model.clone(),
-                    threads,
-                    max_tokens: brain.max_tokens,
-                    temperature: brain.temperature as f64,
-                    repeat_penalty: 1.1,
-                    max_context: 2048,
-                    grammar: None,
-                    provider: Some(brain.provider.clone()),
-                    system: Some(system_instructions.clone()),
-                    history: None,
-                };
-                if let Ok(style_response) = uneven_core::infrastructure::llm::infer_with_params(&custom_style_prompt, &style_params).await {
-                    if let Some(Value::Object(custom_map)) = ResponseParser::extract_theme(&style_response.content) {
-                            let mut current_map = match final_suggestions {
-                                Some(Value::Object(m)) => m,
-                                _ => serde_json::Map::new(),
-                            };
-                            for (k, v) in custom_map {
-                                current_map.insert(k, v);
-                            }
-                            if let Some(theme_val) = current_map.get("themeMode").and_then(|t| t.as_str()) {
-                                final_theme = theme_val.to_string();
-                            }
-                            final_suggestions = Some(Value::Object(current_map));
+                if !style_prompt.is_empty() {
+                    println!("  Extraindo customização visual...");
+                    let custom_style_prompt = build_style_extraction_prompt(&style_prompt, &columns);
+                    let style_params = InferParams {
+                        model: brain.model.clone(),
+                        threads,
+                        max_tokens: brain.max_tokens,
+                        temperature: brain.temperature as f64,
+                        repeat_penalty: 1.1,
+                        max_context: 2048,
+                        grammar: None,
+                        provider: Some(brain.provider.clone()),
+                        system: Some(system_instructions.clone()),
+                        history: None,
+                    };
+                    if let Ok(style_response) = uneven_core::infrastructure::llm::infer_with_params(&custom_style_prompt, &style_params).await {
+                        if let Some(Value::Object(custom_map)) = ResponseParser::extract_theme(&style_response.content) {
+                                let mut current_map = match final_suggestions {
+                                    Some(Value::Object(m)) => m,
+                                    _ => serde_json::Map::new(),
+                                };
+                                for (k, v) in custom_map {
+                                    current_map.insert(k, v);
+                                }
+                                if let Some(theme_val) = current_map.get("themeMode").and_then(|t| t.as_str()) {
+                                    final_theme = theme_val.to_string();
+                                }
+                                final_suggestions = Some(Value::Object(current_map));
+                        }
                     }
                 }
-            }
+                (final_theme, final_suggestions)
+            };
 
             let html = generate_dashboard(
                 &rows,
