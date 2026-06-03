@@ -34,6 +34,12 @@ const config: UnevenConfig = {
     severity: 'medium',
   },
 
+  zeroday: {
+    enabled: true,
+    dirs: ['./src'],
+    lowCpuMode: false,
+  },
+
   log: {
     path: './.uneven/log.md',
     append: true,

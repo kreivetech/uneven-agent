@@ -254,6 +254,15 @@ pub struct DataSecurityConfig {
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct ZeroDayConfig {
+    pub enabled: Option<bool>,
+    pub dirs: Option<Vec<String>>,
+    #[serde(alias = "low_cpu_mode")]
+    pub low_cpu_mode: Option<bool>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct UnevenConfig {
     #[serde(default, alias = "project_root")]
     pub project_root: String,
@@ -270,6 +279,7 @@ pub struct UnevenConfig {
     #[serde(alias = "remote_shell")]
     pub remote_shell: Option<RemoteShellConfig>,
     pub proactive: Option<ProactiveConfig>,
+    pub zeroday: Option<ZeroDayConfig>,
 }
 
 impl UnevenConfig {

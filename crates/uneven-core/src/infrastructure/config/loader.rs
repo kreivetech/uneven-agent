@@ -96,6 +96,11 @@ fn get_defaults() -> UnevenConfig {
             only_use_strategies: Some(false),
             low_cpu_mode: Some(false),
         }),
+        zeroday: Some(crate::domain::config::ZeroDayConfig {
+            enabled: Some(true),
+            dirs: Some(vec!["./src".to_string()]),
+            low_cpu_mode: Some(false),
+        }),
     }
 }
 
@@ -499,6 +504,21 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
             p_map.insert("lowCpuMode".to_string(), serde_json::json!(lcm));
         }
         map.insert("proactive".to_string(), serde_json::Value::Object(p_map));
+    }
+
+    // zeroday
+    if let Some(zeroday_src) = extract_section(&src, "zeroday") {
+        let mut zd_map = serde_json::Map::new();
+        if let Some(enabled) = bool_val(&zeroday_src, "enabled") {
+            zd_map.insert("enabled".to_string(), serde_json::json!(enabled));
+        }
+        if let Some(dirs) = arr_val(&zeroday_src, "dirs") {
+            zd_map.insert("dirs".to_string(), serde_json::json!(dirs));
+        }
+        if let Some(lcm) = bool_val(&zeroday_src, "lowCpuMode") {
+            zd_map.insert("lowCpuMode".to_string(), serde_json::json!(lcm));
+        }
+        map.insert("zeroday".to_string(), serde_json::Value::Object(zd_map));
     }
 
     // log

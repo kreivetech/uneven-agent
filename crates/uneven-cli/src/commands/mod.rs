@@ -27,3 +27,5 @@ pub mod interactive;
 pub mod context_assembler;
 pub mod resource_guardian;
 pub mod help;
+pub mod zeroday;
+

@@ -121,6 +121,9 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    -m static|active               Static vulnerability scanning or active testing (default: static)"));
     println!("{}", d("    -r md|html|both                Choose penetration report formats"));
     println!("{}", d("    --declare-scope                Safely restrict/declare target APIs before testing"));
+    println!("{}", w("zeroday", "Scan project files for custom zero-day vulnerability flows"));
+    println!("{}", d("    -d, --dir <path>               Target directory to scan"));
+    println!("{}", d("    -r, --report <format>          Generate report (md, html, both)"));
     println!("{}", w("remote-shell", "Expose secure local HTTP/HTTPS endpoint for bot integrations"));
     println!("{}", d("    (Requires config.remoteShell settings in uneven.config.ts)"));
     println!("{}", w("webhook notifications", "Integrate real-time Slack, Discord or generic webhooks"));

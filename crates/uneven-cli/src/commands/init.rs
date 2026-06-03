@@ -209,6 +209,11 @@ pub async fn run() -> Result<()> {
              \t\tconfirmBeforeFix: false,\n\
              \t\tdirs: ['./src']\n\
              \t}},\n\
+             \tzeroday: {{\n\
+             \t\tenabled: true,\n\
+             \t\tdirs: ['./src'],\n\
+             \t\tlowCpuMode: false\n\
+             \t}},\n\
              \tlog: {{\n\
              \t\tpath: './.uneven/logs/main.md'\n\
              \t}}\n\

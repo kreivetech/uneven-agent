@@ -259,6 +259,17 @@ enum Commands {
         model: Option<String>,
     },
 
+    /// Scan project files for custom zero-day vulnerability flows (Team feature)
+    Zeroday {
+        /// Directory to scan
+        #[arg(short, long)]
+        dir: Option<String>,
+
+        /// Generate report (md, html, both)
+        #[arg(short, long, value_name = "format")]
+        report: Option<String>,
+    },
+
     /// Detect malicious patterns and compromised npm packages
     Scan {
         /// Directory to scan
@@ -435,6 +446,9 @@ async fn main() -> Result<()> {
         }
         Some(Commands::Pentest { mode, report, declare_scope, provider, model }) => {
             commands::pentest::run(mode, report, declare_scope, provider, model).await
+        }
+        Some(Commands::Zeroday { dir, report }) => {
+            commands::zeroday::run(dir, report).await
         }
         Some(Commands::Scan { dir, report, json }) => {
             commands::scan::run(dir, report, json).await

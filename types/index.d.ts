@@ -100,6 +100,8 @@ export interface WatchConfig {
   confirmBeforeFix?: boolean
   alertOnly?: boolean
   dirs?: string[]
+  onlyUseStrategies?: boolean
+  lowCpuMode?: boolean
 }
 
 export interface ProactiveConfig {
@@ -115,6 +117,20 @@ export interface ProactiveConfig {
   ignore?: string[]
   /** Patterns to ignore for proactive fixing (alias for ignore) */
   vendor?: string[]
+  onlyUseStrategies?: boolean
+  lowCpuMode?: boolean
+}
+
+/**
+ * Configuration for the Native Zero-Day Finder feature.
+ */
+export interface ZeroDayConfig {
+  /** Enable or disable the native Zero-Day scanning engine */
+  enabled?: boolean
+  /** Target directories to scan for zero-day vulnerabilities (e.g. ['./src']) */
+  dirs?: string[]
+  /** Sleep for 5ms every 50 files scanned to reduce CPU utilization */
+  lowCpuMode?: boolean
 }
 
 
@@ -217,6 +233,7 @@ export interface UnevenConfig {
    * Independent proactive fixing service settings (observes file saves).
    */
   proactive?: ProactiveConfig
+  zeroday?: ZeroDayConfig
 }
 
 
