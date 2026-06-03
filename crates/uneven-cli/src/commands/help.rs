@@ -64,7 +64,7 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    --full                         Force full re-index bypassing cached snapshots"));
     println!("{}", d("    --skip-large                   Automatically skip files exceeding limit"));
     println!("{}", d("    --max-file-size <mb>           Specify maximum indexable file size (default: 2MB)"));
-    println!("{}", w("chat", "Interactive multi-turn workspace terminal conversation"));
+    println!("{}", w("chat", "Start a direct, raw chat session with the AI brain"));
     println!("{}", w("ask \"<question>\"", "Ask plain English questions about your code"));
     println!("{}", w("docs <file> [symbol]", "Generate Markdown or JSDoc documentation for code symbols"));
     println!("{}", d("    --format md|jsdoc              Choose output format (default: md)"));
@@ -137,7 +137,8 @@ pub async fn run() -> Result<()> {
     println!("{} {} {}", d("  Run"), a("uneven-ai <command> --help"), d("for full options of any command."));
     println!("{} {}", d("  Docs: "), a("https://uneven.dev/docs"));
     println!();
-    println!("{} {} {}", d("  ◈  Tip: run "), a("uneven-ai"), d("without arguments to enter the natural-language interactive mode."));
+    println!("{} {} {}", d("  ◈  Tip: run "), a("uneven-ai"), d("without arguments to enter the unified conversational shell"));
+    println!("{}", d("     (ask questions, surgically write code, or execute commands in the same place)"));
     println!();
 
     Ok(())
