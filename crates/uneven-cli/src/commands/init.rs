@@ -200,7 +200,7 @@ pub async fn run() -> Result<()> {
              \t}},\n\
              \tknowledge: {{\n\
              \t\tdirs: ['./src'],\n\
-             \t\tfiles: ['./README.md'],\n\
+             \t\tfiles: ['./context.md'],\n\
              \t\turls: []\n\
              \t}},\n\
              \twatch: {{\n\
@@ -208,11 +208,6 @@ pub async fn run() -> Result<()> {
              \t\tautoFix: true,\n\
              \t\tconfirmBeforeFix: false,\n\
              \t\tdirs: ['./src']\n\
-             \t}},\n\
-             \tzeroday: {{\n\
-             \t\tenabled: true,\n\
-             \t\tdirs: ['./src'],\n\
-             \t\tlowCpuMode: false\n\
              \t}},\n\
              \tlog: {{\n\
              \t\tpath: './.uneven/logs/main.md'\n\

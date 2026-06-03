@@ -10,7 +10,7 @@ const config: UnevenConfig = {
 
   knowledge: {
     dirs: ['./src', './docs'],
-    files: ['./README.md'],
+    files: ['./context.md'],
     urls: [],
   },
 
@@ -34,11 +34,6 @@ const config: UnevenConfig = {
     severity: 'medium',
   },
 
-  zeroday: {
-    enabled: true,
-    dirs: ['./src'],
-    lowCpuMode: false,
-  },
 
   log: {
     path: './.uneven/log.md',
