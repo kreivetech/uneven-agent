@@ -25,6 +25,7 @@ impl ResourceGuardian {
 
             let mut cpu_sample = get_cpu_stats();
             let mut cpu_violations = 0;
+            let mut last_log_time: Option<std::time::Instant> = None;
 
             while !stop_clone.load(Ordering::Relaxed) {
                 tokio::time::sleep(Duration::from_secs(1)).await;
@@ -48,18 +49,26 @@ impl ResourceGuardian {
                     0.0
                 };
 
-                // Log stats to guardian.md
-                if let Ok(mut file) = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&log_path)
-                {
-                    let now = chrono::Utc::now().to_rfc3339();
-                    let _ = writeln!(
-                        file,
-                        "[{}] Provider: {}, CPU Usage: {:.1}%, Free Mem: {}MB",
-                        now, provider, cpu_usage, free_mem
-                    );
+                let should_log = last_log_time.is_none()
+                    || free_mem < 500
+                    || cpu_usage > 80.0
+                    || last_log_time.unwrap().elapsed() >= Duration::from_secs(30);
+
+                if should_log {
+                    last_log_time = Some(std::time::Instant::now());
+                    // Log stats to guardian.md
+                    if let Ok(mut file) = OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&log_path)
+                    {
+                        let now = chrono::Utc::now().to_rfc3339();
+                        let _ = writeln!(
+                            file,
+                            "[{}] Provider: {}, CPU Usage: {:.1}%, Free Mem: {}MB",
+                            now, provider, cpu_usage, free_mem
+                        );
+                    }
                 }
 
                 // Check RAM
