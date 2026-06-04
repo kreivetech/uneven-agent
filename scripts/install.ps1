@@ -12,14 +12,10 @@ if (-not (Test-Path -Path $InstallDir)) {
 }
 
 $ExeDest = "$InstallDir\uneven-ai.exe"
-$NodeDest = "$InstallDir\uneven-core.uneven"
 $DownloadBase = "https://edge.uneven.dev/api/download"
 
 Write-Host "-> Fetching binary for $Target..."
 Invoke-WebRequest -Uri "$DownloadBase?target=$Target&asset=bin" -OutFile $ExeDest
-
-Write-Host "-> Fetching native runtime module for $Target..."
-Invoke-WebRequest -Uri "$DownloadBase?target=$Target&asset=node" -OutFile $NodeDest
 
 # Setup User PATH
 $UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")

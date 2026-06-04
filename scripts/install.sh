@@ -46,7 +46,6 @@ BIN_DIR="$HOME/.uneven/bin"
 mkdir -p "$BIN_DIR"
 
 BIN_NAME="uneven-ai"
-NODE_NAME="uneven-core.uneven"
 
 DOWNLOAD_BASE="https://edge.uneven.dev/api/download"
 
@@ -54,8 +53,6 @@ echo "-> Fetching binary for $TARGET..."
 curl -fsSL "${DOWNLOAD_BASE}?target=${TARGET}&asset=bin" -o "$BIN_DIR/$BIN_NAME"
 chmod +x "$BIN_DIR/$BIN_NAME"
 
-echo "-> Fetching native runtime module for $TARGET..."
-curl -fsSL "${DOWNLOAD_BASE}?target=${TARGET}&asset=node" -o "$BIN_DIR/$NODE_NAME"
 
 # Setup PATH
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then

@@ -12,7 +12,18 @@ const config: UnevenConfig = {
     dirs: ['./src', './docs'],
     files: ['./context.md'],
     urls: [],
+    // database configuration and zero-trust whitelist (required for 'uneven analyze')
+    // db: {
+    //   url: 'postgresql://user:pass@localhost:5432/mydb',
+    //   allowedTables: ['users', 'orders'],
+    // },
   },
+
+  // data privacy and masking (sensitive data never leaves your machine)
+  // security: {
+  //   mask: ['password', 'ssn', 'salary'],
+  //   block: ['secrets'],
+  // },
 
   watch: {
     terminal: 'npm run dev',

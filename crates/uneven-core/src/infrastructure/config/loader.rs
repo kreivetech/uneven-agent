@@ -342,7 +342,10 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
     let mut map = serde_json::Map::new();
 
     // brain (single or array)
-    let brain_blocks = extract_blocks(&src, "brain");
+    let mut brain_blocks = extract_blocks(&src, "brains");
+    if brain_blocks.is_empty() {
+        brain_blocks = extract_blocks(&src, "brain");
+    }
     if !brain_blocks.is_empty() {
         let mut brains_vec = Vec::new();
         for block in &brain_blocks {
@@ -812,6 +815,57 @@ mod tests {
         assert_eq!(dirs.len(), 2);
         assert_eq!(dirs[0].as_str().unwrap(), "./docs");
         assert_eq!(dirs[1].as_str().unwrap(), "./wiki");
+    }
+
+    #[test]
+    fn test_parse_config_ts_brains_array() {
+        let dir = tempdir().unwrap();
+        let ts_content = r#"
+            export default {
+                brains: [
+                    {
+                        id: "deepseek",
+                        provider: "openai",
+                        model: "deepseek-chat",
+                        temperature: 0.5,
+                        maxTokens: 4096
+                    },
+                    {
+                        id: "gemini",
+                        provider: "gemini",
+                        model: "gemini-3.1-pro",
+                        temperature: 0.2
+                    }
+                ],
+                routing: {
+                    ask: "deepseek",
+                    chat: "gemini"
+                }
+            }
+        "#;
+        fs::write(dir.path().join("uneven.config.ts"), ts_content).unwrap();
+
+        let val = parse_config_ts(dir.path()).unwrap();
+        
+        let brains = val.get("brains").unwrap().as_array().unwrap();
+        assert_eq!(brains.len(), 2);
+        
+        let b0 = &brains[0];
+        assert_eq!(b0.get("id").unwrap().as_str().unwrap(), "deepseek");
+        assert_eq!(b0.get("provider").unwrap().as_str().unwrap(), "openai");
+        assert_eq!(b0.get("model").unwrap().as_str().unwrap(), "deepseek-chat");
+        assert_eq!(b0.get("temperature").unwrap().as_f64().unwrap(), 0.5);
+        assert_eq!(b0.get("maxTokens").unwrap().as_u64().unwrap(), 4096);
+
+        let b1 = &brains[1];
+        assert_eq!(b1.get("id").unwrap().as_str().unwrap(), "gemini");
+        assert_eq!(b1.get("provider").unwrap().as_str().unwrap(), "gemini");
+        assert_eq!(b1.get("model").unwrap().as_str().unwrap(), "gemini-3.1-pro");
+        assert_eq!(b1.get("temperature").unwrap().as_f64().unwrap(), 0.2);
+
+        let routing = val.get("routing").unwrap().as_object().unwrap();
+        assert_eq!(routing.get("ask").unwrap().as_str().unwrap(), "deepseek");
+        assert_eq!(routing.get("chat").unwrap().as_str().unwrap(), "gemini");
     }
 
     #[test]
