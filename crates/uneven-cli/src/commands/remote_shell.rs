@@ -527,7 +527,10 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                 }
 
                 // Read request body
-                let header_end_idx = request_str.find("\r\n\r\n").unwrap() + 4;
+                let header_end_idx = match request_str.find("\r\n\r\n") {
+                    Some(idx) => idx + 4,
+                    None => return,
+                };
                 let mut body_bytes = request_bytes[header_end_idx..].to_vec();
                 while body_bytes.len() < content_length {
                     let n = match stream.read(&mut buf).await {

@@ -118,7 +118,7 @@ pub async fn run(
 
         if !passed {
             println!("\n  [FAIL-FAST] Aborting pipeline due to type errors.");
-            finish_ci(false, steps, started_at, &uneven_dir, output, project_name, github).await?;
+            finish_ci(false, steps, started_at, &uneven_dir, output, project_name, github, lock).await?;
             return Ok(());
         }
     }
@@ -180,7 +180,7 @@ pub async fn run(
 
             if !passed {
                 println!("\n  [FAIL-FAST] Aborting pipeline due to security findings.");
-                finish_ci(false, steps, started_at, &uneven_dir, output, project_name, github).await?;
+                finish_ci(false, steps, started_at, &uneven_dir, output, project_name, github, lock).await?;
                 return Ok(());
             }
         }
@@ -280,11 +280,12 @@ pub async fn run(
         }
     }
 
-    finish_ci(overall_passed, steps, started_at, &uneven_dir, output, project_name, github).await?;
+    finish_ci(overall_passed, steps, started_at, &uneven_dir, output, project_name, github, lock).await?;
 
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn finish_ci(
     passed: bool,
     steps: Vec<StepResult>,
@@ -293,6 +294,7 @@ async fn finish_ci(
     output: Option<String>,
     project_name: &str,
     github: bool,
+    lock: ProcessLock,
 ) -> Result<()> {
     let total_duration = started_at.elapsed().as_millis();
     let summary = CiSummary {
@@ -362,6 +364,7 @@ async fn finish_ci(
     }
 
     if !passed {
+        drop(lock);
         std::process::exit(1);
     }
 

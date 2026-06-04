@@ -294,10 +294,6 @@ pub async fn run() -> Result<()> {
         gitignore_content.push_str("\n# Uneven\n.uneven/\n");
         updated = true;
     }
-    if !gitignore_content.contains("models/") {
-        gitignore_content.push_str("models/\n");
-        updated = true;
-    }
     if !gitignore_content.contains("uneven-reports/") {
         gitignore_content.push_str("uneven-reports/\n");
         updated = true;

@@ -200,7 +200,7 @@ pub fn check_pro() -> bool {
 pub fn require_pro() -> Result<()> {
     if !check_pro() {
         return Err(anyhow!(
-            "\n  [UE-02000001] This feature requires Uneven Pro.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
+            "\n  [UE-01000005] This feature requires Uneven Pro.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
         ));
     }
     Ok(())
@@ -219,7 +219,7 @@ pub fn check_team() -> bool {
 pub fn require_team() -> Result<()> {
     if !check_team() {
         return Err(anyhow!(
-            "\n  [UE-02000002] This feature requires Uneven Team.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
+            "\n  [UE-01000006] This feature requires Uneven Team.\n\n  Upgrade at:  https://uneven.dev/pricing\n  Activate:    uneven license activate <your-key>\n"
         ));
     }
     Ok(())
@@ -238,7 +238,7 @@ pub async fn run_activate(key: String) -> Result<()> {
                 "unknown_tier" => "Unknown license tier.",
                 _ => "Invalid key structure.",
             };
-            return Err(anyhow!("[UE-02000004] Key validation failed: {}", msg));
+            return Err(anyhow!("[UE-02000001] Key validation failed: {}", msg));
         }
     };
 
@@ -261,7 +261,7 @@ pub async fn run_activate(key: String) -> Result<()> {
     let response = match res {
         Ok(r) => r,
         Err(_) => {
-            return Err(anyhow!("[UE-02000003] Could not reach license server. Check your connection."));
+            return Err(anyhow!("[UE-03000001] Could not reach license server. Check your connection."));
         }
     };
 
@@ -277,7 +277,7 @@ pub async fn run_activate(key: String) -> Result<()> {
             "seat_limit" => data.message.as_deref().unwrap_or("Machine limit reached. Deactivate another machine first."),
             _ => "Activation failed.",
         };
-        return Err(anyhow!("[UE-02000005] {}", msg));
+        return Err(anyhow!("[UE-02000001] {}", msg));
     }
 
     let tier = data.tier.ok_or_else(|| anyhow!("Server did not return a license tier"))?;
@@ -431,7 +431,7 @@ pub fn check_and_increment_usage(command: &str) -> Result<usize> {
     let count = if command == "askf" {
         if usage.askf_count >= 20 {
             return Err(anyhow!(
-                "\n  [UE-02000006] Daily limit of 20 queries for 'askf' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
+                "\n  [UE-02000003] Daily limit of 20 queries for 'askf' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
             ));
         }
         usage.askf_count += 1;
@@ -439,7 +439,7 @@ pub fn check_and_increment_usage(command: &str) -> Result<usize> {
     } else if command == "analyze" {
         if usage.analyze_count >= 3 {
             return Err(anyhow!(
-                "\n  [UE-02000007] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
+                "\n  [UE-02000003] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
             ));
         }
         usage.analyze_count += 1;
@@ -475,7 +475,7 @@ mod tests {
             let res_fail = check_and_increment_usage("askf");
             assert!(res_fail.is_err());
             let err_msg = res_fail.unwrap_err().to_string();
-            assert!(err_msg.contains("[UE-02000006]"));
+            assert!(err_msg.contains("[UE-02000003]"));
 
             for i in 1..=3 {
                 let res = check_and_increment_usage("analyze");
@@ -486,7 +486,7 @@ mod tests {
             let res_fail_an = check_and_increment_usage("analyze");
             assert!(res_fail_an.is_err());
             let err_msg_an = res_fail_an.unwrap_err().to_string();
-            assert!(err_msg_an.contains("[UE-02000007]"));
+            assert!(err_msg_an.contains("[UE-02000003]"));
 
             std::env::remove_var("UNEVEN_TEST_HOME");
         }

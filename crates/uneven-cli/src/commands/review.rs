@@ -150,7 +150,7 @@ pub async fn run(
     if diff.trim().is_empty() {
         println!(
             "{}",
-            style("  [UE-01000003] ⚠ No changes found in diff — nothing to review.").yellow()
+            style("  [UE-03000003] ⚠ No changes found in diff — nothing to review.").yellow()
         );
         return Ok(());
     }

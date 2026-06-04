@@ -144,14 +144,18 @@ pub fn is_process_alive(pid: u32) -> bool {
     #[cfg(windows)]
     {
         // On Windows, use `tasklist` with PID filtering
-        if let Ok(status) = std::process::Command::new("tasklist")
+        if let Ok(output) = std::process::Command::new("tasklist")
             .arg("/FI")
             .arg(format!("PID eq {}", pid))
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
+            .output()
         {
-            status.success()
+            if output.status.success() {
+                let stdout_str = String::from_utf8_lossy(&output.stdout);
+                stdout_str.contains(&pid.to_string())
+            } else {
+                // If tasklist fails, assume active to be cautious
+                true
+            }
         } else {
             // If tasklist fails, assume active to be cautious
             true

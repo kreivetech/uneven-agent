@@ -84,7 +84,7 @@ pub async fn run(
     // License & Limit validation for Free tier
     if !super::license::check_pro() {
         if theme != "dark" {
-            anyhow::bail!("\n  [UE-02000005] Theme customization requires a Pro license. Only the default 'dark' theme is available on Free tier.\n");
+            anyhow::bail!("\n  [UE-01000005] Theme customization requires a Pro license. Only the default 'dark' theme is available on Free tier.\n");
         }
         let usage = super::license::read_usage().unwrap_or_else(|| super::license::UsageData {
             date: chrono::Local::now().format("%Y-%m-%d").to_string(),
@@ -93,7 +93,7 @@ pub async fn run(
         });
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         if usage.date == today && usage.analyze_count >= 3 {
-            anyhow::bail!("\n  [UE-02000007] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n");
+            anyhow::bail!("\n  [UE-02000003] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n");
         }
     }
 
@@ -122,7 +122,7 @@ pub async fn run(
         .unwrap_or_default();
 
     if !super::license::check_pro() && allowed_tables.len() > 5 {
-        anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+        anyhow::bail!("\n  [UE-01000005] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
     }
 
     if allowed_tables.is_empty() {
@@ -193,7 +193,7 @@ pub async fn run(
 
         let schema = analyst.introspect(None).await?;
         if !super::license::check_pro() && schema.len() > 5 {
-            anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+            anyhow::bail!("\n  [UE-01000005] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
         }
         let schema_text = format_schema_for_ai(&schema);
         let prompt_rules = build_prompt_rules(&security, &system_instructions);
@@ -306,7 +306,7 @@ pub async fn run(
     if !super::license::check_pro() {
         let selected_count = selected_tables.as_ref().map(|s| s.len()).unwrap_or(all_table_names.len());
         if selected_count > 5 {
-            anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+            anyhow::bail!("\n  [UE-01000005] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
         }
     }
 
@@ -318,7 +318,7 @@ pub async fn run(
             std::io::stdin().read_line(&mut run_auto)?;
             if run_auto.trim().to_lowercase() == "y" {
                 if !super::license::check_pro() {
-                    anyhow::bail!("\n  [UE-02000005] Batch dashboard generation requires a Pro license. Please upgrade to Pro.\n");
+                    anyhow::bail!("\n  [UE-01000005] Batch dashboard generation requires a Pro license. Please upgrade to Pro.\n");
                 }
                 run_batch_dashboard(&mut analyst, &security, selected, &report_dir, &db_url, package_exe).await?;
                 return Ok(());
@@ -328,7 +328,7 @@ pub async fn run(
 
     let schema = analyst.introspect(selected_tables.clone()).await?;
     if !super::license::check_pro() && schema.len() > 5 {
-        anyhow::bail!("\n  [UE-02000008] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
+        anyhow::bail!("\n  [UE-01000005] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
     }
     println!("  {} tables loaded\n", schema.len());
 
@@ -779,7 +779,10 @@ async fn run_batch_dashboard(
     for (i, table) in tables.iter().enumerate() {
         println!("  [{}/{}] Analyzing {}...", i + 1, tables.len(), table);
 
-        let task_index = job.tasks.iter().position(|t| t.table_name == *table).unwrap();
+        let task_index = match job.tasks.iter().position(|t| t.table_name == *table) {
+            Some(idx) => idx,
+            None => continue,
+        };
         job.tasks[task_index].attempts += 1;
 
         let prompt_str = format!("Perform a comprehensive analysis of all trends in table {}", table);

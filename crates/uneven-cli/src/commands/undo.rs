@@ -17,7 +17,7 @@ pub async fn run(commit: Option<String>, list: bool) -> Result<()> {
         .unwrap_or(false);
 
     if !is_git {
-        println!("{}", style("  [UE-01000002] ✗ Not a Git repository. uneven undo requires Git.").red());
+        println!("{}", style("  [UE-03000003] ✗ Not a Git repository. uneven undo requires Git.").red());
         std::process::exit(1);
     }
 
