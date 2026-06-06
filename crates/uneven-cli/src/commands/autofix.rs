@@ -165,6 +165,11 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
         }
         fs::write(&pid_file, child_pid.to_string())?;
 
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
+
         // Exit parent immediately
         std::process::exit(0);
     }

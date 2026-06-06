@@ -715,6 +715,10 @@ pub async fn run() -> Result<()> {
                     println!("\n{}", truecolor(&format!("  [Total tokens used in this session: {}]", total), 107, 122, 150));
                 }
                 println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
+                {
+                    use std::io::Write;
+                    let _ = std::io::stdout().flush();
+                }
                 std::process::exit(0);
             }
         }
@@ -1545,6 +1549,10 @@ pub async fn run() -> Result<()> {
         println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
     }
     println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    }
     std::process::exit(0);
 }
 

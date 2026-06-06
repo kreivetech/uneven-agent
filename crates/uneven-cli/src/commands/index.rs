@@ -124,6 +124,10 @@ pub async fn run(
             ))
             .red()
         );
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
         std::process::exit(1);
     }
 

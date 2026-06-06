@@ -128,6 +128,10 @@ impl ResourceGuardian {
             println!("{}", dim("  Action stopped to keep your machine responsive."));
         }
         blank();
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
         std::process::exit(0);
     }
 }

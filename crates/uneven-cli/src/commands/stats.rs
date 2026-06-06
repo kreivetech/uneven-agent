@@ -69,7 +69,7 @@ pub async fn run() -> Result<()> {
     );
 
     println!();
-    println!("  {}", ui::accent_bold("◈  CONSUMO DE TOKENS E CUSTOS"));
+    println!("  {}", ui::accent_bold("◈  TOKEN USAGE AND COSTS"));
     println!();
 
     fn format_num(n: usize) -> String {
@@ -84,20 +84,20 @@ pub async fn run() -> Result<()> {
         result.chars().rev().collect()
     }
 
-    println!("    {} {} tokens ({})", ui::pad("Sessão Atual:", 15), ui::bright(&format_num(session_tokens)), ui::green(&format!("${:.4}", session_cost)));
-    println!("    {} {} tokens ({})", ui::pad("Hoje:", 15), ui::bright(&format_num(today_tokens)), ui::green(&format!("${:.4}", today_cost)));
+    println!("    {} {} tokens ({})", ui::pad("Current Session:", 18), ui::bright(&format_num(session_tokens)), ui::green(&format!("${:.4}", session_cost)));
+    println!("    {} {} tokens ({})", ui::pad("Today:", 18), ui::bright(&format_num(today_tokens)), ui::green(&format!("${:.4}", today_cost)));
     println!(
-        "    {} {} tokens / {} cota limite ({})",
-        ui::pad("Mês Atual:", 15),
+        "    {} {} tokens / {} limit ({})",
+        ui::pad("Current Month:", 18),
         ui::bright(&format_num(month_tokens)),
         format_num(limit),
         ui::green(&format!("${:.4}", month_cost))
     );
     println!();
-    println!("    {} {} da cota mensal utilizada", bar_colored, ui::accent(&format!("{:.1}%", percent)));
+    println!("    {} {} of monthly limit used", bar_colored, ui::accent(&format!("{:.1}%", percent)));
     println!();
     println!(
-        "    Você economizou {} este mês rodando local/modelos eficientes em comparação com o GPT-5.5!",
+        "    You saved {} this month running local/efficient models compared to GPT-5.5!",
         ui::green(&format!("${:.2}", month_saved))
     );
     println!();

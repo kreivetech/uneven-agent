@@ -13,6 +13,10 @@ pub async fn run(file: Option<String>) -> Result<()> {
     if detection.framework == TestFramework::Unknown {
         println!("{}", style("  [UE-02000001] ⚠ No test framework detected.").yellow());
         println!("{}", style("  Supported: Jest, Vitest, Mocha, Jasmine, Pytest, Cargo test, Go test, PHPUnit, RSpec").dim());
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
         std::process::exit(1);
     }
 

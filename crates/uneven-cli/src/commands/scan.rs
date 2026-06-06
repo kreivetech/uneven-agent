@@ -135,6 +135,10 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
         };
 
         println!("{}", serde_json::to_string_pretty(&result)?);
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
         
         let has_blockers = all_findings.iter().any(|f| f.severity == Severity::Critical || f.severity == Severity::High);
         if has_blockers {
