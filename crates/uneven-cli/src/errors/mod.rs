@@ -1,6 +1,30 @@
 use regex::Regex;
 use anyhow::Error;
 
+fn clean_api_error_json(raw: &str) -> Option<String> {
+    let start = raw.find(['{', '['])?;
+    let end = raw.rfind(['}', ']'])?;
+    if start > end {
+        return None;
+    }
+    let json_str = &raw[start..=end];
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str) {
+        // Case 1: Array of objects (e.g. Gemini)
+        if let Some(arr) = val.as_array() {
+            if let Some(first) = arr.first() {
+                if let Some(msg) = first.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+                    return Some(msg.to_string());
+                }
+            }
+        }
+        // Case 2: Direct object (OpenAI / Claude / Provider compat)
+        if let Some(msg) = val.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+            return Some(msg.to_string());
+        }
+    }
+    None
+}
+
 /// Sanitizes the raw error message to hide sensitive technical details
 /// while preserving UE-XXXXXXXX codes and presenting friendly messages.
 pub fn sanitize_error_msg(raw: &str) -> String {
@@ -54,6 +78,16 @@ pub fn sanitize_error_msg(raw: &str) -> String {
 
     // Pass-through for safe networking/API messages, but MASK database internals
     if safe_passthrough_re.is_match(raw) {
+        let search_start = if raw.starts_with("[UE-") { 13.min(raw.len()) } else { 0 };
+        if let Some(offset_idx) = raw[search_start..].find(['{', '[']) {
+            let start_idx = search_start + offset_idx;
+            let prefix = raw[..start_idx].trim_end_matches([' ', ':', ',']);
+            let json_part = &raw[start_idx..];
+            if let Some(clean_msg) = clean_api_error_json(json_part) {
+                let formatted = format!("{}: {}", prefix, clean_msg);
+                return if formatted.starts_with("[UE-") { formatted } else { format!("{} {}", code, formatted) };
+            }
+        }
         return if raw.starts_with("[UE-") { raw.to_string() } else { format!("{} {}", code, raw) };
     }
 
@@ -171,5 +205,19 @@ mod tests {
         let raw = "[UE-02000001] remoteShell is not configured in uneven.config.ts";
         let sanitized = sanitize_error_msg(raw);
         assert_eq!(sanitized, "[UE-02000001] remoteShell is not configured in uneven.config.ts");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_gemini_quota() {
+        let raw = "[UE-05000001] LLM error: Gemini API error (429 Too Many Requests): [{\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"Quota exceeded.\",\n    \"status\": \"RESOURCE_EXHAUSTED\"\n  }\n}]";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-05000001] LLM error: Gemini API error (429 Too Many Requests): Quota exceeded.");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_openai_insufficient_balance() {
+        let raw = "[UE-05000001] LLM error: Provider API error (402 Payment Required): {\"error\":{\"message\":\"Insufficient Balance\",\"type\":\"unknown_error\",\"param\":null,\"code\":\"invalid_request_error\"}}";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-05000001] LLM error: Provider API error (402 Payment Required): Insufficient Balance");
     }
 }
