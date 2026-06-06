@@ -265,6 +265,10 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
 
     let has_blockers = all_findings.iter().any(|f| f.severity == Severity::Critical || f.severity == Severity::High);
     if has_blockers {
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+        }
         std::process::exit(1);
     }
     

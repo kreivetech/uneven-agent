@@ -171,9 +171,17 @@ async fn download_file(client: &reqwest::Client, url: &str, dest_path: &PathBuf,
     let mut stream = res.bytes_stream();
 
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| anyhow!("Error while downloading chunk: {}", e))?;
-        file.write_all(&chunk)
-            .map_err(|e| anyhow!("Error writing to temporary file: {}", e))?;
+        let chunk = match item {
+            Ok(c) => c,
+            Err(e) => {
+                pb.finish_and_clear();
+                return Err(anyhow!("Error while downloading chunk: {}", e));
+            }
+        };
+        if let Err(e) = file.write_all(&chunk) {
+            pb.finish_and_clear();
+            return Err(anyhow!("Error writing to temporary file: {}", e));
+        }
         let new_pos = std::cmp::min(pb.position() + chunk.len() as u64, total_size);
         pb.set_position(new_pos);
     }

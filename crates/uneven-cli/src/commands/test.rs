@@ -77,12 +77,20 @@ pub async fn run(file: Option<String>) -> Result<()> {
                     println!("\n  {} skipped", result.skipped);
                 }
 
+                {
+                    use std::io::Write;
+                    let _ = std::io::stdout().flush();
+                }
                 std::process::exit(1);
             }
         }
         Err(err) => {
             spinner.finish_and_clear();
             println!("{}", style(format!("Test run failed: {}", err)).red());
+            {
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+            }
             std::process::exit(1);
         }
     }

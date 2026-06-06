@@ -8,6 +8,8 @@ use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
 use uneven_core::infrastructure::config::loader;
 use crate::ui;
 
+const TYPES_D_TS: &str = include_str!("../../../../types/index.d.ts");
+
 pub async fn run() -> Result<()> {
     let version = env!("CARGO_PKG_VERSION");
     ui::box_header(version);
@@ -55,6 +57,7 @@ pub async fn run() -> Result<()> {
     let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
     fs::create_dir_all(global_models_dir.join("embeddings"))?;
     fs::create_dir_all(".uneven/logs")?;
+    fs::write(".uneven/types.d.ts", TYPES_D_TS)?;
     fs::create_dir_all("uneven-reports")?;
     spinner.finish_and_clear();
     println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Workspace ready"), ui::dim("  (.uneven/ and uneven-reports/)"));
@@ -194,7 +197,7 @@ pub async fn run() -> Result<()> {
         };
 
         let template = format!(
-            "import {{ UnevenConfig }} from './types'\n\n\
+            "import {{ UnevenConfig }} from './.uneven/types'\n\n\
              export default {{\n\
              \tbrain: {{\n\
              \t\tprovider: '{}',\n\
@@ -231,6 +234,13 @@ pub async fn run() -> Result<()> {
             let mut old_provider = String::new();
             let mut old_model = String::new();
 
+            let re_import = regex::Regex::new(r#"import\s+\{\s*UnevenConfig\s*\}\s+from\s+['"]\./types(?:/index\.js)?['"]"#).unwrap();
+            if re_import.is_match(&content) {
+                content = re_import.replace(&content, "import { UnevenConfig } from './.uneven/types'").to_string();
+                updated = true;
+                ui::ok("Updated types import path in uneven.config.ts to point to .uneven/types");
+            }
+
             if let Some(caps) = re_provider.captures(&content) {
                 old_provider = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
             }
@@ -262,7 +272,6 @@ pub async fn run() -> Result<()> {
                     }).to_string();
                 }
 
-                fs::write(config_ts_path, content)?;
                 ui::ok(&format!("Updated active brain in uneven.config.ts ({} → {})", 
                     ui::dim(&format!("{}/{}", old_provider, old_model)), 
                     ui::bright(&format!("{}/{}", provider, model_id))
@@ -270,7 +279,9 @@ pub async fn run() -> Result<()> {
                 updated = true;
             }
 
-            if !updated {
+            if updated {
+                fs::write(config_ts_path, content)?;
+            } else {
                 ui::info("uneven.config.ts already matches chosen brain — skipping updates");
             }
         }
@@ -424,8 +435,17 @@ async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<()> {
     let mut stream = res.bytes_stream();
 
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| anyhow!("Error while downloading chunk: {}", e))?;
-        file.write_all(&chunk)?;
+        let chunk = match item {
+            Ok(c) => c,
+            Err(e) => {
+                pb.finish_and_clear();
+                return Err(anyhow!("Error while downloading chunk: {}", e));
+            }
+        };
+        if let Err(e) = file.write_all(&chunk) {
+            pb.finish_and_clear();
+            return Err(e.into());
+        }
         let new_pos = std::cmp::min(pb.position() + chunk.len() as u64, total_size);
         pb.set_position(new_pos);
     }

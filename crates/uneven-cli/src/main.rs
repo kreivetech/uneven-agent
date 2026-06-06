@@ -401,10 +401,20 @@ async fn main() -> Result<()> {
     if args.len() == 2 {
         if args[1] == "-h" || args[1] == "--help" {
             commands::help::run().await?;
+            {
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+                let _ = std::io::stderr().flush();
+            }
             std::process::exit(0);
         }
         if args[1] == "-v" || args[1] == "--version" || args[1] == "-V" {
             println!("uneven {}", env!("CARGO_PKG_VERSION"));
+            {
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+                let _ = std::io::stderr().flush();
+            }
             std::process::exit(0);
         }
     }
@@ -506,7 +516,18 @@ async fn main() -> Result<()> {
 
     if let Err(err) = result {
         errors::handle_error(err);
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
+        }
         std::process::exit(1);
+    }
+
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
     }
 
     Ok(())

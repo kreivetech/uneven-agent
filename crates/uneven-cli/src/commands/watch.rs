@@ -89,14 +89,26 @@ pub async fn run(
         }
     }
 
-    let spinner = ProgressBar::new_spinner();
+    let starting_frames = [
+        format!("{} {}", style("⠋").cyan(), style(format!("Starting terminal watcher for: {}.  ", display_label)).dim()),
+        format!("{} {}", style("⠙").cyan(), style(format!("Starting terminal watcher for: {}.. ", display_label)).dim()),
+        format!("{} {}", style("⠹").cyan(), style(format!("Starting terminal watcher for: {}...", display_label)).dim()),
+        format!("{} {}", style("⠸").cyan(), style(format!("Starting terminal watcher for: {}.  ", display_label)).dim()),
+        format!("{} {}", style("⠼").cyan(), style(format!("Starting terminal watcher for: {}.. ", display_label)).dim()),
+        format!("{} {}", style("⠴").cyan(), style(format!("Starting terminal watcher for: {}...", display_label)).dim()),
+        format!("{} {}", style("⠦").cyan(), style(format!("Starting terminal watcher for: {}.  ", display_label)).dim()),
+        format!("{} {}", style("⠧").cyan(), style(format!("Starting terminal watcher for: {}.. ", display_label)).dim()),
+        format!("{} {}", style("⠇").cyan(), style(format!("Starting terminal watcher for: {}...", display_label)).dim()),
+        format!("{} {}", style("⠏").cyan(), style(format!("Starting terminal watcher for: {}.  ", display_label)).dim()),
+    ];
+    let starting_frames_ref: Vec<&str> = starting_frames.iter().map(|s| s.as_str()).collect();
 
+    let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("{spinner:.cyan} {msg}")?,
+            .tick_strings(&starting_frames_ref)
+            .template("{spinner}").unwrap(),
     );
-    spinner.set_message(format!("Starting terminal watcher for: {}", display_label));
     spinner.enable_steady_tick(Duration::from_millis(80));
 
     let (tx, mut rx) = mpsc::unbounded_channel();

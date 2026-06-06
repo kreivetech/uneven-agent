@@ -76,7 +76,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
     if pid_file.exists() {
         if let Ok(existing_pid_str) = fs::read_to_string(&pid_file) {
             if let Ok(pid) = existing_pid_str.trim().parse::<u32>() {
-                if is_process_alive(pid) {
+                if pid != std::process::id() && is_process_alive(pid) {
                     println!(
                         "{} Proactive autofix service is already running (PID {}).",
                         style("⚠").yellow().bold(),
@@ -84,7 +84,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
                     );
                     println!("{}", style("  To stop it, run: uneven autofix --off").dim());
                     return Ok(());
-                } else {
+                } else if pid != std::process::id() {
                     // Stale pid file
                     let _ = fs::remove_file(&pid_file);
                 }
@@ -142,10 +142,18 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
         if args.len() > 1 {
             cmd.args(&args[1..]);
         }
+        let logs_dir = root.join(".uneven/logs");
+        fs::create_dir_all(&logs_dir)?;
+        let log_path = logs_dir.join("autofix.log");
+        let log_file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)?;
+
         cmd.env("UNEVEN_AUTOFIX_BACKGROUND", "true");
         cmd.stdin(std::process::Stdio::null());
-        cmd.stdout(std::process::Stdio::null());
-        cmd.stderr(std::process::Stdio::null());
+        cmd.stdout(log_file.try_clone()?);
+        cmd.stderr(log_file);
 
         #[cfg(unix)]
         unsafe {
@@ -156,7 +164,7 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
             });
         }
 
-        let child = cmd.spawn()?;
+        let mut child = cmd.spawn()?;
         let child_pid = child.id();
 
         // Write PID file for the child
@@ -170,7 +178,37 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
             let _ = std::io::stdout().flush();
         }
 
-        // Exit parent immediately
+        // Wait a bit to see if the child exits early (fails to start)
+        sleep(Duration::from_millis(500)).await;
+
+        if let Ok(Some(status)) = child.try_wait() {
+            // Child exited early! It failed to start.
+            let err_msg = fs::read_to_string(&log_path).unwrap_or_default();
+            let display_err = if err_msg.trim().is_empty() {
+                format!("Process exited early with status: {}", status)
+            } else {
+                err_msg.trim().to_string()
+            };
+            eprintln!(
+                "  {} Proactive autofix service failed to start:\n  {}",
+                style("✗").red().bold(),
+                display_err
+            );
+            let _ = fs::remove_file(&pid_file);
+            {
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+                let _ = std::io::stderr().flush();
+            }
+            std::process::exit(1);
+        }
+
+        // Exit parent successfully
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
+        }
         std::process::exit(0);
     }
 

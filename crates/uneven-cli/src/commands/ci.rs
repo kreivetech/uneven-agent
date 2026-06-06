@@ -365,6 +365,11 @@ async fn finish_ci(
 
     if !passed {
         drop(lock);
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
+        }
         std::process::exit(1);
     }
 

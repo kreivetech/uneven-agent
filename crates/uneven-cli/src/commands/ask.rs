@@ -144,7 +144,17 @@ pub async fn run(
     // Stop guardian thread
     guardian.stop();
 
-    let result = inference_handle.await??;
+    let result = match inference_handle.await {
+        Ok(Ok(res)) => res,
+        Ok(Err(e)) => {
+            spinner.finish_and_clear();
+            return Err(e.into());
+        }
+        Err(e) => {
+            spinner.finish_and_clear();
+            return Err(anyhow::anyhow!("Task panicked: {}", e));
+        }
+    };
 
     // Handle streaming vs fallback formatting
     if !streaming_started {

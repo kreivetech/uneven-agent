@@ -321,6 +321,11 @@ pub async fn run(
                     uneven_core::infrastructure::llm::interrupt_local_inference();
                     eprintln!("\n{}", style("  Safety interrupt: Memory critically low").red().bold());
                     eprintln!("{}", style("  (Use --no-guardian to bypass resource limits)").dim());
+                    {
+                        use std::io::Write;
+                        let _ = std::io::stdout().flush();
+                        let _ = std::io::stderr().flush();
+                    }
                     std::process::exit(0);
                 }
 
@@ -337,6 +342,11 @@ pub async fn run(
                                     uneven_core::infrastructure::llm::interrupt_local_inference();
                                     eprintln!("\n{}", style("  Safety interrupt: Sustained CPU usage too high").red().bold());
                                     eprintln!("{}", style("  (Use --no-guardian to bypass resource limits)").dim());
+                                    {
+                                        use std::io::Write;
+                                        let _ = std::io::stdout().flush();
+                                        let _ = std::io::stderr().flush();
+                                    }
                                     std::process::exit(0);
                                 }
                             } else {

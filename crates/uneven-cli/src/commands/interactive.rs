@@ -476,6 +476,11 @@ async fn run_inference_streaming(
                 if free_mem < 200 {
                     uneven_core::infrastructure::llm::interrupt_local_inference();
                     eprintln!("\n{}", truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53));
+                    {
+                        use std::io::Write;
+                        let _ = std::io::stdout().flush();
+                        let _ = std::io::stderr().flush();
+                    }
                     std::process::exit(0);
                 }
 
@@ -491,6 +496,11 @@ async fn run_inference_streaming(
                                 if cpu_violations >= 3 {
                                     uneven_core::infrastructure::llm::interrupt_local_inference();
                                     eprintln!("\n{}", truecolor_bold("  Safety interrupt: Sustained CPU usage too high", 255, 107, 53));
+                                    {
+                                        use std::io::Write;
+                                        let _ = std::io::stdout().flush();
+                                        let _ = std::io::stderr().flush();
+                                    }
                                     std::process::exit(0);
                                 }
                             } else {
