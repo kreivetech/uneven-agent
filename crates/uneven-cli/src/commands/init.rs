@@ -113,13 +113,13 @@ pub async fn run() -> Result<()> {
         };
 
         model_id = match provider {
-            "openai" => "gpt-4o-mini".to_string(),
-            "claude" => "claude-3-5-haiku-latest".to_string(),
-            "deepseek" => "deepseek-chat".to_string(),
+            "openai" => "gpt-5.4-mini".to_string(),
+            "claude" => "claude-haiku-4-5".to_string(),
+            "deepseek" => "deepseek-v4-flash".to_string(),
             "mistral" => "mistral-large-latest".to_string(),
             "groq" => "llama-3.3-70b-versatile".to_string(),
-            "ollama" => "llama3".to_string(),
-            _ => "gemini-2.5-flash".to_string(),
+            "ollama" => "llama3.2".to_string(),
+            _ => "gemini-3.5-flash".to_string(),
         };
     } else {
         provider = "local";
@@ -184,6 +184,15 @@ pub async fn run() -> Result<()> {
     // 4. Writes uneven.config.ts if missing
     let config_ts_path = Path::new("uneven.config.ts");
     if !config_ts_path.exists() {
+        let local_section = if provider == "local" {
+            format!(
+                ",\n\t\tlocal: {{\n\t\t\tthreads: {},\n\t\t\tgpuLayers: {},\n\t\t\tunloadTimeout: 10\n\t\t}}",
+                recommended_threads, recommended_gpu_layers
+            )
+        } else {
+            "".to_string()
+        };
+
         let template = format!(
             "import {{ UnevenConfig }} from './types'\n\n\
              export default {{\n\
@@ -191,12 +200,7 @@ pub async fn run() -> Result<()> {
              \t\tprovider: '{}',\n\
              \t\tmodel: '{}',\n\
              \t\ttemperature: 0.3,\n\
-             \t\tmaxTokens: 2048,\n\
-             \t\tlocal: {{\n\
-             \t\t\tthreads: {},\n\
-             \t\t\tgpuLayers: {},\n\
-             \t\t\tunloadTimeout: 10\n\
-             \t\t}}\n\
+             \t\tmaxTokens: 2048{}\n\
              \t}},\n\
              \tknowledge: {{\n\
              \t\tdirs: ['./src'],\n\
@@ -213,7 +217,7 @@ pub async fn run() -> Result<()> {
              \t\tpath: './.uneven/logs/main.md'\n\
              \t}}\n\
              }} as UnevenConfig\n",
-            provider, model_id, recommended_threads, recommended_gpu_layers
+            provider, model_id, local_section
         );
         fs::write(config_ts_path, template)?;
         ui::ok("uneven.config.ts created");

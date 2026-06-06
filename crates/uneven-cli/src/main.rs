@@ -377,6 +377,9 @@ enum Commands {
 
     /// Update Uneven AI executable to the latest stable release
     Update,
+
+    /// Show API usage costs and optimization stats
+    Stats,
 }
 
 #[derive(Subcommand)]
@@ -492,6 +495,9 @@ async fn main() -> Result<()> {
         }
         Some(Commands::Update) => {
             commands::update::run().await
+        }
+        Some(Commands::Stats) => {
+            commands::stats::run().await
         }
         None => {
             commands::interactive::run().await

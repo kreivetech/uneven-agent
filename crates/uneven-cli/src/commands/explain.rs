@@ -428,7 +428,18 @@ pub async fn run(
 
     let result = inference_handle.await??;
     println!("\n{}", style("  └─ Done").dim());
-    println!("{}", style(format!("  [Tokens used: {}]", result.tokens_used)).dim());
+    let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+        &result.model,
+        result.prompt_tokens,
+        result.completion_tokens,
+    );
+    println!(
+        "{}",
+        style(format!(
+            "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
+            result.tokens_used, cost, saved
+        )).dim()
+    );
     println!();
 
     Ok(())

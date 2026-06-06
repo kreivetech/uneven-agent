@@ -6,6 +6,7 @@
 pub mod inference;
 pub mod embeddings;
 pub mod providers;
+pub mod pricing;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,8 @@ where
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LlmResponse {
     pub content: String,
+    pub prompt_tokens: usize,
+    pub completion_tokens: usize,
     pub tokens_used: usize,
     pub model: String,
 }
@@ -147,8 +150,18 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
 
     let model = inference::loaded_model_name()
         .unwrap_or_else(|| "local".to_string());
+    let prompt_tokens = (prompt.len() as f64 / 4.0).ceil() as usize;
 
-    Ok(LlmResponse { content, tokens_used, model })
+    let project_root = crate::infrastructure::config::loader::find_project_root(None);
+    let _ = pricing::register_call(&project_root, &model, prompt_tokens, tokens_used);
+
+    Ok(LlmResponse {
+        content,
+        prompt_tokens,
+        completion_tokens: tokens_used,
+        tokens_used: prompt_tokens + tokens_used,
+        model,
+    })
 }
 
 /// Run inference with custom parameters.
@@ -174,10 +187,17 @@ pub async fn infer_with_params(
             params.temperature,
         ).await?;
         let system_len = params.system.as_ref().map_or(0, |s| s.len());
-        let estimated_tokens = ((prompt.len() + system_len + content.len()) as f64 / 4.0).ceil() as usize;
+        let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
+        let completion_tokens = (content.len() as f64 / 4.0).ceil() as usize;
+
+        let project_root = crate::infrastructure::config::loader::find_project_root(None);
+        let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, completion_tokens);
+
         return Ok(LlmResponse {
             content,
-            tokens_used: estimated_tokens,
+            prompt_tokens,
+            completion_tokens,
+            tokens_used: prompt_tokens + completion_tokens,
             model: params.model.clone(),
         });
     }
@@ -198,16 +218,28 @@ pub async fn infer_with_params(
         Err(e) => return Err(e),
     }
 
-    let (content, tokens_used) = inference::run_inference(
+    let (mut content, tokens_used) = inference::run_inference(
         prompt, params.max_tokens,
         params.temperature, None,
         params.repeat_penalty, params.max_context,
         params.grammar.clone(),
     ).await?;
 
+    if params.model.to_lowercase().contains("deepseek") {
+        content = inference::chat_template::strip_thinking_tokens(&content);
+    }
+
+    let system_len = params.system.as_ref().map_or(0, |s| s.len());
+    let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
+
+    let project_root = crate::infrastructure::config::loader::find_project_root(None);
+    let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, tokens_used);
+
     Ok(LlmResponse {
         content,
-        tokens_used,
+        prompt_tokens,
+        completion_tokens: tokens_used,
+        tokens_used: prompt_tokens + tokens_used,
         model: params.model.clone(),
     })
 }
@@ -237,10 +269,17 @@ pub async fn infer_with_params_streaming(
             on_token,
         ).await?;
         let system_len = params.system.as_ref().map_or(0, |s| s.len());
-        let estimated_tokens = ((prompt.len() + system_len + content.len()) as f64 / 4.0).ceil() as usize;
+        let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
+        let completion_tokens = (content.len() as f64 / 4.0).ceil() as usize;
+
+        let project_root = crate::infrastructure::config::loader::find_project_root(None);
+        let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, completion_tokens);
+
         return Ok(LlmResponse {
             content,
-            tokens_used: estimated_tokens,
+            prompt_tokens,
+            completion_tokens,
+            tokens_used: prompt_tokens + completion_tokens,
             model: params.model.clone(),
         });
     }
@@ -258,7 +297,7 @@ pub async fn infer_with_params_streaming(
         Err(e) => return Err(e),
     }
 
-    let (content, tokens_used) = inference::run_inference_streaming(
+    let (mut content, tokens_used) = inference::run_inference_streaming(
         prompt, params.max_tokens,
         params.temperature, None,
         params.repeat_penalty, params.max_context,
@@ -266,9 +305,21 @@ pub async fn infer_with_params_streaming(
         on_token,
     ).await?;
 
+    if params.model.to_lowercase().contains("deepseek") {
+        content = inference::chat_template::strip_thinking_tokens(&content);
+    }
+
+    let system_len = params.system.as_ref().map_or(0, |s| s.len());
+    let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
+
+    let project_root = crate::infrastructure::config::loader::find_project_root(None);
+    let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, tokens_used);
+
     Ok(LlmResponse {
         content,
-        tokens_used,
+        prompt_tokens,
+        completion_tokens: tokens_used,
+        tokens_used: prompt_tokens + tokens_used,
         model: params.model.clone(),
     })
 }

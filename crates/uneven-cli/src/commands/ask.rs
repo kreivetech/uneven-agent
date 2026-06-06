@@ -153,7 +153,18 @@ pub async fn run(
         println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
     }
 
-    println!("{}", crate::ui::dim(&format!("  [Tokens used: {}]", result.tokens_used)));
+    let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+        &result.model,
+        result.prompt_tokens,
+        result.completion_tokens,
+    );
+    println!(
+        "{}",
+        crate::ui::dim(&format!(
+            "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
+            result.tokens_used, cost, saved
+        ))
+    );
     crate::ui::blank();
 
     Ok(())

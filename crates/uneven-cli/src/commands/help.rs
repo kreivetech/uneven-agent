@@ -38,6 +38,7 @@ pub async fn run() -> Result<()> {
     print_section("Setup & Utilities (Free)");
     println!("{}", w("init", "Create config file and choose AI brain"));
     println!("{}", w("info", "Show system diagnostics and GPU status"));
+    println!("{}", w("stats", "Show API usage costs and optimization stats"));
     println!("{}", w("update", "Update Uneven AI to the latest stable release"));
     println!("{}", w("license activate <key>", "Activate a Pro/Team license key"));
     println!("{}", w("license status", "Show current license details and active tier"));

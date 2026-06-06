@@ -310,7 +310,21 @@ pub async fn run(
             println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
         }
 
-        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
+        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+            &res.model,
+            res.prompt_tokens,
+            res.completion_tokens,
+        );
+        println!(
+            "{}",
+            truecolor(
+                &format!(
+                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                    res.tokens_used, format_duration(elapsed), cost, saved
+                ),
+                107, 122, 150
+            )
+        );
         println!();
     } else {
         println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
@@ -321,7 +335,21 @@ pub async fn run(
             println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
         }
 
-        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", res.tokens_used, format_duration(elapsed)), 107, 122, 150));
+        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+            &res.model,
+            res.prompt_tokens,
+            res.completion_tokens,
+        );
+        println!(
+            "{}",
+            truecolor(
+                &format!(
+                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                    res.tokens_used, format_duration(elapsed), cost, saved
+                ),
+                107, 122, 150
+            )
+        );
         println!();
     }
 

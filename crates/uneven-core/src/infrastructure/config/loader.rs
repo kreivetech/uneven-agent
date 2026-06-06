@@ -826,7 +826,7 @@ mod tests {
                     {
                         id: "deepseek",
                         provider: "openai",
-                        model: "deepseek-chat",
+                        model: "deepseek-v4-flash",
                         temperature: 0.5,
                         maxTokens: 4096
                     },
@@ -853,7 +853,7 @@ mod tests {
         let b0 = &brains[0];
         assert_eq!(b0.get("id").unwrap().as_str().unwrap(), "deepseek");
         assert_eq!(b0.get("provider").unwrap().as_str().unwrap(), "openai");
-        assert_eq!(b0.get("model").unwrap().as_str().unwrap(), "deepseek-chat");
+        assert_eq!(b0.get("model").unwrap().as_str().unwrap(), "deepseek-v4-flash");
         assert_eq!(b0.get("temperature").unwrap().as_f64().unwrap(), 0.5);
         assert_eq!(b0.get("maxTokens").unwrap().as_u64().unwrap(), 4096);
 

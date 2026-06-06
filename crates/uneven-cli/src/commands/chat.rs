@@ -180,7 +180,21 @@ pub async fn run(
             answer = sanitized_answer;
         }
 
-        println!("{}", truecolor(&format!("  [Tokens used: {}]", result.tokens_used), 107, 122, 150));
+        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+            &result.model,
+            result.prompt_tokens,
+            result.completion_tokens,
+        );
+        println!(
+            "{}",
+            truecolor(
+                &format!(
+                    "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                    result.tokens_used, cost, saved
+                ),
+                107, 122, 150
+            )
+        );
         println!();
 
         history.push(("user".to_string(), question.to_string()));

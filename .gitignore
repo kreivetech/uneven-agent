@@ -51,6 +51,7 @@ test_output.txt
 UNEVEN_LOGIC.md
 DISTRIBUTION_MIGRATION_PLAN.md
 implementation_plan.md
+IMPLEMENTATION_PLAN_COSTS.md
 cloudflare-worker.js
 cloudflare-worker.ts
 .antigravitycli

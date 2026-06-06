@@ -43,6 +43,7 @@ pub enum ShellAction {
     Undo,
     Help,
     Exit,
+    Stats,
     None,
     Unknown,
 }
@@ -222,6 +223,11 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         intent.confidence = "high".to_string();
         return intent;
     }
+    if first == "stats" || first == "cost" {
+        intent.action = ShellAction::Stats;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
 
     if first == "review" {
         intent.action = ShellAction::Review;
@@ -315,6 +321,8 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
         "undo" => intent.action = ShellAction::Undo,
         "help" => intent.action = ShellAction::Help,
         "exit" => intent.action = ShellAction::Exit,
+        "stats" => intent.action = ShellAction::Stats,
+        "cost" => intent.action = ShellAction::Stats,
         "none" => intent.action = ShellAction::None,
         "explain" => {
             intent.action = ShellAction::Explain;
@@ -511,9 +519,14 @@ async fn run_inference_streaming(
         history: None,
     };
 
-    println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
-    print!("  │\n  │  ");
-    std::io::stdout().flush()?;
+    let spinner = ProgressBar::new_spinner();
+    spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+    );
+    spinner.set_message(style("Thinking...").dim().to_string());
+    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
@@ -545,7 +558,16 @@ async fn run_inference_streaming(
     drop(tx);
 
     let mut full_response = String::new();
+    let mut streaming_started = false;
+
     while let Some(token) = rx.recv().await {
+        if !streaming_started {
+            spinner.finish_and_clear();
+            println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
+            print!("  │\n  │  ");
+            std::io::stdout().flush()?;
+            streaming_started = true;
+        }
         let parts: Vec<&str> = token.split('\n').collect();
         for (i, part) in parts.iter().enumerate() {
             if i > 0 {
@@ -557,14 +579,34 @@ async fn run_inference_streaming(
         full_response.push_str(&token);
     }
 
+    if !streaming_started {
+        spinner.finish_and_clear();
+    }
+
     stop_guardian.store(true, Ordering::Relaxed);
 
     let result = inference_handle.await??;
     total_session_tokens.fetch_add(result.tokens_used, std::sync::atomic::Ordering::Relaxed);
     let elapsed = start_time.elapsed() + elapsed_classify;
     let total_tokens = result.tokens_used + classifier_tokens;
+
+    let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+        &result.model,
+        result.prompt_tokens,
+        result.completion_tokens,
+    );
+
     println!("\n{}", truecolor("  └─ Done", 107, 122, 150));
-    println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
+    println!(
+        "{}",
+        truecolor(
+            &format!(
+                "     [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                total_tokens, format_duration(elapsed), cost, saved
+            ),
+            107, 122, 150
+        )
+    );
     
     Ok(full_response)
 }
@@ -1007,6 +1049,10 @@ pub async fn run() -> Result<()> {
                 println!("{}", truecolor("\n  ↳ Loading activity log…\n", 107, 122, 150));
                 spawn_subcommand(&["log"]).await.unwrap_or(1)
             }
+            ShellAction::Stats => {
+                println!("{}", truecolor("\n  ↳ Loading usage statistics…\n", 107, 122, 150));
+                spawn_subcommand(&["stats"]).await.unwrap_or(1)
+            }
             ShellAction::Undo => {
                 println!("{}", truecolor("\n  ↳ Reverting last fix…\n", 107, 122, 150));
                 spawn_subcommand(&["undo"]).await.unwrap_or(1)
@@ -1422,14 +1468,42 @@ pub async fn run() -> Result<()> {
                                         }
 
                                         let total_tokens = res.tokens_used + classifier_tokens;
-                                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
+                                        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+                                            &res.model,
+                                            res.prompt_tokens,
+                                            res.completion_tokens,
+                                        );
+                                        println!(
+                                            "{}",
+                                            truecolor(
+                                                &format!(
+                                                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                                                    total_tokens, format_duration(elapsed), cost, saved
+                                                ),
+                                                107, 122, 150
+                                            )
+                                        );
                                         println!();
                                     } else {
                                         println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
                                         println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
                                         println!();
                                         let total_tokens = res.tokens_used + classifier_tokens;
-                                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", total_tokens, format_duration(elapsed)), 107, 122, 150));
+                                        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+                                            &res.model,
+                                            res.prompt_tokens,
+                                            res.completion_tokens,
+                                        );
+                                        println!(
+                                            "{}",
+                                            truecolor(
+                                                &format!(
+                                                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                                                    total_tokens, format_duration(elapsed), cost, saved
+                                                ),
+                                                107, 122, 150
+                                            )
+                                        );
                                         println!();
                                     }
                                     0
