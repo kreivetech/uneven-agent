@@ -519,13 +519,26 @@ async fn run_inference_streaming(
         history: None,
     };
 
+    let frames = [
+        format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
+    ];
+    let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
+
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+            .tick_strings(&frames_ref)
+            .template("  ↳ {spinner}").unwrap(),
     );
-    spinner.set_message(style("Thinking...").dim().to_string());
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
@@ -1193,12 +1206,34 @@ pub async fn run() -> Result<()> {
                         println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
                         1
                     } else {
-                        println!("\n{}", truecolor("  ↳ Looking up context… Press Ctrl+C to cancel.", 107, 122, 150));
                         println!();
+                        let context_frames = [
+                            format!("{} {}", style("⠋").cyan(), style("Looking up context.  ").dim()),
+                            format!("{} {}", style("⠙").cyan(), style("Looking up context.. ").dim()),
+                            format!("{} {}", style("⠹").cyan(), style("Looking up context...")),
+                            format!("{} {}", style("⠸").cyan(), style("Looking up context.  ").dim()),
+                            format!("{} {}", style("⠼").cyan(), style("Looking up context.. ").dim()),
+                            format!("{} {}", style("⠴").cyan(), style("Looking up context...")),
+                            format!("{} {}", style("⠦").cyan(), style("Looking up context.  ").dim()),
+                            format!("{} {}", style("⠧").cyan(), style("Looking up context.. ").dim()),
+                            format!("{} {}", style("⠇").cyan(), style("Looking up context...")),
+                            format!("{} {}", style("⠏").cyan(), style("Looking up context.  ").dim()),
+                        ];
+                        let context_frames_ref: Vec<&str> = context_frames.iter().map(|s| s.as_str()).collect();
+
+                        let context_spinner = ProgressBar::new_spinner();
+                        context_spinner.set_style(
+                            ProgressStyle::default_spinner()
+                                .tick_strings(&context_frames_ref)
+                                .template("  ↳ {spinner}").unwrap(),
+                        );
+                        context_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
                         let ask_brain = config.get_brain_for_command("ask");
                         let context = ContextAssembler::assemble(&question, &config, &ask_brain, &root).await
                             .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+
+                        context_spinner.finish_and_clear();
 
                         let system_instructions = laws::get_context("ask");
                         let user_content = format!("{}\nQuestion: {}", context, question);
@@ -1329,13 +1364,26 @@ pub async fn run() -> Result<()> {
 
                         0
                     } else {
+                        let frames = [
+                            format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
+                            format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
+                            format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
+                            format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
+                            format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
+                            format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
+                            format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
+                            format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
+                            format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
+                            format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
+                        ];
+                        let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
+
                         let spinner = ProgressBar::new_spinner();
                         spinner.set_style(
                             ProgressStyle::default_spinner()
-                                .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-                                .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+                                .tick_strings(&frames_ref)
+                                .template("  ↳ {spinner}").unwrap(),
                         );
-                        spinner.set_message(style("Thinking...").dim().to_string());
                         spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
                         let prompt = askf::build_prompt(&task, &session_id);
@@ -1367,10 +1415,27 @@ pub async fn run() -> Result<()> {
                             let first_token_clone = first_token.clone();
 
                             let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
-                                if first_token_clone.swap(false, Ordering::Relaxed) {
-                                    spinner_clone.set_message(style("Generating files...").dim().to_string());
-                                }
-                            }).await;
+                                 if first_token_clone.swap(false, Ordering::Relaxed) {
+                                     let generating_frames = [
+                                         format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
+                                         format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
+                                         format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
+                                         format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
+                                         format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
+                                         format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
+                                         format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
+                                         format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
+                                         format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
+                                         format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
+                                     ];
+                                     let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
+                                     spinner_clone.set_style(
+                                         ProgressStyle::default_spinner()
+                                             .tick_strings(&generating_frames_ref)
+                                             .template("  ↳ {spinner}").unwrap(),
+                                     );
+                                 }
+                             }).await;
                             let elapsed = start_time.elapsed() + elapsed_classify;
                             spinner.finish_and_clear();
                             match infer_res {

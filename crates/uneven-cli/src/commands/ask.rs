@@ -1,6 +1,7 @@
 use anyhow::Result;
 use std::io::Write;
 use indicatif::{ProgressBar, ProgressStyle};
+use console::style;
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
@@ -68,14 +69,27 @@ pub async fn run(
         history: None,
     };
 
+    let thinking_frames = [
+        format!("{} {}", style("⠋").blue(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠙").blue(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠹").blue(), style("Thinking...").dim()),
+        format!("{} {}", style("⠸").blue(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠼").blue(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠴").blue(), style("Thinking...").dim()),
+        format!("{} {}", style("⠦").blue(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠧").blue(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠇").blue(), style("Thinking...").dim()),
+        format!("{} {}", style("⠏").blue(), style("Thinking.  ").dim()),
+    ];
+    let thinking_frames_ref: Vec<&str> = thinking_frames.iter().map(|s| s.as_str()).collect();
+
     // Initialize Progress Spinner
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("  {spinner:.blue} {msg}").unwrap(),
+            .tick_strings(&thinking_frames_ref)
+            .template("  {spinner}").unwrap(),
     );
-    spinner.set_message(crate::ui::dim("Thinking..."));
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);

@@ -156,13 +156,26 @@ pub async fn run(
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
+    let thinking_frames = [
+        format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
+        format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
+        format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
+        format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
+    ];
+    let thinking_frames_ref: Vec<&str> = thinking_frames.iter().map(|s| s.as_str()).collect();
+
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("  ↳ {spinner:.cyan} {msg}").unwrap(),
+            .tick_strings(&thinking_frames_ref)
+            .template("  ↳ {spinner}").unwrap(),
     );
-    spinner.set_message(style("Thinking...").dim().to_string());
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let user_content = format!("{}\nUser request: {}", context, task);
@@ -187,7 +200,24 @@ pub async fn run(
 
     let res = match infer_with_params_streaming(&prompt, &params, move |_token| {
         if first_token_clone.swap(false, Ordering::Relaxed) {
-            spinner_clone.set_message(style("Generating files...").dim().to_string());
+            let generating_frames = [
+                format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
+                format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
+                format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
+                format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
+                format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
+                format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
+                format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
+                format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
+                format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
+                format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
+            ];
+            let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
+            spinner_clone.set_style(
+                ProgressStyle::default_spinner()
+                    .tick_strings(&generating_frames_ref)
+                    .template("  ↳ {spinner}").unwrap(),
+            );
         }
     }).await {
         Ok(r) => {
