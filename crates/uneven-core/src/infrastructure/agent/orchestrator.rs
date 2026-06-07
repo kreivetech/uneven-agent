@@ -64,8 +64,9 @@ impl AgentOrchestrator {
         } else {
             self.logger.info(&format!("Analyzing error in {}:{}", error.file, error.line));
 
+            let content = std::fs::read_to_string(&error.file).unwrap_or_default();
             // 1. Try Heuristics (Common Fixes)
-            suggestion = strategies::find_heuristic_fix(error);
+            suggestion = strategies::find_heuristic_fix(error, &content);
 
             if only_use_strategies {
                 if let Some(ref mut s) = suggestion {
@@ -294,7 +295,7 @@ CONFIDENCE: <number between 0.0 and 1.0>"#,
     }
 
     async fn apply_fix_directly(&self, suggestion: &FixSuggestion) -> Result<(), UnevenError> {
-        fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after).await?;
+        fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after, suggestion.top_of_file, suggestion.append_eof).await?;
         
         self.logger.fix_applied(
             &suggestion.file, 

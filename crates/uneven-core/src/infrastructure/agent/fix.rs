@@ -18,7 +18,13 @@ pub fn generate_patch(
     Ok(format!("{}", diff.unified_diff().header(&old_header, &new_header)))
 }
 
-pub async fn apply_patch(file_path: &str, original: &str, fixed: &str) -> Result<(), UnevenError> {
+pub async fn apply_patch(
+    file_path: &str,
+    original: &str,
+    fixed: &str,
+    top_of_file: bool,
+    append_eof: bool,
+) -> Result<(), UnevenError> {
     tracing::info!("Applying patch to: {}", file_path);
 
     if Path::new(file_path).components().any(|c| c == Component::ParentDir) {
@@ -28,7 +34,7 @@ pub async fn apply_patch(file_path: &str, original: &str, fixed: &str) -> Result
         )));
     }
 
-    if original == fixed {
+    if original == fixed && !top_of_file && !append_eof {
         return Ok(());
     }
 
@@ -36,7 +42,11 @@ pub async fn apply_patch(file_path: &str, original: &str, fixed: &str) -> Result
         .await
         .map_err(|e| UnevenError::AgentError(format!("Failed to read file: {}", e)))?;
 
-    let new_content = if current == original {
+    let new_content = if top_of_file {
+        format!("{}{}", fixed, current)
+    } else if append_eof {
+        format!("{}{}", current, fixed)
+    } else if current == original {
         // Mode 1: Full Replacement
         fixed.to_string()
     } else if !original.is_empty() && current.contains(original.trim()) {
@@ -97,19 +107,19 @@ mod tests {
         tokio::fs::write(path, original).await.unwrap();
         
         // Success
-        apply_patch(path, original, fixed).await.unwrap();
+        apply_patch(path, original, fixed, false, false).await.unwrap();
         let current = tokio::fs::read_to_string(path).await.unwrap();
         assert_eq!(current, fixed);
         
         // No-op (original == fixed)
-        apply_patch(path, fixed, fixed).await.unwrap();
+        apply_patch(path, fixed, fixed, false, false).await.unwrap();
         
         // Divergence detection
-        let err = apply_patch(path, "stale content", "new").await.unwrap_err();
+        let err = apply_patch(path, "stale content", "new", false, false).await.unwrap_err();
         assert!(err.to_string().contains("state has changed"));
         
         // Path traversal denial
-        let err_traversal = apply_patch("../../etc/passwd", "original", "fixed").await.unwrap_err();
+        let err_traversal = apply_patch("../../etc/passwd", "original", "fixed", false, false).await.unwrap_err();
         assert!(err_traversal.to_string().contains("traversal"));
         
         tokio::fs::remove_file(path).await.unwrap();
@@ -126,7 +136,7 @@ mod tests {
         
         tokio::fs::write(path, original_full).await.unwrap();
         
-        apply_patch(path, target_block, fixed_block).await.unwrap();
+        apply_patch(path, target_block, fixed_block, false, false).await.unwrap();
         let current = tokio::fs::read_to_string(path).await.unwrap();
         assert_eq!(current, "line1\nREPLACED_BLOCK\nline3\n");
         

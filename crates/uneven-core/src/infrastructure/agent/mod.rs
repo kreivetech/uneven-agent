@@ -22,6 +22,10 @@ pub struct FixSuggestion {
     pub line: usize,
     pub before: String,
     pub after: String,
+    #[serde(default)]
+    pub top_of_file: bool,
+    #[serde(default)]
+    pub append_eof: bool,
     pub confidence: f32,
     pub explanation: String,
     pub suggested_fix: String,
@@ -46,7 +50,13 @@ pub async fn suggest_fixes(
 /// Apply a fix to a file
 pub async fn apply_fix(suggestion: &FixSuggestion) -> Result<bool, UnevenError> {
     tracing::info!("Applying fix to: {}", suggestion.file);
-    fix::apply_patch(&suggestion.file, &suggestion.before, &suggestion.after)
+    fix::apply_patch(
+        &suggestion.file, 
+        &suggestion.before, 
+        &suggestion.after, 
+        suggestion.top_of_file, 
+        suggestion.append_eof
+    )
         .await
         .map(|_| true)
 }
