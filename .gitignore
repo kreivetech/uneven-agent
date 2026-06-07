@@ -48,6 +48,7 @@ lock_test_output.txt
 test_output.txt
 
 # Internal Logic Documentation
+autofix_native_improvements.md
 UNEVEN_LOGIC.md
 DISTRIBUTION_MIGRATION_PLAN.md
 implementation_plan.md
