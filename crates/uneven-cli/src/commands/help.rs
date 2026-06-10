@@ -101,10 +101,12 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    --github                       Enable GitHub Actions inline annotation format"));
     println!("{}", w("review", "Run automated code review on current git diff or commit"));
     println!("{}", d("    --from <ref>                   Compare current HEAD against git branch/ref"));
+    println!("{}", d("    --base <branch>                Compare branch/ref divergence against a base branch"));
     println!("{}", d("    --commit <hash>                Review a specific past commit"));
     println!("{}", d("    --staged                       Perform code review on staged changes only"));
     println!("{}", d("    -r, --report                   Export full review summary to Markdown"));
     println!("{}", d("    --context <text>               Provide additional prompt guidelines for review"));
+    println!("{}", d("    [paths]...                     Files or directories to review (optional)"));
 
     print_section(&format!("Team Plan Commands  {}", t("◈ Team")));
     println!("{}", w("pentest", "Perform automated static/active pentesting over code & db"));
