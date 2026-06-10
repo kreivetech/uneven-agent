@@ -39,7 +39,7 @@ Static analysis across your dependency tree and source files detects malicious p
 ### Conversational Shell
 Running `uneven-ai` with no arguments opens an interactive shell. You can issue any command through natural language in any language. The shell routes your input to the correct subsystem and responds conversationally.
 
-The shell is available on the **free tier**. Commands that modify files on disk (`askf`, `review`, `ci`, `pentest`) require a Pro license.
+The shell is available on the **free tier**. Special commands like `review`, `ci`, and `pentest` require a Pro/Team license.
 
 ---
 

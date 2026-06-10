@@ -34,13 +34,13 @@
 | `log` / `undo` / `info` | ✅ | ✅ |
 | `watch` — terminal error watcher | ✅ | ✅ |
 | `watch` — auto-fix errors | — | ✅ |
-| `askf` — AI writes/edits files | — | ✅ |
+| `askf` — AI writes/edits files | ✅ | ✅ |
 | `review` — AI code review | — | ✅ |
 | `pentest` — security testing | — | ✅ |
 | `analyze` — data analyst | — | ✅ |
 | `ci` — CI/CD pipeline | — | ✅ |
 
-> Free users can use their own API keys and interact via Shell without message limits. Disk writing (`askf`), Security Auditing (`pentest`), and Data Analysis (`analyze`) are exclusive to Pro/Team tiers.
+> Free users can use their own API keys and interact via Shell without message limits. Security Auditing (`pentest`) and Data Analysis (`analyze`) are exclusive to Pro/Team tiers.
 
 ---
 
@@ -254,7 +254,7 @@ uneven-ai info                    # Show system info (GPU, version, model)
 uneven-ai start                   # Start full agent (watch + auto-fix) [Pro]
 uneven-ai watch "npm run dev"     # Watch terminal — log errors only (Free) / auto-fix (Pro)
 uneven-ai watch "cmd1" "cmd2"     # Watch multiple processes simultaneously
-uneven-ai askf "create a login endpoint"   # AI writes/edits files for the task [Pro]
+uneven-ai askf "create a login endpoint"   # AI writes/edits files for the task (Free)
 uneven-ai review                  # AI code review of latest commit [Pro]
 uneven-ai review --staged         # Review staged changes
 uneven-ai review --from <ref>     # Review from a git ref

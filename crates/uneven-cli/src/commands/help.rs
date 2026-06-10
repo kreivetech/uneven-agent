@@ -45,7 +45,7 @@ pub async fn run() -> Result<()> {
     println!("{}", w("license deactivate", "Remove active license from this machine"));
 
     print_section("Free Plan Commands");
-    println!("{}", w("watch [commands...]", "Watch dev server processes & auto-fix errors"));
+    println!("{}", w("watch [commands...]", "Watch dev server processes & auto-fix errors (15-min limit on Free)"));
     println!("{}", d("    --ignore <pattern>             Suppress errors matching glob pattern"));
     println!("{}", d("    --provider, --model <name>     Override AI configuration for this session"));
     println!("{}", w("index", "Build/learn project codebase, database, and docs"));
@@ -56,10 +56,11 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    --max-file-size <mb>           Specify maximum indexable file size (default: 2MB)"));
     println!("{}", w("chat", "Start a direct, raw chat session with the AI brain"));
     println!("{}", w("ask \"<question>\"", "Ask plain English questions about your code"));
+    println!("{}", w("askf \"<task>\"", "Instruct Uneven to surgically write, edit or create files"));
     println!("{}", w("docs <file> [symbol]", "Generate Markdown or JSDoc documentation for code symbols"));
     println!("{}", d("    --format md|jsdoc              Choose output format (default: md)"));
     println!("{}", d("    --out <path>                   Save generated documentation to specific file"));
-    println!("{}", w("scan", "Detect secrets, malicious patterns & compromised npm packages"));
+    println!("{}", w("scan", "Detect secrets, malicious patterns & compromised npm packages (2/6h limit on Free)"));
     println!("{}", d("    -d, --dir <path>               Target directory to scan (default: ./src)"));
     println!("{}", d("    -r, --report                   Generate interactive HTML and Markdown report"));
     println!("{}", d("    --json                         Output scan findings in raw JSON format"));
@@ -84,7 +85,6 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    --provider, --model <name>     Override brain model for background processes"));
     println!("{}", w("explain <file> [focus]", "Explain a source file or answer file-specific questions"));
     println!("{}", d("    --no-guardian                  Disable file safety/token limits for massive files"));
-    println!("{}", w("askf \"<task>\"", "Instruct Uneven to surgically write, edit or create files"));
     println!("{}", w("analyze", "Natural-language BI: query database and build live dashboards"));
     println!("{}", d("    [Mode 1: Interactive UI Shell] (Runs when no --prompt is specified)"));
     println!("{}", d("    --db <url>                     Target connection URL for DB introspection"));
@@ -109,7 +109,7 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    [paths]...                     Files or directories to review (optional)"));
 
     print_section(&format!("Team Plan Commands  {}", t("◈ Team")));
-    println!("{}", w("pentest", "Perform automated static/active pentesting over code & db"));
+    println!("{}", w("pentest", "Perform automated static/active pentesting over code & db (2 static scans/6h limit on Free, active requires Team)"));
     println!("{}", d("    -m static|active               Static vulnerability scanning or active testing (default: static)"));
     println!("{}", d("    -r md|html|both                Choose penetration report formats"));
     println!("{}", d("    --declare-scope                Safely restrict/declare target APIs before testing"));

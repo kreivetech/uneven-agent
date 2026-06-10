@@ -340,6 +340,19 @@ pub async fn run(
         Ok::<(), anyhow::Error>(())
     };
 
+    let is_pro = license::check_pro();
+    let timeout_future = async {
+        if !is_pro {
+            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+            println!(
+                "\n  {}\n  Upgrade to Pro for unlimited background monitoring: https://uneven.dev/pricing\n",
+                style("[UE-01000005] ⚠ 15-minute Free tier limit for 'watch' reached.").yellow()
+            );
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {
             spinner.finish_and_clear();
@@ -347,6 +360,9 @@ pub async fn run(
         }
         res = event_loop => {
             res?;
+        }
+        _ = timeout_future => {
+            spinner.finish_and_clear();
         }
     }
 

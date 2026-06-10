@@ -86,10 +86,8 @@ pub async fn run(
         if theme != "dark" {
             anyhow::bail!("\n  [UE-01000005] Theme customization requires a Pro license. Only the default 'dark' theme is available on Free tier.\n");
         }
-        let usage = super::license::read_usage().unwrap_or_else(|| super::license::UsageData {
-            date: chrono::Local::now().format("%Y-%m-%d").to_string(),
-            askf_count: 0,
-            analyze_count: 0,
+        let usage = super::license::read_usage().unwrap_or_else(|| {
+            super::license::UsageData::new_empty(chrono::Local::now().format("%Y-%m-%d").to_string())
         });
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         if usage.date == today && usage.analyze_count >= 3 {

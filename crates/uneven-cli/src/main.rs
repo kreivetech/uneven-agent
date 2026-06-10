@@ -29,7 +29,7 @@ enum Commands {
     /// Start the full Uneven agent (terminal watcher + security)
     Start,
 
-    /// Watch processes for errors and fix them automatically
+    /// Watch processes for errors and fix them automatically (15-minute limit on Free tier)
     Watch {
         /// Commands to run and watch
         commands: Vec<String>,
@@ -244,7 +244,7 @@ enum Commands {
         paths: Vec<String>,
     },
 
-    /// Scan source code for security vulnerabilities
+    /// Scan source code for security vulnerabilities (2 static scans per 6h limit on Free tier, active requires Team)
     Pentest {
         /// Mode: static or active
         #[arg(short, long, default_value = "static")]
@@ -278,7 +278,7 @@ enum Commands {
         report: Option<String>,
     },
 
-    /// Detect malicious patterns and compromised npm packages
+    /// Detect malicious patterns and compromised npm packages (2 executions per 6h limit on Free tier)
     Scan {
         /// Directory to scan
         #[arg(short, long, default_value = "./src")]

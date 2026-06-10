@@ -379,6 +379,19 @@ pub struct UsageData {
     pub date: String,
     pub askf_count: usize,
     pub analyze_count: usize,
+    #[serde(default)]
+    pub session_timestamps: std::collections::HashMap<String, Vec<i64>>,
+}
+
+impl UsageData {
+    pub fn new_empty(date: String) -> Self {
+        Self {
+            date,
+            askf_count: 0,
+            analyze_count: 0,
+            session_timestamps: std::collections::HashMap::new(),
+        }
+    }
 }
 
 pub fn get_usage_path() -> Option<PathBuf> {
@@ -410,42 +423,71 @@ pub fn write_usage(data: &UsageData) -> Result<()> {
     Ok(())
 }
 
+pub fn check_session_limit(command: &str, max_queries: usize, window_secs: i64) -> Result<()> {
+    if check_pro() {
+        return Ok(());
+    }
+
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let mut usage = read_usage().unwrap_or_else(|| UsageData::new_empty(today.clone()));
+
+    if usage.date != today {
+        usage.date = today;
+        usage.askf_count = 0;
+        usage.analyze_count = 0;
+        usage.session_timestamps.clear();
+    }
+
+    let now = chrono::Utc::now().timestamp();
+    let limit_boundary = now - window_secs;
+
+    let timestamps = usage.session_timestamps.entry(command.to_string()).or_default();
+    timestamps.retain(|&t| t > limit_boundary);
+
+    if timestamps.len() >= max_queries {
+        let hours = window_secs / 3600;
+        return Err(anyhow!(
+            "\n  [UE-02000003] Limit of {} scans/queries per {}-hour session reached for '{}' on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n",
+            max_queries,
+            hours,
+            command
+        ));
+    }
+
+    timestamps.push(now);
+    write_usage(&usage)?;
+    Ok(())
+}
+
 pub fn check_and_increment_usage(command: &str) -> Result<usize> {
     if check_pro() {
         return Ok(0);
     }
 
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let mut usage = read_usage().unwrap_or_else(|| UsageData {
-        date: today.clone(),
-        askf_count: 0,
-        analyze_count: 0,
-    });
+    let mut usage = read_usage().unwrap_or_else(|| UsageData::new_empty(today.clone()));
 
     if usage.date != today {
         usage.date = today;
         usage.askf_count = 0;
         usage.analyze_count = 0;
+        usage.session_timestamps.clear();
     }
 
-    let count = if command == "askf" {
-        if usage.askf_count >= 20 {
-            return Err(anyhow!(
-                "\n  [UE-02000003] Daily limit of 20 queries for 'askf' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
-            ));
+    let count = match command {
+        "analyze" => {
+            if usage.analyze_count >= 3 {
+                return Err(anyhow!(
+                    "\n  [UE-02000003] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
+                ));
+            }
+            usage.analyze_count += 1;
+            usage.analyze_count
         }
-        usage.askf_count += 1;
-        usage.askf_count
-    } else if command == "analyze" {
-        if usage.analyze_count >= 3 {
-            return Err(anyhow!(
-                "\n  [UE-02000003] Daily limit of 3 queries for 'analyze' reached on Free license.\n\n  Upgrade to Pro for unlimited use: https://uneven.dev/pricing\n"
-            ));
+        "askf" => {
+            0
         }
-        usage.analyze_count += 1;
-        usage.analyze_count
-    } else {
-        return Err(anyhow!("Unknown command for limit check: {}", command));
+        _ => return Err(anyhow!("Unknown command for limit check: {}", command)),
     };
 
     write_usage(&usage)?;
@@ -466,16 +508,11 @@ mod tests {
 
             assert!(read_usage().is_none());
 
-            for i in 1..=20 {
+            for _ in 1..=5 {
                 let res = check_and_increment_usage("askf");
                 assert!(res.is_ok());
-                assert_eq!(res.unwrap(), i);
+                assert_eq!(res.unwrap(), 0);
             }
-
-            let res_fail = check_and_increment_usage("askf");
-            assert!(res_fail.is_err());
-            let err_msg = res_fail.unwrap_err().to_string();
-            assert!(err_msg.contains("[UE-02000003]"));
 
             for i in 1..=3 {
                 let res = check_and_increment_usage("analyze");
@@ -487,6 +524,20 @@ mod tests {
             assert!(res_fail_an.is_err());
             let err_msg_an = res_fail_an.unwrap_err().to_string();
             assert!(err_msg_an.contains("[UE-02000003]"));
+
+            for _ in 1..=2 {
+                let res = check_session_limit("pentest", 2, 6 * 3600);
+                assert!(res.is_ok());
+            }
+            let res_fail_pt = check_session_limit("pentest", 2, 6 * 3600);
+            assert!(res_fail_pt.is_err());
+
+            for _ in 1..=2 {
+                let res = check_session_limit("scan", 2, 6 * 3600);
+                assert!(res.is_ok());
+            }
+            let res_fail_sc = check_session_limit("scan", 2, 6 * 3600);
+            assert!(res_fail_sc.is_err());
 
             std::env::remove_var("UNEVEN_TEST_HOME");
         }
@@ -500,16 +551,16 @@ mod tests {
                 date: "1970-01-01".to_string(),
                 askf_count: 15,
                 analyze_count: 2,
+                session_timestamps: std::collections::HashMap::new(),
             };
             assert!(write_usage(&old_usage).is_ok());
 
-            let res = check_and_increment_usage("askf");
+            let res = check_and_increment_usage("analyze");
             assert!(res.is_ok());
             assert_eq!(res.unwrap(), 1);
 
             let current = read_usage().unwrap();
-            assert_eq!(current.askf_count, 1);
-            assert_eq!(current.analyze_count, 0);
+            assert_eq!(current.analyze_count, 1);
             assert_eq!(current.date, chrono::Local::now().format("%Y-%m-%d").to_string());
 
             std::env::remove_var("UNEVEN_TEST_HOME");

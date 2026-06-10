@@ -1400,68 +1400,11 @@ pub async fn run() -> Result<()> {
                         files = askf::parse_files(&message);
                     }
 
-                    if !files.is_empty() {
-                        println!();
-                        println!(
-                            "{} {}",
-                            truecolor("  › ", 168, 200, 255),
-                            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
-                        );
-                        println!();
-
-                        let mut overwrite_all = false;
-
-                        for file in files {
-                            let safe_filename = file.filename.replace('\\', "/");
-                            let file_path = root.join(&safe_filename);
-
-                            if !file_path.starts_with(&root) {
-                                println!(
-                                    "{} {}",
-                                    truecolor("  ⚠ ", 255, 107, 53),
-                                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
-                                );
-                                continue;
-                            }
-
-                            let exists = file_path.exists();
-                            if exists && !overwrite_all {
-                                print!(
-                                    "{} {}",
-                                    truecolor("  ? ", 255, 107, 53),
-                                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
-                                );
-                                let _ = std::io::stdout().flush();
-                                
-                                let mut choice = String::new();
-                                if std::io::stdin().read_line(&mut choice).is_ok() {
-                                    let choice = choice.trim().to_lowercase();
-                                    if choice == "a" {
-                                        overwrite_all = true;
-                                    } else if choice != "y" {
-                                        println!("     Skipping {}", file.filename);
-                                        continue;
-                                    }
-                                } else {
-                                    break;
-                                }
-                            }
-
-                            if let Some(parent) = file_path.parent() {
-                                let _ = fs::create_dir_all(parent);
-                            }
-
-                            if fs::write(&file_path, &file.content).is_ok() {
-                                let size_kb = (file.content.len() as f64 / 1024.0).to_string();
-                                println!(
-                                    "{} {}{}",
-                                    truecolor("  ✓ ", 0, 255, 140),
-                                    truecolor(&file.filename, 232, 237, 245),
-                                    truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
-                                );
-                            }
-                        }
-                        println!();
+                    let has_files = !files.is_empty();
+                    if has_files {
+                        let _ = askf::write_parsed_files(&root, files);
+                    }
+                    if has_files {
 
                         let strip_pattern = format!(
                             r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
@@ -1582,68 +1525,11 @@ pub async fn run() -> Result<()> {
                                         files = askf::parse_files(&answer);
                                     }
 
-                                    if !files.is_empty() {
-                                        println!();
-                                        println!(
-                                            "{} {}",
-                                            truecolor("  › ", 168, 200, 255),
-                                            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
-                                        );
-                                        println!();
-
-                                        let mut overwrite_all = false;
-
-                                        for file in files {
-                                            let safe_filename = file.filename.replace('\\', "/");
-                                            let file_path = root.join(&safe_filename);
-
-                                            if !file_path.starts_with(&root) {
-                                                println!(
-                                                    "{} {}",
-                                                    truecolor("  ⚠ ", 255, 107, 53),
-                                                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
-                                                );
-                                                continue;
-                                            }
-
-                                            let exists = file_path.exists();
-                                            if exists && !overwrite_all {
-                                                print!(
-                                                    "{} {}",
-                                                    truecolor("  ? ", 255, 107, 53),
-                                                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
-                                                );
-                                                let _ = std::io::stdout().flush();
-                                                
-                                                let mut choice = String::new();
-                                                if std::io::stdin().read_line(&mut choice).is_ok() {
-                                                    let choice = choice.trim().to_lowercase();
-                                                    if choice == "a" {
-                                                        overwrite_all = true;
-                                                    } else if choice != "y" {
-                                                        println!("     Skipping {}", file.filename);
-                                                        continue;
-                                                    }
-                                                } else {
-                                                    break;
-                                                }
-                                            }
-
-                                            if let Some(parent) = file_path.parent() {
-                                                let _ = fs::create_dir_all(parent);
-                                            }
-
-                                            if fs::write(&file_path, &file.content).is_ok() {
-                                                let size_kb = (file.content.len() as f64 / 1024.0).to_string();
-                                                println!(
-                                                    "{} {}{}",
-                                                    truecolor("  ✓ ", 0, 255, 140),
-                                                    truecolor(&file.filename, 232, 237, 245),
-                                                    truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
-                                                );
-                                            }
-                                        }
-                                        println!();
+                                    let has_files = !files.is_empty();
+                                    if has_files {
+                                        let _ = askf::write_parsed_files(&root, files);
+                                    }
+                                    if has_files {
 
                                         let strip_pattern = format!(
                                             r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",

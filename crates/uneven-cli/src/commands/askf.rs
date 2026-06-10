@@ -1,7 +1,7 @@
 use anyhow::Result;
 use crate::ui::truecolor;
 use std::fs;
-use std::io::{self, Write};
+use std::io::Write;
 use std::path::Path;
 use indicatif::{ProgressBar, ProgressStyle};
 use console::style;
@@ -113,19 +113,89 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     files
 }
 
+pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Result<()> {
+    if files.is_empty() {
+        return Ok(());
+    }
+
+    println!();
+    println!(
+        "{} {}",
+        truecolor("  › ", 168, 200, 255),
+        truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+    );
+    println!();
+
+    let mut overwrite_all = false;
+    let mut index = IncrementalIndex::new(root);
+
+    for file in files {
+        // Normalize path separator
+        let safe_filename = file.filename.replace('\\', "/");
+        let file_path = root.join(&safe_filename);
+
+        // Double check safety
+        if !file_path.starts_with(root) {
+            println!(
+                "{} {}",
+                truecolor("  ⚠ ", 255, 107, 53),
+                truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
+            );
+            continue;
+        }
+
+        let exists = file_path.exists();
+        if exists && !overwrite_all {
+            print!(
+                "{} {}",
+                truecolor("  ? ", 255, 107, 53),
+                truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+            );
+            std::io::stdout().flush()?;
+            
+            let mut choice = String::new();
+            std::io::stdin().read_line(&mut choice)?;
+            let choice = choice.trim().to_lowercase();
+            
+            if choice == "a" {
+                overwrite_all = true;
+            } else if choice != "y" {
+                println!("     Skipping {}", file.filename);
+                continue;
+            }
+        }
+
+        if let Some(parent) = file_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        fs::write(&file_path, &file.content)?;
+
+        // Index file incrementally
+        let hash = IncrementalIndex::hash_buffer(file.content.as_bytes());
+        if let Some(path_str) = file_path.to_str() {
+            index.mark_indexed_with_hash(path_str, hash, file.content.len() as u64, Vec::new());
+        }
+
+        let size_kb = (file.content.len() as f64 / 1024.0).to_string();
+        println!(
+            "{} {}{}",
+            truecolor("  ✓ ", 0, 255, 140),
+            truecolor(&file.filename, 232, 237, 245),
+            truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+        );
+    }
+    let _ = index.save();
+    println!();
+    Ok(())
+}
+
 pub async fn run(
     task: String,
     provider_opt: Option<String>,
     model_opt: Option<String>,
 ) -> Result<()> {
-    // 0. License Verification & Rate Limiting for Free tier
-    if !super::license::check_pro() {
-        let count = super::license::check_and_increment_usage("askf")?;
-        println!(
-            "\n{}",
-            crate::ui::truecolor(&format!("  ℹ Free tier: {} of 20 daily queries used.", count), 168, 200, 255)
-        );
-    }
+
 
 
     // 1. Safety Guard Validation (Shield)
@@ -241,76 +311,9 @@ pub async fn run(
         files = parse_files(&answer);
     }
 
-    if !files.is_empty() {
-        println!();
-        println!(
-            "{} {}",
-            truecolor("  › ", 168, 200, 255),
-            truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
-        );
-        println!();
-
-        let mut overwrite_all = false;
-        let mut index = IncrementalIndex::new(&root);
-
-        for file in files {
-            // Normalize path separator
-            let safe_filename = file.filename.replace('\\', "/");
-            let file_path = root.join(&safe_filename);
-
-            // Double check safety
-            if !file_path.starts_with(&root) {
-                println!(
-                    "{} {}",
-                    truecolor("  ⚠ ", 255, 107, 53),
-                    truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
-                );
-                continue;
-            }
-
-            let exists = file_path.exists();
-            if exists && !overwrite_all {
-                print!(
-                    "{} {}",
-                    truecolor("  ? ", 255, 107, 53),
-                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
-                );
-                std::io::stdout().flush()?;
-                
-                let mut choice = String::new();
-                io::stdin().read_line(&mut choice)?;
-                let choice = choice.trim().to_lowercase();
-                
-                if choice == "a" {
-                    overwrite_all = true;
-                } else if choice != "y" {
-                    println!("     Skipping {}", file.filename);
-                    continue;
-                }
-            }
-
-            if let Some(parent) = file_path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-
-            fs::write(&file_path, &file.content)?;
-
-            // Index file incrementally
-            let hash = IncrementalIndex::hash_buffer(file.content.as_bytes());
-            if let Some(path_str) = file_path.to_str() {
-                index.mark_indexed_with_hash(path_str, hash, file.content.len() as u64, Vec::new());
-            }
-
-            let size_kb = (file.content.len() as f64 / 1024.0).to_string();
-            println!(
-                "{} {}{}",
-                truecolor("  ✓ ", 0, 255, 140),
-                truecolor(&file.filename, 232, 237, 245),
-                truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
-            );
-        }
-        let _ = index.save();
-        println!();
+    let has_files = !files.is_empty();
+    write_parsed_files(&root, files)?;
+    if has_files {
 
         // Strip FILE blocks and print summary
         let strip_pattern = format!(
