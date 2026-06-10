@@ -20,11 +20,11 @@ pub mod frameworks;
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn find_heuristic_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     if let Some(suggestion) = frameworks::find_framework_fix(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = javascript::suggest(error) {
+    if let Some(suggestion) = javascript::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = cobol::suggest(error) {
@@ -36,10 +36,10 @@ pub fn find_heuristic_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
     if let Some(suggestion) = solidity::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = typescript::suggest(error) {
+    if let Some(suggestion) = typescript::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = rust::suggest(error) {
+    if let Some(suggestion) = rust::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = go::suggest(error) {

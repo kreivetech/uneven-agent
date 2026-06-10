@@ -5,7 +5,7 @@ use once_cell::sync::Lazy;
 
 static RE_PROP_MISSING: Lazy<Regex> = Lazy::new(|| Regex::new(r"Property '(.+?)' does not exist").unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -28,15 +28,27 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     if code_str == "TS2339" || error.message.contains("TS2339") {
         if let Some(caps) = RE_PROP_MISSING.captures(&error.message) {
             let prop = caps.get(1).map(|m| m.as_str()).unwrap_or("property");
-            return Some(FixSuggestion {
-                file: error.file.clone(),
-                line: error.line,
-                before: "".to_string(),
-                after: format!("// Add {} property or use type assertion", prop),
-                confidence: 0.3,
-                explanation: format!("TypeScript: Property '{}' is not defined on this type", prop),
-                suggested_fix: "Add property to interface or check type definition".to_string(),
-            });
+            
+            let lines: Vec<&str> = content.lines().collect();
+            let line_idx = error.line.saturating_sub(1);
+            if let Some(&original_line) = lines.get(line_idx) {
+                if let Ok(re_obj) = Regex::new(&format!(r"(\w+)\.{}", regex::escape(prop))) {
+                    if re_obj.is_match(original_line) {
+                        let after_line = re_obj.replace(original_line, format!("($1 as any).{}", prop));
+                        return Some(FixSuggestion {
+                            file: error.file.clone(),
+                            line: error.line,
+                            before: original_line.to_string(),
+                            after: after_line.to_string(),
+                            top_of_file: false,
+                            append_eof: false,
+                            confidence: 0.9,
+                            explanation: format!("TypeScript: Property '{}' is not defined on this type", prop),
+                            suggested_fix: format!("Cast the object to 'any' before accessing '{}'", prop),
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -46,10 +58,12 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             file: error.file.clone(),
             line: error.line,
             before: "".to_string(),
-            after: "  }\n".to_string(),
-            confidence: 0.8,
+            after: "\n}\n".to_string(),
+            top_of_file: false,
+            append_eof: true,
+            confidence: 0.85,
             explanation: "TypeScript: Missing closing brace".to_string(),
-            suggested_fix: format!("Add closing brace }} before line {}", error.line),
+            suggested_fix: "Appended missing closing brace '}' at the end of the file".to_string(),
         });
     }
 

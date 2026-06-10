@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 static RE_READ_PROPS: Lazy<Regex> = Lazy::new(|| Regex::new(r"reading '(.+?)'").unwrap());
 static RE_NOT_DEFINED: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?:name\s+)?['"]?(\w+)['"]?\s+is not defined"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -26,15 +26,26 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
             .unwrap_or("prop");
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// Use optional chaining: object?.{}", prop),
-            confidence: 0.85,
-            explanation: format!("JavaScript: Cannot read property '{}' on null or undefined", prop),
-            suggested_fix: format!("Add optional chaining (?.) or safety checks before accessing '{}'", prop),
-        });
+            
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let target = format!(".{}", prop);
+            let replacement = format!("?.{}", prop);
+            if original_line.contains(&target) {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: original_line.replace(&target, &replacement),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.95,
+                    explanation: format!("JavaScript: Cannot read property '{}' on null or undefined", prop),
+                    suggested_fix: format!("Added optional chaining (?.) before accessing '{}'", prop),
+                });
+            }
+        }
     }
 
     // 2. ReferenceError: Variable not defined
@@ -43,15 +54,23 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
             .unwrap_or("var");
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// Ensure {} is imported or declared", var_name),
-            confidence: 0.3,
-            explanation: format!("JavaScript: Variable '{}' is not defined", var_name),
-            suggested_fix: format!("Check if '{}' is declared, imported, or misspelled", var_name),
-        });
+            
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("{}let {} = null;\n{}", indent, var_name, original_line),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.8,
+                explanation: format!("JavaScript: Variable '{}' is not defined", var_name),
+                suggested_fix: format!("Injected initialization for '{}'", var_name),
+            });
+        }
     }
 
     // 3. Generic Syntax Error
