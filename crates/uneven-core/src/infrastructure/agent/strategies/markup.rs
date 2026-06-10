@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -15,6 +15,25 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
 
     if !is_markup {
         return None;
+    }
+
+    let unclosed_tag_regex = regex::Regex::new(r"(?:[Uu]nclosed element|[Ee]xpected) <(/?)(\w+)>?").unwrap();
+    if error.message.contains("unclosed") || error.message.contains("Expected </") || error.message.contains("Unexpected EOF") {
+        let tag = unclosed_tag_regex.captures(&error.message)
+            .and_then(|c| c.get(2))
+            .map(|m| m.as_str())
+            .unwrap_or("div");
+        return Some(FixSuggestion {
+            file: error.file.clone(),
+            line: error.line,
+            before: "".to_string(),
+            after: format!("\n</{}>\n", tag),
+            top_of_file: false,
+            append_eof: true,
+            confidence: 0.85,
+            explanation: format!("Markup: Unclosed tag '{}'", tag),
+            suggested_fix: format!("Appended missing closing tag </{}> at the end of the file", tag),
+        });
     }
 
     if ext == "svelte" || code_str == "SVELTE_ERR" {

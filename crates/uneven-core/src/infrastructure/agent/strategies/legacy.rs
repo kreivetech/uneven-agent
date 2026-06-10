@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -9,35 +9,38 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
         .unwrap_or_default();
 
     let code_str = error.code.as_deref().unwrap_or("");
-    let is_legacy = ["cbl", "cob", "asm", "s", "nasm"].contains(&ext.as_str()) || 
-           code_str == "COBOL_ERR" || code_str == "ASM_ERR";
+    let is_legacy = ["c", "cpp", "h", "hpp"].contains(&ext.as_str()) || 
+           code_str == "C_ERR" || code_str == "CPP_ERR";
 
     if !is_legacy {
         return None;
     }
 
-    if ext == "cbl" || ext == "cob" || code_str == "COBOL_ERR" {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "      * Ensure valid COBOL syntax and area margins".to_string(),
-            confidence: 0.5,
-            explanation: format!("COBOL: Syntax error near line {}", error.line),
-            suggested_fix: "Check for missing periods (.), correct division/section headers, or invalid picture clauses".to_string(),
-        });
-    }
-
-    if ["asm", "s", "nasm"].contains(&ext.as_str()) || code_str == "ASM_ERR" {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "; Define the label or variable".to_string(),
-            confidence: 0.5,
-            explanation: "Assembly: Undefined symbol or label".to_string(),
-            suggested_fix: "Ensure the label or variable is defined in the data/bss section or imported correctly".to_string(),
-        });
+    if error.message.contains("expected ';'") || code_str == "C_ERR" {
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        let target_idx = if line_idx > 0 && !lines.get(line_idx.saturating_sub(1)).unwrap_or(&"").trim().ends_with(';') {
+            line_idx - 1
+        } else {
+            line_idx
+        };
+        
+        if let Some(&original_line) = lines.get(target_idx) {
+            let trimmed = original_line.trim();
+            if !trimmed.is_empty() && !trimmed.ends_with(';') && !trimmed.ends_with('{') && !trimmed.ends_with('}') {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: target_idx + 1,
+                    before: original_line.to_string(),
+                    after: format!("{};", original_line),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.9,
+                    explanation: "C/C++: Missing semicolon".to_string(),
+                    suggested_fix: "Appended missing semicolon".to_string(),
+                });
+            }
+        }
     }
 
     None

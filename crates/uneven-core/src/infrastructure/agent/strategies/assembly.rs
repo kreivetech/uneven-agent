@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -54,6 +54,24 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             explanation: "Assembly: Undefined symbol or label reference".to_string(),
             suggested_fix: "Verify the label is declared in the current file or exported/imported via global/extern directives".to_string(),
         });
+    }
+
+    if msg_lower.contains("invalid mnemonic") || msg_lower.contains("unrecognized instruction") {
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("; {}", original_line),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.85,
+                explanation: "Assembly: Invalid mnemonic or instruction".to_string(),
+                suggested_fix: "Commented out the invalid instruction".to_string(),
+            });
+        }
     }
 
     // 4. Generic Assembly compile error

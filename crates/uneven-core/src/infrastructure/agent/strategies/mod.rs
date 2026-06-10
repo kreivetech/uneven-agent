@@ -30,7 +30,7 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = cobol::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = assembly::suggest(error) {
+    if let Some(suggestion) = assembly::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = solidity::suggest(error) {
@@ -57,13 +57,13 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = python::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = node::suggest(error) {
+    if let Some(suggestion) = node::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = markup::suggest(error) {
+    if let Some(suggestion) = markup::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = legacy::suggest(error) {
+    if let Some(suggestion) = legacy::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = runtime::suggest(error) {
