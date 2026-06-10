@@ -14,7 +14,7 @@ pub mod axum;
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn find_framework_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     if let Some(suggestion) = nuxt::suggest(error) {
         return Some(suggestion);
     }
@@ -27,7 +27,7 @@ pub fn find_framework_fix(error: &ErrorEvent) -> Option<FixSuggestion> {
     if let Some(suggestion) = django::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = nextjs::suggest(error) {
+    if let Some(suggestion) = nextjs::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = nestjs::suggest(error) {

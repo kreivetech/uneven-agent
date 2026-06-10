@@ -21,7 +21,7 @@ use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
 pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
-    if let Some(suggestion) = frameworks::find_framework_fix(error) {
+    if let Some(suggestion) = frameworks::find_framework_fix(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = javascript::suggest(error, content) {
