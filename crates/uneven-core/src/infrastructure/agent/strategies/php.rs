@@ -7,7 +7,7 @@ static RE_PHP_FN: Lazy<Regex> = Lazy::new(|| Regex::new(r"Call to undefined func
 static RE_PHP_CLASS: Lazy<Regex> = Lazy::new(|| Regex::new(r"Class '.+?' not found|Class '(.+?)' not found").unwrap());
 static RE_PHP_VAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"Undefined variable:?\s*\$?(\w+)").unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -54,15 +54,30 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     }
 
     if code_str == "PHP_SYNTAX" || error.message.contains("Parse error") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// Review syntax near line {}", error.line),
-            confidence: 0.7,
-            explanation: format!("PHP: Parse error — {}", error.message),
-            suggested_fix: format!("Check for missing semicolons, mismatched braces, or unclosed strings near line {}", error.line),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        let target_idx = if line_idx > 0 && !lines.get(line_idx.saturating_sub(1)).unwrap_or(&"").trim().ends_with(';') {
+            line_idx - 1
+        } else {
+            line_idx
+        };
+        
+        if let Some(&original_line) = lines.get(target_idx) {
+            let trimmed = original_line.trim();
+            if !trimmed.is_empty() && !trimmed.ends_with(';') && !trimmed.ends_with('{') && !trimmed.ends_with('}') {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: target_idx + 1,
+                    before: original_line.to_string(),
+                    after: format!("{};", original_line),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.9,
+                    explanation: format!("PHP: Parse error — {}", error.message),
+                    suggested_fix: "Appended missing semicolon".to_string(),
+                });
+            }
+        }
     }
 
     if code_str == "PHP_UNDEF_VAR" || error.message.contains("Undefined variable") {
@@ -70,15 +85,23 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
             .unwrap_or("x");
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// Add: ${} = null; before first use", var_name),
-            confidence: 0.85,
-            explanation: format!("PHP: Variable ${} is used before being defined", var_name),
-            suggested_fix: "Initialize the variable before use, or check for typos in variable name".to_string(),
-        });
+            
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("{}${} = null;\n{}", indent, var_name, original_line),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.85,
+                explanation: format!("PHP: Variable ${} is used before being defined", var_name),
+                suggested_fix: format!("Injected default initialization for '${}'", var_name),
+            });
+        }
     }
 
     if code_str == "PHP_FATAL" || error.message.contains("Fatal error") {

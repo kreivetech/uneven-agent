@@ -48,10 +48,10 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = java::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = php::suggest(error) {
+    if let Some(suggestion) = php::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = ruby::suggest(error) {
+    if let Some(suggestion) = ruby::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = python::suggest(error, content) {

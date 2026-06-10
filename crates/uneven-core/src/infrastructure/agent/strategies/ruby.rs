@@ -7,7 +7,7 @@ static RE_RUBY_NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r"undefined local var
 static RE_RUBY_METHOD: Lazy<Regex> = Lazy::new(|| Regex::new(r"undefined method [`'](\w+)['`] for (.+)").unwrap());
 static RE_RUBY_LOAD: Lazy<Regex> = Lazy::new(|| Regex::new(r"cannot load such file -- (.+)").unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -43,23 +43,41 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             let method = caps.get(1).map(|m| m.as_str()).unwrap_or("method");
             let receiver = caps.get(2).map(|m| m.as_str()).unwrap_or("object");
             let is_nil = receiver.contains("nil");
-            return Some(FixSuggestion {
-                file: error.file.clone(),
-                line: error.line,
-                before: "".to_string(),
-                after: if is_nil {
-                    format!("# Use safe navigation: obj&.{}", method)
+            
+            let lines: Vec<&str> = content.lines().collect();
+            let line_idx = error.line.saturating_sub(1);
+            if let Some(&original_line) = lines.get(line_idx) {
+                if is_nil {
+                    let target = format!(".{}", method);
+                    let replacement = format!("&.{}", method);
+                    if original_line.contains(&target) {
+                        return Some(FixSuggestion {
+                            file: error.file.clone(),
+                            line: error.line,
+                            before: original_line.to_string(),
+                            after: original_line.replace(&target, &replacement),
+                            top_of_file: false,
+                            append_eof: false,
+                            confidence: 0.95,
+                            explanation: format!("Ruby: Method '{}' called on nil", method),
+                            suggested_fix: format!("Replaced '.{}' with safe navigation '&.{}'", method, method),
+                        });
+                    }
                 } else {
-                    format!("# Check: object.respond_to?(:{})", method)
-                },
-                confidence: if is_nil { 0.85 } else { 0.5 },
-                explanation: format!("Ruby: Method '{}' does not exist on {}", method, receiver),
-                suggested_fix: if is_nil {
-                    format!("Add nil guard before calling '{}': use &. safe navigation or check for nil", method)
-                } else {
-                    format!("Check method spelling or ensure object has method '{}'", method)
-                },
-            });
+                    let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+                    return Some(FixSuggestion {
+                        file: error.file.clone(),
+                        line: error.line,
+                        before: original_line.to_string(),
+                        after: format!("{}def {}\n{}end\n{}", indent, method, indent, original_line),
+                        top_of_file: false,
+                        append_eof: false,
+                        confidence: 0.8,
+                        explanation: format!("Ruby: Method '{}' does not exist on {}", method, receiver),
+                        suggested_fix: format!("Injected empty method definition for '{}'", method),
+                    });
+                }
+            }
         }
     }
 
