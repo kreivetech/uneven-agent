@@ -20,6 +20,8 @@ pub async fn run() -> Result<()> {
     let mut month_tokens = 0;
     let mut month_cost = 0.0;
     let mut month_saved = 0.0;
+    let mut month_calls = 0;
+    let mut model_usage: std::collections::HashMap<String, (usize, f64)> = std::collections::HashMap::new();
 
     for stat in &stats.history {
         if let Ok(dt) = DateTime::parse_from_rfc3339(&stat.timestamp) {
@@ -38,12 +40,16 @@ pub async fn run() -> Result<()> {
                 today_cost += stat.cost;
             }
 
-
             // Month (local month and year)
             if local_dt.year() == now.year() && local_dt.month() == now.month() {
                 month_tokens += tokens;
                 month_cost += stat.cost;
                 month_saved += stat.saved;
+                month_calls += 1;
+
+                let entry = model_usage.entry(stat.model.clone()).or_insert((0, 0.0));
+                entry.0 += tokens;
+                entry.1 += stat.cost;
             }
         }
     }
@@ -101,6 +107,52 @@ pub async fn run() -> Result<()> {
         ui::green(&format!("${:.2}", month_saved))
     );
     println!();
+
+    // --- CONSUMPTION INSIGHTS ---
+    let avg_tokens = month_tokens.checked_div(month_calls).unwrap_or(0);
+    let avg_cost = if month_calls > 0 { month_cost / month_calls as f64 } else { 0.0 };
+
+    let mut model_list: Vec<(String, usize, f64)> = model_usage
+        .into_iter()
+        .map(|(model, (tokens, cost))| (model, tokens, cost))
+        .collect();
+    model_list.sort_by(|a, b| {
+        b.2.partial_cmp(&a.2)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.1.cmp(&a.1))
+    });
+
+    println!("  {}", ui::accent_bold("◈  CONSUMPTION INSIGHTS"));
+    println!();
+    println!("    {} {} tokens", ui::pad("Average Tokens/Call:", 22), ui::bright(&format_num(avg_tokens)));
+    println!("    {} {}", ui::pad("Average Cost/Call:", 22), ui::green(&format!("${:.4}", avg_cost)));
+    println!("    {} {}", ui::pad("Total Month Calls:", 22), ui::bright(&format_num(month_calls)));
+    println!();
+
+    if !model_list.is_empty() {
+        println!("    Top Models by Cost:");
+        for (idx, (model, tokens, cost)) in model_list.iter().enumerate() {
+            let pct = if month_cost > 0.0 {
+                (cost / month_cost) * 100.0
+            } else {
+                0.0
+            };
+            
+            let cost_str = if *cost == 0.0 {
+                format!("$0.0000 (0.0% - local/free, {} tokens)", format_num(*tokens))
+            } else {
+                format!("${:.4} ({:.1}%, {} tokens)", cost, pct, format_num(*tokens))
+            };
+
+            println!(
+                "      {}. {} : {}",
+                idx + 1,
+                ui::bright(model),
+                ui::green(&cost_str)
+            );
+        }
+        println!();
+    }
 
     Ok(())
 }
