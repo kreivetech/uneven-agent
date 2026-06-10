@@ -69,6 +69,13 @@ struct OpenAiDeltaMessage {
     content: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct ProviderResponse {
+    pub content: String,
+    pub prompt_tokens: Option<usize>,
+    pub completion_tokens: Option<usize>,
+}
+
 #[derive(Deserialize)]
 struct OpenAiChoice {
     message: Option<OpenAiChoiceMessage>,
@@ -76,8 +83,15 @@ struct OpenAiChoice {
 }
 
 #[derive(Deserialize)]
+struct OpenAiUsage {
+    prompt_tokens: usize,
+    completion_tokens: usize,
+}
+
+#[derive(Deserialize)]
 struct OpenAiResponse {
     choices: Vec<OpenAiChoice>,
+    usage: Option<OpenAiUsage>,
 }
 
 #[derive(Serialize)]
@@ -139,7 +153,7 @@ pub async fn route_inference(
     history: Option<&[(String, String)]>,
     max_tokens: usize,
     temperature: f64,
-) -> Result<String, UnevenError> {
+) -> Result<ProviderResponse, UnevenError> {
     match provider {
         Provider::Local => {
             let (text, _) = super::inference::run_inference(
@@ -147,7 +161,11 @@ pub async fn route_inference(
                 temperature, None, 1.1, 2048,
                 None,
             ).await?;
-            Ok(text)
+            Ok(ProviderResponse {
+                content: text,
+                prompt_tokens: None,
+                completion_tokens: None,
+            })
         }
         Provider::Gemini => {
             let api_key = std::env::var("GOOGLE_API_KEY")
@@ -178,7 +196,14 @@ pub async fn route_inference(
                 .as_str()
                 .ok_or_else(|| UnevenError::LlmError("Gemini response is missing content text".to_string()))?;
 
-            Ok(text.to_string())
+            let prompt_tokens = json["usageMetadata"]["promptTokenCount"].as_u64().map(|v| v as usize);
+            let completion_tokens = json["usageMetadata"]["candidatesTokenCount"].as_u64().map(|v| v as usize);
+
+            Ok(ProviderResponse {
+                content: text.to_string(),
+                prompt_tokens,
+                completion_tokens,
+            })
         }
         Provider::Claude => {
             let api_key = std::env::var("ANTHROPIC_API_KEY")
@@ -208,7 +233,14 @@ pub async fn route_inference(
                 .as_str()
                 .ok_or_else(|| UnevenError::LlmError("Claude response is missing text block".to_string()))?;
 
-            Ok(text.to_string())
+            let prompt_tokens = json["usage"]["input_tokens"].as_u64().map(|v| v as usize);
+            let completion_tokens = json["usage"]["output_tokens"].as_u64().map(|v| v as usize);
+
+            Ok(ProviderResponse {
+                content: text.to_string(),
+                prompt_tokens,
+                completion_tokens,
+            })
         }
         openai_or_compat => {
             let (endpoint, api_key_opt) = get_openai_compat_endpoint(&openai_or_compat)?;
@@ -240,7 +272,14 @@ pub async fn route_inference(
                 .and_then(|m| m.content.as_ref())
                 .ok_or_else(|| UnevenError::LlmError("Response choice contains no text content".to_string()))?;
 
-            Ok(text.clone())
+            let prompt_tokens = resp.usage.as_ref().map(|u| u.prompt_tokens);
+            let completion_tokens = resp.usage.as_ref().map(|u| u.completion_tokens);
+
+            Ok(ProviderResponse {
+                content: text.clone(),
+                prompt_tokens,
+                completion_tokens,
+            })
         }
     }
 }
@@ -255,7 +294,7 @@ pub async fn route_inference_streaming<F>(
     max_tokens: usize,
     temperature: f64,
     on_token: F,
-) -> Result<String, UnevenError>
+) -> Result<ProviderResponse, UnevenError>
 where
     F: Fn(String) + Send + Sync + 'static,
 {
@@ -267,7 +306,11 @@ where
                 None,
                 on_token,
             ).await?;
-            Ok(text)
+            Ok(ProviderResponse {
+                content: text,
+                prompt_tokens: None,
+                completion_tokens: None,
+            })
         }
         Provider::Gemini => {
             let api_key = std::env::var("GOOGLE_API_KEY")
@@ -343,7 +386,11 @@ where
                     }
                 }
             }
-            Ok(full_response)
+            Ok(ProviderResponse {
+                content: full_response,
+                prompt_tokens: None,
+                completion_tokens: None,
+            })
         }
         Provider::Claude => {
             let api_key = std::env::var("ANTHROPIC_API_KEY")
@@ -391,7 +438,11 @@ where
                     }
                 }
             }
-            Ok(full_response)
+            Ok(ProviderResponse {
+                content: full_response,
+                prompt_tokens: None,
+                completion_tokens: None,
+            })
         }
         openai_or_compat => {
             let (endpoint, api_key_opt) = get_openai_compat_endpoint(&openai_or_compat)?;
@@ -445,7 +496,11 @@ where
                     }
                 }
             }
-            Ok(full_response)
+            Ok(ProviderResponse {
+                content: full_response,
+                prompt_tokens: None,
+                completion_tokens: None,
+            })
         }
     }
 }

@@ -177,7 +177,7 @@ pub async fn infer_with_params(
     let provider = providers::Provider::from_string(&provider_str)?;
 
     if provider != providers::Provider::Local {
-        let content = providers::route_inference(
+        let resp = providers::route_inference(
             provider,
             &params.model,
             prompt,
@@ -187,14 +187,14 @@ pub async fn infer_with_params(
             params.temperature,
         ).await?;
         let system_len = params.system.as_ref().map_or(0, |s| s.len());
-        let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
-        let completion_tokens = (content.len() as f64 / 4.0).ceil() as usize;
+        let prompt_tokens = resp.prompt_tokens.unwrap_or_else(|| ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize);
+        let completion_tokens = resp.completion_tokens.unwrap_or_else(|| (resp.content.len() as f64 / 4.0).ceil() as usize);
 
         let project_root = crate::infrastructure::config::loader::find_project_root(None);
         let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, completion_tokens);
 
         return Ok(LlmResponse {
-            content,
+            content: resp.content,
             prompt_tokens,
             completion_tokens,
             tokens_used: prompt_tokens + completion_tokens,
@@ -258,7 +258,7 @@ pub async fn infer_with_params_streaming(
     let provider = providers::Provider::from_string(&provider_str)?;
 
     if provider != providers::Provider::Local {
-        let content = providers::route_inference_streaming(
+        let resp = providers::route_inference_streaming(
             provider,
             &params.model,
             prompt,
@@ -269,14 +269,14 @@ pub async fn infer_with_params_streaming(
             on_token,
         ).await?;
         let system_len = params.system.as_ref().map_or(0, |s| s.len());
-        let prompt_tokens = ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize;
-        let completion_tokens = (content.len() as f64 / 4.0).ceil() as usize;
+        let prompt_tokens = resp.prompt_tokens.unwrap_or_else(|| ((prompt.len() + system_len) as f64 / 4.0).ceil() as usize);
+        let completion_tokens = resp.completion_tokens.unwrap_or_else(|| (resp.content.len() as f64 / 4.0).ceil() as usize);
 
         let project_root = crate::infrastructure::config::loader::find_project_root(None);
         let _ = pricing::register_call(&project_root, &params.model, prompt_tokens, completion_tokens);
 
         return Ok(LlmResponse {
-            content,
+            content: resp.content,
             prompt_tokens,
             completion_tokens,
             tokens_used: prompt_tokens + completion_tokens,

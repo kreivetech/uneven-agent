@@ -16,58 +16,10 @@ use uneven_core::infrastructure::llm::embeddings;
 use uneven_core::infrastructure::retrieval::{self, StoredDocument};
 use uneven_core::infrastructure::security::SecurityContext;
 use uneven_core::infrastructure::utils::process_lock::ProcessLock;
+use uneven_core::infrastructure::llm::pricing::resolve_rate;
 
 const DEFAULT_MAX_FILE_BYTES: u64 = 2 * 1024 * 1024; // 2 MB
 const HARD_SKIP_BYTES: u64 = 50 * 1024 * 1024; // 50 MB
-
-struct CostRule {
-    provider: &'static str,
-    model_prefix: &'static str,
-    usd_per_1k: f64,
-}
-
-const COST_TABLE: &[CostRule] = &[
-    CostRule { provider: "openai", model_prefix: "text-embedding-3-small", usd_per_1k: 0.000020 },
-    CostRule { provider: "openai", model_prefix: "text-embedding-3-large", usd_per_1k: 0.000130 },
-    CostRule { provider: "openai", model_prefix: "text-embedding-ada-002", usd_per_1k: 0.000100 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.5-pro", usd_per_1k: 0.030000 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.5", usd_per_1k: 0.005000 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.4-pro", usd_per_1k: 0.030000 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.4-mini", usd_per_1k: 0.000750 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.4-nano", usd_per_1k: 0.000200 },
-    CostRule { provider: "openai", model_prefix: "gpt-5.4", usd_per_1k: 0.002500 },
-    CostRule { provider: "openai", model_prefix: "gpt-4o-mini", usd_per_1k: 0.000150 },
-    CostRule { provider: "openai", model_prefix: "gpt-4o", usd_per_1k: 0.002500 },
-    CostRule { provider: "openai", model_prefix: "gpt-4.1-mini", usd_per_1k: 0.000400 },
-    CostRule { provider: "openai", model_prefix: "gpt-4.1-nano", usd_per_1k: 0.000100 },
-    CostRule { provider: "openai", model_prefix: "gpt-4.1", usd_per_1k: 0.002000 },
-    CostRule { provider: "openai", model_prefix: "o4-mini", usd_per_1k: 0.001100 },
-    CostRule { provider: "openai", model_prefix: "o3-mini", usd_per_1k: 0.001100 },
-    CostRule { provider: "openai", model_prefix: "o3", usd_per_1k: 0.002000 },
-    CostRule { provider: "openai", model_prefix: "o1", usd_per_1k: 0.015000 },
-    CostRule { provider: "openai", model_prefix: "*", usd_per_1k: 0.002500 },
-    CostRule { provider: "claude", model_prefix: "claude-opus-4", usd_per_1k: 0.005000 },
-    CostRule { provider: "claude", model_prefix: "claude-sonnet-4", usd_per_1k: 0.003000 },
-    CostRule { provider: "claude", model_prefix: "claude-haiku-4", usd_per_1k: 0.001000 },
-    CostRule { provider: "claude", model_prefix: "claude-3-7-sonnet", usd_per_1k: 0.003000 },
-    CostRule { provider: "claude", model_prefix: "claude-3-5-sonnet", usd_per_1k: 0.003000 },
-    CostRule { provider: "claude", model_prefix: "claude-3-5-haiku", usd_per_1k: 0.000800 },
-    CostRule { provider: "claude", model_prefix: "claude-3-opus", usd_per_1k: 0.015000 },
-    CostRule { provider: "claude", model_prefix: "*", usd_per_1k: 0.003000 },
-    CostRule { provider: "gemini", model_prefix: "gemini-3.1-flash-lite", usd_per_1k: 0.000250 },
-    CostRule { provider: "gemini", model_prefix: "gemini-3.1-flash", usd_per_1k: 0.000750 },
-    CostRule { provider: "gemini", model_prefix: "gemini-3.1-pro", usd_per_1k: 0.002000 },
-    CostRule { provider: "gemini", model_prefix: "gemini-3-flash", usd_per_1k: 0.000500 },
-    CostRule { provider: "gemini", model_prefix: "gemini-2.5-flash-lite", usd_per_1k: 0.000100 },
-    CostRule { provider: "gemini", model_prefix: "gemini-2.5-flash", usd_per_1k: 0.000300 },
-    CostRule { provider: "gemini", model_prefix: "gemini-2.5-pro", usd_per_1k: 0.001250 },
-    CostRule { provider: "gemini", model_prefix: "gemini-embedding-2", usd_per_1k: 0.000200 },
-    CostRule { provider: "gemini", model_prefix: "gemini-embedding-001", usd_per_1k: 0.000150 },
-    CostRule { provider: "gemini", model_prefix: "text-embedding-004", usd_per_1k: 0.000025 },
-    CostRule { provider: "gemini", model_prefix: "*", usd_per_1k: 0.000300 },
-    CostRule { provider: "ollama", model_prefix: "*", usd_per_1k: 0.0 },
-    CostRule { provider: "local", model_prefix: "*", usd_per_1k: 0.0 },
-];
 
 #[derive(Clone)]
 struct FilePlan {
@@ -474,22 +426,7 @@ pub async fn run(
     Ok(())
 }
 
-fn resolve_rate(provider: &str, model: &str) -> f64 {
-    let model_lower = model.to_lowercase();
-    let candidates: Vec<&CostRule> = COST_TABLE.iter().filter(|r| r.provider == provider).collect();
-    if candidates.is_empty() {
-        return 0.0;
-    }
-    for row in &candidates {
-        if row.model_prefix == "*" {
-            continue;
-        }
-        if model_lower.starts_with(row.model_prefix) {
-            return row.usd_per_1k;
-        }
-    }
-    candidates.iter().find(|r| r.model_prefix == "*").map(|r| r.usd_per_1k).unwrap_or(0.0)
-}
+
 
 fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
