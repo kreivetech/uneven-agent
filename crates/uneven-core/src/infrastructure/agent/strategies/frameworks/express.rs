@@ -1,8 +1,9 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 use crate::infrastructure::agent::strategies::detector;
+use regex::Regex;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -28,30 +29,54 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
 
     // 1. Headers already sent
     if error.message.contains("Cannot set headers") || error.message.contains("HeadersAlreadySent") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "return res.send(); // or return res.json(), return res.redirect()".to_string(),
-            confidence: 0.85,
-            explanation: "Express: Attempting to send headers/response after it has already been sent to the client.".to_string(),
-            suggested_fix: "Ensure to \"return\" early after calling res.send(), res.json(), or res.redirect() to prevent subsequent executions.".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            if (original_line.contains("res.send") || original_line.contains("res.json") || original_line.contains("res.redirect") || original_line.contains("res.status"))
+                && !original_line.trim().starts_with("return ") {
+                let target_idx = original_line.find("res.").unwrap_or(0);
+                let before = &original_line[..target_idx];
+                let after = &original_line[target_idx..];
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}return {}", before, after),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: "Express: Attempting to send headers/response after it has already been sent to the client.".to_string(),
+                    suggested_fix: "Injected early return to prevent subsequent response executions.".to_string(),
+                });
+            }
+        }
     }
 
     // 2. Incorrect signature for error handling middleware
     if error.message.contains("error middleware")
         || (error.message.contains("next") && error.message.contains("signature") && error.message.contains("middleware"))
     {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "(err, req, res, next) => {\n  // error handler body\n}".to_string(),
-            confidence: 0.90,
-            explanation: "Express: Error handling middleware must declare exactly 4 parameters (err, req, res, next) to be registered correctly.".to_string(),
-            suggested_fix: "Update the function signature to contain all 4 parameters.".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let re_args = Regex::new(r"(\((req,?\s*res|res,?\s*req).*?\))").unwrap();
+            if let Some(caps) = re_args.captures(original_line) {
+                let target = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                if target.len() > 0 {
+                    return Some(FixSuggestion {
+                        file: error.file.clone(),
+                        line: error.line,
+                        before: original_line.to_string(),
+                        after: original_line.replace(target, "(err, req, res, next)"),
+                        top_of_file: false,
+                        append_eof: false,
+                        confidence: 0.90,
+                        explanation: "Express: Error handling middleware must declare exactly 4 parameters to be registered correctly.".to_string(),
+                        suggested_fix: "Injected (err, req, res, next) into the error middleware signature".to_string(),
+                    });
+                }
+            }
+        }
     }
 
     None

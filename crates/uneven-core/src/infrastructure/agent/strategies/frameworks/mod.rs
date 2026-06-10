@@ -18,10 +18,10 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = nuxt::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = express::suggest(error) {
+    if let Some(suggestion) = express::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = actixweb::suggest(error) {
+    if let Some(suggestion) = actixweb::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = django::suggest(error, content) {
@@ -33,7 +33,7 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = nestjs::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = fastapi::suggest(error) {
+    if let Some(suggestion) = fastapi::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = laravel::suggest(error, content) {
@@ -45,10 +45,10 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = rails::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = gin::suggest(error) {
+    if let Some(suggestion) = gin::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = axum::suggest(error) {
+    if let Some(suggestion) = axum::suggest(error, content) {
         return Some(suggestion);
     }
     None
