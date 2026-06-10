@@ -8,7 +8,7 @@ static RE_GO_UNUSED: Lazy<Regex> = Lazy::new(|| Regex::new(r"(\S+) declared (and
 static RE_GO_IMPORT: Lazy<Regex> = Lazy::new(|| Regex::new(r#""(.+?)" imported and not used"#).unwrap());
 static RE_GO_TYPE: Lazy<Regex> = Lazy::new(|| Regex::new(r"cannot use (.+?) \((?:variable of )?type (.+?)\) as (?:type )?(.+?)(?:\s|$)").unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -37,27 +37,43 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
         }
         if let Some(caps) = RE_GO_UNUSED.captures(&error.message) {
             let name = caps.get(1).map(|m| m.as_str()).unwrap_or("var");
-            return Some(FixSuggestion {
-                file: error.file.clone(),
-                line: error.line,
-                before: "".to_string(),
-                after: "// Remove declaration, or use _ assignment".to_string(),
-                confidence: 0.9,
-                explanation: format!("Go: Variable '{}' is declared but never used", name),
-                suggested_fix: "Remove the variable or use it (Go requires all declared variables to be used)".to_string(),
-            });
+            let lines: Vec<&str> = content.lines().collect();
+            let line_idx = error.line.saturating_sub(1);
+            if let Some(&original_line) = lines.get(line_idx) {
+                let target = format!("{} :=", name);
+                let replacement = "_ =";
+                if original_line.contains(&target) {
+                    return Some(FixSuggestion {
+                        file: error.file.clone(),
+                        line: error.line,
+                        before: original_line.to_string(),
+                        after: original_line.replace(&target, replacement),
+                        top_of_file: false,
+                        append_eof: false,
+                        confidence: 0.95,
+                        explanation: format!("Go: Variable '{}' is declared but never used", name),
+                        suggested_fix: "Replaced unused variable with blank identifier '_'".to_string(),
+                    });
+                }
+            }
         }
         if let Some(caps) = RE_GO_IMPORT.captures(&error.message) {
             let pkg = caps.get(1).map(|m| m.as_str()).unwrap_or("pkg");
-            return Some(FixSuggestion {
-                file: error.file.clone(),
-                line: error.line,
-                before: "".to_string(),
-                after: format!("// Remove: import \"{}\"", pkg),
-                confidence: 0.95,
-                explanation: format!("Go: Package '{}' is imported but not used", pkg),
-                suggested_fix: "Remove the unused import".to_string(),
-            });
+            let lines: Vec<&str> = content.lines().collect();
+            let line_idx = error.line.saturating_sub(1);
+            if let Some(&original_line) = lines.get(line_idx) {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: "".to_string(),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.95,
+                    explanation: format!("Go: Package '{}' is imported but not used", pkg),
+                    suggested_fix: "Removed the unused import line".to_string(),
+                });
+            }
         }
     }
 

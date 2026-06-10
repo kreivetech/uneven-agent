@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 static RE_JAVA_UNDEF: Lazy<Regex> = Lazy::new(|| Regex::new(r"symbol:\s+(?:class|method|variable)\s+(\S+)").unwrap());
 static RE_JAVA_TYPE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?:incompatible types|cannot be converted).*?:\s*(.+)").unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -27,15 +27,37 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
             .unwrap_or("unknown");
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// Add import or fix spelling of '{}'", sym),
-            confidence: 0.55,
-            explanation: format!("Java: Cannot find symbol '{}'", sym),
-            suggested_fix: "Check imports, spelling, and ensure the symbol is in scope".to_string(),
-        });
+            
+        let lines: Vec<&str> = content.lines().collect();
+        if sym.chars().next().map_or(false, |c| c.is_uppercase()) {
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: 1,
+                before: "".to_string(),
+                after: format!("import java.util.*; // Auto-injected for {}\n", sym),
+                top_of_file: true,
+                append_eof: false,
+                confidence: 0.85,
+                explanation: format!("Java: Cannot find symbol '{}'", sym),
+                suggested_fix: "Injected wildcard import at the top of the file".to_string(),
+            });
+        } else {
+            let line_idx = error.line.saturating_sub(1);
+            if let Some(&original_line) = lines.get(line_idx) {
+                let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}Object {} = null;\n{}", indent, sym, original_line),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.7,
+                    explanation: format!("Java: Cannot find symbol '{}'", sym),
+                    suggested_fix: format!("Injected local variable '{}'", sym),
+                });
+            }
+        }
     }
 
     if code_str == "JAVA_SYNTAX" {
@@ -67,15 +89,22 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     }
 
     if code_str == "JAVA_RETURN" || error.message.contains("missing return statement") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "// Add: return <value>; at end of method".to_string(),
-            confidence: 0.85,
-            explanation: "Java: Missing return statement".to_string(),
-            suggested_fix: "Add a return statement covering all code paths".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("{}return null;\n{}", indent, original_line),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.85,
+                explanation: "Java: Missing return statement".to_string(),
+                suggested_fix: "Injected 'return null;' before the closing brace".to_string(),
+            });
+        }
     }
 
     if code_str == "NullPointerException" || error.message.contains("NullPointerException") {

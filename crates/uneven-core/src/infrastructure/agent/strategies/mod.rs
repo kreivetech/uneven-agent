@@ -42,10 +42,10 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = rust::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = go::suggest(error) {
+    if let Some(suggestion) = go::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = java::suggest(error) {
+    if let Some(suggestion) = java::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = php::suggest(error) {
@@ -54,7 +54,7 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = ruby::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = python::suggest(error) {
+    if let Some(suggestion) = python::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = node::suggest(error) {

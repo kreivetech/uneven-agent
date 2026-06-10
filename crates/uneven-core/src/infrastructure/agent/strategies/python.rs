@@ -5,7 +5,7 @@ use once_cell::sync::Lazy;
 
 static RE_PYTHON_NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r#"name ['"](\w+)['"] is not defined"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -33,15 +33,27 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     }
 
     if code_str == "IndentationError" || error.message.contains("IndentationError") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "    # Use 4 spaces for this block".to_string(),
-            confidence: 0.85,
-            explanation: "Python: Indentation error — mismatched whitespace".to_string(),
-            suggested_fix: "Ensure consistent use of 4 spaces for indentation".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let leading_spaces = original_line.chars().take_while(|c| *c == ' ').count();
+            let mut expected_spaces = ((leading_spaces as f32 / 4.0).round() as usize) * 4;
+            if expected_spaces == 0 && leading_spaces > 0 {
+                expected_spaces = 4;
+            }
+            let fixed_line = format!("{}{}", " ".repeat(expected_spaces), original_line.trim_start());
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: fixed_line,
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.9,
+                explanation: "Python: Indentation error — mismatched whitespace".to_string(),
+                suggested_fix: format!("Fixed indentation to {} spaces", expected_spaces),
+            });
+        }
     }
 
     if code_str == "NameError" || error.message.contains("NameError") || error.message.contains("is not defined") {
@@ -49,15 +61,23 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
             .unwrap_or("x");
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("{} = None", var_name),
-            confidence: 0.6,
-            explanation: format!("Python: Variable '{}' is not defined", var_name),
-            suggested_fix: "Initialize the variable or check for typos".to_string(),
-        });
+            
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("{}{} = None\n{}", indent, var_name, original_line),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.8,
+                explanation: format!("Python: Variable '{}' is not defined", var_name),
+                suggested_fix: format!("Injected default initialization for '{}'", var_name),
+            });
+        }
     }
 
     None
