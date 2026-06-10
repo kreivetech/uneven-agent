@@ -15,7 +15,7 @@ use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
 pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
-    if let Some(suggestion) = nuxt::suggest(error) {
+    if let Some(suggestion) = nuxt::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = express::suggest(error) {
@@ -30,13 +30,13 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = nextjs::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = nestjs::suggest(error) {
+    if let Some(suggestion) = nestjs::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = fastapi::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = laravel::suggest(error) {
+    if let Some(suggestion) = laravel::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = springboot::suggest(error) {

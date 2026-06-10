@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 
 static RE_FIELD: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)Add\s+\[?([\w_]+)\]?\s+to"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -38,28 +38,48 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .map(|m| m.as_str())
             .unwrap_or("field_name");
 
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("// In your Model class:\nprotected $fillable = [\n    '{}',\n];", field_name),
-            confidence: 0.9,
-            explanation: format!("Laravel: Mass assignment protection blocks inserting '{}' directly into the model database entry.", field_name),
-            suggested_fix: format!("Add '{}' to the $fillable array (or specify $guarded) in your Model class", field_name),
-        });
+        let target = "$fillable = [";
+        let replacement = format!("$fillable = [\n        '{}',", field_name);
+        if content.contains(target) {
+            let lines: Vec<&str> = content.lines().collect();
+            let line_idx = lines.iter().position(|&l| l.contains(target)).unwrap_or(0);
+            if let Some(&original_line) = lines.get(line_idx) {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: line_idx + 1,
+                    before: original_line.to_string(),
+                    after: original_line.replace(target, &replacement),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.9,
+                    explanation: format!("Laravel: Mass assignment protection blocks inserting '{}' directly into the model database entry.", field_name),
+                    suggested_fix: format!("Injected '{}' to the $fillable array in your Model class", field_name),
+                });
+            }
+        }
     }
 
     // 2. CSRF Token Mismatch
     if error.message.contains("TokenMismatchException") || error.message.contains("CSRF token mismatch") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "<form method=\"POST\" action=\"...\">\n    @csrf\n    ...".to_string(),
-            confidence: 0.85,
-            explanation: "Laravel: State-changing HTTP request (POST, PUT, DELETE) failed due to missing or invalid CSRF token.".to_string(),
-            suggested_fix: "Add the @csrf directive inside your blade form, or pass the X-CSRF-TOKEN header in AJAX requests".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let upper_line = original_line.to_uppercase();
+            if upper_line.contains("<FORM") && upper_line.contains("POST") {
+                let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}\n{}    @csrf", original_line, indent),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: "Laravel: State-changing HTTP request failed due to missing CSRF token.".to_string(),
+                    suggested_fix: "Injected @csrf directive inside the form block".to_string(),
+                });
+            }
+        }
     }
 
     None

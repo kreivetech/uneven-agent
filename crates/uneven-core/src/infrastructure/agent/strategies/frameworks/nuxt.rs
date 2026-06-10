@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 
 static RE_NAME: Lazy<Regex> = Lazy::new(|| Regex::new(r#"name\s+['"]?(\w+)['"]?"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -35,16 +35,24 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     if error.message.contains("Hydration")
         || error.message.contains("server-rendered HTML")
         || (error.message.contains("window is not defined") && ext == "vue")
+        || (error.message.contains("document is not defined") && ext == "vue")
     {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "<ClientOnly>\n  // Browser-only code\n</ClientOnly>".to_string(),
-            confidence: 0.85,
-            explanation: "Nuxt: SSR Hydration mismatch detected. Browser-only API or element rendered mismatch between server and client.".to_string(),
-            suggested_fix: "Wrap the client-only block in a <ClientOnly> component or check for \"process.client\" before execution.".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+            return Some(FixSuggestion {
+                file: error.file.clone(),
+                line: error.line,
+                before: original_line.to_string(),
+                after: format!("{}<ClientOnly>\n{}\n{}</ClientOnly>", indent, original_line, indent),
+                top_of_file: false,
+                append_eof: false,
+                confidence: 0.85,
+                explanation: "Nuxt: SSR Hydration mismatch detected. Browser-only API or element rendered mismatch between server and client.".to_string(),
+                suggested_fix: "Wrapped the client-only block in a <ClientOnly> component".to_string(),
+            });
+        }
     }
 
     // 2. Auto-imports missing inside test/linter environment
@@ -61,12 +69,14 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
 
         return Some(FixSuggestion {
             file: error.file.clone(),
-            line: error.line,
+            line: 1,
             before: "".to_string(),
-            after: format!("import {{ {} }} from '#app'\n", comp_name),
+            after: format!("import {{ {} }} from '#imports'\n", comp_name),
+            top_of_file: true,
+            append_eof: false,
             confidence: 0.85,
             explanation: format!("Nuxt: Auto-imported composable '{}' is not resolved in this context.", comp_name),
-            suggested_fix: format!("Add an explicit import for '{}' from '#app' or '#imports'", comp_name),
+            suggested_fix: format!("Injected explicit import for '{}' from '#imports'", comp_name),
         });
     }
 
