@@ -38,9 +38,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace(&target, &replacement),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("JavaScript: Cannot read property '{}' on null or undefined", prop),
                     suggested_fix: format!("Added optional chaining (?.) before accessing '{}'", prop),
                 });
@@ -64,9 +66,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("{}let {} = null;\n{}", indent, var_name, original_line),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("JavaScript: Variable '{}' is not defined", var_name),
                 suggested_fix: format!("Injected initialization for '{}'", var_name),
             });
@@ -81,6 +85,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Fix syntax near line {}", error.line),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("JavaScript: Syntax error — {}", error.message),
             suggested_fix: format!("Check for unmatched parenthesis, brackets, or invalid syntax near line {}", error.line),
         });

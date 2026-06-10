@@ -34,9 +34,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}let {} = Default::default();\n{}", indent, var_name, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("Rust: Variable '{}' is not defined", var_name),
                     suggested_fix: format!("Injected default initialization for '{}'", var_name),
                 });
@@ -62,9 +64,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: struct_line_idx + 1,
                     before: struct_line.to_string(),
                     after: format!("{}#[derive(Debug, Clone, Default)]\n{}", indent, struct_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.75,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Rust: Type does not implement required trait".to_string(),
                     suggested_fix: "Added common derives to the closest struct/enum".to_string(),
                 });

@@ -2,7 +2,7 @@ use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 use crate::infrastructure::agent::strategies::detector;
 use regex::Regex;
-use once_cell::sync::Lazy;
+
 
 pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
@@ -47,9 +47,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                         line: error.line,
                         before: original_line.to_string(),
                         after: original_line.replace(&target, &replacement),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                         explanation: "NestJS: Circular dependency detected in the injection tree.".to_string(),
                         suggested_fix: "Injected forwardRef() in constructor injection".to_string(),
                     });
@@ -73,9 +75,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}@Injectable()\n{}", indent, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "NestJS: Provider class is not decorated with @Injectable().".to_string(),
                     suggested_fix: "Injected @Injectable() decorator above the class definition".to_string(),
                 });

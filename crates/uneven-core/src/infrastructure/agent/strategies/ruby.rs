@@ -33,6 +33,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("# Define: {} = nil", name),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Ruby: '{}' is not defined in this scope", name),
             suggested_fix: "Define the variable or method before using it, or check for typos".to_string(),
         });
@@ -56,9 +58,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                             line: error.line,
                             before: original_line.to_string(),
                             after: original_line.replace(&target, &replacement),
-                            top_of_file: false,
-                            append_eof: false,
+
+
                             confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
                             explanation: format!("Ruby: Method '{}' called on nil", method),
                             suggested_fix: format!("Replaced '.{}' with safe navigation '&.{}'", method, method),
                         });
@@ -70,9 +74,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                         line: error.line,
                         before: original_line.to_string(),
                         after: format!("{}def {}\n{}end\n{}", indent, method, indent, original_line),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
                         explanation: format!("Ruby: Method '{}' does not exist on {}", method, receiver),
                         suggested_fix: format!("Injected empty method definition for '{}'", method),
                     });
@@ -88,6 +94,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("# Review syntax near line {}", error.line),
             confidence: 0.65,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Ruby: Syntax error — {}", error.message),
             suggested_fix: format!("Check for missing end keywords, mismatched brackets, or unclosed strings near line {}", error.line),
         });
@@ -103,6 +111,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 before: "".to_string(),
                 after: format!("# Add to Gemfile: gem '{}'", gem_name),
                 confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Ruby: Cannot load '{}' — gem missing or wrong path", lib),
                 suggested_fix: format!("Run 'gem install {}' or add to Gemfile", gem_name),
             });
@@ -116,6 +126,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "# Check: obj.is_a?(ExpectedClass)".to_string(),
             confidence: 0.5,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Ruby: Type error — {}", error.message),
             suggested_fix: "Check object types match expected types before the operation".to_string(),
         });

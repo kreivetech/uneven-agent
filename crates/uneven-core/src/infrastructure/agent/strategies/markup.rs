@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, _content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -28,9 +28,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: format!("\n</{}>\n", tag),
-            top_of_file: false,
-            append_eof: true,
+
+
             confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Markup: Unclosed tag '{}'", tag),
             suggested_fix: format!("Appended missing closing tag </{}> at the end of the file", tag),
         });
@@ -43,6 +45,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "<!-- Fix Svelte template syntax -->".to_string(),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Svelte: Error during compilation — {}", error.message),
             suggested_fix: "Check Svelte specific syntax: unclosed {{#if}} blocks, invalid $: reactive statements, or unclosed HTML tags".to_string(),
         });
@@ -55,6 +59,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "<!-- Fix Vue template syntax -->".to_string(),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Vue: Error during compilation — {}", error.message),
             suggested_fix: "Check Vue specific syntax: unclosed <template> tags, invalid v-bind/v-on directives, or Setup script errors".to_string(),
         });
@@ -67,6 +73,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Fix Astro component syntax".to_string(),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Astro: Error during compilation — {}", error.message),
             suggested_fix: "Check Astro specific syntax: unclosed frontmatter (---), invalid JSX within HTML, or missing component imports".to_string(),
         });
@@ -79,6 +87,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "{/* Fix JSX syntax */}".to_string(),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("React/JSX: Error during compilation — {}", error.message),
             suggested_fix: "Check JSX specific syntax: unclosed tags, 'className' instead of 'class', or invalid inline styles".to_string(),
         });

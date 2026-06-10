@@ -21,6 +21,10 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Prefix with _: const _unused = ...;".to_string(),
             confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
+
+
             explanation: "Linter: Variable is declared but not used".to_string(),
             suggested_fix: "Remove variable or prefix with underscore if intentional".to_string(),
         });
@@ -33,6 +37,10 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Split into multiple lines".to_string(),
             confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
+
+
             explanation: "Linter: Line exceeds maximum length".to_string(),
             suggested_fix: "Break line into multiple lines".to_string(),
         });

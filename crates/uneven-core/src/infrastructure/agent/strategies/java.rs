@@ -29,15 +29,17 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             .unwrap_or("unknown");
             
         let lines: Vec<&str> = content.lines().collect();
-        if sym.chars().next().map_or(false, |c| c.is_uppercase()) {
+        if sym.chars().next().is_some_and(|c| c.is_uppercase()) {
             return Some(FixSuggestion {
                 file: error.file.clone(),
                 line: 1,
                 before: "".to_string(),
                 after: format!("import java.util.*; // Auto-injected for {}\n", sym),
-                top_of_file: true,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Java: Cannot find symbol '{}'", sym),
                 suggested_fix: "Injected wildcard import at the top of the file".to_string(),
             });
@@ -50,9 +52,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}Object {} = null;\n{}", indent, sym, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("Java: Cannot find symbol '{}'", sym),
                     suggested_fix: format!("Injected local variable '{}'", sym),
                 });
@@ -67,6 +71,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Review syntax near line {}", error.line),
             confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Java: Syntax error — {}", error.message),
             suggested_fix: format!("Check for missing semicolons, parentheses, or braces near line {}", error.line),
         });
@@ -83,6 +89,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Use explicit cast or change declared type".to_string(),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Java: Type incompatibility — {}", details),
             suggested_fix: "Add explicit cast or change the variable type to match".to_string(),
         });
@@ -98,9 +106,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("{}return null;\n{}", indent, original_line),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: "Java: Missing return statement".to_string(),
                 suggested_fix: "Injected 'return null;' before the closing brace".to_string(),
             });
@@ -114,6 +124,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Add: if (obj != null) { ... } or use Optional<T>".to_string(),
             confidence: 0.75,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Java: NullPointerException — accessing a method or field on a null reference".to_string(),
             suggested_fix: "Add null check before dereferencing the object".to_string(),
         });
@@ -126,6 +138,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Add: if (i >= 0 && i < arr.length) { ... }".to_string(),
             confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Java: Array index out of bounds".to_string(),
             suggested_fix: "Validate array index before access: check index < array.length".to_string(),
         });
@@ -138,6 +152,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Add dependency to pom.xml / build.gradle".to_string(),
             confidence: 0.5,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Java: Class not found — missing from classpath".to_string(),
             suggested_fix: "Add the required JAR to classpath or check the fully-qualified class name".to_string(),
         });

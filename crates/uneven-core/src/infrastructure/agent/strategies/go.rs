@@ -31,6 +31,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 before: "".to_string(),
                 after: format!("// Add import or define: var {} = ...", name),
                 confidence: 0.5,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Go: '{}' is not defined in this scope", name),
                 suggested_fix: format!("Import the package or define '{}' before use", name),
             });
@@ -48,9 +50,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                         line: error.line,
                         before: original_line.to_string(),
                         after: original_line.replace(&target, replacement),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
                         explanation: format!("Go: Variable '{}' is declared but never used", name),
                         suggested_fix: "Replaced unused variable with blank identifier '_'".to_string(),
                     });
@@ -67,9 +71,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: "".to_string(),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("Go: Package '{}' is imported but not used", pkg),
                     suggested_fix: "Removed the unused import line".to_string(),
                 });
@@ -84,6 +90,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Review syntax near line {}", error.line),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Go: Syntax error — {}", error.message),
             suggested_fix: format!("Check for missing brackets, braces, or semicolons near line {}", error.line),
         });
@@ -100,6 +108,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 before: "".to_string(),
                 after: format!("// Use type conversion: {}({})", exp_type, expr),
                 confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Go: Type mismatch — got {}, expected {}", got_type, exp_type),
                 suggested_fix: format!("Convert '{}' to {}, e.g. {}({})", expr, exp_type, exp_type, expr),
             });

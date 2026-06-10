@@ -46,9 +46,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("{}<ClientOnly>\n{}\n{}</ClientOnly>", indent, original_line, indent),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: "Nuxt: SSR Hydration mismatch detected. Browser-only API or element rendered mismatch between server and client.".to_string(),
                 suggested_fix: "Wrapped the client-only block in a <ClientOnly> component".to_string(),
             });
@@ -72,9 +74,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: 1,
             before: "".to_string(),
             after: format!("import {{ {} }} from '#imports'\n", comp_name),
-            top_of_file: true,
-            append_eof: false,
+
+
             confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Nuxt: Auto-imported composable '{}' is not resolved in this context.", comp_name),
             suggested_fix: format!("Injected explicit import for '{}' from '#imports'", comp_name),
         });

@@ -38,9 +38,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: 1,
             before: "".to_string(),
             after: "\"use client\";\n\n".to_string(),
-            top_of_file: true,
-            append_eof: false,
+
+
             confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Next.js: React hooks can only be used in Client Components.".to_string(),
             suggested_fix: "Injected \"use client\" directive at the top of the file".to_string(),
         });
@@ -58,6 +60,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Example:\nasync function Page({ params }: { params: Promise<any> }) {\n  const resolvedParams = await params;\n}".to_string(),
             confidence: 0.4,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Next.js 15: Page route parameters (params or searchParams) are now Promises and must be awaited.".to_string(),
             suggested_fix: "Make the page/layout function async and await params before destructuring or reading properties".to_string(),
         });
@@ -70,15 +74,17 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
         if let Some(&original_line) = lines.get(line_idx) {
             let target = "<Image";
             let replacement = "<Image width={500} height={500}";
-            if original_line.contains(&target) {
+            if original_line.contains(target) {
                 return Some(FixSuggestion {
                     file: error.file.clone(),
                     line: error.line,
                     before: original_line.to_string(),
-                    after: original_line.replace(&target, replacement),
-                    top_of_file: false,
-                    append_eof: false,
+                    after: original_line.replace(target, replacement),
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Next.js: next/image requires explicit width and height".to_string(),
                     suggested_fix: "Injected default width and height props".to_string(),
                 });

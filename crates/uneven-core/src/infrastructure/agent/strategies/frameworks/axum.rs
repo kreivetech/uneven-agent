@@ -39,9 +39,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}// FIXME: Extractors that consume the body (like Json/Form) must be the last argument.\n{}", indent, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Rust/Axum: State or request extractors are declared in the incorrect order. Extractor consuming the request body must be last.".to_string(),
                     suggested_fix: "Injected FIXME comment indicating extractor order constraint".to_string(),
                 });
@@ -64,9 +66,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}// FIXME: Ensure all non-Send types (like MutexGuard) are dropped before this await point.\n{}", indent, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Rust/Axum: Route handler future is not Thread Safe (missing Send/Sync trait bounds), likely due to holding a non-Send type like MutexGuard across an await point.".to_string(),
                     suggested_fix: "Injected FIXME comment above the await point to warn about non-Send guards".to_string(),
                 });

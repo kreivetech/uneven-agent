@@ -48,9 +48,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: replacement,
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("FastAPI: Route parameter '{}' defined in route decorator is missing from the function signature.", param_name),
                     suggested_fix: format!("Injected '{}' to your route handler function arguments", param_name),
                 });
@@ -72,8 +74,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 let before = &original_line[..idx + 1];
                 let after = original_line[idx + 1..].trim_start();
                 format!("{} await {}", before, after)
-            } else if trimmed.starts_with("return ") {
-                format!("{}return await {}", indent, trimmed[7..].trim_start())
+            } else if let Some(stripped) = trimmed.strip_prefix("return ") {
+                format!("{}return await {}", indent, stripped.trim_start())
             } else {
                 format!("{}await {}", indent, trimmed)
             };
@@ -83,9 +85,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: after_line,
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: "FastAPI: A coroutine was never awaited inside the route handler.".to_string(),
                 suggested_fix: "Injected 'await' keyword before the coroutine invocation".to_string(),
             });

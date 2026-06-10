@@ -42,9 +42,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}return {}", before, after),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Express: Attempting to send headers/response after it has already been sent to the client.".to_string(),
                     suggested_fix: "Injected early return to prevent subsequent response executions.".to_string(),
                 });
@@ -62,15 +64,17 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             let re_args = Regex::new(r"(\((req,?\s*res|res,?\s*req).*?\))").unwrap();
             if let Some(caps) = re_args.captures(original_line) {
                 let target = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-                if target.len() > 0 {
+                if !target.is_empty() {
                     return Some(FixSuggestion {
                         file: error.file.clone(),
                         line: error.line,
                         before: original_line.to_string(),
                         after: original_line.replace(target, "(err, req, res, next)"),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.90,
+            append_eof: false,
+            top_of_file: false,
                         explanation: "Express: Error handling middleware must declare exactly 4 parameters to be registered correctly.".to_string(),
                         suggested_fix: "Injected (err, req, res, next) into the error middleware signature".to_string(),
                     });

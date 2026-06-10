@@ -51,9 +51,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace(actual_target, &replacement),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("Django: Reverse URL matching failed for route '{}'.", route_name),
                     suggested_fix: format!("Injected args=[id] to reverse('{}') call", route_name),
                 });
@@ -73,9 +75,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}@csrf_exempt\n{}", indent, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Django: CSRF verification failed or CSRF token is missing in the request.".to_string(),
                     suggested_fix: "Injected @csrf_exempt decorator above the view function".to_string(),
                 });

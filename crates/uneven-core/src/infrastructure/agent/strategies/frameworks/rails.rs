@@ -48,9 +48,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: line_idx + 1,
                 before: original_line.to_string(),
                 after: original_line.replace(target, &replacement),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Ruby on Rails: Strong Parameters blocked the unpermitted attribute '{}'.", param_name),
                 suggested_fix: format!("Injected '{}' into the permit() list", param_name),
             });
@@ -72,9 +74,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: format!("# Controller Example:\n# params.require(:{}).permit(:field1, :field2)", param_name),
-            top_of_file: false,
-            append_eof: false,
+
+
             confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Ruby on Rails: Strong Parameters check failed because the expected root payload key '{}' is missing.", param_name),
             suggested_fix: format!("Ensure your request payload wraps the input under a '{}' JSON key, or modify controller to permit flat parameters", param_name),
         });
@@ -91,9 +95,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace(".find(", ".find_by(id: "),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Ruby on Rails: Querying database with find() failed to locate the record, raising a 404 exception.".to_string(),
                     suggested_fix: "Converted find() to find_by(id: ) to return nil instead of raising an exception".to_string(),
                 });

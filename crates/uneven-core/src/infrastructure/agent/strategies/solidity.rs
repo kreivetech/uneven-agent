@@ -22,9 +22,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: 1,
             before: "".to_string(),
             after: "// SPDX-License-Identifier: MIT\n".to_string(),
-            top_of_file: true,
-            append_eof: false,
+
+
             confidence: 0.95,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Solidity: SPDX license identifier is missing at the beginning of the source file.".to_string(),
             suggested_fix: "Injected // SPDX-License-Identifier: MIT at the top of the file".to_string(),
         });
@@ -37,15 +39,17 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
         if let Some(&original_line) = lines.get(line_idx) {
             let target = ")";
             let replacement = ") public";
-            if original_line.contains(&target) {
+            if original_line.contains(target) {
                 return Some(FixSuggestion {
                     file: error.file.clone(),
                     line: error.line,
                     before: original_line.to_string(),
-                    after: original_line.replace(&target, replacement),
-                    top_of_file: false,
-                    append_eof: false,
+                    after: original_line.replace(target, replacement),
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Solidity: State variable or function is missing explicit visibility specifier.".to_string(),
                     suggested_fix: "Injected 'public' visibility specifier".to_string(),
                 });
@@ -63,6 +67,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Example:\n// function myFunc() public {} {{\n// }}", kw),
             confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Solidity: Function state mutability can be restricted to {}.", kw),
             suggested_fix: format!("Add the \"{}\" keyword to the function signature", kw),
         });

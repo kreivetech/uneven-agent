@@ -43,9 +43,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace(target, &replacement),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.80,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Actix-web: Handler function must return a type implementing the Responder trait.".to_string(),
                     suggested_fix: "Wrapped the return value in HttpResponse::Ok().json()".to_string(),
                 });
@@ -80,9 +82,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                         line: error.line,
                         before: original_line.to_string(),
                         after: original_line.replace(actual_target, &replacement),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                         explanation: "Actix-web: Route path/body arguments must be wrapped in extractors.".to_string(),
                         suggested_fix: format!("Wrapped the parameter type with {} in the route handler signature.", wrapper),
                     });

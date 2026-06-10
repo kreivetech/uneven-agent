@@ -51,9 +51,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}@Service\n{}", indent, original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("Spring Boot: Dependency injection failed because the target bean '{}' is not registered.", bean_name),
                     suggested_fix: "Injected @Service annotation above the class definition".to_string(),
                 });
@@ -79,9 +81,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                         line: error.line,
                         before: original_line.to_string(),
                         after: original_line.replace(target, &replacement),
-                        top_of_file: false,
-                        append_eof: false,
+
+
                         confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                         explanation: "Spring Boot: Mutual circular dependency injection detected.".to_string(),
                         suggested_fix: "Injected @Lazy annotation in constructor/method parameter to break the cycle".to_string(),
                     });

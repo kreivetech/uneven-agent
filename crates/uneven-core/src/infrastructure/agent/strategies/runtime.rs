@@ -21,6 +21,10 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Add: if (obj != null) { ... } or use obj?.property".to_string(),
             confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
+
+
             explanation: "Runtime: Accessing property on null/undefined value".to_string(),
             suggested_fix: "Add null check or optional chaining".to_string(),
         });
@@ -33,6 +37,10 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Check: if (index >= 0 && index < arr.length) { ... }".to_string(),
             confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
+
+
             explanation: "Runtime: Array index out of bounds".to_string(),
             suggested_fix: "Add bounds check before accessing array".to_string(),
         });

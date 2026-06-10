@@ -16,6 +16,7 @@ pub mod linter;
 pub mod runtime;
 pub mod legacy;
 pub mod frameworks;
+pub mod proactive;
 
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;

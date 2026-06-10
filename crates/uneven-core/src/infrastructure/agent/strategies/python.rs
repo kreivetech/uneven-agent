@@ -27,6 +27,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("# Review syntax near line {}", error.line),
             confidence: 0.7,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("Python: Syntax error — {}", error.message),
             suggested_fix: format!("Check for missing colons, mismatched brackets, or indentation issues near line {}", error.line),
         });
@@ -47,9 +49,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: fixed_line,
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                 explanation: "Python: Indentation error — mismatched whitespace".to_string(),
                 suggested_fix: format!("Fixed indentation to {} spaces", expected_spaces),
             });
@@ -71,9 +75,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("{}{} = None\n{}", indent, var_name, original_line),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.8,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("Python: Variable '{}' is not defined", var_name),
                 suggested_fix: format!("Injected default initialization for '{}'", var_name),
             });

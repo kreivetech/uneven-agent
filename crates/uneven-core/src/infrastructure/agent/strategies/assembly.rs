@@ -25,6 +25,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "; Verify operand sizes match".to_string(),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Assembly: Instruction operand size mismatch".to_string(),
             suggested_fix: "Ensure register size (e.g., RAX vs EAX vs AX vs AL) matches the memory pointer or source operand size".to_string(),
         });
@@ -38,6 +40,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "; Check register naming or addressing mode".to_string(),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Assembly: Invalid register name or addressing mode".to_string(),
             suggested_fix: "Check for typos in register names or verify the addressing mode is supported by the target architecture".to_string(),
         });
@@ -51,6 +55,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "; Ensure label is defined or declared extern".to_string(),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: "Assembly: Undefined symbol or label reference".to_string(),
             suggested_fix: "Verify the label is declared in the current file or exported/imported via global/extern directives".to_string(),
         });
@@ -65,9 +71,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("; {}", original_line),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: "Assembly: Invalid mnemonic or instruction".to_string(),
                 suggested_fix: "Commented out the invalid instruction".to_string(),
             });
@@ -81,6 +89,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
         before: "".to_string(),
         after: format!("; Review assembly syntax near line {}", error.line),
         confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
         explanation: format!("Assembly: Syntax or assembly error — {}", error.message),
         suggested_fix: format!("Check assembly instructions and alignment near line {}", error.line),
     })

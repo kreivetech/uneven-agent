@@ -33,9 +33,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: target_idx + 1,
                     before: original_line.to_string(),
                     after: format!("{};", original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "C/C++: Missing semicolon".to_string(),
                     suggested_fix: "Appended missing semicolon".to_string(),
                 });

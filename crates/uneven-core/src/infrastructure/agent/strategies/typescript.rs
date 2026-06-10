@@ -40,9 +40,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                             line: error.line,
                             before: original_line.to_string(),
                             after: after_line.to_string(),
-                            top_of_file: false,
-                            append_eof: false,
+
+
                             confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                             explanation: format!("TypeScript: Property '{}' is not defined on this type", prop),
                             suggested_fix: format!("Cast the object to 'any' before accessing '{}'", prop),
                         });
@@ -59,9 +61,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "\n}\n".to_string(),
-            top_of_file: false,
-            append_eof: true,
+
+
             confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
             explanation: "TypeScript: Missing closing brace".to_string(),
             suggested_fix: "Appended missing closing brace '}' at the end of the file".to_string(),
         });
@@ -75,6 +79,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "// Convert argument to correct type".to_string(),
             confidence: 0.4,
+            append_eof: false,
+            top_of_file: false,
             explanation: "TypeScript: Type mismatch in function argument".to_string(),
             suggested_fix: "Check argument type matches parameter type".to_string(),
         });

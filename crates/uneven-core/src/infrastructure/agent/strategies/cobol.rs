@@ -29,9 +29,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: format!("{}.", trimmed),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "COBOL: Missing period (.) terminator".to_string(),
                     suggested_fix: "Appended missing period '.' at the end of the line".to_string(),
                 });
@@ -47,6 +49,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "* Verify standard division structure".to_string(),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: "COBOL: Invalid Division or Section declaration or sequence".to_string(),
             suggested_fix: "Verify the sequence: IDENTIFICATION DIVISION, ENVIRONMENT DIVISION, DATA DIVISION, PROCEDURE DIVISION".to_string(),
         });
@@ -60,6 +64,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: "* Adjust spacing to align with COBOL fixed layout margins".to_string(),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: "COBOL: Area A/B Margin alignment error".to_string(),
             suggested_fix: "Ensure Area A declarations (columns 8-11) and Area B statements (columns 12-72) follow COBOL fixed-format rules".to_string(),
         });
@@ -72,6 +78,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
         before: "".to_string(),
         after: format!("* Review COBOL syntax near line {}", error.line),
         confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
         explanation: format!("COBOL: Compilation error — {}", error.message),
         suggested_fix: format!("Review COBOL statements near line {}", error.line),
     })

@@ -45,9 +45,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace(&target, &replacement),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Go/Gin: JSON binding function requires a pointer to write the parsed request body.".to_string(),
                     suggested_fix: "Injected ampersand (&) to pass the struct by reference".to_string(),
                 });
@@ -69,9 +71,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: error.line,
                     before: original_line.to_string(),
                     after: original_line.replace("()", "(c *gin.Context)"),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                     explanation: "Go/Gin: Route handler function signature does not match gin.HandlerFunc.".to_string(),
                     suggested_fix: "Injected 'c *gin.Context' into function parameters".to_string(),
                 });

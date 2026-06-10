@@ -32,6 +32,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Define: function {}() {{ ... }}", fn_name),
             confidence: 0.6,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("PHP: Function '{}' is not defined", fn_name),
             suggested_fix: "Define the function, install the extension, or check the function name spelling".to_string(),
         });
@@ -48,6 +50,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Add: use Namespace\\{};", class_name),
             confidence: 0.65,
+            append_eof: false,
+            top_of_file: false,
             explanation: "PHP: Class not found — missing autoload or use statement".to_string(),
             suggested_fix: "Add use statement or ensure autoloader covers the class".to_string(),
         });
@@ -70,9 +74,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                     line: target_idx + 1,
                     before: original_line.to_string(),
                     after: format!("{};", original_line),
-                    top_of_file: false,
-                    append_eof: false,
+
+
                     confidence: 0.9,
+            append_eof: false,
+            top_of_file: false,
                     explanation: format!("PHP: Parse error — {}", error.message),
                     suggested_fix: "Appended missing semicolon".to_string(),
                 });
@@ -95,9 +101,11 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
                 line: error.line,
                 before: original_line.to_string(),
                 after: format!("{}${} = null;\n{}", indent, var_name, original_line),
-                top_of_file: false,
-                append_eof: false,
+
+
                 confidence: 0.85,
+            append_eof: false,
+            top_of_file: false,
                 explanation: format!("PHP: Variable ${} is used before being defined", var_name),
                 suggested_fix: format!("Injected default initialization for '${}'", var_name),
             });
@@ -112,6 +120,8 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             before: "".to_string(),
             after: format!("// Fix the underlying cause: {}", &error.message[..length]),
             confidence: 0.3,
+            append_eof: false,
+            top_of_file: false,
             explanation: format!("PHP: Fatal error — {}", error.message),
             suggested_fix: "Inspect the error message and resolve the root cause".to_string(),
         });
