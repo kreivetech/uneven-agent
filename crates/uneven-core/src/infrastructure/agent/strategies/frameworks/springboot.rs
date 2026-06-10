@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 
 static RE_BEAN: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)for\s+bean\s+['"]?(\w+)['"]?"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -39,32 +39,55 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
         let bean_name = RE_BEAN.captures(&error.message)
             .and_then(|c| c.get(1))
             .map(|m| m.as_str())
-            .unwrap_or("MyService");
+            .unwrap_or("Bean");
 
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("@Service\npublic class {} {{\n}}", bean_name),
-            confidence: 0.85,
-            explanation: format!("Spring Boot: Dependency injection failed because the target bean '{}' is not registered in the Application Context.", bean_name),
-            suggested_fix: format!("Add a stereotype annotation (@Service, @Component, @Repository, or @RestController) above the class definition of '{}'", bean_name),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            if original_line.contains("class ") {
+                let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}@Service\n{}", indent, original_line),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: format!("Spring Boot: Dependency injection failed because the target bean '{}' is not registered.", bean_name),
+                    suggested_fix: "Injected @Service annotation above the class definition".to_string(),
+                });
+            }
+        }
     }
 
     // 2. Circular Dependency / Unsatisfied Dependency due to cycles
     if error.message.contains("CircularDependencyException")
         || (error.message.contains("BeanCurrentlyInCreationException") && error.message.contains("circular"))
     {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "@Autowired\npublic MyConstructor(@Lazy ServiceB serviceB) {\n    this.serviceB = serviceB;\n}".to_string(),
-            confidence: 0.85,
-            explanation: "Spring Boot: Mutual circular dependency injection detected between beans in the application context.".to_string(),
-            suggested_fix: "Use the @Lazy annotation on one of the autowired constructors/fields to break the cycle, or refactor dependency tree".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let re_params = Regex::new(r"(\(.*?\))").unwrap();
+            if let Some(caps) = re_params.captures(original_line) {
+                let params = caps.get(1).map(|m| m.as_str()).unwrap_or("()");
+                if params.len() > 2 { // Not empty ()
+                    let target = params;
+                    let replacement = target.replacen("(", "(@Lazy ", 1);
+                    return Some(FixSuggestion {
+                        file: error.file.clone(),
+                        line: error.line,
+                        before: original_line.to_string(),
+                        after: original_line.replace(target, &replacement),
+                        top_of_file: false,
+                        append_eof: false,
+                        confidence: 0.85,
+                        explanation: "Spring Boot: Mutual circular dependency injection detected.".to_string(),
+                        suggested_fix: "Injected @Lazy annotation in constructor/method parameter to break the cycle".to_string(),
+                    });
+                }
+            }
+        }
     }
 
     None

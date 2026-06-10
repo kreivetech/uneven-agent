@@ -24,7 +24,7 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = actixweb::suggest(error) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = django::suggest(error) {
+    if let Some(suggestion) = django::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = nextjs::suggest(error, content) {
@@ -39,10 +39,10 @@ pub fn find_framework_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = laravel::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = springboot::suggest(error) {
+    if let Some(suggestion) = springboot::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = rails::suggest(error) {
+    if let Some(suggestion) = rails::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = gin::suggest(error) {

@@ -6,7 +6,7 @@ use once_cell::sync::Lazy;
 
 static RE_ROUTE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"Reverse for\s+['"]?([\w\-:]+)['"]?\s+"#).unwrap());
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -37,28 +37,50 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             .map(|m| m.as_str())
             .unwrap_or("url_name");
 
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: format!("reverse('{}', args=[id])", route_name),
-            confidence: 0.80,
-            explanation: format!("Django: Reverse URL matching failed for route '{}'.", route_name),
-            suggested_fix: "Check path name inside your urls.py and confirm the URL parameters are passed correctly.".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let target1 = format!("'{}'", route_name);
+            let target2 = format!("\"{}\"", route_name);
+            let replacement = format!("'{}', args=[id]", route_name);
+            
+            if original_line.contains("reverse(") && (original_line.contains(&target1) || original_line.contains(&target2)) {
+                let actual_target = if original_line.contains(&target1) { &target1 } else { &target2 };
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: original_line.replace(actual_target, &replacement),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: format!("Django: Reverse URL matching failed for route '{}'.", route_name),
+                    suggested_fix: format!("Injected args=[id] to reverse('{}') call", route_name),
+                });
+            }
+        }
     }
 
     // 2. CSRF token missing / decorator issue
     if msg_lower.contains("csrf") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "@csrf_exempt".to_string(),
-            confidence: 0.85,
-            explanation: "Django: CSRF verification failed or CSRF token is missing in the request.".to_string(),
-            suggested_fix: "Add the @csrf_exempt decorator (for API views) or ensure {% csrf_token %} is placed inside HTML forms.".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            if original_line.contains("def ") {
+                let indent = original_line.chars().take_while(|c| c.is_whitespace()).collect::<String>();
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}@csrf_exempt\n{}", indent, original_line),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: "Django: CSRF verification failed or CSRF token is missing in the request.".to_string(),
+                    suggested_fix: "Injected @csrf_exempt decorator above the view function".to_string(),
+                });
+            }
+        }
     }
 
     None
