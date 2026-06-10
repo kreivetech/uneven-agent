@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -19,26 +19,38 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
     if error.message.contains("SPDX license identifier") || error.message.contains("SPDX-License-Identifier") {
         return Some(FixSuggestion {
             file: error.file.clone(),
-            line: error.line,
+            line: 1,
             before: "".to_string(),
-            after: "// SPDX-License-Identifier: MIT".to_string(),
+            after: "// SPDX-License-Identifier: MIT\n".to_string(),
+            top_of_file: true,
+            append_eof: false,
             confidence: 0.95,
             explanation: "Solidity: SPDX license identifier is missing at the beginning of the source file.".to_string(),
-            suggested_fix: "Add the \"// SPDX-License-Identifier: MIT\" comment on line 1 of the file".to_string(),
+            suggested_fix: "Injected // SPDX-License-Identifier: MIT at the top of the file".to_string(),
         });
     }
 
     // 2. Missing Visibility Specifier
     if error.message.contains("No visibility specified") || error.message.contains("Visibility must be") || error.message.contains("visibility") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "// Example:\n// function myFunction() public {\n// }".to_string(),
-            confidence: 0.85,
-            explanation: "Solidity: State variable or function is missing explicit visibility specifier (public, internal, private, external).".to_string(),
-            suggested_fix: "Add appropriate visibility specifier to the declaration signature".to_string(),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let target = ")";
+            let replacement = ") public";
+            if original_line.contains(&target) {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: original_line.replace(&target, replacement),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.85,
+                    explanation: "Solidity: State variable or function is missing explicit visibility specifier.".to_string(),
+                    suggested_fix: "Injected 'public' visibility specifier".to_string(),
+                });
+            }
+        }
     }
 
     // 3. State Mutability Warning

@@ -27,13 +27,13 @@ pub fn find_heuristic_fix(error: &ErrorEvent, content: &str) -> Option<FixSugges
     if let Some(suggestion) = javascript::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = cobol::suggest(error) {
+    if let Some(suggestion) = cobol::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = assembly::suggest(error, content) {
         return Some(suggestion);
     }
-    if let Some(suggestion) = solidity::suggest(error) {
+    if let Some(suggestion) = solidity::suggest(error, content) {
         return Some(suggestion);
     }
     if let Some(suggestion) = typescript::suggest(error, content) {

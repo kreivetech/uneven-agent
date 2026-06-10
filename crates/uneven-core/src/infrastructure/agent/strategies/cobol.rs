@@ -1,7 +1,7 @@
 use crate::infrastructure::watcher::ErrorEvent;
 use crate::infrastructure::agent::FixSuggestion;
 
-pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
+pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
     let ext = std::path::Path::new(&error.file)
         .extension()
         .and_then(|s| s.to_str())
@@ -19,15 +19,24 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
 
     // 1. Missing Period error
     if msg_lower.contains("missing period") || msg_lower.contains("expected period") || msg_lower.contains("period expected") {
-        return Some(FixSuggestion {
-            file: error.file.clone(),
-            line: error.line,
-            before: "".to_string(),
-            after: "* Ensure instruction ends with a period .".to_string(),
-            confidence: 0.3,
-            explanation: "COBOL: Missing period (.) terminator".to_string(),
-            suggested_fix: format!("Add a period '.' at the end of the statement or paragraph near line {}", error.line),
-        });
+        let lines: Vec<&str> = content.lines().collect();
+        let line_idx = error.line.saturating_sub(1);
+        if let Some(&original_line) = lines.get(line_idx) {
+            let trimmed = original_line.trim_end();
+            if !trimmed.ends_with('.') {
+                return Some(FixSuggestion {
+                    file: error.file.clone(),
+                    line: error.line,
+                    before: original_line.to_string(),
+                    after: format!("{}.", trimmed),
+                    top_of_file: false,
+                    append_eof: false,
+                    confidence: 0.9,
+                    explanation: "COBOL: Missing period (.) terminator".to_string(),
+                    suggested_fix: "Appended missing period '.' at the end of the line".to_string(),
+                });
+            }
+        }
     }
 
     // 2. Division structure error
