@@ -234,6 +234,14 @@ enum Commands {
         /// AI model name
         #[arg(long, value_name = "name")]
         model: Option<String>,
+
+        /// Base branch to compare against (e.g. main)
+        #[arg(long, value_name = "branch")]
+        base: Option<String>,
+
+        /// Files or directories to review (optional)
+        #[arg(value_name = "path")]
+        paths: Vec<String>,
     },
 
     /// Scan source code for security vulnerabilities
@@ -460,8 +468,29 @@ async fn main() -> Result<()> {
         Some(Commands::Analyze { db, prompt, report, theme, package_exe, clear_cache, provider, model }) => {
             commands::analyze::run(db, prompt, report, theme, package_exe, clear_cache, provider, model).await
         }
-        Some(Commands::Review { from, commit, staged, report, context, provider, model }) => {
-            commands::review::run(from, commit, staged, report, context, provider, model).await
+        Some(Commands::Review {
+            from,
+            commit,
+            staged,
+            report,
+            context,
+            provider,
+            model,
+            base,
+            paths,
+        }) => {
+            commands::review::run(
+                from,
+                commit,
+                staged,
+                report,
+                context,
+                provider,
+                model,
+                base,
+                paths,
+            )
+            .await
         }
         Some(Commands::Pentest { mode, report, declare_scope, provider, model }) => {
             commands::pentest::run(mode, report, declare_scope, provider, model).await

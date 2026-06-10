@@ -20,6 +20,7 @@ use crate::ui::{self, truecolor, truecolor_bold};
 use super::explain;
 use super::docs;
 use super::askf;
+use super::review;
 use super::context_assembler::ContextAssembler;
 
 
@@ -60,6 +61,9 @@ pub struct ClassifiedIntent {
     pub from: Option<String>,
     pub staged: bool,
     pub confidence: String,
+    pub base: Option<String>,
+    pub paths: Vec<String>,
+    pub report: bool,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -171,6 +175,9 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
             from: None,
             staged: false,
             confidence: "low".to_string(),
+            base: None,
+            paths: Vec::new(),
+            report: false,
         };
     }
 
@@ -186,6 +193,9 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         from: None,
         staged: false,
         confidence: "low".to_string(),
+        base: None,
+        paths: Vec::new(),
+        report: false,
     };
 
     if first == "exit" || first == "quit" || first == "bye" {
@@ -232,19 +242,36 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     if first == "review" {
         intent.action = ShellAction::Review;
         intent.confidence = "high".to_string();
-        let low = input.to_lowercase();
-        if let Ok(re_hash) = regex::Regex::new(r"\b([0-9a-f]{7,40})\b") {
-            if let Some(cap) = re_hash.captures(&low) {
-                intent.commit = Some(cap[1].to_string());
+        let mut i = 1;
+        while i < tokens.len() {
+            let tok = &tokens[i];
+            if tok == "--commit" && i + 1 < tokens.len() {
+                intent.commit = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--from" && i + 1 < tokens.len() {
+                intent.from = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--base" && i + 1 < tokens.len() {
+                intent.base = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--staged" {
+                intent.staged = true;
+                i += 1;
+            } else if tok == "-r" || tok == "--report" {
+                intent.report = true;
+                i += 1;
+            } else if tok == "--" {
+                i += 1;
+                while i < tokens.len() {
+                    intent.paths.push(tokens[i].clone());
+                    i += 1;
+                }
+            } else {
+                if !tok.starts_with('-') {
+                    intent.paths.push(tok.clone());
+                }
+                i += 1;
             }
-        }
-        if let Ok(re_from) = regex::Regex::new(r"\b(main|master|head~\d+|head\^\d*)\b") {
-            if let Some(cap) = re_from.captures(&low) {
-                intent.from = Some(cap[1].to_string());
-            }
-        }
-        if low.contains("staged") {
-            intent.staged = true;
         }
         return intent;
     }
@@ -311,6 +338,9 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
         from: None,
         staged: false,
         confidence: "high".to_string(),
+        base: None,
+        paths: Vec::new(),
+        report: false,
     };
 
     match command.as_str() {
@@ -350,10 +380,25 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
                 } else if args[i] == "--from" && i + 1 < args.len() {
                     intent.from = Some(args[i + 1].clone());
                     i += 2;
+                } else if args[i] == "--base" && i + 1 < args.len() {
+                    intent.base = Some(args[i + 1].clone());
+                    i += 2;
                 } else if args[i] == "--staged" {
                     intent.staged = true;
                     i += 1;
+                } else if args[i] == "-r" || args[i] == "--report" {
+                    intent.report = true;
+                    i += 1;
+                } else if args[i] == "--" {
+                    i += 1;
+                    while i < args.len() {
+                        intent.paths.push(args[i].clone());
+                        i += 1;
+                    }
                 } else {
+                    if !args[i].starts_with('-') {
+                        intent.paths.push(args[i].clone());
+                    }
                     i += 1;
                 }
             }
@@ -924,6 +969,9 @@ pub async fn run() -> Result<()> {
                 from: None,
                 staged: false,
                 confidence: "high".to_string(),
+                base: None,
+                paths: Vec::new(),
+                report: false,
             };
 
             match cmd.as_str() {
@@ -1095,20 +1143,92 @@ pub async fn run() -> Result<()> {
                 0
             }
             ShellAction::Review => {
-                let mut args = vec!["review"];
-                if let Some(ref c) = intent.commit {
-                    args.push("--commit");
-                    args.push(c);
+                let diff_res = review::get_git_diff(
+                    intent.from.clone(),
+                    intent.commit.clone(),
+                    intent.staged,
+                    intent.base.clone(),
+                    intent.paths.clone(),
+                );
+
+                match diff_res {
+                    Err(e) => {
+                        println!("\n{}", style(format!("  Failed to load git diff: {}", e)).red());
+                        1
+                    }
+                    Ok((diff, diff_label, stats)) => {
+                        if diff.trim().is_empty() {
+                            println!(
+                                "\n{}",
+                                style("  [UE-03000003] ⚠ No changes found in diff — nothing to review.").yellow()
+                            );
+                            0
+                        } else {
+                            println!(
+                                "\n{} {}  {} file{}, {} / {}",
+                                style("✓").green().bold(),
+                                style(format!("Diff loaded: {}", diff_label)).bold(),
+                                stats.files_changed,
+                                if stats.files_changed != 1 { "s" } else { "" },
+                                style(format!("+{}", stats.lines_added)).green(),
+                                style(format!("-{}", stats.lines_removed)).red()
+                            );
+
+                            let review_brain = config.get_brain_for_command("review");
+                            println!();
+                            println!(
+                                "{}",
+                                style(format!(
+                                    "  ┌─ Code Review  [{}/{}]",
+                                    review_brain.provider, review_brain.model
+                                ))
+                                .dim()
+                            );
+                            print!("  │\n  │  ");
+                            std::io::stdout().flush().unwrap();
+
+                            let prompt = review::build_review_prompt(&diff, "");
+                            let system_instructions = laws::get_context("review");
+
+                            match run_inference_streaming(
+                                &prompt,
+                                &system_instructions,
+                                &config,
+                                &review_brain,
+                                classifier_tokens,
+                                elapsed_classify,
+                                total_session_tokens.clone(),
+                            )
+                            .await
+                            {
+                                Ok(answer) => {
+                                    history.push(BrainTurn {
+                                        role: "assistant".to_string(),
+                                        content: answer.clone(),
+                                    });
+                                    if history.len() > 6 {
+                                        history.drain(0..history.len() - 6);
+                                    }
+
+                                    if intent.report {
+                                        if let Err(e) = save_review_report(&root, &diff_label, &stats, &review_brain, &answer) {
+                                            println!(
+                                                "\n  {}",
+                                                style(format!("Failed to save report: {}", e)).red()
+                                            );
+                                        }
+                                    }
+
+                                    0
+                                }
+                                Err(e) => {
+                                    println!("\n{}", style(format!("  Failed to run review: {}", e)).red());
+                                    1
+                                }
+                            }
+                        }
+                    }
                 }
-                if let Some(ref f) = intent.from {
-                    args.push("--from");
-                    args.push(f);
-                }
-                if intent.staged {
-                    args.push("--staged");
-                }
-                println!("{}", truecolor("\n  ↳ Running code review…\n", 107, 122, 150));
-                spawn_subcommand(&args).await.unwrap_or(1)
             }
             ShellAction::Explain => {
                 let file = match intent.file {
@@ -1631,6 +1751,37 @@ pub async fn run() -> Result<()> {
     std::process::exit(0);
 }
 
+fn save_review_report(
+    root: &std::path::Path,
+    diff_label: &str,
+    stats: &review::DiffStats,
+    brain: &uneven_core::domain::config::BrainConfig,
+    review_text: &str,
+) -> Result<()> {
+    let reports_dir = root.join("uneven-reports").join("reviews");
+    std::fs::create_dir_all(&reports_dir)?;
+    let date_str = chrono::Utc::now().to_rfc3339().replace(':', "-");
+    let report_path = reports_dir.join(format!("review-{}.md", date_str));
+
+    let header = format!(
+        "# Code Review — {}\n**Date:** {}\n**Files:** {}  **+{}** / **-{}**\n**Model:** {}/{}\n\n---\n\n",
+        diff_label,
+        chrono::Utc::now().to_rfc3339(),
+        stats.files_changed,
+        stats.lines_added,
+        stats.lines_removed,
+        brain.provider,
+        brain.model
+    );
+
+    std::fs::write(&report_path, header + review_text)?;
+    println!(
+        "\n  {}",
+        style(format!("Report saved: {}", report_path.to_string_lossy())).cyan()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1672,6 +1823,11 @@ mod tests {
         assert_eq!(review2.action, ShellAction::Review);
         assert_eq!(review2.from, Some("main".to_string()));
         assert!(review2.staged);
+
+        let review3 = classify_intent("review --base main src/main.rs src/utils.rs");
+        assert_eq!(review3.action, ShellAction::Review);
+        assert_eq!(review3.base, Some("main".to_string()));
+        assert_eq!(review3.paths, vec!["src/main.rs".to_string(), "src/utils.rs".to_string()]);
     }
 
     #[test]

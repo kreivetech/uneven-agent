@@ -91,21 +91,16 @@ If there are no issues write: ✓ No issues found.
     )
 }
 
-pub async fn run(
+pub fn get_git_diff(
     from: Option<String>,
     commit: Option<String>,
     staged: bool,
-    report: bool,
-    context: Option<String>,
-    provider: Option<String>,
-    model: Option<String>,
-) -> Result<()> {
-    // 1. License Check (Requires Pro)
-    super::license::require_pro()?;
-
+    base: Option<String>,
+    paths: Vec<String>,
+) -> Result<(String, String, DiffStats)> {
     let root = loader::find_project_root(None);
 
-    // 2. Validate Git Repository
+    // Validate Git Repository
     let is_git = SysCommand::new("git")
         .args(["rev-parse", "--is-inside-work-tree"])
         .current_dir(&root)
@@ -117,12 +112,11 @@ pub async fn run(
         return Err(anyhow::anyhow!("[UE-03000003] Not a git repository. Please initialize git to run a review."));
     }
 
-    // 3. Extract Diff using subprocess Command
-    let mut git_args = vec!["diff".to_string(), "-U20".to_string()];
+    let mut git_args = vec!["diff".to_string(), "-U5".to_string()];
     let mut diff_label = "working tree vs HEAD".to_string();
 
     if let Some(ref c) = commit {
-        git_args = vec!["show".to_string(), "--format=".to_string(), "-U20".to_string(), c.clone()];
+        git_args = vec!["show".to_string(), "--format=".to_string(), "-U5".to_string(), c.clone()];
         
         let info_out = SysCommand::new("git")
             .args(["log", "-1", "--format=%s", c])
@@ -133,11 +127,21 @@ pub async fn run(
     } else if staged {
         git_args.push("--staged".to_string());
         diff_label = "staged changes".to_string();
+    } else if let Some(ref b) = base {
+        git_args.push(format!("{}...HEAD", b));
+        diff_label = format!("{}...HEAD", b);
     } else if let Some(ref f) = from {
         git_args.push(format!("{}..HEAD", f));
         diff_label = format!("{}..HEAD", f);
     } else {
         git_args.push("HEAD".to_string());
+    }
+
+    if !paths.is_empty() {
+        git_args.push("--".to_string());
+        for p in &paths {
+            git_args.push(p.clone());
+        }
     }
 
     let diff_out = SysCommand::new("git")
@@ -146,6 +150,28 @@ pub async fn run(
         .output()?;
 
     let diff = String::from_utf8_lossy(&diff_out.stdout).into_owned();
+    let stats = parse_diff_stats(&diff);
+
+    Ok((diff, diff_label, stats))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn run(
+    from: Option<String>,
+    commit: Option<String>,
+    staged: bool,
+    report: bool,
+    context: Option<String>,
+    provider: Option<String>,
+    model: Option<String>,
+    base: Option<String>,
+    paths: Vec<String>,
+) -> Result<()> {
+    // 1. License Check (Requires Pro)
+    super::license::require_pro()?;
+
+    let root = loader::find_project_root(None);
+    let (diff, diff_label, stats) = get_git_diff(from, commit, staged, base, paths)?;
 
     if diff.trim().is_empty() {
         println!(
@@ -155,7 +181,6 @@ pub async fn run(
         return Ok(());
     }
 
-    let stats = parse_diff_stats(&diff);
     let truncated = diff.len() > MAX_DIFF_CHARS;
 
     println!(
