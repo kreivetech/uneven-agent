@@ -26,7 +26,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
 
             confidence: 0.95,
             append_eof: false,
-            top_of_file: false,
+            top_of_file: true,
             explanation: "Solidity: SPDX license identifier is missing at the beginning of the source file.".to_string(),
             suggested_fix: "Injected // SPDX-License-Identifier: MIT at the top of the file".to_string(),
         });
@@ -66,7 +66,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: format!("// Example:\n// function myFunc() public {} {{\n// }}", kw),
-            confidence: 0.85,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
             explanation: format!("Solidity: Function state mutability can be restricted to {}.", kw),

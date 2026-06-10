@@ -78,7 +78,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
 
             confidence: 0.85,
             append_eof: false,
-            top_of_file: false,
+            top_of_file: true,
             explanation: format!("Nuxt: Auto-imported composable '{}' is not resolved in this context.", comp_name),
             suggested_fix: format!("Injected explicit import for '{}' from '#imports'", comp_name),
         });

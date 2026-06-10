@@ -76,7 +76,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             after: format!("# Controller Example:\n# params.require(:{}).permit(:field1, :field2)", param_name),
 
 
-            confidence: 0.85,
+            confidence: 0.4,
             append_eof: false,
             top_of_file: false,
             explanation: format!("Ruby on Rails: Strong Parameters check failed because the expected root payload key '{}' is missing.", param_name),

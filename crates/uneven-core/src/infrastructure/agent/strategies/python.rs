@@ -26,7 +26,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: format!("# Review syntax near line {}", error.line),
-            confidence: 0.7,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
             explanation: format!("Python: Syntax error — {}", error.message),

@@ -42,7 +42,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
 
             confidence: 0.95,
             append_eof: false,
-            top_of_file: false,
+            top_of_file: true,
             explanation: "Next.js: React hooks can only be used in Client Components.".to_string(),
             suggested_fix: "Injected \"use client\" directive at the top of the file".to_string(),
         });

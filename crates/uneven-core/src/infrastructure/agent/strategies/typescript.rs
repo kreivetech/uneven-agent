@@ -64,7 +64,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
 
 
             confidence: 0.85,
-            append_eof: false,
+            append_eof: true,
             top_of_file: false,
             explanation: "TypeScript: Missing closing brace".to_string(),
             suggested_fix: "Appended missing closing brace '}' at the end of the file".to_string(),
@@ -78,7 +78,7 @@ pub fn suggest(error: &ErrorEvent, content: &str) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "// Convert argument to correct type".to_string(),
-            confidence: 0.4,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
             explanation: "TypeScript: Type mismatch in function argument".to_string(),

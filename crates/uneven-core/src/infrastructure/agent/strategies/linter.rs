@@ -20,7 +20,7 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "// Prefix with _: const _unused = ...;".to_string(),
-            confidence: 0.9,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
 
@@ -36,7 +36,7 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "// Split into multiple lines".to_string(),
-            confidence: 0.7,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
 

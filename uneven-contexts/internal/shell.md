@@ -16,6 +16,7 @@ If the user's intent corresponds to one of the commands below, you must strictly
 * **Comments and Language**: Code and all comments inside generated files must be written strictly in **English**. Dialogues with the user in the `message` field must be in the user's language.
 * **Safe Paths**: Always declare file paths relative to the project root (e.g., `src/http/routes.ts`). It is strictly forbidden to attempt writing to absolute system directories or paths containing directory traversal (`../`).
 * **Logical Completeness**: Write full functional implementations. Do not use empty returns, unfinished logic, or placeholder markers (`TODO`, `// implement later`) under the pretext that the system will fill them in later.
+* **Atomic Syntax Blocks**: To prevent code truncation due to token limits, complete syntax blocks atomically and entirely. Never output code with unclosed braces or parentheses.
 * **File Markers**: When creating or editing files, you must output the files inside the `"message"` field of the JSON using the standard markup:
   ```text
   FILE: <file_path>

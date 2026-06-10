@@ -20,7 +20,7 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "// Add: if (obj != null) { ... } or use obj?.property".to_string(),
-            confidence: 0.7,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
 
@@ -36,7 +36,7 @@ pub fn suggest(error: &ErrorEvent) -> Option<FixSuggestion> {
             line: error.line,
             before: "".to_string(),
             after: "// Check: if (index >= 0 && index < arr.length) { ... }".to_string(),
-            confidence: 0.8,
+            confidence: 0.2,
             append_eof: false,
             top_of_file: false,
 
