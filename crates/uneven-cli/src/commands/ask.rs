@@ -39,7 +39,7 @@ pub async fn run(
     }
 
     // 3. Assemble Context
-    let context = ContextAssembler::assemble(&question, &config, &brain, &root).await
+    let context = ContextAssembler::assemble(&question, &config, &brain, &root, None, &[]).await
         .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
 
     // 4. Initialize LLM

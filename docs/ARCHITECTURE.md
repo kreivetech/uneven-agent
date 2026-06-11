@@ -43,6 +43,54 @@ The shell is available on the **free tier**. Special commands like `review`, `ci
 
 ---
 
+## Command Logic and Subsystem Execution
+
+This section details the internal runtime behavior, flows, and optimization strategies for the primary CLI commands.
+
+### 1. Conversational Shell (`uneven-ai` / No Arguments)
+The interactive shell manages natural language dialogues using a multi-mode optimization loop to minimize cloud latency and token consumption:
+* **Heuristic Routing:** Inputs are first run through a 100% local, quick scanner. Unambiguous actions (like `exit`, `help`, `watch`, `scan`, `index`, `undo`) are executed locally without calling the brain (0 ms latency).
+* **Brain Classifier (`shell.md`):** If the input is conversational, the shell runs a classification step sending the query, files map, and recent conversation history.
+  * **Single-Turn Concept Flow:** For theoretical queries or greetings that do not require project files, the classifier sets `"command": "none"` and embeds the final answer directly in `"message"`. The shell displays this message immediately. **Total: 1 LLM turn.**
+  * **Double-Turn Context Flow (RAG):** For queries referring to the codebase, the classifier identifies the intent and populates the `"paths"` array with relevant files. The local Rust engine reads these files directly from disk and forwards them along with the history to the chat generator. **Total: 2 LLM turns** (the separate intermediate LLM routing call has been completely eliminated).
+* **Context Compaction (`optimize_context`):** To avoid resending massive instructions and file maps on every stateless HTTP request, system rules (`law`) and file maps (`map`) are injected into the history on the first turn using structured tag blocks (`SYSTEM_LAWS_ACTIVE` / `PROJECT_FILES_MAP_ACTIVE`). On subsequent turns, they are dynamically stripped from the payload and only updated in-place if changes are made to the workspace. This leverages the LLM provider's **Prompt Caching**, saving up to 90% of tokens.
+
+### 2. `index` (Knowledge Base Indexer)
+Scans directories listed in `knowledge.dirs` and independent configuration files in `knowledge.files` (such as `package.json`). It breaks them down into semantic text chunks, calculates vector embeddings, and populates the incremental local database. Only modified files are processed during subsequent index operations.
+
+### 3. `ask` (CLI Q&A Interface)
+Executes a single-turn question over the codebase. It triggers the `ContextAssembler` to identify relevant files via vector lookup or semantic routing, loads their contents, formats the context instructions, and calls the brain model to provide a precise, offline-validated response.
+
+### 4. `askf` (Autonomous File Generator)
+Translates complex coding tasks into ready-to-compile file updates:
+* It reads the request context and prompts the brain.
+* The output is parsed for structured markers: `FILE: <relative_path> \n ```code\n ``` \n END_FILE`.
+* The Rust engine parses these markers in real time, securely writes or modifies the files on the local disk, and automatically tags them for incremental indexing.
+
+### 5. `watch` / `start` (Autonomous Terminal Watcher)
+Spawns target commands (like `npm run dev`) in a monitored subprocess. It intercepts standard error streams (stderr) to detect compilation failures, exceptions, and runtime crashes:
+* It parses the traceback, finds the failing code file and line, and queries the local knowledge database for matching context.
+* It feeds the error and context into the `fix` brain.
+* Propose surgical fixes that resolve the error with minimal modifications, applying them automatically (Pro) or upon confirmation (Free).
+
+### 6. `scan` (Malware & Supply Chain Auditor)
+Runs fully offline static analysis over source code and dependencies. It checks for signatures of supply chain injections, reverse shells, obfuscated payload loaders, rogue network calls, credential exfiltration, and typosquatting.
+
+### 7. `review` (Code Reviewer)
+Loads git diff patches (staged, commit hashes, or branch references) and feeds them into the `review` brain alongside the system rules. It validates code styles, checks for security bottlenecks, recommends guard clauses, and formats a technical Markdown report.
+
+### 8. `analyze` (Data Analyst Engine)
+Runs interactive natural language business intelligence queries:
+* Connects locally to database drivers in read-only mode.
+* Pre-filters schema metadata to omit tables and columns defined as sensitive.
+* Converts natural language requests to SQL, allowing manual validation before execution.
+* Mask sensitive data (passwords, JWTs, secret keys) in results dynamically.
+
+### 9. `pentest` (Security Pentester)
+Conducts automated vulnerability scanning and active target exploitation tests. It strictly enforces security boundaries by requiring explicit authorization declaration and integrity signature before executing active modes.
+
+---
+
 ## Privacy Model
 
 | Data | Where it goes |
@@ -53,8 +101,7 @@ The shell is available on the **free tier**. Special commands like `review`, `ci
 | Prompts (cloud brain) | Sent to your configured provider only |
 | API keys | Stored in local config; never transmitted |
 | Activity logs | Stored on disk; never transmitted |
-
-No telemetry. No analytics. No callbacks to Uneven AI servers.
+| Telemetry | **None**. No analytics or remote tracking |
 
 ---
 
@@ -62,4 +109,4 @@ No telemetry. No analytics. No callbacks to Uneven AI servers.
 
 Uneven AI is proprietary software. The source code is not open. See [LICENSE](../LICENSE) for terms.
 
-© 2025 KR Riley Soluções. All rights reserved.
+© 2026 KR Riley Soluções. All rights reserved.

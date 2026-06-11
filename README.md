@@ -498,7 +498,8 @@ Read the full [LICENSE](./LICENSE) file.
 
 ## Learning & Documentation
 
-Want to master Uneven AI? Visit our official learning center for tutorials, guides, and best practices:
+* Detailed architecture, internal subsystem workflows, and CLI command execution logic are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+* Want to master Uneven AI? Visit our official learning center for tutorials, guides, and best practices:
 
 👉 **[uneven.dev/docs/learn](https://uneven.dev/docs/learn)**
 

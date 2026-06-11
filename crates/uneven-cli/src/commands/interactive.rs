@@ -80,6 +80,8 @@ struct BrainResponse {
     args: Vec<String>,
     #[serde(default)]
     message: String,
+    #[serde(default)]
+    paths: Vec<String>,
 }
 
 fn tokenize_shell_input(input: &str) -> Vec<String> {
@@ -346,7 +348,7 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
         staged: false,
         confidence: "high".to_string(),
         base: None,
-        paths: Vec::new(),
+        paths: parsed.paths.clone(),
         report: false,
     };
 
@@ -1105,8 +1107,9 @@ pub async fn run() -> Result<()> {
             break;
         }
         let has_files_in_message = intent.action == ShellAction::Askf && !askf::parse_files(&message).is_empty();
+        let is_none_action = intent.action == ShellAction::None;
 
-        if !message.is_empty() && !has_files_in_message {
+        if !message.is_empty() && (is_none_action || has_files_in_message) {
             println!();
             println!(
                 "{} {}",
@@ -1390,7 +1393,7 @@ pub async fn run() -> Result<()> {
                         context_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
                         let ask_brain = config.get_brain_for_command("ask");
-                        let context = ContextAssembler::assemble(&question, &config, &ask_brain, &root).await
+                        let context = ContextAssembler::assemble(&question, &config, &ask_brain, &root, Some(intent.paths.clone()), &history).await
                             .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
 
                         context_spinner.finish_and_clear();

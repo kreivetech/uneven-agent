@@ -18,22 +18,39 @@ impl ContextAssembler {
         config: &UnevenConfig,
         brain: &uneven_core::domain::config::BrainConfig,
         root: &Path,
+        relevant_paths_override: Option<Vec<String>>,
+        history: &[crate::commands::interactive::BrainTurn],
     ) -> Result<String> {
-        let dirs = config.knowledge.as_ref()
-            .and_then(|k| k.dirs.clone())
-            .unwrap_or_else(|| vec![".".to_string()]);
+        let mut relevant_paths = relevant_paths_override.unwrap_or_default();
 
-        let scanner = ProjectScanner::new(root);
-        let files = scanner.scan(dirs.clone()).unwrap_or_default();
-        let files_map = files.join("\n");
+        if relevant_paths.is_empty() {
+            let dirs = config.knowledge.as_ref()
+                .and_then(|k| k.dirs.clone())
+                .unwrap_or_else(|| vec![".".to_string()]);
 
-        let mut relevant_paths = Vec::new();
-        let provider = &brain.provider;
+            let scanner = ProjectScanner::new(root);
+            let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
 
-        // Try routing only if provider is not "local" (cloud routing is fast)
-        if provider != "local" && !files_map.is_empty() {
-            if let Ok(paths) = Self::detect_relevant_paths(&files_map, question, brain).await {
-                relevant_paths = paths;
+            if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+                for f in extra_files {
+                    let normalized_f = f.replace('\\', "/");
+                    let abs_path = root.join(&normalized_f);
+                    if abs_path.exists() && abs_path.is_file() {
+                        files.push(normalized_f);
+                    }
+                }
+                files.sort();
+                files.dedup();
+            }
+
+            let files_map = files.join("\n");
+            let provider = &brain.provider;
+
+            // Try routing only if provider is not "local" (cloud routing is fast)
+            if provider != "local" && !files_map.is_empty() {
+                if let Ok(paths) = Self::detect_relevant_paths(&files_map, question, brain, history).await {
+                    relevant_paths = paths;
+                }
             }
         }
 
@@ -67,11 +84,23 @@ impl ContextAssembler {
         files_map: &str,
         question: &str,
         brain: &uneven_core::domain::config::BrainConfig,
+        history: &[crate::commands::interactive::BrainTurn],
     ) -> Result<Vec<String>> {
         let router_system = "You are a context router for a coding assistant. Your only job is to identify which files (MAX 5) are relevant to the user's question and return them as a JSON array. Output ONLY the JSON array — no explanation, no markdown, no extra text.";
+        
+        let mut history_str = String::new();
+        if !history.is_empty() {
+            history_str.push_str("CONVERSATION HISTORY:\n");
+            for turn in history {
+                let role_name = if turn.role == "user" { "User" } else { "Assistant" };
+                history_str.push_str(&format!("{}: {}\n", role_name, turn.content));
+            }
+            history_str.push('\n');
+        }
+
         let router_user = format!(
-            "PROJECT FILES:\n{}\n\nQUESTION: {}\n\nAnswer with ONLY a JSON array of relative paths. If no files are relevant, return [].\nExample: [\"src/controllers/user.js\", \"src/models/user.ts\"]",
-            files_map, question
+            "{}PROJECT FILES:\n{}\n\nQUESTION: {}\n\nAnswer with ONLY a JSON array of relative paths. If no files are relevant, return [].\nExample: [\"src/controllers/user.js\", \"src/models/user.ts\"]",
+            history_str, files_map, question
         );
 
         let params = InferParams {
