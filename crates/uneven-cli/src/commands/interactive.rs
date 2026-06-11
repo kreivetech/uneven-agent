@@ -21,6 +21,7 @@ use super::explain;
 use super::docs;
 use super::askf;
 use super::review;
+use super::resource_guardian::ResourceGuardian;
 use super::context_assembler::ContextAssembler;
 
 
@@ -505,61 +506,7 @@ async fn run_inference_streaming(
         prompt.to_string()
     };
 
-    let stop_guardian = Arc::new(AtomicBool::new(false));
-    let stop_guardian_clone = stop_guardian.clone();
-
-    if brain.provider == "local" {
-        tokio::spawn(async move {
-            let mut cpu_sample = explain::get_cpu_stats();
-            let mut cpu_violations = 0;
-
-            while !stop_guardian_clone.load(Ordering::Relaxed) {
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
-
-                // Memory check
-                let free_mem = explain::get_free_memory_mb();
-                if free_mem < 200 {
-                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53));
-                    {
-                        use std::io::Write;
-                        let _ = std::io::stdout().flush();
-                        let _ = std::io::stderr().flush();
-                    }
-                    std::process::exit(0);
-                }
-
-                // CPU check
-                if let Some((idle1, total1)) = cpu_sample {
-                    if let Some((idle2, total2)) = explain::get_cpu_stats() {
-                        let idle_diff = idle2.saturating_sub(idle1);
-                        let total_diff = total2.saturating_sub(total1);
-                        if total_diff > 0 {
-                            let usage = (1.0 - (idle_diff as f64) / (total_diff as f64)) * 100.0;
-                            if usage > 87.0 {
-                                cpu_violations += 1;
-                                if cpu_violations >= 3 {
-                                    uneven_core::infrastructure::llm::interrupt_local_inference();
-                                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Sustained CPU usage too high", 255, 107, 53));
-                                    {
-                                        use std::io::Write;
-                                        let _ = std::io::stdout().flush();
-                                        let _ = std::io::stderr().flush();
-                                    }
-                                    std::process::exit(0);
-                                }
-                            } else {
-                                cpu_violations = 0;
-                            }
-                        }
-                        cpu_sample = Some((idle2, total2));
-                    }
-                } else {
-                    cpu_sample = explain::get_cpu_stats();
-                }
-            }
-        });
-    }
+    let guardian = ResourceGuardian::start(brain.provider.clone(), std::path::PathBuf::from(&_config.project_root));
 
     let params = InferParams {
         model: brain.model.clone(),
@@ -651,7 +598,7 @@ async fn run_inference_streaming(
         spinner.finish_and_clear();
     }
 
-    stop_guardian.store(true, Ordering::Relaxed);
+    guardian.stop();
 
     let result = inference_handle.await??;
     total_session_tokens.fetch_add(result.tokens_used, std::sync::atomic::Ordering::Relaxed);
@@ -1201,7 +1148,12 @@ pub async fn run() -> Result<()> {
                             )
                             .await
                             {
-                                Ok(answer) => {
+                                Ok(mut answer) => {
+                                    let sanitized = safety.sanitize_response(&answer);
+                                    if sanitized != answer {
+                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+                                        answer = sanitized;
+                                    }
                                     history.push(BrainTurn {
                                         role: "assistant".to_string(),
                                         content: answer.clone(),
@@ -1260,7 +1212,12 @@ pub async fn run() -> Result<()> {
                             let system_instructions = laws::get_context("explain");
                             let explain_brain = config.get_brain_for_command("explain");
                             match run_inference_streaming(&prompt, &system_instructions, &config, &explain_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
-                                Ok(answer) => {
+                                Ok(mut answer) => {
+                                    let sanitized = safety.sanitize_response(&answer);
+                                    if sanitized != answer {
+                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+                                        answer = sanitized;
+                                    }
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                     if history.len() > 6 {
                                         history.drain(0..history.len() - 6);
@@ -1308,7 +1265,12 @@ pub async fn run() -> Result<()> {
                             let system_instructions = laws::get_context("docs");
                             let docs_brain = config.get_brain_for_command("docs");
                             match run_inference_streaming(&prompt, &system_instructions, &config, &docs_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
-                                Ok(answer) => {
+                                Ok(mut answer) => {
+                                    let sanitized = safety.sanitize_response(&answer);
+                                    if sanitized != answer {
+                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+                                        answer = sanitized;
+                                    }
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                     if history.len() > 6 {
                                         history.drain(0..history.len() - 6);
@@ -1370,7 +1332,12 @@ pub async fn run() -> Result<()> {
 
                         let chat_brain = config.get_brain_for_command("chat");
                         match run_inference_streaming(&user_content, &system_instructions, &config, &chat_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
-                            Ok(answer) => {
+                            Ok(mut answer) => {
+                                let sanitized = safety.sanitize_response(&answer);
+                                if sanitized != answer {
+                                    println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+                                    answer = sanitized;
+                                }
                                 history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                 if history.len() > 6 {
                                     history.drain(0..history.len() - 6);
