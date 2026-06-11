@@ -1222,7 +1222,7 @@ pub async fn run() -> Result<()> {
                                     0
                                 }
                                 Err(e) => {
-                                    println!("\n{}", style(format!("  Failed to run review: {}", e)).red());
+                                    println!("\n{}", style(format!("  Failed to run review: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
                                     1
                                 }
                             }
@@ -1268,7 +1268,7 @@ pub async fn run() -> Result<()> {
                                     0
                                 }
                                 Err(e) => {
-                                    println!("{}", style(format!("  Failed to explain: {}", e)).red());
+                                    println!("{}", style(format!("  Failed to explain: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
                                     1
                                 }
                             }
@@ -1316,7 +1316,7 @@ pub async fn run() -> Result<()> {
                                     0
                                 }
                                 Err(e) => {
-                                    println!("{}", style(format!("  Failed to document: {}", e)).red());
+                                    println!("{}", style(format!("  Failed to document: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
                                     1
                                 }
                             }
@@ -1378,7 +1378,7 @@ pub async fn run() -> Result<()> {
                                 0
                             }
                             Err(e) => {
-                                println!("{}", style(format!("  Failed to answer: {}", e)).red());
+                                println!("{}", style(format!("  Failed to answer: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
                                 1
                             }
                         }
