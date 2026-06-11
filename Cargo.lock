@@ -5354,6 +5354,7 @@ dependencies = [
  "chrono",
  "clap",
  "console 0.15.11",
+ "dotenvy",
  "futures",
  "indicatif 0.17.11",
  "libc",
