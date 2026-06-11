@@ -19,6 +19,7 @@ pub mod restore;
 pub mod diff;
 pub mod ci;
 pub mod remote_shell;
+pub mod shell_engine;
 pub mod log;
 pub mod reset;
 pub mod license;

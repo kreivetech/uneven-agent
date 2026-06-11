@@ -5,6 +5,14 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-06-11
+
+### Added
+- **Stateful Database Analyst** — Integrated conversational memory inside the `uneven analyze` session, allowing users to ask follow-up questions and refine SQL statements continuously.
+- **Smart History for Data Introspection** — Applied context caching to DB schemas and security rules in data analyst tasks, reducing token consumption by up to 90% on subsequent queries.
+- **Dedicated Remote IDE Chat Route** — Added a dedicated `POST /chat` route to the Remote Shell server, allowing IDE integrations (like VS Code chat panel) to communicate directly with the stateful conversational shell in-process.
+- **Self-Documenting API Help** — Implemented a developer-friendly `GET /` route on the Remote Shell server that displays active endpoints, payload structures, and authorization guidance.
+
 ## [1.11.0] - 2026-06-02
 
 ### Added

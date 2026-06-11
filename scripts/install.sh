@@ -45,7 +45,17 @@ fi
 BIN_DIR="$HOME/.uneven/bin"
 mkdir -p "$BIN_DIR"
 
-BIN_NAME="uneven-ai"
+# Clean up legacy binaries and companion modules from older versions
+if [ -f "$BIN_DIR/uneven-ai" ] || [ -f "$BIN_DIR/uneven-core.uneven" ]; then
+  echo "-> Cleaning up legacy files..."
+  rm -f "$BIN_DIR/uneven-ai"
+  rm -f "$BIN_DIR/uneven-core.uneven"
+  rm -f "$BIN_DIR/uneven-core-${TARGET}.uneven"
+  rm -f "$BIN_DIR/uneven_core.node"
+  rm -f "$BIN_DIR/uneven.uneven"
+fi
+
+BIN_NAME="uneven"
 
 DOWNLOAD_BASE="https://edge.uneven.dev/api/download"
 
@@ -72,5 +82,5 @@ fi
 echo "=================================================="
 echo " ✨ Installation complete! Start a new terminal  "
 echo "    or run: export PATH=\"\$HOME/.uneven/bin:\$PATH\" "
-echo "    Then run: uneven-ai init                      "
+echo "    Then run: uneven init                      "
 echo "=================================================="

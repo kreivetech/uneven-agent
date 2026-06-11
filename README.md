@@ -15,8 +15,8 @@
 ## Features
 
 - **⚡ High-Efficiency Intelligence** — Significantly reduces token consumption by processing heavy tasks locally, using AI only for final reasoning.
-- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with total data protection.
-- **📶 Remote Intelligence Hub** — Securely integrate with external tools via a Remote Shell.
+- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
+- **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
 - **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
 
 ---

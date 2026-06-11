@@ -358,6 +358,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     let rate_limit_map = Arc::new(Mutex::new(HashMap::<String, Vec<Instant>>::new()));
     let limit_rpm = config.rate_limit.as_ref().and_then(|r| r.requests_per_minute).unwrap_or(60);
     let brute_force_tracker = Arc::new(Mutex::new(HashMap::<String, IpLockInfo>::new()));
+    let chat_sessions = Arc::new(Mutex::new(HashMap::<String, Vec<(String, String)>>::new()));
 
     loop {
         let (stream, peer_addr) = match listener.accept().await {
@@ -370,6 +371,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
         let rate_limit_map_clone = rate_limit_map.clone();
         let brute_force_tracker_clone = brute_force_tracker.clone();
         let tls_acceptor_clone = acceptor.clone();
+        let chat_sessions_clone = chat_sessions.clone();
 
         let ip = match peer_addr {
             std::net::SocketAddr::V4(a) => a.ip().to_string(),
@@ -485,6 +487,129 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                 return;
             }
 
+            // POST /chat
+            if method == "POST" && path == "/chat" {
+                // Get Content-Length
+                let content_length = headers
+                    .get("content-length")
+                    .and_then(|l| l.parse::<usize>().ok())
+                    .unwrap_or(0);
+
+                if content_length > 65536 {
+                    let res = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n\r\n";
+                    let _ = stream.write_all(res.as_bytes()).await;
+                    return;
+                }
+
+                // Read request body
+                let header_end_idx = match request_str.find("\r\n\r\n") {
+                    Some(idx) => idx + 4,
+                    None => return,
+                };
+                let mut body_bytes = request_bytes[header_end_idx..].to_vec();
+                while body_bytes.len() < content_length {
+                    let n = match stream.read(&mut buf).await {
+                        Ok(n) if n > 0 => n,
+                        _ => break,
+                    };
+                    body_bytes.extend_from_slice(&buf[..n]);
+                }
+
+                let body_str = String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
+                let parsed: serde_json::Value = match serde_json::from_str(&body_str) {
+                    Ok(val) => val,
+                    Err(_) => {
+                        let res = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
+                        let _ = stream.write_all(res.as_bytes()).await;
+                        return;
+                    }
+                };
+
+                let text = parsed.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+                if text.is_empty() {
+                    let res = "HTTP/1.1 400 Bad Request\r\nContent-Length: 29\r\n\r\n{\"error\":\"text is required\"}";
+                    let _ = stream.write_all(res.as_bytes()).await;
+                    return;
+                }
+
+                let mut session_id = headers.get("x-session-id").cloned()
+                    .or_else(|| parsed.get("id").and_then(|i| i.as_str()).map(|s| s.to_string()))
+                    .unwrap_or_default();
+                if session_id.is_empty() {
+                    let millis = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis();
+                    session_id = format!("sess_{}", millis);
+                }
+
+                // Rate limiting based on session_id
+                let is_limited = {
+                    let mut map = rate_limit_map_clone.lock().unwrap();
+                    let now = Instant::now();
+                    let timestamps = map.entry(session_id.clone()).or_default();
+                    timestamps.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+                    if timestamps.len() >= limit_rpm as usize {
+                        true
+                    } else {
+                        timestamps.push(now);
+                        false
+                    }
+                };
+
+                if is_limited {
+                    let body = "{\"error\":\"Too Many Requests\"}";
+                    let res = format!(
+                        "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(res.as_bytes()).await;
+                    return;
+                }
+
+                let root = loader::find_project_root(None);
+                let config = match loader::load_config(&root) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let body = format!("{{\"error\":\"Failed to load config: {}\"}}", e);
+                        let res = format!(
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                        return;
+                    }
+                };
+
+                match super::shell_engine::handle_chat_message(&session_id, text, &config, chat_sessions_clone).await {
+                    Ok(reply) => {
+                        let response_body = serde_json::json!({
+                            "message": reply,
+                            "id": session_id
+                        }).to_string();
+
+                        let res = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            response_body.len(),
+                            response_body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                    }
+                    Err(e) => {
+                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let res = format!(
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                    }
+                }
+                return;
+            }
+
             // POST /message
             if method == "POST" && path == "/message" {
                 let session_id = headers.get("x-session-id").cloned().unwrap_or_else(|| "default".to_string());
@@ -569,6 +694,43 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     response_body.len(),
                     response_body
+                );
+                let _ = stream.write_all(res.as_bytes()).await;
+                return;
+            }
+
+            // GET /
+            if method == "GET" && path == "/" {
+                let help_json = serde_json::json!({
+                    "service": "Uneven Remote Shell",
+                    "version": "1.12.0",
+                    "endpoints": {
+                        "/health": {
+                            "method": "GET",
+                            "description": "Check server health status."
+                        },
+                        "/chat": {
+                            "method": "POST",
+                            "description": "Conversational unified shell chat with context-optimized history.",
+                            "payload": {
+                                "text": "user message (required)",
+                                "id": "session_id (optional)"
+                            }
+                        },
+                        "/message": {
+                            "method": "POST",
+                            "description": "Execute stateless CLI commands (e.g., scan, pentest, review, explain).",
+                            "payload": {
+                                "text": "command text (required)"
+                            }
+                        }
+                    }
+                }).to_string();
+
+                let res = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    help_json.len(),
+                    help_json
                 );
                 let _ = stream.write_all(res.as_bytes()).await;
                 return;
