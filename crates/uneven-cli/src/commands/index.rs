@@ -87,7 +87,20 @@ pub async fn run(
     io::stdout().flush()?;
 
     let scanner = ProjectScanner::new(&root);
-    let file_list = scanner.scan(dirs)?;
+    let mut file_list = scanner.scan(dirs)?;
+
+    // Add individual files from config.knowledge.files to be indexed
+    if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+        for f in extra_files {
+            let normalized_f = f.replace('\\', "/");
+            let abs_path = root.join(&normalized_f);
+            if abs_path.exists() && abs_path.is_file() {
+                file_list.push(normalized_f);
+            }
+        }
+        file_list.sort();
+        file_list.dedup();
+    }
     print!("\n\n");
 
     // Plan

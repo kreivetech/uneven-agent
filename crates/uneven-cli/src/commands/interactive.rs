@@ -31,6 +31,12 @@ pub struct BrainTurn {
     pub content: String,
 }
 
+impl uneven_core::infrastructure::llm::history_manager::HistoryItem for BrainTurn {
+    fn get_role(&self) -> &str { &self.role }
+    fn get_content(&self) -> &str { &self.content }
+    fn set_content(&mut self, content: String) { self.content = content; }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ShellAction {
     Index,
@@ -486,6 +492,28 @@ pub async fn classify(
     (quick, String::new(), 0)
 }
 
+pub(crate) fn get_project_files_map(config: &UnevenConfig, root: &std::path::Path) -> String {
+    let dirs = config.knowledge.as_ref()
+        .and_then(|k| k.dirs.clone())
+        .unwrap_or_else(|| vec![".".to_string()]);
+    let scanner = ProjectScanner::new(root);
+    let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
+
+    if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+        for f in extra_files {
+            let normalized_f = f.replace('\\', "/");
+            let abs_path = root.join(&normalized_f);
+            if abs_path.exists() && abs_path.is_file() {
+                files.push(normalized_f);
+            }
+        }
+        files.sort();
+        files.dedup();
+    }
+    files.join("\n")
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn run_inference_streaming(
     prompt: &str,
     system_instructions: &str,
@@ -494,19 +522,58 @@ async fn run_inference_streaming(
     classifier_tokens: usize,
     elapsed_classify: std::time::Duration,
     total_session_tokens: Arc<std::sync::atomic::AtomicUsize>,
+    mut history: Option<&mut Vec<BrainTurn>>,
 ) -> Result<String> {
     let start_time = std::time::Instant::now();
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
+    let mut prompt_to_use = prompt.to_string();
+    let mut system_instructions_to_use = system_instructions.to_string();
+
+    if let Some(ref mut mut_history) = history {
+        if brain.provider != "local" {
+            let root = std::path::PathBuf::from(&_config.project_root);
+            let files_map = get_project_files_map(_config, &root);
+
+            prompt_to_use = uneven_core::infrastructure::llm::history_manager::optimize_context(
+                mut_history,
+                prompt,
+                system_instructions,
+                Some(&files_map),
+            );
+
+            // Update the last turn in history to the optimized prompt
+            if let Some(last_turn) = mut_history.last_mut() {
+                if last_turn.role == "user" {
+                    last_turn.content = prompt_to_use.clone();
+                }
+            }
+
+            system_instructions_to_use = String::new();
+        }
+    }
+
     let chat_template = detect_template(&brain.model);
     let prompt_to_use = if brain.provider == "local" {
-        apply_template(&chat_template, system_instructions, &[], prompt)
+        apply_template(&chat_template, &system_instructions_to_use, &[], &prompt_to_use)
     } else {
-        prompt.to_string()
+        prompt_to_use
     };
 
     let guardian = ResourceGuardian::start(brain.provider.clone(), std::path::PathBuf::from(&_config.project_root));
+
+    let api_history = history.as_ref().map(|hist| {
+        hist.iter().map(|turn| {
+            (turn.role.clone(), turn.content.clone())
+        }).collect::<Vec<(String, String)>>()
+    });
+
+    let system_param = if system_instructions_to_use.is_empty() {
+        None
+    } else {
+        Some(system_instructions_to_use)
+    };
 
     let params = InferParams {
         model: brain.model.clone(),
@@ -517,8 +584,8 @@ async fn run_inference_streaming(
         max_context: 4096,
         grammar: None,
         provider: Some(brain.provider.clone()),
-        system: Some(system_instructions.to_string()),
-        history: None,
+        system: system_param,
+        history: api_history,
     };
 
     let frames = [
@@ -1145,6 +1212,7 @@ pub async fn run() -> Result<()> {
                                 classifier_tokens,
                                 elapsed_classify,
                                 total_session_tokens.clone(),
+                                Some(&mut history),
                             )
                             .await
                             {
@@ -1211,7 +1279,7 @@ pub async fn run() -> Result<()> {
                             let prompt = explain::build_explain_prompt(&file, &content, "");
                             let system_instructions = laws::get_context("explain");
                             let explain_brain = config.get_brain_for_command("explain");
-                            match run_inference_streaming(&prompt, &system_instructions, &config, &explain_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
+                            match run_inference_streaming(&prompt, &system_instructions, &config, &explain_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
                                 Ok(mut answer) => {
                                     let sanitized = safety.sanitize_response(&answer);
                                     if sanitized != answer {
@@ -1264,7 +1332,7 @@ pub async fn run() -> Result<()> {
                             let prompt = docs::build_docs_prompt(&file, &content, "", "md");
                             let system_instructions = laws::get_context("docs");
                             let docs_brain = config.get_brain_for_command("docs");
-                            match run_inference_streaming(&prompt, &system_instructions, &config, &docs_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
+                            match run_inference_streaming(&prompt, &system_instructions, &config, &docs_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
                                 Ok(mut answer) => {
                                     let sanitized = safety.sanitize_response(&answer);
                                     if sanitized != answer {
@@ -1331,7 +1399,7 @@ pub async fn run() -> Result<()> {
                         let user_content = format!("{}\nQuestion: {}", context, question);
 
                         let chat_brain = config.get_brain_for_command("chat");
-                        match run_inference_streaming(&user_content, &system_instructions, &config, &chat_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone()).await {
+                        match run_inference_streaming(&user_content, &system_instructions, &config, &chat_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
                             Ok(mut answer) => {
                                 let sanitized = safety.sanitize_response(&answer);
                                 if sanitized != answer {

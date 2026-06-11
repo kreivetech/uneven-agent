@@ -97,6 +97,20 @@ pub async fn run(
 
         let system_instructions = laws::get_context("chat");
         
+        let mut prompt_to_use = question.to_string();
+        let mut system_instructions_to_use = system_instructions.clone();
+
+        if brain.provider != "local" {
+            let files_map = crate::commands::interactive::get_project_files_map(&config, &root);
+            prompt_to_use = uneven_core::infrastructure::llm::history_manager::optimize_context(
+                &mut history,
+                question,
+                &system_instructions,
+                Some(&files_map),
+            );
+            system_instructions_to_use = String::new();
+        }
+
         let chat_template = detect_template(&brain.model);
         let chat_history: Vec<uneven_core::infrastructure::llm::inference::chat_template::ChatTurn> = history.iter().map(|(r, c)| {
             uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
@@ -104,7 +118,13 @@ pub async fn run(
                 content: c.clone(),
             }
         }).collect();
-        let formatted_prompt = apply_template(&chat_template, &system_instructions, &chat_history, question);
+        let formatted_prompt = apply_template(&chat_template, &system_instructions_to_use, &chat_history, &prompt_to_use);
+
+        let system_param = if system_instructions_to_use.is_empty() {
+            None
+        } else {
+            Some(system_instructions_to_use)
+        };
 
         let params = InferParams {
             model: brain.model.clone(),
@@ -115,19 +135,19 @@ pub async fn run(
             max_context: 4096,
             grammar: None,
             provider: Some(brain.provider.clone()),
-            system: Some(system_instructions.clone()),
+            system: system_param,
             history: Some(history.clone()),
         };
 
         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
         let tx_clone = tx.clone();
         
-        let prompt_to_use = if brain.provider == "local" {
+        let final_prompt = if brain.provider == "local" {
             formatted_prompt
         } else {
-            question.to_string()
+            prompt_to_use.clone()
         };
-        let prompt_to_use_clone = prompt_to_use.clone();
+        let prompt_to_use_clone = final_prompt.clone();
         
         let params_clone = InferParams {
             model: params.model.clone(),
@@ -197,7 +217,7 @@ pub async fn run(
         );
         println!();
 
-        history.push(("user".to_string(), question.to_string()));
+        history.push(("user".to_string(), prompt_to_use));
         history.push(("assistant".to_string(), answer));
         if history.len() > MAX_HISTORY_TURNS {
             history.splice(0..history.len() - MAX_HISTORY_TURNS, std::iter::empty());

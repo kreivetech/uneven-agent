@@ -7,6 +7,7 @@ pub mod inference;
 pub mod embeddings;
 pub mod providers;
 pub mod pricing;
+pub mod history_manager;
 
 use crate::UnevenError;
 use serde::{Deserialize, Serialize};
