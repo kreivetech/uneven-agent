@@ -347,6 +347,7 @@ pub async fn run(
 
     let mut query_index = 0;
     let mut session_results: Vec<(Vec<Value>, Vec<String>, String)> = vec![];
+    let mut history: Vec<(String, String)> = Vec::new();
 
     loop {
         print!("{}", crate::ui::truecolor("  > ", 0, 220, 220));
@@ -381,19 +382,59 @@ pub async fn run(
 
         let schema_text = format_schema_for_ai(&schema);
         let prompt_rules = build_prompt_rules(&security, &system_instructions);
-        let sql_prompt = build_sql_gen_prompt(
-            db_type,
-            &schema_text,
-            &effective_request,
-            &prompt_rules,
-        );
 
-        let gen_response = uneven_core::infrastructure::llm::infer_with_params(&sql_prompt, &params).await?;
+        let mut loop_params = InferParams {
+            model: brain.model.clone(),
+            threads,
+            max_tokens: brain.max_tokens,
+            temperature: brain.temperature as f64,
+            repeat_penalty: 1.1,
+            max_context: 2048,
+            grammar: None,
+            provider: Some(brain.provider.clone()),
+            system: Some(system_instructions.clone()),
+            history: None,
+        };
+
+        let sql_prompt = if brain.provider != "local" {
+            let base_prompt = build_sql_gen_prompt(
+                db_type,
+                "",
+                &effective_request,
+                "",
+            );
+            let optimized_prompt = uneven_core::infrastructure::llm::history_manager::optimize_context(
+                &mut history,
+                &base_prompt,
+                &prompt_rules,
+                Some(&schema_text),
+            );
+            loop_params.system = None;
+            loop_params.history = Some(history.clone());
+            optimized_prompt
+        } else {
+            build_sql_gen_prompt(
+                db_type,
+                &schema_text,
+                &effective_request,
+                &prompt_rules,
+            )
+        };
+
+        let gen_response = uneven_core::infrastructure::llm::infer_with_params(&sql_prompt, &loop_params).await?;
         let generated = ResponseParser::parse(&gen_response.content);
 
         if generated.cannot_generate {
             println!("  ⚠ Could not generate query: {}\n", generated.explanation);
             continue;
+        }
+
+        if brain.provider != "local" {
+            history.push(("user".to_string(), sql_prompt.clone()));
+            history.push(("assistant".to_string(), gen_response.content.clone()));
+            if history.len() > 6 {
+                history.drain(0..history.len() - 6);
+            }
         }
 
         println!("  Generated SQL:");
