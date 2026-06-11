@@ -94,6 +94,19 @@ jobs:
           cuda: '12.6.0'
           method: network
 
+      - name: Patch CUDA host_config.h for MSVC compatibility (Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $hostConfigPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\include\crt\host_config.h"
+          if (Test-Path $hostConfigPath) {
+              Write-Host "Patching $hostConfigPath to allow newer MSVC versions..."
+              (Get-Content $hostConfigPath) -replace '_MSC_VER >= 1940', '_MSC_VER >= 1999' | Set-Content $hostConfigPath
+              Write-Host "Patch complete."
+          } else {
+              Write-Host "Warning: host_config.h not found at $hostConfigPath"
+          }
+
       - name: Configure CUDA environment
         if: matrix.cuda == true
         shell: bash
