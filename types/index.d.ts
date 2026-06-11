@@ -25,10 +25,10 @@ export interface BrainConfig {
 
 export interface DbConfig {
   url?: string
-  /** Explicit list of tables allowed for introspection and analysis (Zero-Trust) */
-  allowedTables?: string[]
-  /** @deprecated use allowedTables instead */
+  /** Explicit list of tables allowed for database analysis and SQL generation (Mandatory for CLI compatibility) */
   tables?: string[]
+  /** Alias for tables */
+  allowedTables?: string[]
 }
 
 export interface KnowledgeConfig {

@@ -126,7 +126,7 @@ pub async fn run(
     if allowed_tables.is_empty() {
         println!("{}", crate::ui::rust("\n  [UE-03000012] ✗ Database access restricted."));
         println!("{}", crate::ui::dim("  To analyze your database, you must explicitly list allowed tables in uneven.config.ts."));
-        println!("{}", crate::ui::dim("  Example: knowledge: { db: { allowedTables: [\"users\", \"orders\"] } }\n"));
+        println!("{}", crate::ui::dim("  Example: knowledge: { db: { tables: [\"users\", \"orders\"] } }\n"));
         anyhow::bail!("[UE-03000012] Database access blocked: No whitelisted tables found in uneven.config.ts");
     }
 
