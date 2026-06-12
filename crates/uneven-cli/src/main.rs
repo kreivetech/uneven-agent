@@ -68,6 +68,10 @@ enum Commands {
         /// Size limit in MB
         #[arg(long, value_name = "mb")]
         max_file_size: Option<f64>,
+
+        /// Bypass confirmation prompt (non-interactive mode)
+        #[arg(short, long)]
+        yes: bool,
     },
 
     /// Interactive conversation with Uneven
@@ -445,8 +449,8 @@ async fn main() -> Result<()> {
         Some(Commands::Watch { commands, ignore, provider, model }) => {
             commands::watch::run(commands, ignore, provider, model).await
         }
-        Some(Commands::Index { dir, full, dry_run, skip_large, max_file_size }) => {
-            commands::index::run(dir, full, dry_run, skip_large, max_file_size).await
+        Some(Commands::Index { dir, full, dry_run, skip_large, max_file_size, yes }) => {
+            commands::index::run(dir, full, dry_run, skip_large, max_file_size, yes).await
         }
         Some(Commands::Chat { provider, model }) => {
             commands::chat::run(provider, model).await

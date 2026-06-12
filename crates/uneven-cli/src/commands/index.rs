@@ -37,6 +37,7 @@ pub async fn run(
     dry_run: bool,
     skip_large: bool,
     max_file_size: Option<f64>,
+    yes: bool,
 ) -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
@@ -62,7 +63,9 @@ pub async fn run(
     let mut inc_idx = IncrementalIndex::new(&root);
     if full {
         inc_idx.clear();
-        println!("{}", style("  Full re-index: incremental state cleared\n").dim());
+        if !yes {
+            println!("{}", style("  Full re-index: incremental state cleared\n").dim());
+        }
         inc_idx = IncrementalIndex::new(&root);
     }
 
@@ -83,8 +86,10 @@ pub async fn run(
         std::process::exit(1);
     }
 
-    print!("{}", style("  Scanning files…").dim());
-    io::stdout().flush()?;
+    if !yes {
+        print!("{}", style("  Scanning files…").dim());
+        io::stdout().flush()?;
+    }
 
     let scanner = ProjectScanner::new(&root);
     let mut file_list = scanner.scan(dirs)?;
@@ -101,7 +106,9 @@ pub async fn run(
         file_list.sort();
         file_list.dedup();
     }
-    print!("\n\n");
+    if !yes {
+        print!("\n\n");
+    }
 
     // Plan
     let brain = &config.brain;
@@ -140,27 +147,33 @@ pub async fn run(
     let estimated_usd = (total_tokens as f64 / 1000.0) * rate;
     let is_free = rate == 0.0;
 
-    print_plan_preview(
-        &brain.provider,
-        &brain.model,
-        eligible.len(),
-        total_chunks,
-        estimated_secs,
-        is_free,
-        estimated_usd,
-        total_tokens,
-        &hard_skip_files,
-        &large_files,
-        max_file_bytes,
-    );
+    if !yes {
+        print_plan_preview(
+            &brain.provider,
+            &brain.model,
+            eligible.len(),
+            total_chunks,
+            estimated_secs,
+            is_free,
+            estimated_usd,
+            total_tokens,
+            &hard_skip_files,
+            &large_files,
+            max_file_bytes,
+        );
+    }
 
     if dry_run {
-        println!("{}", crate::ui::truecolor("  Dry run — nothing indexed.\n", 168, 200, 255));
+        if !yes {
+            println!("{}", crate::ui::truecolor("  Dry run — nothing indexed.\n", 168, 200, 255));
+        }
         return Ok(());
     }
 
     if eligible.is_empty() && hard_skip_files.is_empty() {
-        println!("{}", style("  Nothing to index.\n").dim());
+        if !yes {
+            println!("{}", style("  Nothing to index.\n").dim());
+        }
         return Ok(());
     }
 
@@ -170,9 +183,9 @@ pub async fn run(
     }
 
     let mut proceed = true;
-    let needs_confirm = !is_free || !large_files.is_empty();
+    let needs_confirm = (!is_free || !large_files.is_empty()) && !yes;
 
-    if console::user_attended() {
+    if console::user_attended() && !yes {
         if needs_confirm {
             let choices = if !large_files.is_empty() {
                 "[Y]es  [S]kip large files  [C]ancel"
@@ -215,7 +228,9 @@ pub async fn run(
         return Ok(());
     }
 
-    println!("{}", style("  Indexing…").dim());
+    if !yes {
+        println!("{}", style("  Indexing…").dim());
+    }
 
     // Prepare indexing
     retrieval::init_store().await?;
@@ -223,7 +238,9 @@ pub async fn run(
 
     let pruned = inc_idx.prune_deleted_files()?;
     if pruned > 0 {
-        println!("{}", style(format!("  Pruned {} deleted file(s) from index", pruned)).dim());
+        if !yes {
+            println!("{}", style(format!("  Pruned {} deleted file(s) from index", pruned)).dim());
+        }
     }
 
     let mut to_index = Vec::new();
@@ -239,18 +256,25 @@ pub async fn run(
     }
 
     if to_index.is_empty() {
-        println!("{}", crate::ui::truecolor("\n  ✓ Knowledge base is up to date", 0, 255, 140));
-        println!("{}", style("  Your project is ready for querying\n").dim());
+        if !yes {
+            println!("{}", crate::ui::truecolor("\n  ✓ Knowledge base is up to date", 0, 255, 140));
+            println!("{}", style("  Your project is ready for querying\n").dim());
+        }
         return Ok(());
     }
 
-    let spinner = ProgressBar::new_spinner();
-    spinner.set_style(
-        ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("{spinner:.cyan} {msg}")?,
-    );
-    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+    let spinner = if yes {
+        ProgressBar::hidden()
+    } else {
+        let pb = ProgressBar::new_spinner();
+        pb.set_style(
+            ProgressStyle::default_spinner()
+                .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+                .template("{spinner:.cyan} {msg}")?,
+        );
+        pb.enable_steady_tick(std::time::Duration::from_millis(80));
+        pb
+    };
 
     let security = Arc::new(SecurityContext::new(
         config.security.blocked_columns.clone(),
@@ -423,18 +447,20 @@ pub async fn run(
 
     spinner.finish_and_clear();
 
-    println!("{}", crate::ui::truecolor("\n  ✓ Knowledge base indexed successfully", 0, 255, 140));
-    if warnings > 0 {
-        println!(
-            "{}",
-            style(format!(
-                "  ⚠  {} file(s) had warnings — check .uneven/log.md",
-                warnings
-            ))
-            .yellow()
-        );
+    if !yes {
+        println!("{}", crate::ui::truecolor("\n  ✓ Knowledge base indexed successfully", 0, 255, 140));
+        if warnings > 0 {
+            println!(
+                "{}",
+                style(format!(
+                    "  ⚠  {} file(s) had warnings — check .uneven/log.md",
+                    warnings
+                ))
+                .yellow()
+            );
+        }
+        println!("{}", style("  Your project is ready for querying\n").dim());
     }
-    println!("{}", style("  Your project is ready for querying\n").dim());
 
     Ok(())
 }

@@ -17,6 +17,10 @@ pub async fn handle_chat_message(
     sessions: ChatSessions,
 ) -> Result<String> {
     let root = loader::find_project_root(None);
+
+    // Automatically run silent index to keep knowledge base up-to-date
+    let _ = super::index::run(None, false, false, false, None, true).await;
+
     let brain = config.get_brain_for_command("chat");
 
     let system_instructions = laws::get_context("shell");
