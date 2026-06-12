@@ -993,13 +993,35 @@ async fn suggest_analyses(
         Err(_) => return Ok(suggest_analyses_sync(schema)),
     };
 
-    let suggestions: Vec<String> = response.content
+    let content = &response.content;
+    let mut target_content = content.as_str();
+
+    if let Some(start_idx) = content.find("<suggestions>") {
+        let after_start = &content[start_idx + "<suggestions>".len()..];
+        if let Some(end_idx) = after_start.find("</suggestions>") {
+            target_content = &after_start[..end_idx];
+        } else {
+            target_content = after_start;
+        }
+    } else if let Some(start_idx) = content.to_lowercase().find("[suggestions]") {
+        let after_start = &content[start_idx + "[suggestions]".len()..];
+        if let Some(end_idx) = after_start.to_lowercase().find("[/suggestions]") {
+            target_content = &after_start[..end_idx];
+        } else {
+            target_content = after_start;
+        }
+    }
+
+    let suggestions: Vec<String> = target_content
         .split('\n')
         .map(|l| {
             let re = regex::Regex::new(r"^[•\-\d.]+\s*").unwrap();
             re.replace(l, "").trim().to_string()
         })
-        .filter(|l| l.len() > 10)
+        .filter(|l| {
+            let len = l.len();
+            len > 10 && !l.starts_with('<') && !l.starts_with('[') && !l.to_lowercase().contains("suggestion")
+        })
         .take(5)
         .collect();
 

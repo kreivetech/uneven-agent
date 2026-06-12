@@ -17,9 +17,13 @@ impl ResponseParser {
         let text = content.trim();
 
         // 1. Try JSON parsing first (Cloud Native Mode)
-        if text.starts_with('{') {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(text) {
-                return Self::from_json(json);
+        if let Some(start) = text.find('{') {
+            if let Some(end) = text.rfind('}') {
+                if start < end {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
+                        return Self::from_json(json);
+                    }
+                }
             }
         }
 
@@ -123,22 +127,26 @@ impl ResponseParser {
 
     pub fn extract_theme(content: &str) -> Option<serde_json::Value> {
         let text = content.trim();
-        if text.starts_with('{') {
-            if let Ok(json) = serde_json::from_str::<serde_json::Value>(text) {
-                let mut map = serde_json::Map::new();
-                if let Some(title) = json.get("title") {
-                    map.insert("title".to_string(), title.clone());
+        if let Some(start) = text.find('{') {
+            if let Some(end) = text.rfind('}') {
+                if start < end {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
+                        let mut map = serde_json::Map::new();
+                        if let Some(title) = json.get("title") {
+                            map.insert("title".to_string(), title.clone());
+                        }
+                        if let Some(theme) = json.get("themeMode").or_else(|| json.get("theme")) {
+                            map.insert("themeMode".to_string(), theme.clone());
+                        }
+                        if let Some(layout) = json.get("layout") {
+                            map.insert("layout".to_string(), layout.clone());
+                        }
+                        if let Some(colors) = json.get("colors") {
+                            map.insert("colors".to_string(), colors.clone());
+                        }
+                        return Some(serde_json::Value::Object(map));
+                    }
                 }
-                if let Some(theme) = json.get("themeMode").or_else(|| json.get("theme")) {
-                    map.insert("themeMode".to_string(), theme.clone());
-                }
-                if let Some(layout) = json.get("layout") {
-                    map.insert("layout".to_string(), layout.clone());
-                }
-                if let Some(colors) = json.get("colors") {
-                    map.insert("colors".to_string(), colors.clone());
-                }
-                return Some(serde_json::Value::Object(map));
             }
         }
 
