@@ -52,12 +52,12 @@ jobs:
             prebuild: darwin-arm64
             features: "metal,accelerate"
 
-          - os: windows-latest
+          - os: windows-2022
             target: x86_64-pc-windows-msvc
             prebuild: win32-x64
             features: ""
 
-          - os: windows-latest
+          - os: windows-2022
             target: x86_64-pc-windows-msvc
             prebuild: win32-x64-cuda
             features: "cuda"
