@@ -105,6 +105,55 @@ pub async fn handle_chat_message(
 
     let response = infer_with_params(&final_prompt, &params).await?;
 
+    let mut clean_response = response.content.clone();
+
+    // Check if the response contains any files generated using the FILE_SESSIONID format
+    // Try to parse files using any alphanumeric 6-character session ID or generic formats
+    let mut files = Vec::new();
+    if let Ok(re_session) = regex::Regex::new(r"(?i)FILE_([a-zA-Z0-9]{6}):") {
+        if let Some(cap) = re_session.captures(&response.content) {
+            let session_id = cap[1].to_string();
+            files = super::askf::parse_files_with_id(&response.content, &session_id);
+            if files.is_empty() {
+                // Try to parse using a regex that allows END_SESSIONID
+                let pattern = format!(
+                    r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}",
+                    session_id, session_id
+                );
+                if let Ok(re) = regex::Regex::new(&pattern) {
+                    for cap in re.captures_iter(&response.content) {
+                        let filename = cap[1].trim().to_string();
+                        let content = cap[2].to_string();
+                        if super::askf::is_safe_filename(&filename) {
+                            files.push(super::askf::ParsedFile { filename, content });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if files.is_empty() {
+        files = super::askf::parse_files(&response.content);
+    }
+
+    if !files.is_empty() {
+        let _ = super::askf::write_parsed_files(&root, files);
+
+        // Strip FILE_SESSIONID blocks
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[a-zA-Z0-9]{6}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[a-zA-Z0-9]{6}\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        // Strip generic FILE: blocks
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n[\s\S]*?END_FILE\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        clean_response = clean_response.trim().to_string();
+    }
+
     // Save updated history
     {
         let mut map = sessions.lock().unwrap();
@@ -123,5 +172,5 @@ pub async fn handle_chat_message(
         }
     }
 
-    Ok(response.content)
+    Ok(clean_response)
 }

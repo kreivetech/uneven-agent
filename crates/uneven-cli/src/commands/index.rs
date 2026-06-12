@@ -237,10 +237,8 @@ pub async fn run(
     embeddings::init_embeddings().await?;
 
     let pruned = inc_idx.prune_deleted_files()?;
-    if pruned > 0 {
-        if !yes {
-            println!("{}", style(format!("  Pruned {} deleted file(s) from index", pruned)).dim());
-        }
+    if pruned > 0 && !yes {
+        println!("{}", style(format!("  Pruned {} deleted file(s) from index", pruned)).dim());
     }
 
     let mut to_index = Vec::new();

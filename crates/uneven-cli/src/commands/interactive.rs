@@ -1445,7 +1445,7 @@ pub async fn run() -> Result<()> {
                     if has_files {
 
                         let strip_pattern = format!(
-                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?",
                             session_id, session_id
                         );
                         let mut explanation = message.clone();
@@ -1570,7 +1570,7 @@ pub async fn run() -> Result<()> {
                                     if has_files {
 
                                         let strip_pattern = format!(
-                                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+                                            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?",
                                             session_id, session_id
                                         );
                                         let mut explanation = answer.clone();

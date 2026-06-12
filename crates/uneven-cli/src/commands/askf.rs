@@ -58,7 +58,7 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
 pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
     let pattern = format!(
-        r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_FILE_{}",
+        r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}",
         session_id, session_id
     );
     if let Ok(re) = regex::Regex::new(&pattern) {
@@ -317,7 +317,7 @@ pub async fn run(
 
         // Strip FILE blocks and print summary
         let strip_pattern = format!(
-            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_FILE_{}\n?",
+            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?",
             session_id, session_id
         );
         let mut explanation = answer.clone();
