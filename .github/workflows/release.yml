@@ -133,6 +133,18 @@ jobs:
       - name: Set up MSVC environment (nvcc host compiler on Windows)
         if: matrix.cuda == true && runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          vsversion: '2022'
+
+      - name: Configure NVCC Host Compiler Path (Windows)
+        if: matrix.cuda == true && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $clPath = (Get-Command cl.exe).Source
+          $clDir = Split-Path $clPath
+          Write-Host "Found cl.exe at: $clPath"
+          Write-Host "Setting NVCC_CCBIN in GITHUB_ENV to: $clDir"
+          Add-Content -Path $env:GITHUB_ENV -Value "NVCC_CCBIN=$clDir"
 
       - name: Remove Git link.exe (shadows MSVC link.exe on Windows)
         if: matrix.cuda == true && runner.os == 'Windows'
