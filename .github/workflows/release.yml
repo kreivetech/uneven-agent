@@ -100,11 +100,22 @@ jobs:
         run: |
           $hostConfigPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\include\crt\host_config.h"
           if (Test-Path $hostConfigPath) {
+              Write-Host "Removing read-only attribute..."
+              Set-ItemProperty $hostConfigPath -Name IsReadOnly -Value $false
               Write-Host "Patching $hostConfigPath to allow newer MSVC versions..."
-              (Get-Content $hostConfigPath) -replace '_MSC_VER >= 1940', '_MSC_VER >= 1999' | Set-Content $hostConfigPath
-              Write-Host "Patch complete."
+              (Get-Content $hostConfigPath) -replace '_MSC_VER >= 1940', '_MSC_VER >= 1999' | Set-Content $hostConfigPath -Force
+              
+              # Verification
+              $newContent = Get-Content $hostConfigPath
+              if ($newContent -match '_MSC_VER >= 1999') {
+                  Write-Host "Patch successfully verified!"
+              } else {
+                  Write-Error "Patch verification failed! Check permissions or file contents."
+                  exit 1
+              }
           } else {
-              Write-Host "Warning: host_config.h not found at $hostConfigPath"
+              Write-Error "Warning: host_config.h not found at $hostConfigPath"
+              exit 1
           }
 
       - name: Configure CUDA environment
