@@ -100,10 +100,17 @@ jobs:
         run: |
           $hostConfigPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\include\crt\host_config.h"
           if (Test-Path $hostConfigPath) {
+              Write-Host "File found. Printing context around error before patch..."
+              Get-Content $hostConfigPath | Select-String -Pattern "unsupported Microsoft Visual Studio version" -Context 3, 3 | Out-String | Write-Host
+              
               Write-Host "Removing read-only attribute..."
               Set-ItemProperty $hostConfigPath -Name IsReadOnly -Value $false
-              Write-Host "Patching $hostConfigPath to allow newer MSVC versions..."
-              (Get-Content $hostConfigPath) -replace '_MSC_VER >= 1940', '_MSC_VER >= 1999' | Set-Content $hostConfigPath -Force
+              
+              Write-Host "Patching $hostConfigPath..."
+              (Get-Content $hostConfigPath) -replace '_MSC_VER >= \d+', '_MSC_VER >= 1999' | Set-Content $hostConfigPath -Force
+              
+              Write-Host "Printing context after patch..."
+              Get-Content $hostConfigPath | Select-String -Pattern "unsupported Microsoft Visual Studio version" -Context 3, 3 | Out-String | Write-Host
               
               # Verification
               $newContent = Get-Content $hostConfigPath
