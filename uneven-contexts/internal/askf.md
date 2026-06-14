@@ -24,3 +24,9 @@ When generating or modifying a file structure, apply the following encapsulation
      DELETE
      END_FILE
      ```
+   - To rename or move a file:
+     ```text
+     FILE: <original_file_path>
+     RENAME: <new_file_path>
+     END_FILE
+     ```
