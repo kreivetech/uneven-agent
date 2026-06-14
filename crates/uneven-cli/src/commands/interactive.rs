@@ -848,7 +848,7 @@ pub async fn run() -> Result<()> {
                 truecolor("  › ", 168, 200, 255),
                 truecolor("Sincronizando novas configurações (index)...", 107, 122, 150)
             );
-            let _ = spawn_subcommand(&["index", "--yes"]).await;
+            let _ = spawn_subcommand(&["index"]).await;
             if let Ok(new_cfg) = loader::load_config(&root) {
                 config = new_cfg;
             }

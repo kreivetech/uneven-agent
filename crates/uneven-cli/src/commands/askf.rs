@@ -14,10 +14,20 @@ use uneven_core::infrastructure::llm::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
+pub struct SearchReplacePatch {
+    pub search: String,
+    pub replace: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct ParsedFile {
     pub filename: String,
     pub content: String,
+    pub patches: Vec<SearchReplacePatch>,
+    pub is_patch: bool,
+    pub delete: bool,
+    pub rename_to: Option<String>,
 }
 
 pub fn is_safe_filename(name: &str) -> bool {
@@ -35,39 +45,120 @@ pub fn is_safe_filename(name: &str) -> bool {
 
 pub fn build_prompt(user_request: &str, session_id: &str) -> String {
     format!(
-        "You are a coding assistant with file creation capability.\n\n\
-         When the user asks you to create, generate, or write a file, respond using this EXACT format for each file:\n\n\
+        "You are a coding assistant with file creation, editing, moving, and deletion capabilities.\n\n\
+         To create a NEW file, use this EXACT format:\n\n\
          FILE_{}:\n\
          <filename>\n\
          ```<language>\n\
-         <file content here>\n\
+         <full file content here>\n\
          ```\n\
+         END_FILE_{}\n\n\
+         To edit an EXISTING file surgically, use SEARCH/REPLACE blocks. Do NOT output the whole file if you are only editing it. Use this format:\n\n\
+         FILE_{}:\n\
+         <filename>\n\
+         PATCH\n\
+         <<<<<<< SEARCH\n\
+         <exact lines of code in the existing file that need to be replaced. Must match exactly, including leading spaces/tabs>\n\
+         =======\n\
+         <replacement lines of code (can be empty to delete code)>\n\
+         >>>>>>> REPLACE\n\
+         END_FILE_{}\n\n\
+         To DELETE a file, use this format:\n\n\
+         FILE_{}:\n\
+         <filename>\n\
+         DELETE\n\
+         END_FILE_{}\n\n\
+         To MOVE or RENAME a file, use this format:\n\n\
+         FILE_{}:\n\
+         <filename>\n\
+         RENAME: <new_filename>\n\
          END_FILE_{}\n\n\
          Rules:\n\
          - Use relative paths (e.g. index.html, src/server.ts)\n\
-         - Include the full file content inside markdown code fences\n\
-         - You can create multiple files — repeat the block for each\n\
-         - ALWAYS put the filename in a comment on the first line inside the code block (e.g. // index.js or <!-- index.html -->)\n\
-         - After all files, add a short explanation of what was created\n\
-         - If no file creation is needed, answer normally\n\n\
+         - You can output multiple actions/files — repeat blocks as needed.\n\
+         - Keep search blocks precise and unique so they can be matched without ambiguity.\n\
+         - After all file blocks, add a short explanation of what was created, edited, moved, or deleted.\n\
+         - If no file actions are needed, answer normally.\n\n\
          User request: {}",
-        session_id, session_id, user_request
+        session_id, session_id, session_id, session_id, session_id, session_id, session_id, session_id, user_request
     )
 }
 
 pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
     let pattern = format!(
-        r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}",
+        r"(?i)FILE_{}:\s*(\S+)\s*\n([\s\S]*?)END_(?:FILE_)?{}",
         session_id, session_id
     );
-    if let Ok(re) = regex::Regex::new(&pattern) {
-        for cap in re.captures_iter(response) {
-            let filename = cap[1].trim().to_string();
-            let content = cap[2].to_string();
-            if is_safe_filename(&filename) {
-                files.push(ParsedFile { filename, content });
+    let re = match regex::Regex::new(&pattern) {
+        Ok(r) => r,
+        Err(_) => return files,
+    };
+
+    let patch_re = regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
+    let fence_re = regex::Regex::new(r"(?s)```[\w]*\n(.*?)```").unwrap();
+
+    for cap in re.captures_iter(response) {
+        let filename = cap[1].trim().to_string();
+        if !is_safe_filename(&filename) {
+            continue;
+        }
+
+        let raw_content = cap[2].trim();
+
+        if raw_content == "DELETE" {
+            files.push(ParsedFile {
+                filename,
+                content: String::new(),
+                patches: Vec::new(),
+                is_patch: false,
+                delete: true,
+                rename_to: None,
+            });
+        } else if let Some(stripped) = raw_content.strip_prefix("RENAME:") {
+            let new_name = stripped.trim().to_string();
+            if is_safe_filename(&new_name) {
+                files.push(ParsedFile {
+                    filename,
+                    content: String::new(),
+                    patches: Vec::new(),
+                    is_patch: false,
+                    delete: false,
+                    rename_to: Some(new_name),
+                });
             }
+        } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+            let mut patches = Vec::new();
+            for pcap in patch_re.captures_iter(raw_content) {
+                patches.push(SearchReplacePatch {
+                    search: pcap[1].to_string(),
+                    replace: pcap[2].to_string(),
+                });
+            }
+            if !patches.is_empty() {
+                files.push(ParsedFile {
+                    filename,
+                    content: String::new(),
+                    patches,
+                    is_patch: true,
+                    delete: false,
+                    rename_to: None,
+                });
+            }
+        } else {
+            let content = if let Some(fcap) = fence_re.captures(raw_content) {
+                fcap[1].to_string()
+            } else {
+                raw_content.to_string()
+            };
+            files.push(ParsedFile {
+                filename,
+                content,
+                patches: Vec::new(),
+                is_patch: false,
+                delete: false,
+                rename_to: None,
+            });
         }
     }
     files
@@ -75,12 +166,69 @@ pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> 
 
 pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
-    // Regular FILE: <filename>\n```...\n```\nEND_FILE
-    if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*(\S+)\n```[\w]*\n([\s\S]*?)```\s*END_FILE") {
+    let patch_re = regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
+    let fence_re = regex::Regex::new(r"(?s)```[\w]*\n(.*?)```").unwrap();
+
+    // Fallback for any FILE_<id>: <filename>\n([\s\S]*?)END_FILE_<id>
+    if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*(\S+)\s*\n([\s\S]*?)END_(?:FILE_)?[A-Z0-9]+") {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
-                files.push(ParsedFile { filename, content: cap[2].to_string() });
+                let raw_content = cap[2].trim();
+                if raw_content == "DELETE" {
+                    files.push(ParsedFile {
+                        filename,
+                        content: String::new(),
+                        patches: Vec::new(),
+                        is_patch: false,
+                        delete: true,
+                        rename_to: None,
+                    });
+                } else if let Some(stripped) = raw_content.strip_prefix("RENAME:") {
+                    let new_name = stripped.trim().to_string();
+                    if is_safe_filename(&new_name) {
+                        files.push(ParsedFile {
+                            filename,
+                            content: String::new(),
+                            patches: Vec::new(),
+                            is_patch: false,
+                            delete: false,
+                            rename_to: Some(new_name),
+                        });
+                    }
+                } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                    let mut patches = Vec::new();
+                    for pcap in patch_re.captures_iter(raw_content) {
+                        patches.push(SearchReplacePatch {
+                            search: pcap[1].to_string(),
+                            replace: pcap[2].to_string(),
+                        });
+                    }
+                    if !patches.is_empty() {
+                        files.push(ParsedFile {
+                            filename,
+                            content: String::new(),
+                            patches,
+                            is_patch: true,
+                            delete: false,
+                            rename_to: None,
+                        });
+                    }
+                } else {
+                    let content = if let Some(fcap) = fence_re.captures(raw_content) {
+                        fcap[1].to_string()
+                    } else {
+                        raw_content.to_string()
+                    };
+                    files.push(ParsedFile {
+                        filename,
+                        content,
+                        patches: Vec::new(),
+                        is_patch: false,
+                        delete: false,
+                        rename_to: None,
+                    });
+                }
             }
         }
     }
@@ -88,12 +236,66 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
         return files;
     }
 
-    // Plain file: FILE: <filename>\n...\nEND_FILE
+    // Fallback for regular FILE: <filename>\n([\s\S]*?)END_FILE
     if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*(\S+)\n([\s\S]*?)END_FILE") {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
-                files.push(ParsedFile { filename, content: cap[2].to_string() });
+                let raw_content = cap[2].trim();
+                if raw_content == "DELETE" {
+                    files.push(ParsedFile {
+                        filename,
+                        content: String::new(),
+                        patches: Vec::new(),
+                        is_patch: false,
+                        delete: true,
+                        rename_to: None,
+                    });
+                } else if let Some(stripped) = raw_content.strip_prefix("RENAME:") {
+                    let new_name = stripped.trim().to_string();
+                    if is_safe_filename(&new_name) {
+                        files.push(ParsedFile {
+                            filename,
+                            content: String::new(),
+                            patches: Vec::new(),
+                            is_patch: false,
+                            delete: false,
+                            rename_to: Some(new_name),
+                        });
+                    }
+                } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                    let mut patches = Vec::new();
+                    for pcap in patch_re.captures_iter(raw_content) {
+                        patches.push(SearchReplacePatch {
+                            search: pcap[1].to_string(),
+                            replace: pcap[2].to_string(),
+                        });
+                    }
+                    if !patches.is_empty() {
+                        files.push(ParsedFile {
+                            filename,
+                            content: String::new(),
+                            patches,
+                            is_patch: true,
+                            delete: false,
+                            rename_to: None,
+                        });
+                    }
+                } else {
+                    let content = if let Some(fcap) = fence_re.captures(raw_content) {
+                        fcap[1].to_string()
+                    } else {
+                        raw_content.to_string()
+                    };
+                    files.push(ParsedFile {
+                        filename,
+                        content,
+                        patches: Vec::new(),
+                        is_patch: false,
+                        delete: false,
+                        rename_to: None,
+                    });
+                }
             }
         }
     }
@@ -106,7 +308,35 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
-                files.push(ParsedFile { filename, content: cap[2].to_string() });
+                let raw_content = &cap[2];
+                if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                    let mut patches = Vec::new();
+                    for pcap in patch_re.captures_iter(raw_content) {
+                        patches.push(SearchReplacePatch {
+                            search: pcap[1].to_string(),
+                            replace: pcap[2].to_string(),
+                        });
+                    }
+                    if !patches.is_empty() {
+                        files.push(ParsedFile {
+                            filename,
+                            content: String::new(),
+                            patches,
+                            is_patch: true,
+                            delete: false,
+                            rename_to: None,
+                        });
+                    }
+                } else {
+                    files.push(ParsedFile {
+                        filename,
+                        content: raw_content.to_string(),
+                        patches: Vec::new(),
+                        is_patch: false,
+                        delete: false,
+                        rename_to: None,
+                    });
+                }
             }
         }
     }
@@ -122,7 +352,7 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
     println!(
         "{} {}",
         truecolor("  › ", 168, 200, 255),
-        truecolor(&format!("Requested {} file{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+        truecolor(&format!("Requested {} file modification{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
     );
     println!();
 
@@ -130,11 +360,9 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
     let mut index = IncrementalIndex::new(root);
 
     for file in files {
-        // Normalize path separator
         let safe_filename = file.filename.replace('\\', "/");
         let file_path = root.join(&safe_filename);
 
-        // Double check safety
         if !file_path.starts_with(root) {
             println!(
                 "{} {}",
@@ -145,45 +373,170 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
         }
 
         let exists = file_path.exists();
-        if exists && !overwrite_all {
-            print!(
-                "{} {}",
-                truecolor("  ? ", 255, 107, 53),
-                truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
-            );
-            std::io::stdout().flush()?;
-            
-            let mut choice = String::new();
-            std::io::stdin().read_line(&mut choice)?;
-            let choice = choice.trim().to_lowercase();
-            
-            if choice == "a" {
-                overwrite_all = true;
-            } else if choice != "y" {
-                println!("     Skipping {}", file.filename);
+
+        if file.delete {
+            if exists {
+                if let Err(e) = fs::remove_file(&file_path) {
+                    println!(
+                        "{} {}",
+                        truecolor("  ⚠ ", 255, 107, 53),
+                        truecolor(&format!("Failed to delete {}: {}", file.filename, e), 107, 122, 150)
+                    );
+                } else {
+                    index.remove_file(file_path.to_str().unwrap_or(&file.filename));
+                    println!(
+                        "{} {} {}",
+                        truecolor("  ✓ ", 0, 255, 140),
+                        truecolor(&file.filename, 232, 237, 245),
+                        truecolor("(Deleted successfully)", 107, 122, 150)
+                    );
+                }
+            } else {
+                println!(
+                    "{} {}",
+                    truecolor("  ⚠ ", 255, 107, 53),
+                    truecolor(&format!("File {} does not exist to be deleted", file.filename), 107, 122, 150)
+                );
+            }
+        } else if let Some(ref new_name) = file.rename_to {
+            let new_path = root.join(new_name.replace('\\', "/"));
+            if !new_path.starts_with(root) {
+                println!(
+                    "{} {}",
+                    truecolor("  ⚠ ", 255, 107, 53),
+                    truecolor(&format!("Skipping unsafe rename target path: {}", new_name), 107, 122, 150)
+                );
                 continue;
             }
+            if exists {
+                if let Some(parent) = new_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                if let Err(e) = fs::rename(&file_path, &new_path) {
+                    println!(
+                        "{} {}",
+                        truecolor("  ⚠ ", 255, 107, 53),
+                        truecolor(&format!("Failed to rename {} to {}: {}", file.filename, new_name, e), 107, 122, 150)
+                    );
+                } else {
+                    index.remove_file(file_path.to_str().unwrap_or(&file.filename));
+                    let hash = fs::read(&new_path).ok().map(|b| IncrementalIndex::hash_buffer(&b)).unwrap_or_default();
+                    index.mark_indexed_with_hash(new_path.to_str().unwrap_or(new_name), hash, fs::metadata(&new_path).map(|m| m.len()).unwrap_or(0), Vec::new());
+                    
+                    println!(
+                        "{} {} {} {}",
+                        truecolor("  ✓ ", 0, 255, 140),
+                        truecolor(&file.filename, 232, 237, 245),
+                        truecolor("moved to", 107, 122, 150),
+                        truecolor(new_name, 232, 237, 245)
+                    );
+                }
+            } else {
+                println!(
+                    "{} {}",
+                    truecolor("  ⚠ ", 255, 107, 53),
+                    truecolor(&format!("File {} does not exist to be moved", file.filename), 107, 122, 150)
+                );
+            }
+        } else if file.is_patch {
+            if !exists {
+                println!(
+                    "{} {}",
+                    truecolor("  ⚠ ", 255, 107, 53),
+                    truecolor(&format!("Cannot apply patch: File {} does not exist", file.filename), 107, 122, 150)
+                );
+                continue;
+            }
+
+            let mut current_content = match fs::read_to_string(&file_path) {
+                Ok(c) => c,
+                Err(e) => {
+                    println!(
+                        "{} {}",
+                        truecolor("  ⚠ ", 255, 107, 53),
+                        truecolor(&format!("Failed to read {}: {}", file.filename, e), 107, 122, 150)
+                    );
+                    continue;
+                }
+            };
+
+            let mut all_applied = true;
+            for patch in &file.patches {
+                if current_content.contains(&patch.search) {
+                    current_content = current_content.replace(&patch.search, &patch.replace);
+                } else {
+                    let search_lf = patch.search.replace("\r\n", "\n");
+                    let content_lf = current_content.replace("\r\n", "\n");
+                    if content_lf.contains(&search_lf) {
+                        let replaced_lf = content_lf.replace(&search_lf, &patch.replace.replace("\r\n", "\n"));
+                        current_content = replaced_lf;
+                    } else {
+                        println!(
+                            "{} {}",
+                            truecolor("  ⚠ ", 255, 107, 53),
+                            truecolor(&format!("Could not find search block in {}", file.filename), 107, 122, 150)
+                        );
+                        all_applied = false;
+                        break;
+                    }
+                }
+            }
+
+            if all_applied {
+                fs::write(&file_path, &current_content)?;
+                
+                let hash = IncrementalIndex::hash_buffer(current_content.as_bytes());
+                if let Some(path_str) = file_path.to_str() {
+                    index.mark_indexed_with_hash(path_str, hash, current_content.len() as u64, Vec::new());
+                }
+
+                println!(
+                    "{} {}{}",
+                    truecolor("  ✓ ", 0, 255, 140),
+                    truecolor(&file.filename, 232, 237, 245),
+                    truecolor(" (Patched surgically)", 107, 122, 150)
+                );
+            }
+        } else {
+            if exists && !overwrite_all {
+                print!(
+                    "{} {}",
+                    truecolor("  ? ", 255, 107, 53),
+                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+                );
+                std::io::stdout().flush()?;
+                
+                let mut choice = String::new();
+                std::io::stdin().read_line(&mut choice)?;
+                let choice = choice.trim().to_lowercase();
+                
+                if choice == "a" {
+                    overwrite_all = true;
+                } else if choice != "y" {
+                    println!("     Skipping {}", file.filename);
+                    continue;
+                }
+            }
+
+            if let Some(parent) = file_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+
+            fs::write(&file_path, &file.content)?;
+
+            let hash = IncrementalIndex::hash_buffer(file.content.as_bytes());
+            if let Some(path_str) = file_path.to_str() {
+                index.mark_indexed_with_hash(path_str, hash, file.content.len() as u64, Vec::new());
+            }
+
+            let size_kb = (file.content.len() as f64 / 1024.0).to_string();
+            println!(
+                "{} {}{}",
+                truecolor("  ✓ ", 0, 255, 140),
+                truecolor(&file.filename, 232, 237, 245),
+                truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+            );
         }
-
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        fs::write(&file_path, &file.content)?;
-
-        // Index file incrementally
-        let hash = IncrementalIndex::hash_buffer(file.content.as_bytes());
-        if let Some(path_str) = file_path.to_str() {
-            index.mark_indexed_with_hash(path_str, hash, file.content.len() as u64, Vec::new());
-        }
-
-        let size_kb = (file.content.len() as f64 / 1024.0).to_string();
-        println!(
-            "{} {}{}",
-            truecolor("  ✓ ", 0, 255, 140),
-            truecolor(&file.filename, 232, 237, 245),
-            truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
-        );
     }
     let _ = index.save();
     println!();
@@ -329,6 +682,9 @@ pub async fn run(
         if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?") {
             explanation = re.replace_all(&explanation, "").to_string();
         }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+            explanation = re.replace_all(&explanation, "").to_string();
+        }
 
         let explanation = explanation.trim().to_string();
         if !explanation.is_empty() {
@@ -463,5 +819,48 @@ mod tests {
         assert_eq!(parsed3.len(), 1);
         assert_eq!(parsed3[0].filename, "src/utils.ts");
         assert_eq!(parsed3[0].content.trim(), "export fn add(a: number, b: number) { return a + b; }");
+    }
+
+    #[test]
+    fn test_parse_files_with_patches() {
+        let response = "Some text.\n\n\
+                        FILE_SESSION123:\n\
+                        src/index.js\n\
+                        PATCH\n\
+                        <<<<<<< SEARCH\n\
+                        old_code();\n\
+                        =======\n\
+                        new_code();\n\
+                        >>>>>>> REPLACE\n\
+                        END_FILE_SESSION123\n\n\
+                        Done.";
+        let parsed = parse_files_with_id(response, "SESSION123");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].filename, "src/index.js");
+        assert!(parsed[0].is_patch);
+        assert_eq!(parsed[0].patches.len(), 1);
+        assert_eq!(parsed[0].patches[0].search.trim(), "old_code();");
+        assert_eq!(parsed[0].patches[0].replace.trim(), "new_code();");
+    }
+
+    #[test]
+    fn test_parse_files_delete_and_rename() {
+        let delete_response = "FILE_SESSION123:\n\
+                               src/old_file.txt\n\
+                               DELETE\n\
+                               END_FILE_SESSION123";
+        let parsed_del = parse_files_with_id(delete_response, "SESSION123");
+        assert_eq!(parsed_del.len(), 1);
+        assert_eq!(parsed_del[0].filename, "src/old_file.txt");
+        assert!(parsed_del[0].delete);
+
+        let rename_response = "FILE_SESSION123:\n\
+                               src/old_name.txt\n\
+                               RENAME: src/new_name.txt\n\
+                               END_FILE_SESSION123";
+        let parsed_ren = parse_files_with_id(rename_response, "SESSION123");
+        assert_eq!(parsed_ren.len(), 1);
+        assert_eq!(parsed_ren[0].filename, "src/old_name.txt");
+        assert_eq!(parsed_ren[0].rename_to.as_deref(), Some("src/new_name.txt"));
     }
 }

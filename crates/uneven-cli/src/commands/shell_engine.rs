@@ -6,7 +6,6 @@ use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::llm::{InferParams, init as init_llm, infer_with_params};
 use uneven_core::infrastructure::llm::history_manager::optimize_context;
-use super::interactive::get_project_files_map;
 
 pub type ChatSessions = Arc<Mutex<HashMap<String, Vec<(String, String)>>>>;
 
@@ -19,7 +18,7 @@ pub async fn handle_chat_message(
     let root = loader::find_project_root(None);
 
     // Automatically run silent index to keep knowledge base up-to-date
-    let _ = super::index::run(None, false, false, false, None, true).await;
+    let _ = super::index::run(None, false, false, false, None, false).await;
 
     let brain = config.get_brain_for_command("chat");
 
@@ -39,8 +38,6 @@ pub async fn handle_chat_message(
     let mut system_instructions_to_use = system_instructions.clone();
 
     if brain.provider != "local" {
-        let files_map = get_project_files_map(config, &root);
-
         // Pre-push user's turn to history for optimization scan
         history.push(("user".to_string(), user_message.to_string()));
 
@@ -48,7 +45,7 @@ pub async fn handle_chat_message(
             &mut history,
             user_message,
             &system_instructions,
-            Some(&files_map),
+            None,
         );
 
         // Update the last turn in history to the optimized prompt
@@ -125,7 +122,14 @@ pub async fn handle_chat_message(
                         let filename = cap[1].trim().to_string();
                         let content = cap[2].to_string();
                         if super::askf::is_safe_filename(&filename) {
-                            files.push(super::askf::ParsedFile { filename, content });
+                            files.push(super::askf::ParsedFile {
+                                filename,
+                                content,
+                                patches: Vec::new(),
+                                is_patch: false,
+                                delete: false,
+                                rename_to: None,
+                            });
                         }
                     }
                 }
@@ -149,6 +153,18 @@ pub async fn handle_chat_message(
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
         if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n[\s\S]*?END_FILE\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*PATCH\n[\s\S]*?END_(?:FILE_)?[A-Z0-9]+\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*DELETE\n\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+            clean_response = re.replace_all(&clean_response, "").to_string();
+        }
+        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*RENAME:\s*\S+\n\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
         clean_response = clean_response.trim().to_string();

@@ -13,15 +13,15 @@ use crate::UnevenError;
 use serde::{Deserialize, Serialize};
 use once_cell::sync::Lazy;
 
-pub static LLM_POOL: Lazy<std::sync::Mutex<Option<rayon::ThreadPool>>> =
-    Lazy::new(|| std::sync::Mutex::new(None));
+pub static LLM_POOL: Lazy<std::sync::RwLock<Option<rayon::ThreadPool>>> =
+    Lazy::new(|| std::sync::RwLock::new(None));
 
 pub fn run_in_llm_pool<F, R>(f: F) -> R
 where
     F: FnOnce() -> R + Send,
     R: Send,
 {
-    let guard = LLM_POOL.lock().unwrap();
+    let guard = LLM_POOL.read().unwrap();
     if let Some(ref pool) = *guard {
         pool.install(f)
     } else {
@@ -75,7 +75,7 @@ pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), Uneve
     // Initialize custom LLM thread pool with the dynamic threads count
     match rayon::ThreadPoolBuilder::new().num_threads(n as usize).build() {
         Ok(pool) => {
-            let mut guard = LLM_POOL.lock().unwrap();
+            let mut guard = LLM_POOL.write().unwrap();
             *guard = Some(pool);
             tracing::info!("LLM: custom thread pool initialized with {} threads", n);
         }
