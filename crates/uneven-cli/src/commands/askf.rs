@@ -343,6 +343,33 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     files
 }
 
+fn backup_to_obsolete(root: &Path, file_path: &Path, relative_filename: &str) {
+    if !file_path.exists() || !file_path.is_file() {
+        return;
+    }
+    let obsolete_dir = root.join(".uneven").join("obsolete");
+    let safe_rel = relative_filename.replace('\\', "/");
+    let target_path = obsolete_dir.join(&safe_rel);
+
+    if let Some(parent) = target_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    let date_str = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
+    let file_name_with_timestamp = if let Some(ext) = target_path.extension() {
+        if let Some(name) = target_path.file_stem() {
+            format!("{}_{}.{}", name.to_string_lossy(), date_str, ext.to_string_lossy())
+        } else {
+            format!("{}_{}", target_path.file_name().unwrap_or_default().to_string_lossy(), date_str)
+        }
+    } else {
+        format!("{}_{}", target_path.file_name().unwrap_or_default().to_string_lossy(), date_str)
+    };
+
+    let final_target_path = target_path.with_file_name(file_name_with_timestamp);
+    let _ = fs::copy(file_path, &final_target_path);
+}
+
 pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Result<()> {
     if files.is_empty() {
         return Ok(());
@@ -376,6 +403,7 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
 
         if file.delete {
             if exists {
+                backup_to_obsolete(root, &file_path, &file.filename);
                 if let Err(e) = fs::remove_file(&file_path) {
                     println!(
                         "{} {}",
@@ -516,6 +544,10 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                     println!("     Skipping {}", file.filename);
                     continue;
                 }
+            }
+
+            if exists {
+                backup_to_obsolete(root, &file_path, &file.filename);
             }
 
             if let Some(parent) = file_path.parent() {
@@ -863,4 +895,61 @@ mod tests {
         assert_eq!(parsed_ren[0].filename, "src/old_name.txt");
         assert_eq!(parsed_ren[0].rename_to.as_deref(), Some("src/new_name.txt"));
     }
+
+    #[test]
+    fn test_backup_to_obsolete() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let root = temp_dir.path();
+
+        // Create a fake project structure
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).unwrap();
+
+        let file_path = src_dir.join("main.rs");
+        fs::write(&file_path, "fn main() { println!(\"hello\"); }").unwrap();
+
+        // Call the backup function
+        backup_to_obsolete(root, &file_path, "src/main.rs");
+
+        // Verify the file was backed up in .uneven/obsolete/src/
+        let obsolete_src = root.join(".uneven").join("obsolete").join("src");
+        assert!(obsolete_src.exists());
+
+        // Find the backed up file
+        let mut entries = fs::read_dir(obsolete_src).unwrap();
+        let entry = entries.next().unwrap().unwrap();
+        let path = entry.path();
+        
+        let filename = path.file_name().unwrap().to_string_lossy();
+        assert!(filename.starts_with("main_"));
+        assert!(filename.ends_with(".rs"));
+        
+        let contents = fs::read_to_string(path).unwrap();
+        assert_eq!(contents, "fn main() { println!(\"hello\"); }");
+    }
+
+    #[test]
+    fn test_backup_to_obsolete_no_extension() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let root = temp_dir.path();
+
+        let file_path = root.join("LICENSE");
+        fs::write(&file_path, "MIT License").unwrap();
+
+        backup_to_obsolete(root, &file_path, "LICENSE");
+
+        let obsolete_dir = root.join(".uneven").join("obsolete");
+        assert!(obsolete_dir.exists());
+
+        let mut entries = fs::read_dir(obsolete_dir).unwrap();
+        let entry = entries.next().unwrap().unwrap();
+        let path = entry.path();
+        
+        let filename = path.file_name().unwrap().to_string_lossy();
+        assert!(filename.starts_with("LICENSE_"));
+        
+        let contents = fs::read_to_string(path).unwrap();
+        assert_eq!(contents, "MIT License");
+    }
 }
+

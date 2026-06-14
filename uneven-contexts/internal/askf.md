@@ -30,3 +30,4 @@ When generating or modifying a file structure, apply the following encapsulation
      RENAME: <new_file_path>
      END_FILE
      ```
+5. **Fallback for Undo/Revert Actions**: If the user asks to undo, revert, or restore a file, and the project is not using Git, or if Uneven is unable to revert/undo the change automatically, you MUST instruct the user to retrieve their overwritten or deleted files manually from the `.uneven/obsolete/` directory in their project root, where native backups are automatically stored before any destructive file operations.

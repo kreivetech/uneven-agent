@@ -407,11 +407,13 @@ Privacy is not a feature — it's the foundation.
 ✅ **Absolute sovereignty** — 100% local execution available  
 ✅ **No telemetry** — zero usage tracking or analytics  
 ✅ **Forensic Audit Logs** — Detailed activity history with secure timestamps and auditable code diffs  
+✅ **Fallback Local Backups** — Native copies of files are saved under `.uneven/obsolete` (preserving relative paths and appending timestamp suffixes) before any destructive overwrite or delete by `askf` occurs, ensuring manual recovery is always possible.  
 ✅ **3-layer data protection** — Sensitive schema and results are dynamically filtered and redacted  
 ✅ **Scope-enforced pentester** — Active mode requires explicit authorization  
 ✅ **Ethical safety guard** — Built-in protection against generating malicious payloads  
 
 ---
+
 
 ## Production Mode
 

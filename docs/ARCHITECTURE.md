@@ -66,6 +66,8 @@ Translates complex coding tasks into ready-to-compile file updates:
 * It reads the request context and prompts the brain.
 * The output is parsed for structured markers: `FILE: <relative_path> \n ```code\n ``` \n END_FILE`.
 * The Rust engine parses these markers in real time, securely writes or modifies the files on the local disk, and automatically tags them for incremental indexing.
+* **Obsolete Fallback Backups**: Before any file is deleted or completely overwritten by `askf`, the Rust engine automatically copies the original file to `.uneven/obsolete` inside the project root (mirroring the relative directory structure and appending a `_YYYYMMDD_HHMMSS` timestamp suffix). This ensures that if the project lacks Git or the automatic restore system fails, the user can always manually recover their files.
+
 
 ### 5. `watch` / `start` (Autonomous Terminal Watcher)
 Spawns target commands (like `npm run dev`) in a monitored subprocess. It intercepts standard error streams (stderr) to detect compilation failures, exceptions, and runtime crashes:

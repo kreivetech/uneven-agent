@@ -57,6 +57,7 @@ pub async fn run() -> Result<()> {
     let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
     fs::create_dir_all(global_models_dir.join("embeddings"))?;
     fs::create_dir_all(".uneven/logs")?;
+    fs::create_dir_all(".uneven/obsolete")?;
     fs::write(".uneven/types.d.ts", TYPES_D_TS)?;
     fs::create_dir_all("uneven-reports")?;
     spinner.finish_and_clear();
