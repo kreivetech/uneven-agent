@@ -1123,7 +1123,7 @@ pub async fn run() -> Result<()> {
 
         if !message.is_empty() && (is_none_action || has_files_in_message) {
             let label = if intent.action == ShellAction::RunCmd {
-                "  › Resumo do comando: "
+                "  › Command summary: "
             } else {
                 "  › "
             };
@@ -1665,7 +1665,7 @@ pub async fn run() -> Result<()> {
                     None => "".to_string(),
                 };
                 if cmd_to_run.is_empty() {
-                    println!("\n{}", style("  Nenhum comando sugerido para execução.").yellow());
+                    println!("\n{}", style("  No command suggested to run.").yellow());
                     0
                 } else {
                     let answer = if always_approve_commands {
@@ -1673,7 +1673,7 @@ pub async fn run() -> Result<()> {
                     } else {
                         let ans = loop {
                             print!(
-                                "\n{} Executar comando: {}? [y/n/a] › ",
+                                "\n{} Run command: {}? [y/n/a] › ",
                                 truecolor("  ? ", 255, 180, 0),
                                 truecolor(&cmd_to_run, 232, 237, 245)
                             );
@@ -1704,27 +1704,26 @@ pub async fn run() -> Result<()> {
                     };
 
                     if answer == "y" {
-                        println!("\n{}", truecolor(&format!("  ↳ Executando: {}", cmd_to_run), 107, 122, 150));
-                        println!("{}", truecolor("  ┌─ Saída", 107, 122, 150));
+                        println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
+                        println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
                         
-                        let (success, output) = execute_terminal_command_streaming(&cmd_to_run);
+                        let (success, output) = execute_terminal_command_streaming(&cmd_to_run).await;
                         
-                        println!("{}", truecolor("  └─ Fim da Saída", 107, 122, 150));
-                        let status_str = if success { "sucesso" } else { "falha" };
-                        let status_log = if success { "success" } else { "failure" };
-                        println!("  ↳ Comando finalizado com {}.", status_str);
+                        println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
+                        let status_str = if success { "success" } else { "failure" };
+                        println!("  ↳ Command finished with {}.", status_str);
                         println!();
 
-                        log_command_execution(&root, &config, &cmd_to_run, &message, status_log);
+                        log_command_execution(&root, &config, &cmd_to_run, &message, status_str);
 
                         let feedback = format!(
                             "[System: Command `{}` finished with status: {}. Output:\n{}]",
-                            cmd_to_run, status_log, output
+                            cmd_to_run, status_str, output
                         );
                         auto_prompt = Some(feedback);
                         0
                     } else if answer == "n" {
-                        println!("\n  ↳ Execução do comando pulada pelo usuário.\n");
+                        println!("\n  ↳ Command execution skipped by user.\n");
                         
                         log_command_execution(&root, &config, &cmd_to_run, &message, "skipped");
 
@@ -1735,7 +1734,7 @@ pub async fn run() -> Result<()> {
                         auto_prompt = Some(feedback);
                         0
                     } else {
-                        println!("\n  ↳ Execução abortada.\n");
+                        println!("\n  ↳ Execution aborted.\n");
                         0
                     }
                 }
@@ -1831,18 +1830,18 @@ fn log_command_execution(root: &std::path::Path, config: &UnevenConfig, cmd: &st
     }
 }
 
-fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
-    use std::io::{BufRead, BufReader};
+async fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
+    use tokio::io::{AsyncBufReadExt, BufReader};
     use std::sync::{Arc, Mutex};
 
     let child = if cfg!(target_os = "windows") {
-        std::process::Command::new("cmd")
+        tokio::process::Command::new("cmd")
             .args(["/C", cmd])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
     } else {
-        std::process::Command::new("sh")
+        tokio::process::Command::new("sh")
             .args(["-c", cmd])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -1861,9 +1860,9 @@ fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
     let output_data_clone1 = output_data.clone();
     let output_data_clone2 = output_data.clone();
 
-    let t1 = std::thread::spawn(move || {
-        let reader = BufReader::new(stdout_handle);
-        for line in reader.lines().map_while(Result::ok) {
+    let t1 = tokio::spawn(async move {
+        let mut reader = BufReader::new(stdout_handle).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
             println!("  │  {}", line);
             let mut data = output_data_clone1.lock().unwrap();
             data.push_str(&line);
@@ -1871,9 +1870,9 @@ fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
         }
     });
 
-    let t2 = std::thread::spawn(move || {
-        let reader = BufReader::new(stderr_handle);
-        for line in reader.lines().map_while(Result::ok) {
+    let t2 = tokio::spawn(async move {
+        let mut reader = BufReader::new(stderr_handle).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
             eprintln!("  │  {}", line);
             let mut data = output_data_clone2.lock().unwrap();
             data.push_str(&line);
@@ -1881,9 +1880,8 @@ fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
         }
     });
 
-    let status = child.wait();
-    let _ = t1.join();
-    let _ = t2.join();
+    let status = child.wait().await;
+    let _ = tokio::join!(t1, t2);
 
     let success = status.map(|s| s.success()).unwrap_or(false);
     let final_output = {
