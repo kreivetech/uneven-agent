@@ -1669,7 +1669,7 @@ pub async fn run() -> Result<()> {
                     0
                 } else {
                     if let Err(err) = safety.validate_command(&cmd_to_run) {
-                        println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+                        println!("\n{} {}", truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
                         let feedback = format!(
                             "[System: Command `{}` was BLOCKED by the security policy. Reason: {}]",
                             cmd_to_run, err

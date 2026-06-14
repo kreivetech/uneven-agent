@@ -95,7 +95,7 @@ impl SafetyGuard {
         // 1. Fork bomb patterns
         if lower.contains(":(){") || lower.contains(":|:&") {
             return Err(UnevenError::SecurityError(
-                "Comando bloqueado: Padrão suspeito de Fork Bomb detectado.".to_string()
+                "Command blocked: Suspicious Fork Bomb pattern detected.".to_string()
             ));
         }
 
@@ -104,13 +104,13 @@ impl SafetyGuard {
         for term in &disk_commands {
             if lower.contains(term) && (lower.contains("/dev/") || lower.contains(" c:") || lower.contains(" d:")) {
                 return Err(UnevenError::SecurityError(
-                    format!("Comando bloqueado: Operação destrutiva de disco detectada ({})", term)
+                    format!("Command blocked: Destructive disk operation detected ({}).", term)
                 ));
             }
         }
         if lower.contains("dd ") && (lower.contains("of=/dev/") || lower.contains("of=//")) {
             return Err(UnevenError::SecurityError(
-                "Comando bloqueado: Escrita direta em bloco de disco (dd) detectada.".to_string()
+                "Command blocked: Direct disk block writing (dd) detected.".to_string()
             ));
         }
 
@@ -119,7 +119,7 @@ impl SafetyGuard {
         for term in &system_halt_commands {
             if lower.contains(term) {
                 return Err(UnevenError::SecurityError(
-                    format!("Comando bloqueado: Comando de desligamento ou reinicialização do sistema detectado ({}).", term)
+                    format!("Command blocked: System shutdown or reboot command detected ({}).", term)
                 ));
             }
         }
@@ -141,7 +141,7 @@ impl SafetyGuard {
                 for target in &destructive_targets {
                     if parts.contains(target) || parts.iter().any(|p| p.ends_with(target)) {
                         return Err(UnevenError::SecurityError(
-                            format!("Comando bloqueado: Remoção recursiva/forçada de diretório crítico detectada (target: {}).", target)
+                            format!("Command blocked: Recursive/forced removal of a critical directory detected (target: {}).", target)
                         ));
                     }
                 }
@@ -151,7 +151,7 @@ impl SafetyGuard {
             for file in &critical_files {
                 if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
                     return Err(UnevenError::SecurityError(
-                        format!("Comando bloqueado: Tentativa de excluir arquivo crítico de configuração do projeto ({}).", file)
+                        format!("Command blocked: Attempt to delete critical project configuration file ({}).", file)
                     ));
                 }
             }
@@ -164,7 +164,7 @@ impl SafetyGuard {
                 for target in &windows_critical {
                     if parts.contains(target) || parts.iter().any(|p| p.contains(target)) {
                         return Err(UnevenError::SecurityError(
-                            format!("Comando bloqueado: Remoção forçada/em massa em diretório do sistema Windows detectada (target: {}).", target)
+                            format!("Command blocked: Forced/bulk removal in Windows system directory detected (target: {}).", target)
                         ));
                     }
                 }
@@ -174,7 +174,7 @@ impl SafetyGuard {
             for file in &critical_files {
                 if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
                     return Err(UnevenError::SecurityError(
-                        format!("Comando bloqueado: Tentativa de excluir arquivo crítico de configuração do projeto ({}).", file)
+                        format!("Command blocked: Attempt to delete critical project configuration file ({}).", file)
                     ));
                 }
             }
@@ -188,7 +188,7 @@ impl SafetyGuard {
         for keyword in &destructive_db_keywords {
             if lower.contains(keyword) {
                 return Err(UnevenError::SecurityError(
-                    format!("Comando bloqueado: Operação destrutiva em banco de dados detectada ({}).", keyword)
+                    format!("Command blocked: Destructive database operation detected ({}).", keyword)
                 ));
             }
         }
