@@ -240,6 +240,11 @@ impl AgentOrchestrator {
         let end = std::cmp::min(lines.len(), error.line + 40);
         let context_window = lines[start..end].join("\n");
 
+        // Format the context window with line numbers for the LLM prompt
+        let numbered_content = crate::infrastructure::utils::formatter::format_with_line_numbers(&content);
+        let numbered_lines: Vec<&str> = numbered_content.lines().collect();
+        let numbered_context_window = numbered_lines[start..end].join("\n");
+
         let prompt = format!(
             r#"You are an expert software engineer. Fix the following error.
 
@@ -258,7 +263,7 @@ EXPLANATION: <one sentence explaining the fix>
 FIX: <specific change required>
 AFTER_CODE: <the corrected version of the code block>
 CONFIDENCE: <number between 0.0 and 1.0>"#,
-            error.message, error.file, error.line, context_window
+            error.message, error.file, error.line, numbered_context_window
         );
 
         let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);

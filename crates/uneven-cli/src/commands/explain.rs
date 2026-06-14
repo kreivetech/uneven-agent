@@ -14,14 +14,15 @@ use uneven_core::infrastructure::llm::{
 };
 
 pub fn build_explain_prompt(file_path: &str, content: &str, focus: &str) -> String {
-    let truncated = if content.len() > 15000 {
+    let numbered_content = uneven_core::infrastructure::utils::formatter::format_with_line_numbers(content);
+    let truncated = if numbered_content.len() > 15000 {
         format!(
             "{}\n\n[file truncated — showing first 15000 of {} chars]",
-            &content[..15000],
-            content.len()
+            &numbered_content[..15000],
+            numbered_content.len()
         )
     } else {
-        content.to_string()
+        numbered_content
     };
 
     let focus_section = if !focus.trim().is_empty() {
