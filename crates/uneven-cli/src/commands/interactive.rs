@@ -846,6 +846,7 @@ pub async fn run() -> Result<()> {
     let mut history: Vec<BrainTurn> = Vec::new();
     let safety = SafetyGuard::new();
     let mut auto_prompt: Option<String> = None;
+    let mut always_approve_commands = false;
 
     loop {
         if pending_index.swap(false, Ordering::Relaxed) {
@@ -1664,53 +1665,69 @@ pub async fn run() -> Result<()> {
                     None => "".to_string(),
                 };
                 if cmd_to_run.is_empty() {
-                    println!("\n{}", style("  No command suggested to run.").yellow());
+                    println!("\n{}", style("  Nenhum comando sugerido para execução.").yellow());
                     0
                 } else {
-                    let answer = loop {
-                        print!(
-                            "\n{} Run command: {}? [y/n/a] › ",
-                            truecolor("  ? ", 255, 180, 0),
-                            truecolor(&cmd_to_run, 232, 237, 245)
-                        );
-                        std::io::stdout().flush().unwrap();
-                        
-                        let input_confirm = match tokio::task::spawn_blocking(|| {
-                            let mut buf = String::new();
-                            std::io::stdin().read_line(&mut buf).map(|_| buf)
-                        }).await {
-                            Ok(Ok(line)) => line.trim().to_lowercase(),
-                            _ => "a".to_string(),
+                    let answer = if always_approve_commands {
+                        "y".to_string()
+                    } else {
+                        let ans = loop {
+                            print!(
+                                "\n{} Executar comando: {}? [y/n/a] › ",
+                                truecolor("  ? ", 255, 180, 0),
+                                truecolor(&cmd_to_run, 232, 237, 245)
+                            );
+                            std::io::stdout().flush().unwrap();
+                            
+                            let input_confirm = match tokio::task::spawn_blocking(|| {
+                                let mut buf = String::new();
+                                std::io::stdin().read_line(&mut buf).map(|_| buf)
+                            }).await {
+                                Ok(Ok(line)) => line.trim().to_lowercase(),
+                                _ => "a".to_string(),
+                            };
+                            
+                            if input_confirm == "y" || input_confirm == "yes" {
+                                break "y".to_string();
+                            } else if input_confirm == "n" || input_confirm == "no" {
+                                break "n".to_string();
+                            } else if input_confirm == "a" || input_confirm == "abort" || input_confirm == "all" || input_confirm == "always" {
+                                break "a".to_string();
+                            }
                         };
-                        
-                        if input_confirm == "y" || input_confirm == "yes" {
-                            break "y";
-                        } else if input_confirm == "n" || input_confirm == "no" {
-                            break "n";
-                        } else if input_confirm == "a" || input_confirm == "abort" {
-                            break "a";
+                        if ans == "a" {
+                            always_approve_commands = true;
+                            "y".to_string()
+                        } else {
+                            ans
                         }
                     };
 
                     if answer == "y" {
-                        println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
-                        println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
+                        println!("\n{}", truecolor(&format!("  ↳ Executando: {}", cmd_to_run), 107, 122, 150));
+                        println!("{}", truecolor("  ┌─ Saída", 107, 122, 150));
                         
                         let (success, output) = execute_terminal_command_streaming(&cmd_to_run);
                         
-                        println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
-                        let status_str = if success { "success" } else { "failure" };
-                        println!("  ↳ Command finished with {}.", status_str);
+                        println!("{}", truecolor("  └─ Fim da Saída", 107, 122, 150));
+                        let status_str = if success { "sucesso" } else { "falha" };
+                        let status_log = if success { "success" } else { "failure" };
+                        println!("  ↳ Comando finalizado com {}.", status_str);
                         println!();
+
+                        log_command_execution(&root, &config, &cmd_to_run, &message, status_log);
 
                         let feedback = format!(
                             "[System: Command `{}` finished with status: {}. Output:\n{}]",
-                            cmd_to_run, status_str, output
+                            cmd_to_run, status_log, output
                         );
                         auto_prompt = Some(feedback);
                         0
                     } else if answer == "n" {
-                        println!("\n  ↳ Command execution skipped by user.\n");
+                        println!("\n  ↳ Execução do comando pulada pelo usuário.\n");
+                        
+                        log_command_execution(&root, &config, &cmd_to_run, &message, "skipped");
+
                         let feedback = format!(
                             "[System: User declined execution of command `{}`.]",
                             cmd_to_run
@@ -1718,7 +1735,7 @@ pub async fn run() -> Result<()> {
                         auto_prompt = Some(feedback);
                         0
                     } else {
-                        println!("\n  ↳ Execution aborted.\n");
+                        println!("\n  ↳ Execução abortada.\n");
                         0
                     }
                 }
@@ -1785,6 +1802,33 @@ fn save_review_report(
         style(format!("Report saved: {}", report_path.to_string_lossy())).cyan()
     );
     Ok(())
+}
+
+fn log_command_execution(root: &std::path::Path, config: &UnevenConfig, cmd: &str, summary: &str, status: &str) {
+    let log_path = config.log.as_ref()
+        .and_then(|l| l.path.as_ref())
+        .cloned()
+        .unwrap_or_else(|| ".uneven/logs/main.md".to_string());
+    let log_abs_path = root.join(&log_path);
+    if let Some(parent) = log_abs_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    
+    if !log_abs_path.exists() {
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log_abs_path) {
+            let header = format!("# Uneven Log — {}\n\n", chrono::Utc::now().format("%Y-%m-%d"));
+            let _ = file.write_all(header.as_bytes());
+        }
+    }
+
+    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&log_abs_path) {
+        let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let entry = format!(
+            "## [{}] 💻 Command Executed\n\n**Command:** `{}`\n\n**Summary:** {}\n\n**Status:** {}\n\n---\n\n",
+            timestamp, cmd, summary, status
+        );
+        let _ = file.write_all(entry.as_bytes());
+    }
 }
 
 fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
