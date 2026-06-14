@@ -87,6 +87,114 @@ impl SafetyGuard {
 
         sanitized
     }
+
+    pub fn validate_command(&self, cmd: &str) -> Result<(), UnevenError> {
+        let cmd_clean = cmd.trim();
+        let lower = cmd_clean.to_lowercase();
+
+        // 1. Fork bomb patterns
+        if lower.contains(":(){") || lower.contains(":|:&") {
+            return Err(UnevenError::SecurityError(
+                "Comando bloqueado: Padrão suspeito de Fork Bomb detectado.".to_string()
+            ));
+        }
+
+        // 2. Formatting and disk partitioning/raw writing commands
+        let disk_commands = ["mkfs", "fdisk", "parted", "format"];
+        for term in &disk_commands {
+            if lower.contains(term) && (lower.contains("/dev/") || lower.contains(" c:") || lower.contains(" d:")) {
+                return Err(UnevenError::SecurityError(
+                    format!("Comando bloqueado: Operação destrutiva de disco detectada ({})", term)
+                ));
+            }
+        }
+        if lower.contains("dd ") && (lower.contains("of=/dev/") || lower.contains("of=//")) {
+            return Err(UnevenError::SecurityError(
+                "Comando bloqueado: Escrita direta em bloco de disco (dd) detectada.".to_string()
+            ));
+        }
+
+        // 3. System shutdown/reboot
+        let system_halt_commands = ["shutdown", "reboot", "poweroff", "init 0", "init 6"];
+        for term in &system_halt_commands {
+            if lower.contains(term) {
+                return Err(UnevenError::SecurityError(
+                    format!("Comando bloqueado: Comando de desligamento ou reinicialização do sistema detectado ({}).", term)
+                ));
+            }
+        }
+
+        // 4. Destructive deletion (rm / del / rmdir)
+        if lower.contains("rm ") {
+            let parts: Vec<&str> = lower.split_whitespace().collect();
+            let mut has_recursive = false;
+            for part in &parts {
+                if part.starts_with('-') && (part.contains('r') || part.contains('f')) {
+                    has_recursive = true;
+                }
+            }
+            if has_recursive {
+                let destructive_targets = [
+                    "/", "/*", ".", "..", "./*", "../*", "*",
+                    "/etc", "/bin", "/sbin", "/lib", "/usr", "/var", "/boot", "/sys", "/proc", "/dev"
+                ];
+                for target in &destructive_targets {
+                    if parts.contains(target) || parts.iter().any(|p| p.ends_with(target)) {
+                        return Err(UnevenError::SecurityError(
+                            format!("Comando bloqueado: Remoção recursiva/forçada de diretório crítico detectada (target: {}).", target)
+                        ));
+                    }
+                }
+            }
+            // Block deleting critical project files
+            let critical_files = ["uneven.config.ts", "package.json", "cargo.toml"];
+            for file in &critical_files {
+                if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
+                    return Err(UnevenError::SecurityError(
+                        format!("Comando bloqueado: Tentativa de excluir arquivo crítico de configuração do projeto ({}).", file)
+                    ));
+                }
+            }
+        }
+
+        if lower.contains("del ") || lower.contains("rd ") || lower.contains("rmdir ") {
+            let parts: Vec<&str> = lower.split_whitespace().collect();
+            if lower.contains('*') || lower.contains("/s") || lower.contains("/f") || lower.contains("/q") {
+                let windows_critical = ["c:\\", "c:\\windows", "c:\\windows\\system32", "d:\\", "\\"];
+                for target in &windows_critical {
+                    if parts.contains(target) || parts.iter().any(|p| p.contains(target)) {
+                        return Err(UnevenError::SecurityError(
+                            format!("Comando bloqueado: Remoção forçada/em massa em diretório do sistema Windows detectada (target: {}).", target)
+                        ));
+                    }
+                }
+            }
+            // Block deleting critical project files
+            let critical_files = ["uneven.config.ts", "package.json", "cargo.toml"];
+            for file in &critical_files {
+                if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
+                    return Err(UnevenError::SecurityError(
+                        format!("Comando bloqueado: Tentativa de excluir arquivo crítico de configuração do projeto ({}).", file)
+                    ));
+                }
+            }
+        }
+
+        // 5. Destructive Database Commands
+        let destructive_db_keywords = [
+            "drop database", "drop table", "truncate table", "drop schema",
+            "dropdb ", "createdb "
+        ];
+        for keyword in &destructive_db_keywords {
+            if lower.contains(keyword) {
+                return Err(UnevenError::SecurityError(
+                    format!("Comando bloqueado: Operação destrutiva em banco de dados detectada ({}).", keyword)
+                ));
+            }
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -127,5 +235,22 @@ mod tests {
         let sanitized = guard.sanitize_response(text);
         assert!(sanitized.contains("[BLOQUEADO: Código identificado como Reverse Shell"));
         assert!(sanitized.contains("[BLOQUEADO: Código identificado como Obfuscated Execution"));
+    }
+
+    #[test]
+    fn test_validate_command_destructive() {
+        let guard = SafetyGuard::new();
+        assert!(guard.validate_command("cargo test").is_ok());
+        assert!(guard.validate_command("npm install").is_ok());
+
+        assert!(guard.validate_command("rm -rf /").is_err());
+        assert!(guard.validate_command("rm -rf .").is_err());
+        assert!(guard.validate_command("rm -rf critical_folder/*").is_err());
+        assert!(guard.validate_command("rm uneven.config.ts").is_err());
+        assert!(guard.validate_command("del /f /s /q c:\\windows").is_err());
+        assert!(guard.validate_command("drop database users;").is_err());
+        assert!(guard.validate_command("drop table logs;").is_err());
+        assert!(guard.validate_command("shutdown -h now").is_err());
+        assert!(guard.validate_command("mkfs.ext4 /dev/sda1").is_err());
     }
 }

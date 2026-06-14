@@ -1668,74 +1668,84 @@ pub async fn run() -> Result<()> {
                     println!("\n{}", style("  No command suggested to run.").yellow());
                     0
                 } else {
-                    let answer = if always_approve_commands {
-                        "y".to_string()
+                    if let Err(err) = safety.validate_command(&cmd_to_run) {
+                        println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+                        let feedback = format!(
+                            "[System: Command `{}` was BLOCKED by the security policy. Reason: {}]",
+                            cmd_to_run, err
+                        );
+                        auto_prompt = Some(feedback);
+                        0
                     } else {
-                        let ans = loop {
-                            print!(
-                                "\n{} Run command: {}? [y/n/a] › ",
-                                truecolor("  ? ", 255, 180, 0),
-                                truecolor(&cmd_to_run, 232, 237, 245)
-                            );
-                            std::io::stdout().flush().unwrap();
-                            
-                            let input_confirm = match tokio::task::spawn_blocking(|| {
-                                let mut buf = String::new();
-                                std::io::stdin().read_line(&mut buf).map(|_| buf)
-                            }).await {
-                                Ok(Ok(line)) => line.trim().to_lowercase(),
-                                _ => "a".to_string(),
-                            };
-                            
-                            if input_confirm == "y" || input_confirm == "yes" {
-                                break "y".to_string();
-                            } else if input_confirm == "n" || input_confirm == "no" {
-                                break "n".to_string();
-                            } else if input_confirm == "a" || input_confirm == "abort" || input_confirm == "all" || input_confirm == "always" {
-                                break "a".to_string();
-                            }
-                        };
-                        if ans == "a" {
-                            always_approve_commands = true;
+                        let answer = if always_approve_commands {
                             "y".to_string()
                         } else {
-                            ans
+                            let ans = loop {
+                                print!(
+                                    "\n{} Run command: {}? [y/n/a] › ",
+                                    truecolor("  ? ", 255, 180, 0),
+                                    truecolor(&cmd_to_run, 232, 237, 245)
+                                );
+                                std::io::stdout().flush().unwrap();
+                                
+                                let input_confirm = match tokio::task::spawn_blocking(|| {
+                                    let mut buf = String::new();
+                                    std::io::stdin().read_line(&mut buf).map(|_| buf)
+                                }).await {
+                                    Ok(Ok(line)) => line.trim().to_lowercase(),
+                                    _ => "a".to_string(),
+                                };
+                                
+                                if input_confirm == "y" || input_confirm == "yes" {
+                                    break "y".to_string();
+                                } else if input_confirm == "n" || input_confirm == "no" {
+                                    break "n".to_string();
+                                } else if input_confirm == "a" || input_confirm == "abort" || input_confirm == "all" || input_confirm == "always" {
+                                    break "a".to_string();
+                                }
+                            };
+                            if ans == "a" {
+                                always_approve_commands = true;
+                                "y".to_string()
+                            } else {
+                                ans
+                            }
+                        };
+
+                        if answer == "y" {
+                            println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
+                            println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
+                            
+                            let (success, output) = execute_terminal_command_streaming(&cmd_to_run).await;
+                            
+                            println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
+                            let status_str = if success { "success" } else { "failure" };
+                            println!("  ↳ Command finished with {}.", status_str);
+                            println!();
+
+                            log_command_execution(&root, &config, &cmd_to_run, &message, status_str);
+
+                            let feedback = format!(
+                                "[System: Command `{}` finished with status: {}. Output:\n{}]",
+                                cmd_to_run, status_str, output
+                            );
+                            auto_prompt = Some(feedback);
+                            0
+                        } else if answer == "n" {
+                            println!("\n  ↳ Command execution skipped by user.\n");
+                            
+                            log_command_execution(&root, &config, &cmd_to_run, &message, "skipped");
+
+                            let feedback = format!(
+                                "[System: User declined execution of command `{}`.]",
+                                cmd_to_run
+                            );
+                            auto_prompt = Some(feedback);
+                            0
+                        } else {
+                            println!("\n  ↳ Execution aborted.\n");
+                            0
                         }
-                    };
-
-                    if answer == "y" {
-                        println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
-                        println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
-                        
-                        let (success, output) = execute_terminal_command_streaming(&cmd_to_run).await;
-                        
-                        println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
-                        let status_str = if success { "success" } else { "failure" };
-                        println!("  ↳ Command finished with {}.", status_str);
-                        println!();
-
-                        log_command_execution(&root, &config, &cmd_to_run, &message, status_str);
-
-                        let feedback = format!(
-                            "[System: Command `{}` finished with status: {}. Output:\n{}]",
-                            cmd_to_run, status_str, output
-                        );
-                        auto_prompt = Some(feedback);
-                        0
-                    } else if answer == "n" {
-                        println!("\n  ↳ Command execution skipped by user.\n");
-                        
-                        log_command_execution(&root, &config, &cmd_to_run, &message, "skipped");
-
-                        let feedback = format!(
-                            "[System: User declined execution of command `{}`.]",
-                            cmd_to_run
-                        );
-                        auto_prompt = Some(feedback);
-                        0
-                    } else {
-                        println!("\n  ↳ Execution aborted.\n");
-                        0
                     }
                 }
             }
