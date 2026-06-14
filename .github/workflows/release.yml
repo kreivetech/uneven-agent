@@ -1,6 +1,6 @@
 name: Release
 
-# Triggered by tag push (e.g. v1.11.0).
+# Triggered by tag push (e.g. v1.12.1).
 # Builds all platform standalone binaries in CI, packages them,
 # and publishes directly to the private uneven-releases repository.
 #
