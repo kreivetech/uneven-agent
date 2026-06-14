@@ -95,9 +95,8 @@ impl ContextAssembler {
                         };
 
                         context.push_str(&format!("**File: {}**\n```\n", rel_path));
-                        for (line_idx, line) in display_content.lines().enumerate() {
-                            context.push_str(&format!("{:>4}: {}\n", line_idx + 1, line));
-                        }
+                        let numbered = uneven_core::infrastructure::utils::formatter::format_with_line_numbers(&display_content);
+                        context.push_str(&numbered);
                         if truncated {
                             context.push_str("... (rest of file truncated to save context window)\n");
                         }

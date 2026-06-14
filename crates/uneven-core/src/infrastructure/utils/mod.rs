@@ -5,3 +5,4 @@ pub mod hardware_detector;
 pub mod test_runner;
 pub mod device;
 pub mod telemetry;
+pub mod formatter;
