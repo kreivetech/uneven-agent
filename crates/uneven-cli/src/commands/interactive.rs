@@ -54,6 +54,7 @@ pub enum ShellAction {
     Stats,
     None,
     Unknown,
+    RunCmd,
 }
 
 static SUBPROCESS_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -411,6 +412,10 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
                     i += 1;
                 }
             }
+        }
+        "run_cmd" | "run" | "exec" => {
+            intent.action = ShellAction::RunCmd;
+            intent.question = args.first().cloned();
         }
         _ => {
             intent.action = ShellAction::Unknown;
@@ -840,6 +845,7 @@ pub async fn run() -> Result<()> {
 
     let mut history: Vec<BrainTurn> = Vec::new();
     let safety = SafetyGuard::new();
+    let mut auto_prompt: Option<String> = None;
 
     loop {
         if pending_index.swap(false, Ordering::Relaxed) {
@@ -854,20 +860,24 @@ pub async fn run() -> Result<()> {
             }
         }
 
-        print!(
-            "  {} {} {} ",
-            truecolor("uneven", 232, 237, 245),
-            truecolor(&format!("({})", project_name), 107, 122, 150),
-            truecolor("›", 168, 200, 255)
-        );
-        std::io::stdout().flush()?;
+        let input = if let Some(ap) = auto_prompt.take() {
+            ap
+        } else {
+            print!(
+                "  {} {} {} ",
+                truecolor("uneven", 232, 237, 245),
+                truecolor(&format!("({})", project_name), 107, 122, 150),
+                truecolor("›", 168, 200, 255)
+            );
+            std::io::stdout().flush()?;
 
-        let input = match tokio::task::spawn_blocking(|| {
-            let mut buf = String::new();
-            std::io::stdin().read_line(&mut buf).map(|_| buf)
-        }).await {
-            Ok(Ok(line)) => line,
-            _ => break,
+            match tokio::task::spawn_blocking(|| {
+                let mut buf = String::new();
+                std::io::stdin().read_line(&mut buf).map(|_| buf)
+            }).await {
+                Ok(Ok(line)) => line,
+                _ => break,
+            }
         };
 
         let trimmed = input.trim();
@@ -1106,14 +1116,20 @@ pub async fn run() -> Result<()> {
             }
             break;
         }
-        let has_files_in_message = intent.action == ShellAction::Askf && !askf::parse_files(&message).is_empty();
+        let has_files_in_message = (intent.action == ShellAction::Askf && !askf::parse_files(&message).is_empty())
+            || intent.action == ShellAction::RunCmd;
         let is_none_action = intent.action == ShellAction::None;
 
         if !message.is_empty() && (is_none_action || has_files_in_message) {
+            let label = if intent.action == ShellAction::RunCmd {
+                "  › Resumo do comando: "
+            } else {
+                "  › "
+            };
             println!();
             println!(
-                "{} {}",
-                truecolor("  › ", 168, 200, 255),
+                "{}{}",
+                truecolor(label, 168, 200, 255),
                 truecolor(&message, 232, 237, 245)
             );
             println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
@@ -1642,6 +1658,71 @@ pub async fn run() -> Result<()> {
                     1
                 }
             }
+            ShellAction::RunCmd => {
+                let cmd_to_run = match intent.question {
+                    Some(ref q) => q.clone(),
+                    None => "".to_string(),
+                };
+                if cmd_to_run.is_empty() {
+                    println!("\n{}", style("  No command suggested to run.").yellow());
+                    0
+                } else {
+                    let answer = loop {
+                        print!(
+                            "\n{} Run command: {}? [y/n/a] › ",
+                            truecolor("  ? ", 255, 180, 0),
+                            truecolor(&cmd_to_run, 232, 237, 245)
+                        );
+                        std::io::stdout().flush().unwrap();
+                        
+                        let input_confirm = match tokio::task::spawn_blocking(|| {
+                            let mut buf = String::new();
+                            std::io::stdin().read_line(&mut buf).map(|_| buf)
+                        }).await {
+                            Ok(Ok(line)) => line.trim().to_lowercase(),
+                            _ => "a".to_string(),
+                        };
+                        
+                        if input_confirm == "y" || input_confirm == "yes" {
+                            break "y";
+                        } else if input_confirm == "n" || input_confirm == "no" {
+                            break "n";
+                        } else if input_confirm == "a" || input_confirm == "abort" {
+                            break "a";
+                        }
+                    };
+
+                    if answer == "y" {
+                        println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
+                        println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
+                        
+                        let (success, output) = execute_terminal_command_streaming(&cmd_to_run);
+                        
+                        println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
+                        let status_str = if success { "success" } else { "failure" };
+                        println!("  ↳ Command finished with {}.", status_str);
+                        println!();
+
+                        let feedback = format!(
+                            "[System: Command `{}` finished with status: {}. Output:\n{}]",
+                            cmd_to_run, status_str, output
+                        );
+                        auto_prompt = Some(feedback);
+                        0
+                    } else if answer == "n" {
+                        println!("\n  ↳ Command execution skipped by user.\n");
+                        let feedback = format!(
+                            "[System: User declined execution of command `{}`.]",
+                            cmd_to_run
+                        );
+                        auto_prompt = Some(feedback);
+                        0
+                    } else {
+                        println!("\n  ↳ Execution aborted.\n");
+                        0
+                    }
+                }
+            }
             ShellAction::Unknown => {
                 println!(
                     "\n{} {}\n{}{}",
@@ -1704,6 +1785,69 @@ fn save_review_report(
         style(format!("Report saved: {}", report_path.to_string_lossy())).cyan()
     );
     Ok(())
+}
+
+fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
+    use std::io::{BufRead, BufReader};
+    use std::sync::{Arc, Mutex};
+
+    let child = if cfg!(target_os = "windows") {
+        std::process::Command::new("cmd")
+            .args(["/C", cmd])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+    } else {
+        std::process::Command::new("sh")
+            .args(["-c", cmd])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+    };
+
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) => return (false, format!("Failed to execute command: {}", e)),
+    };
+
+    let stdout_handle = child.stdout.take().unwrap();
+    let stderr_handle = child.stderr.take().unwrap();
+
+    let output_data = Arc::new(Mutex::new(String::new()));
+    let output_data_clone1 = output_data.clone();
+    let output_data_clone2 = output_data.clone();
+
+    let t1 = std::thread::spawn(move || {
+        let reader = BufReader::new(stdout_handle);
+        for line in reader.lines().map_while(Result::ok) {
+            println!("  │  {}", line);
+            let mut data = output_data_clone1.lock().unwrap();
+            data.push_str(&line);
+            data.push('\n');
+        }
+    });
+
+    let t2 = std::thread::spawn(move || {
+        let reader = BufReader::new(stderr_handle);
+        for line in reader.lines().map_while(Result::ok) {
+            eprintln!("  │  {}", line);
+            let mut data = output_data_clone2.lock().unwrap();
+            data.push_str(&line);
+            data.push('\n');
+        }
+    });
+
+    let status = child.wait();
+    let _ = t1.join();
+    let _ = t2.join();
+
+    let success = status.map(|s| s.success()).unwrap_or(false);
+    let final_output = {
+        let data = output_data.lock().unwrap();
+        data.clone()
+    };
+
+    (success, final_output)
 }
 
 #[cfg(test)]
