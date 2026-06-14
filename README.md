@@ -4,7 +4,7 @@
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![node](https://img.shields.io/node/v/uneven-ai)
 
-> **Autonomous local development agent for Node.js.**
+> **Autonomous local development agent.**
 >
 > Runs on your machine. Meets **Snatchy**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
 >
@@ -14,7 +14,7 @@
 
 ## Features
 
-- **⚡ High-Efficiency Intelligence** — Significantly reduces token consumption by processing heavy tasks locally, using AI only for final reasoning.
+- **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning.
 - **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
 - **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
 - **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
@@ -46,13 +46,12 @@
 
 ## Requirements
 
-Requirements vary depending on the **brain provider** you choose.
+Requirements vary depending on the **brain provider** you choose. The standalone binary runs natively with **zero runtime dependencies** (no Node.js required).
 
 ### API providers (OpenAI, Claude, Gemini)
 
 | Item | Minimum | Notes |
 |---|---|---|
-| Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 256 MB | Only embeddings model loaded (~300 MB peak) |
 | Disk | 200 MB | Embeddings model only |
 | OS | Linux, macOS, Windows 11 | |
@@ -61,7 +60,6 @@ Requirements vary depending on the **brain provider** you choose.
 
 | Item | Minimum | Notes |
 |---|---|---|
-| Node.js | v18 (ESM required) | v20+ recommended |
 | RAM | 512 MB (Uneven AI) | Ollama manages model memory separately |
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
 | OS | Linux, macOS, Windows 11 | |
@@ -70,14 +68,13 @@ Requirements vary depending on the **brain provider** you choose.
 
 | Item | Minimum | Recommended |
 |---|---|---|
-| Node.js | v18 (ESM required) | v20+ |
 | RAM | 4 GB | 8 GB+ |
 | Disk | 200 MB (embeddings) | 2 GB+ (local model) |
 | OS | Linux, macOS, Windows 11 | Linux / macOS |
 
 ---
 
-> **ESM package** — Uneven AI uses `"type": "module"`. Your project must use ESM (`import/export`) or dynamic `import('uneven-ai')` in CommonJS.
+> **Note on NPM Package Integration** — If integrating via `npm install uneven-ai` (using the NAPI-RS bindings), Node.js v18+ (with ESM support) is required. Otherwise, the standalone binary runs natively without Node.js.
 
 ---
 
