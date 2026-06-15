@@ -61,3 +61,6 @@ models/
 # Legacy / Obsolete files
 obsolete/
 
+# Benchmarks
+linux/
+benchmark_*.log

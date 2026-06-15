@@ -2,15 +2,15 @@ import { UnevenConfig } from './types/index.js'
 
 const config: UnevenConfig = {
   brain: {
-    provider: 'local',
-    model: 'llama3.2',
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
     temperature: 0.3,
-    maxTokens: 2048,
+    maxTokens: 50000,
   },
 
   knowledge: {
-    dirs: ['./src', './docs'],
-    files: ['./context.md'],
+    dirs: ['./linux/kernel/sched'],
+    files: [],
     urls: [],
     // database configuration and zero-trust whitelist (required for 'uneven analyze')
     // db: {

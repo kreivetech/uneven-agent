@@ -19,6 +19,7 @@ pub async fn run(
     max_file_size: Option<f64>,
     _yes: bool,
 ) -> Result<()> {
+    let start_time = std::time::Instant::now();
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
 
@@ -152,10 +153,14 @@ pub async fn run(
     inc_idx.save()?;
     spinner.finish_and_clear();
 
+    let duration = start_time.elapsed();
+    let duration_secs = duration.as_secs_f64();
     println!(
-        "  {} Knowledge base is up to date (Total files: {})",
+        "  {} Knowledge base is up to date (Total files: {}, indexed/updated: {} files in {:.2}s)",
         crate::ui::truecolor("✓", 0, 255, 140),
-        file_list.len()
+        file_list.len(),
+        to_index.len(),
+        duration_secs
     );
     println!("  Your project is ready for querying\n");
 

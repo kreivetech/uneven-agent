@@ -59,7 +59,7 @@ impl ContextAssembler {
                 let params = InferParams {
                     model: brain.model.clone(),
                     threads: brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4),
-                    max_tokens: 300,
+                    max_tokens: 2000,
                     temperature: 0.0,
                     repeat_penalty: 1.1,
                     max_context: 8192,
