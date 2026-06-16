@@ -1421,28 +1421,105 @@ pub async fn run() -> Result<()> {
 
                         context_spinner.finish_and_clear();
 
-                        let system_instructions = laws::get_context("ask");
-                        let user_content = format!("{}\nQuestion: {}", context, question);
-
-                        let chat_brain = config.get_brain_for_command("chat");
-                        match run_inference_streaming(&user_content, &system_instructions, &config, &chat_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
-                            Ok(mut answer) => {
-                                let sanitized = safety.sanitize_response(&answer);
-                                if sanitized != answer {
-                                    println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
-                                    answer = sanitized;
-                                }
-                                history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                if history.len() > 6 {
-                                    history.drain(0..history.len() - 6);
-                                }
-                                0
-                            }
-                            Err(e) => {
-                                println!("{}", style(format!("  Failed to answer: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
-                                1
+                        // Cache 2 (loaded_files) and Cache 3 (file_content_cache) initialization
+                        let mut loaded_files = parse_loaded_files_from_context(&context);
+                        let mut file_content_cache = std::collections::HashMap::new();
+                        for path in &loaded_files {
+                            if let Some(formatted) = load_and_format_file(&root, path) {
+                                file_content_cache.insert(path.clone(), formatted);
                             }
                         }
+
+                        let mut attempts = 3;
+                        let mut force_answer = false;
+                        let base_system_instructions = laws::get_context("ask");
+                        let chat_brain = config.get_brain_for_command("chat");
+                        let mut exit_code = 0;
+
+                        while attempts > 0 {
+                            let mut context_block = String::new();
+                            context_block.push_str("## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n");
+                            if file_content_cache.is_empty() {
+                                context_block.push_str("(No relevant context found or identified)\n\n");
+                            } else {
+                                for content in file_content_cache.values() {
+                                    context_block.push_str(content);
+                                }
+                            }
+
+                            let user_content = format!("{}\nQuestion: {}", context_block, question);
+
+                            let system_instructions = if force_answer {
+                                format!(
+                                    "{}\n\n[SYSTEM WARNING: You already have access to the files: {:?}. \
+                                    Do NOT request any more files using [NEED_FILE]. Answer the question now using ONLY the current context.]",
+                                    base_system_instructions,
+                                    loaded_files
+                                )
+                            } else {
+                                base_system_instructions.clone()
+                            };
+
+                            match run_inference_streaming(
+                                &user_content,
+                                &system_instructions,
+                                &config,
+                                &chat_brain,
+                                classifier_tokens,
+                                elapsed_classify,
+                                total_session_tokens.clone(),
+                                Some(&mut history)
+                            ).await {
+                                Ok(mut answer) => {
+                                    let sanitized = safety.sanitize_response(&answer);
+                                    if sanitized != answer {
+                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
+                                        answer = sanitized;
+                                    }
+
+                                    let requested_files = parse_all_need_file_tags(&answer);
+                                    if requested_files.is_empty() {
+                                        history.push(BrainTurn { role: "assistant".to_string(), content: answer });
+                                        if history.len() > 6 {
+                                            history.drain(0..history.len() - 6);
+                                        }
+                                        exit_code = 0;
+                                        break;
+                                    }
+
+                                    let new_files: std::collections::HashSet<String> = requested_files.difference(&loaded_files).cloned().collect();
+
+                                    if new_files.is_empty() {
+                                        // Loop detected: model only requested files it already had
+                                        clear_last_response_block(&answer);
+                                        force_answer = true;
+                                        attempts = 1;
+                                        continue;
+                                    }
+
+                                    // Clear the printed [NEED_FILE: ...] response before loading message
+                                    clear_last_response_block(&answer);
+
+                                    println!();
+                                    for path in &new_files {
+                                        println!("  ↳ Loading additional file: {}...", path);
+                                        if let Some(formatted) = load_and_format_file(&root, path) {
+                                            file_content_cache.insert(path.clone(), formatted);
+                                            loaded_files.insert(path.clone());
+                                        }
+                                    }
+                                    println!();
+
+                                    attempts -= 1;
+                                }
+                                Err(e) => {
+                                    println!("{}", style(format!("  Failed to answer: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
+                                    exit_code = 1;
+                                    break;
+                                }
+                            }
+                        }
+                        exit_code
                     }
                 } else {
                     1
@@ -1908,6 +1985,78 @@ async fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
     (success, final_output)
 }
 
+fn parse_loaded_files_from_context(context: &str) -> std::collections::HashSet<String> {
+    let mut files = std::collections::HashSet::new();
+    for line in context.lines() {
+        if line.starts_with("**File: ") && line.ends_with("**") {
+            let file = &line[8..line.len() - 2];
+            files.insert(file.trim().to_string());
+        }
+    }
+    files
+}
+
+pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Option<String> {
+    let abs_path = root.join(rel_path);
+    if abs_path.exists() && abs_path.is_file() {
+        if is_binary_file(&abs_path) {
+            return None;
+        }
+        if let Ok(content) = std::fs::read_to_string(&abs_path) {
+            let char_limit = 100_000;
+            let (display_content, truncated) = if content.len() > char_limit {
+                (format!("{}\n", &content[..char_limit]), true)
+            } else {
+                (content, false)
+            };
+            let numbered = uneven_core::infrastructure::utils::formatter::format_with_line_numbers(&display_content);
+            let mut formatted = format!("**File: {}**\n```\n{}", rel_path, numbered);
+            if truncated {
+                formatted.push_str("... (rest of file truncated to save context window)\n");
+            }
+            formatted.push_str("```\n\n");
+            return Some(formatted);
+        }
+    }
+    None
+}
+
+pub(crate) fn is_binary_file(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    if let Ok(mut file) = std::fs::File::open(path) {
+        let mut buffer = [0; 1024];
+        if let Ok(n) = file.read(&mut buffer) {
+            for &b in buffer.iter().take(n) {
+                if b == 0 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn parse_all_need_file_tags(text: &str) -> std::collections::HashSet<String> {
+    let mut files = std::collections::HashSet::new();
+    if let Ok(re) = regex::Regex::new(r#"(?i)NEED_FILE[\"\']?:\s*[\"\']?([^\s\]\[\}\{\"\',;]+)"#) {
+        for cap in re.captures_iter(text) {
+            if let Some(m) = cap.get(1) {
+                files.insert(m.as_str().trim().to_string());
+            }
+        }
+    }
+    files
+}
+
+fn clear_last_response_block(content: &str) {
+    let mut lines_count = 4; // surrounding lines: header, empty-line, done, tokens info
+    lines_count += content.chars().filter(|&c| c == '\n').count();
+    for _ in 0..=lines_count {
+        print!("\x1b[1A\x1b[2K");
+    }
+    let _ = std::io::stdout().flush();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2018,5 +2167,23 @@ mod tests {
         // Flags only
         let parsed_only_flags = parse_analyze_input("--clear-cache");
         assert_eq!(parsed_only_flags, vec!["analyze".to_string(), "--clear-cache".to_string()]);
+    }
+
+    #[test]
+    fn test_parse_all_need_file_tags() {
+        let text = r#"
+            Hello, please check [NEED_FILE: src/main.rs]
+            Also need_file:src/utils.rs and unclosed [NEED_FILE: src/app.ts
+            Maybe json {"need_file": "src/theme.rs"} or single quote NEED_FILE:'src/config.rs'
+            And trailing comma need_file:src/db.rs, thanks!
+        "#;
+        let tags = parse_all_need_file_tags(text);
+        assert!(tags.contains("src/main.rs"));
+        assert!(tags.contains("src/utils.rs"));
+        assert!(tags.contains("src/app.ts"));
+        assert!(tags.contains("src/theme.rs"));
+        assert!(tags.contains("src/config.rs"));
+        assert!(tags.contains("src/db.rs"));
+        assert_eq!(tags.len(), 6);
     }
 }

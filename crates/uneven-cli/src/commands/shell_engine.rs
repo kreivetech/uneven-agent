@@ -34,83 +34,156 @@ pub async fn handle_chat_message(
         map.entry(session_id.to_string()).or_default().clone()
     };
 
-    let mut prompt_to_use = user_message.to_string();
-    let mut system_instructions_to_use = system_instructions.clone();
+    let mut loaded_files: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut file_content_cache: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut attempts = 3;
+    let mut force_answer = false;
+    let mut final_raw_response_content = String::new();
+    let base_history = history.clone();
 
-    if brain.provider != "local" {
-        // Pre-push user's turn to history for optimization scan
-        history.push(("user".to_string(), user_message.to_string()));
-
-        prompt_to_use = optimize_context(
-            &mut history,
-            user_message,
-            &system_instructions,
-            None,
-        );
-
-        // Update the last turn in history to the optimized prompt
-        if let Some(last_turn) = history.last_mut() {
-            if last_turn.0 == "user" {
-                last_turn.1 = prompt_to_use.clone();
+    while attempts > 0 {
+        // 1. Build context block from Cache 3
+        let mut context_block = String::new();
+        if !file_content_cache.is_empty() {
+            context_block.push_str("## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n");
+            for content in file_content_cache.values() {
+                context_block.push_str(content);
             }
         }
 
-        system_instructions_to_use = String::new();
-    }
+        // Attach context block to user message
+        let prompt_with_context = if context_block.is_empty() {
+            user_message.to_string()
+        } else {
+            format!("{}\n{}", context_block, user_message)
+        };
 
-    let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
-    let final_prompt = if brain.provider == "local" {
-        uneven_core::infrastructure::llm::inference::chat_template::apply_template(
-            &chat_template,
-            &system_instructions_to_use,
-            &[],
-            &prompt_to_use,
-        )
-    } else {
-        prompt_to_use
-    };
+        let mut prompt_to_use = prompt_with_context.clone();
+        let mut system_instructions_to_use = if force_answer {
+            format!(
+                "{}\n\n[SYSTEM WARNING: You already have access to the files: {:?}. \
+                Do NOT request any more files using [NEED_FILE]. Answer the question now using ONLY the current context.]",
+                system_instructions,
+                loaded_files
+            )
+        } else {
+            system_instructions.clone()
+        };
 
-    let system_param = if system_instructions_to_use.is_empty() {
-        None
-    } else {
-        Some(system_instructions_to_use)
-    };
+        // If not local, optimize context using history
+        let mut iter_history = base_history.clone();
+        if brain.provider != "local" {
+            // Pre-push user's turn with context to iter_history
+            iter_history.push(("user".to_string(), prompt_with_context.clone()));
 
-    // Exclude the current user turn from `history` parameter since it's passed as `prompt`
-    let api_history = if brain.provider != "local" {
-        if history.len() > 1 {
-            Some(history[..history.len() - 1].to_vec())
+            let files_map = super::interactive::get_project_files_map(config, &root);
+            prompt_to_use = optimize_context(
+                &mut iter_history,
+                &prompt_with_context,
+                &system_instructions_to_use,
+                Some(&files_map),
+            );
+
+            // Update the last turn in history to the optimized prompt
+            if let Some(last_turn) = iter_history.last_mut() {
+                if last_turn.0 == "user" {
+                    last_turn.1 = prompt_to_use.clone();
+                }
+            }
+
+            system_instructions_to_use = String::new();
+        }
+
+        let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
+        let final_prompt = if brain.provider == "local" {
+            let local_chat_history = iter_history.iter().map(|turn| {
+                uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
+                    role: turn.0.clone(),
+                    content: turn.1.clone(),
+                }
+            }).collect::<Vec<_>>();
+            uneven_core::infrastructure::llm::inference::chat_template::apply_template(
+                &chat_template,
+                &system_instructions_to_use,
+                &local_chat_history,
+                &prompt_to_use,
+            )
+        } else {
+            prompt_to_use
+        };
+
+        let system_param = if system_instructions_to_use.is_empty() {
+            None
+        } else {
+            Some(system_instructions_to_use)
+        };
+
+        // Exclude the current user turn from `history` parameter since it's passed as `prompt`
+        let api_history = if brain.provider != "local" {
+            if iter_history.len() > 1 {
+                Some(iter_history[..iter_history.len() - 1].to_vec())
+            } else {
+                None
+            }
         } else {
             None
+        };
+
+        let params = InferParams {
+            model: brain.model.clone(),
+            threads,
+            max_tokens: brain.max_tokens,
+            temperature: brain.temperature as f64,
+            repeat_penalty: 1.1,
+            max_context: 4096,
+            grammar: None,
+            provider: Some(brain.provider.clone()),
+            system: system_param,
+            history: api_history,
+        };
+
+        let response = infer_with_params(&final_prompt, &params).await?;
+
+        // Parse tags
+        let requested_files = super::interactive::parse_all_need_file_tags(&response.content);
+        if requested_files.is_empty() {
+            final_raw_response_content = response.content.clone();
+            history = iter_history;
+            if brain.provider == "local" {
+                history.push(("user".to_string(), final_prompt.clone()));
+            }
+            break;
         }
-    } else {
-        None
-    };
 
-    let params = InferParams {
-        model: brain.model.clone(),
-        threads,
-        max_tokens: brain.max_tokens,
-        temperature: brain.temperature as f64,
-        repeat_penalty: 1.1,
-        max_context: 4096,
-        grammar: None,
-        provider: Some(brain.provider.clone()),
-        system: system_param,
-        history: api_history,
-    };
+        let new_files: std::collections::HashSet<String> = requested_files.difference(&loaded_files).cloned().collect();
 
-    let response = infer_with_params(&final_prompt, &params).await?;
+        if new_files.is_empty() {
+            // Loop detected
+            force_answer = true;
+            attempts = 1;
+            continue;
+        }
 
-    let mut clean_response = response.content.clone();
+        // Load new files
+        for path in &new_files {
+            if let Some(formatted) = super::interactive::load_and_format_file(&root, path) {
+                file_content_cache.insert(path.clone(), formatted);
+                loaded_files.insert(path.clone());
+            }
+        }
+
+        attempts -= 1;
+    }
+
+    let mut clean_response = final_raw_response_content.clone();
 
     // Check if the response contains any files generated using the FILE_SESSIONID format
     // Try to parse files using any alphanumeric 6-character session ID or generic formats
     let mut files = Vec::new();
     if let Ok(re_session) = regex::Regex::new(r"(?i)FILE_([a-zA-Z0-9]{6}):") {
-        if let Some(cap) = re_session.captures(&response.content) {
+        if let Some(cap) = re_session.captures(&final_raw_response_content) {
             let session_id = cap[1].to_string();
-            files = super::askf::parse_files_with_id(&response.content, &session_id);
+            files = super::askf::parse_files_with_id(&final_raw_response_content, &session_id);
             if files.is_empty() {
                 // Try to parse using a regex that allows END_SESSIONID
                 let pattern = format!(
@@ -118,7 +191,7 @@ pub async fn handle_chat_message(
                     session_id, session_id
                 );
                 if let Ok(re) = regex::Regex::new(&pattern) {
-                    for cap in re.captures_iter(&response.content) {
+                    for cap in re.captures_iter(&final_raw_response_content) {
                         let filename = cap[1].trim().to_string();
                         let content = cap[2].to_string();
                         if super::askf::is_safe_filename(&filename) {
@@ -138,7 +211,7 @@ pub async fn handle_chat_message(
     }
 
     if files.is_empty() {
-        files = super::askf::parse_files(&response.content);
+        files = super::askf::parse_files(&final_raw_response_content);
     }
 
     if !files.is_empty() {
@@ -175,13 +248,8 @@ pub async fn handle_chat_message(
         let mut map = sessions.lock().unwrap();
         let session_history = map.entry(session_id.to_string()).or_default();
         
-        if brain.provider == "local" {
-            session_history.push(("user".to_string(), final_prompt.clone()));
-        } else {
-            *session_history = history;
-        }
-        
-        session_history.push(("assistant".to_string(), response.content.clone()));
+        *session_history = history;
+        session_history.push(("assistant".to_string(), final_raw_response_content.clone()));
 
         if session_history.len() > 6 {
             session_history.drain(0..session_history.len() - 6);
