@@ -2038,7 +2038,7 @@ pub(crate) fn is_binary_file(path: &std::path::Path) -> bool {
 
 pub(crate) fn parse_all_need_file_tags(text: &str) -> std::collections::HashSet<String> {
     let mut files = std::collections::HashSet::new();
-    if let Ok(re) = regex::Regex::new(r#"(?i)NEED_FILE[\"\']?:\s*[\"\']?([^\s\]\[\}\{\"\',;]+)"#) {
+    if let Ok(re) = regex::Regex::new(r#"(?i)NEED_FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)"#) {
         for cap in re.captures_iter(text) {
             if let Some(m) = cap.get(1) {
                 let mut path = m.as_str().trim().to_string();
@@ -2182,6 +2182,8 @@ mod tests {
             And trailing comma need_file:src/db.rs, thanks!
             Sentence ending with dot need_file:src/router.rs.
             Or questioning need_file:src/auth.rs?
+            With equals sign NEED_FILE=src/services.ts and angle brackets NEED_FILE: <src/handler.go>
+            With parenthesis NEED_FILE (src/models.py) and spaces NEED_FILE src/views.py
         "#;
         let tags = parse_all_need_file_tags(text);
         assert!(tags.contains("src/main.rs"));
@@ -2192,6 +2194,10 @@ mod tests {
         assert!(tags.contains("src/db.rs"));
         assert!(tags.contains("src/router.rs"));
         assert!(tags.contains("src/auth.rs"));
-        assert_eq!(tags.len(), 8);
+        assert!(tags.contains("src/services.ts"));
+        assert!(tags.contains("src/handler.go"));
+        assert!(tags.contains("src/models.py"));
+        assert!(tags.contains("src/views.py"));
+        assert_eq!(tags.len(), 12);
     }
 }
