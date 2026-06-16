@@ -251,8 +251,9 @@ pub async fn handle_chat_message(
         *session_history = history;
         session_history.push(("assistant".to_string(), final_raw_response_content.clone()));
 
-        if session_history.len() > 6 {
-            session_history.drain(0..session_history.len() - 6);
+        let history_limit = if brain.provider == "local" { 8 } else { 14 };
+        if session_history.len() > history_limit {
+            session_history.drain(0..session_history.len() - history_limit);
         }
     }
 

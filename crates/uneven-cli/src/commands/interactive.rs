@@ -789,6 +789,7 @@ fn print_shell_help() {
 pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
+    let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
@@ -1112,8 +1113,8 @@ pub async fn run() -> Result<()> {
         };
 
         history.push(BrainTurn { role: "user".to_string(), content: trimmed.to_string() });
-        if history.len() > 6 {
-            history.drain(0..history.len() - 6);
+        if history.len() > history_limit {
+            history.drain(0..history.len() - history_limit);
         }
 
         if intent.action == ShellAction::Exit {
@@ -1142,8 +1143,8 @@ pub async fn run() -> Result<()> {
             println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
             println!();
             history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
-            if history.len() > 6 {
-                history.drain(0..history.len() - 6);
+            if history.len() > history_limit {
+                history.drain(0..history.len() - history_limit);
             }
         }
 
@@ -1252,8 +1253,8 @@ pub async fn run() -> Result<()> {
                                         role: "assistant".to_string(),
                                         content: answer.clone(),
                                     });
-                                    if history.len() > 6 {
-                                        history.drain(0..history.len() - 6);
+                                    if history.len() > history_limit {
+                                        history.drain(0..history.len() - history_limit);
                                     }
 
                                     if intent.report {
@@ -1313,8 +1314,8 @@ pub async fn run() -> Result<()> {
                                         answer = sanitized;
                                     }
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                    if history.len() > 6 {
-                                        history.drain(0..history.len() - 6);
+                                    if history.len() > history_limit {
+                                        history.drain(0..history.len() - history_limit);
                                     }
                                     0
                                 }
@@ -1366,8 +1367,8 @@ pub async fn run() -> Result<()> {
                                         answer = sanitized;
                                     }
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                    if history.len() > 6 {
-                                        history.drain(0..history.len() - 6);
+                                    if history.len() > history_limit {
+                                        history.drain(0..history.len() - history_limit);
                                     }
                                     0
                                 }
@@ -1480,8 +1481,8 @@ pub async fn run() -> Result<()> {
                                     let requested_files = parse_all_need_file_tags(&answer);
                                     if requested_files.is_empty() {
                                         history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                        if history.len() > 6 {
-                                            history.drain(0..history.len() - 6);
+                                        if history.len() > history_limit {
+                                            history.drain(0..history.len() - history_limit);
                                         }
                                         exit_code = 0;
                                         break;
@@ -1569,8 +1570,8 @@ pub async fn run() -> Result<()> {
                         println!();
 
                         history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
-                        if history.len() > 6 {
-                            history.drain(0..history.len() - 6);
+                        if history.len() > history_limit {
+                            history.drain(0..history.len() - history_limit);
                         }
 
                         0
@@ -1654,8 +1655,8 @@ pub async fn run() -> Result<()> {
                                     total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
                                     let answer = res.content;
                                     history.push(BrainTurn { role: "assistant".to_string(), content: answer.clone() });
-                                    if history.len() > 6 {
-                                        history.drain(0..history.len() - 6);
+                                    if history.len() > history_limit {
+                                        history.drain(0..history.len() - history_limit);
                                     }
 
                                     let mut files = askf::parse_files_with_id(&answer, &session_id);

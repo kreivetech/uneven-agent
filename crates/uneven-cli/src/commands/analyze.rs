@@ -432,8 +432,9 @@ pub async fn run(
         if brain.provider != "local" {
             history.push(("user".to_string(), sql_prompt.clone()));
             history.push(("assistant".to_string(), gen_response.content.clone()));
-            if history.len() > 6 {
-                history.drain(0..history.len() - 6);
+            let history_limit = if brain.provider == "local" { 8 } else { 14 };
+            if history.len() > history_limit {
+                history.drain(0..history.len() - history_limit);
             }
         }
 
