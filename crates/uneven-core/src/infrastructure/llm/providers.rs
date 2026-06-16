@@ -129,7 +129,7 @@ struct GeminiRequest {
 #[derive(Serialize)]
 struct ClaudeMessage {
     role: String,
-    content: String,
+    content: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -137,7 +137,7 @@ struct ClaudeRequest {
     model: String,
     max_tokens: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    system: Option<String>,
+    system: Option<serde_json::Value>,
     messages: Vec<ClaudeMessage>,
     stream: bool,
     temperature: f64,
@@ -556,19 +556,35 @@ fn build_claude_request(
         for (role, content) in hist {
             messages.push(ClaudeMessage {
                 role: role.clone(),
-                content: content.clone(),
+                content: serde_json::Value::String(content.clone()),
             });
         }
     }
     messages.push(ClaudeMessage {
         role: "user".to_string(),
-        content: prompt.to_string(),
+        content: serde_json::json!([
+            {
+                "type": "text",
+                "text": prompt,
+                "cache_control": { "type": "ephemeral" }
+            }
+        ]),
+    });
+
+    let system_value = system.map(|sys| {
+        serde_json::json!([
+            {
+                "type": "text",
+                "text": sys,
+                "cache_control": { "type": "ephemeral" }
+            }
+        ])
     });
 
     ClaudeRequest {
         model: model.to_string(),
         max_tokens,
-        system: system.map(|s| s.to_string()),
+        system: system_value,
         messages,
         stream,
         temperature,
