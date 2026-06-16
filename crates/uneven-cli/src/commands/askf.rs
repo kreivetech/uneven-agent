@@ -87,7 +87,7 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
 pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
     let pattern = format!(
-        r"(?i)FILE_{}:\s*(\S+)\s*\n([\s\S]*?)END_(?:FILE_)?{}",
+        r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?([^\s\]\[}}{{\"\',;<>\(\)]+)[\"\']?\s*[>\]}})]?\s*\n([\s\S]*?)END_(?:FILE_)?{}"#,
         session_id, session_id
     );
     let re = match regex::Regex::new(&pattern) {
@@ -170,7 +170,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     let fence_re = regex::Regex::new(r"(?s)```[\w]*\n(.*?)```").unwrap();
 
     // Fallback for any FILE_<id>: <filename>\n([\s\S]*?)END_FILE_<id>
-    if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*(\S+)\s*\n([\s\S]*?)END_(?:FILE_)?[A-Z0-9]+") {
+    if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?[A-Z0-9]+"#) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
@@ -237,7 +237,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     }
 
     // Fallback for regular FILE: <filename>\n([\s\S]*?)END_FILE
-    if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*(\S+)\n([\s\S]*?)END_FILE") {
+    if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_FILE"#) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
@@ -702,7 +702,7 @@ pub async fn run(
 
         // Strip FILE blocks and print summary
         let strip_pattern = format!(
-            r"(?i)FILE_{}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?",
+            r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
             session_id, session_id
         );
         let mut explanation = answer.clone();
@@ -711,10 +711,10 @@ pub async fn run(
         }
         
         // Strip general FILE blocks too
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
 

@@ -180,14 +180,14 @@ pub async fn handle_chat_message(
     // Check if the response contains any files generated using the FILE_SESSIONID format
     // Try to parse files using any alphanumeric 6-character session ID or generic formats
     let mut files = Vec::new();
-    if let Ok(re_session) = regex::Regex::new(r"(?i)FILE_([a-zA-Z0-9]{6}):") {
+    if let Ok(re_session) = regex::Regex::new(r"(?i)FILE_([a-zA-Z0-9]{6})") {
         if let Some(cap) = re_session.captures(&final_raw_response_content) {
             let session_id = cap[1].to_string();
             files = super::askf::parse_files_with_id(&final_raw_response_content, &session_id);
             if files.is_empty() {
                 // Try to parse using a regex that allows END_SESSIONID
                 let pattern = format!(
-                    r"(?i)FILE_{}:\s*(\S+)\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}",
+                    r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?([^\s\]\[}}{{\"\',;<>\(\)]+)[\"\']?\s*[>\]}})]?\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}"#,
                     session_id, session_id
                 );
                 if let Ok(re) = regex::Regex::new(&pattern) {
@@ -218,26 +218,26 @@ pub async fn handle_chat_message(
         let _ = super::askf::write_parsed_files(&root, files);
 
         // Strip FILE_SESSIONID blocks
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[a-zA-Z0-9]{6}:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[a-zA-Z0-9]{6}\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[a-zA-Z0-9]{6}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[a-zA-Z0-9]{6}\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
         // Strip generic FILE: blocks
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE:\s*\S+\n[\s\S]*?END_FILE\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n[\s\S]*?END_FILE\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*PATCH\n[\s\S]*?END_(?:FILE_)?[A-Z0-9]+\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*PATCH\n[\s\S]*?END_(?:FILE_)?[A-Z0-9]+\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*DELETE\n\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*DELETE\n\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r"(?i)FILE_[A-Z0-9]+:\s*\S+\s*\n\s*RENAME:\s*\S+\n\s*END_(?:FILE_)?[A-Z0-9]+\n?") {
+        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*RENAME:\s*\S+\n\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
             clean_response = re.replace_all(&clean_response, "").to_string();
         }
         clean_response = clean_response.trim().to_string();
