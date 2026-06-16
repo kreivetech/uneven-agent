@@ -15,8 +15,10 @@
 ## Features
 
 - **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning.
+- **🔄 Three-Cache Auto-Recovery** — Automatically retrieves missing files requested by the LLM during conversation while avoiding infinite loops and redundant I/O via a three-layered caching architecture.
 - **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
 - **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
+- **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral, allowing easy integration into custom white-labeled developer copilots.
 - **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
 
 ---

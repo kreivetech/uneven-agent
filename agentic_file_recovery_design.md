@@ -146,3 +146,18 @@ async fn run_interactive_turn(...) {
     }
 }
 ```
+
+---
+
+## 4. History Retention and Identity Policies
+
+### 4.1 Dynamic Conversation History Limits (Cache 1)
+To balance context retention and inference performance, the history manager prunes the dialogue history (`Vec<BrainTurn>`) dynamically based on the active provider:
+* **Local Providers (`provider: "local"`):** History is limited to the last **8 turns** (4 user-assistant pairs). This prevents token bloat, keeps prompt evaluation fast, and prevents out-of-memory errors on local consumer hardware.
+* **Cloud Providers (`provider: "gemini"`, etc.):** History is expanded to the last **14 turns** (7 user-assistant pairs). This leverages large cloud context windows and *prefix caching* (input caching) mechanisms to retain deep conversational state with minimal latency overhead.
+
+### 4.2 Generic Branding Policy (White-Labeling)
+To support private enterprise deployments (e.g., in-house corporate developer copilots), all internal system prompts and laws under `uneven-contexts/internal/` are strictly **generic and brand-neutral**:
+* **Neutral Persona:** The assistant is described broadly as a senior software engineer or senior database/security specialist.
+* **No Vendor Attribution:** Hardcoded references to proprietary product names, company names, or external pricing plans are removed from system instructions, ensuring the binary can be easily integrated into white-labeled corporate environments.
+

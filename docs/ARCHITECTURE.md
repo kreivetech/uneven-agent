@@ -54,6 +54,14 @@ The interactive shell manages natural language dialogues using a multi-mode opti
   * **Single-Turn Concept Flow:** For theoretical queries or greetings that do not require project files, the classifier sets `"command": "none"` and embeds the final answer directly in `"message"`. The shell displays this message immediately. **Total: 1 LLM turn.**
   * **Double-Turn Context Flow (RAG):** For queries referring to the codebase, the classifier identifies the intent and populates the `"paths"` array with relevant files. The local Rust engine reads these files directly from disk and forwards them along with the history to the chat generator. **Total: 2 LLM turns** (the separate intermediate LLM routing call has been completely eliminated).
 * **Context Compaction (`optimize_context`):** To avoid resending massive instructions and file maps on every stateless HTTP request, system rules (`law`) and file maps (`map`) are injected into the history on the first turn using structured tag blocks (`SYSTEM_LAWS_ACTIVE` / `PROJECT_FILES_MAP_ACTIVE`). On subsequent turns, they are dynamically stripped from the payload and only updated in-place if changes are made to the workspace. This leverages the LLM provider's **Prompt Caching**, saving up to 90% of tokens.
+* **Agentic File Auto-Recovery (Three-Cache Architecture):** If the LLM determines it needs to read additional files during execution, the shell runs an agentic recovery loop using three cache layers:
+  * *Cache 1 (Dialogue History):* Tracks conversation turns.
+  * *Cache 2 (Loaded Files Registry):* A set of relative file paths loaded in the turn, used to prevent infinite loops (using set difference operations).
+  * *Cache 3 (Formatted Content Cache):* Caches files already read and formatted with line numbers, avoiding redundant I/O and processing on subsequent loop iterations.
+* **Dynamic History Limits:** The dialogue history (Cache 1) size automatically adjusts based on the brain provider:
+  * *Local brain (`provider: "local"`):* Retains the last **8 turns** (maximizing generation speed and preventing OOM errors on consumer hardware).
+  * *Cloud brain (e.g., `provider: "gemini"`):* Retains the last **14 turns** (taking advantage of larger context windows and prefix caching).
+* **White-Label Compatibility (Brand-Neutrality):** All internal prompts and instruction files are brand-neutral, removing product-specific names and corporate references to allow seamless integration into white-labeled enterprise environments.
 
 ### 2. `index` (Knowledge Base Indexer)
 Scans directories listed in `knowledge.dirs` and independent configuration files in `knowledge.files` (such as `package.json`). It breaks them down into semantic text chunks, calculates vector embeddings, and populates the incremental local database. Only modified files are processed during subsequent index operations.
