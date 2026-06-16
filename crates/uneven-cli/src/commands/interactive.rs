@@ -2041,7 +2041,11 @@ pub(crate) fn parse_all_need_file_tags(text: &str) -> std::collections::HashSet<
     if let Ok(re) = regex::Regex::new(r#"(?i)NEED_FILE[\"\']?:\s*[\"\']?([^\s\]\[\}\{\"\',;]+)"#) {
         for cap in re.captures_iter(text) {
             if let Some(m) = cap.get(1) {
-                files.insert(m.as_str().trim().to_string());
+                let mut path = m.as_str().trim().to_string();
+                while path.ends_with('.') || path.ends_with('?') || path.ends_with('!') {
+                    path.pop();
+                }
+                files.insert(path);
             }
         }
     }
@@ -2176,6 +2180,8 @@ mod tests {
             Also need_file:src/utils.rs and unclosed [NEED_FILE: src/app.ts
             Maybe json {"need_file": "src/theme.rs"} or single quote NEED_FILE:'src/config.rs'
             And trailing comma need_file:src/db.rs, thanks!
+            Sentence ending with dot need_file:src/router.rs.
+            Or questioning need_file:src/auth.rs?
         "#;
         let tags = parse_all_need_file_tags(text);
         assert!(tags.contains("src/main.rs"));
@@ -2184,6 +2190,8 @@ mod tests {
         assert!(tags.contains("src/theme.rs"));
         assert!(tags.contains("src/config.rs"));
         assert!(tags.contains("src/db.rs"));
-        assert_eq!(tags.len(), 6);
+        assert!(tags.contains("src/router.rs"));
+        assert!(tags.contains("src/auth.rs"));
+        assert_eq!(tags.len(), 8);
     }
 }
