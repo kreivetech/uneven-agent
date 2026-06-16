@@ -9,7 +9,7 @@ use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
 use uneven_core::infrastructure::llm::inference::chat_template::{
-    detect_template, apply_template,
+    detect_template, apply_template, ChatTurn,
 };
 use uneven_core::infrastructure::llm::{
     InferParams, init as init_llm, infer_with_params_streaming,
@@ -563,7 +563,13 @@ async fn run_inference_streaming(
 
     let chat_template = detect_template(&brain.model);
     let prompt_to_use = if brain.provider == "local" {
-        apply_template(&chat_template, &system_instructions_to_use, &[], &prompt_to_use)
+        let chat_history = history.as_ref().map(|hist| {
+            hist.iter().map(|turn| ChatTurn {
+                role: turn.role.clone(),
+                content: turn.content.clone(),
+            }).collect::<Vec<_>>()
+        }).unwrap_or_default();
+        apply_template(&chat_template, &system_instructions_to_use, &chat_history, &prompt_to_use)
     } else {
         prompt_to_use
     };
