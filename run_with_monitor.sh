@@ -6,10 +6,15 @@ if [ -z "$CMD" ]; then
   exit 1
 fi
 
+# Create benchmark logs directory to keep the root clean
+BENCH_DIR="benchmark-reports/logs"
+mkdir -p "$BENCH_DIR"
+
 # Generate timestamp for unique file names
 RUN_ID=$(date +"%Y%m%d_%H%M%S")
-LOG_FILE="benchmark_monitoring_${RUN_ID}.log"
-OUTPUT_FILE="benchmark_output_${RUN_ID}.log"
+LOG_FILE="${BENCH_DIR}/benchmark_monitoring_${RUN_ID}.log"
+OUTPUT_FILE="${BENCH_DIR}/benchmark_output_${RUN_ID}.log"
+CSV_FILE="${BENCH_DIR}/benchmark_stats_${RUN_ID}.csv"
 
 # Measure average network latency to 8.8.8.8 safely
 LATENCY=$(ping -c 3 8.8.8.8 2>/dev/null | tail -1 | awk -F '/' '{print $5}')
@@ -52,8 +57,10 @@ cat << EOF > "$LOG_FILE"
 
 ---
 === Starting monitor for: $CMD ===
-Timestamp,CPU%,MEM%,RSS(KB)
 EOF
+
+# Initialize the CSV file for time-series data
+echo "Timestamp,CPU%,MEM%,RSS(KB)" > "$CSV_FILE"
 
 # Start time
 START_TIME=$(date +%s)
@@ -74,7 +81,7 @@ while kill -0 $PID 2>/dev/null; do
     MEM=$(echo $STATS | awk '{print $2}')
     RSS=$(echo $STATS | awk '{print $3}')
     TIMESTAMP=$(date +"%Y-%m-%d %H:%M:%S")
-    echo "$TIMESTAMP,$CPU,$MEM,$RSS" >> "$LOG_FILE"
+    echo "$TIMESTAMP,$CPU,$MEM,$RSS" >> "$CSV_FILE"
     
     # Calculate peaks natively without external tool dependency
     if [ "$RSS" -gt "$PEAK_RSS" ] 2>/dev/null; then
@@ -85,7 +92,7 @@ while kill -0 $PID 2>/dev/null; do
       PEAK_CPU=$INT_CPU
     fi
   fi
-  sleep 0.5
+  sleep 1.0 # Sample every 1.0s to make stats database leaner
 done
 
 wait $PID
@@ -97,11 +104,15 @@ DURATION=$((END_TIME - START_TIME))
 MINUTES=$((DURATION / 60))
 SECONDS=$((DURATION % 60))
 
-echo "=== Finished ===" >> "$LOG_FILE"
-echo "Exit code: $EXIT_CODE" >> "$LOG_FILE"
-echo "Execution Time: ${MINUTES}m ${SECONDS}s (${DURATION} seconds)" >> "$LOG_FILE"
-echo "Peak RAM: $((PEAK_RSS / 1024)) MB" >> "$LOG_FILE"
-echo "Peak CPU: ${PEAK_CPU}%" >> "$LOG_FILE"
+cat << EOF >> "$LOG_FILE"
+
+## Final Execution Metrics:
+- **Status:**                                        $( [ $EXIT_CODE -eq 0 ] && echo "Success (Exit code: 0)" || echo "Failed (Exit code: $EXIT_CODE)" )
+- **Execution Time:**                              ${MINUTES}m ${SECONDS}s (${DURATION} seconds)
+- **Peak Memory (RSS):**                           $((PEAK_RSS / 1024)) MB
+- **Peak CPU Usage:**                              ${PEAK_CPU}%
+- **Time-series Stats Saved to:**                  $CSV_FILE
+EOF
 
 # Output the captured stdout/stderr to the console
 cat "$OUTPUT_FILE"
