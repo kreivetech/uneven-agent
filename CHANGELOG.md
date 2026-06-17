@@ -5,6 +5,23 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.2] - 2026-06-16 [STABLE]
+
+### Changed
+- **Engine Economics & Caching** — Consolidated prompt history caching rules to maximize provider-side caching benefits.
+- **Agentic File Auto-Recovery** — Implemented a three-cache system (Conversation History, Loaded Files Registry, and Formatted Content Cache) inside the interactive CLI session. This allows the model to request and load extra codebase files dynamically using `[NEED_FILE: path]` tags while preventing infinite loops and redundant disk I/O.
+- **Dynamic Conversation History** — Adjusted TTY conversation history limits dynamically based on active LLM provider specifications.
+- **Strict Brand-Neutrality** — Refactored all internal system prompts and diagnostic logs to remove brand names and attribution.
+- **Dedicated Benchmark Directory** — Moved time-series logs and outputs to a dedicated subfolder to keep the workspace root clean.
+- **Regex Tag Escaping** — Fixed format character escaping in CLI regex configurations to resolve bracket parsing bugs.
+
+## [1.12.1] - 2026-06-14
+
+### Added
+- **Local Fallback Backups** — Implemented a native fallback backup mechanism under `.uneven/obsolete` to copy files before any `askf` destructive action (overwrite or delete).
+- **Flexible Recovery Paths** — Preserves the original file extension and relative directory structure with unique timestamp suffixes, enabling simple manual restoration.
+- **Offline/Gitless Fail-Safe** — Direct instructions for users to recover overwritten files manually when Git is not configured or automatic reversion fails.
+
 ## [1.12.0] - 2026-06-11
 
 ### Added
