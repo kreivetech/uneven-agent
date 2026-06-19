@@ -561,9 +561,21 @@ async fn run_inference_streaming(
         }
     }
 
+    // Clone the history excluding the last user turn (which is the current prompt)
+    // to pass to LLM providers as conversational history.
+    let past_history = history.as_ref().map(|hist| {
+        let mut turns = (*hist).clone();
+        if let Some(last) = turns.last() {
+            if last.role == "user" {
+                turns.pop();
+            }
+        }
+        turns
+    });
+
     let chat_template = detect_template(&brain.model);
     let prompt_to_use = if brain.provider == "local" {
-        let chat_history = history.as_ref().map(|hist| {
+        let chat_history = past_history.as_ref().map(|hist| {
             hist.iter().map(|turn| ChatTurn {
                 role: turn.role.clone(),
                 content: turn.content.clone(),
@@ -576,7 +588,7 @@ async fn run_inference_streaming(
 
     let guardian = ResourceGuardian::start(brain.provider.clone(), std::path::PathBuf::from(&_config.project_root));
 
-    let api_history = history.as_ref().map(|hist| {
+    let api_history = past_history.as_ref().map(|hist| {
         hist.iter().map(|turn| {
             (turn.role.clone(), turn.content.clone())
         }).collect::<Vec<(String, String)>>()
