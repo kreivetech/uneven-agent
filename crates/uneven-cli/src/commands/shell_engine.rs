@@ -96,7 +96,12 @@ pub async fn handle_chat_message(
 
         let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
         let final_prompt = if brain.provider == "local" {
-            let local_chat_history = iter_history.iter().map(|turn| {
+            let past_turns = if iter_history.len() > 1 {
+                &iter_history[..iter_history.len() - 1]
+            } else {
+                &[]
+            };
+            let local_chat_history = past_turns.iter().map(|turn| {
                 uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
                     role: turn.0.clone(),
                     content: turn.1.clone(),
