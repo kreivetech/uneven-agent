@@ -61,7 +61,7 @@ pub fn get_context(command: &str) -> String {
                 if let Ok(entries) = std::fs::read_dir(dir) {
                     for entry in entries.flatten() {
                         let path = entry.path();
-                        if path.is_file() && path.extension().map_or(false, |ext| ext == "md") {
+                        if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
                             if let Ok(content) = std::fs::read_to_string(&path) {
                                 skills_content.push_str(&format!("\n--- Skill: {} ---\n", path.file_stem().unwrap().to_string_lossy()));
                                 skills_content.push_str(&content);
