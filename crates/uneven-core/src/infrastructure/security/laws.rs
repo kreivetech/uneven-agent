@@ -17,7 +17,7 @@ pub const AGENT_RULES: &str = include_str!("../../../../../uneven-contexts/exter
 
 /// Returns the exact context string for the specified command.
 pub fn get_context(command: &str) -> String {
-    match command {
+    let mut base = match command {
         "analyze" => CONTEXT_ANALYZE.to_string(),
         "ask" => CONTEXT_ASK.to_string(),
         "askf" => CONTEXT_ASKF.to_string(),
@@ -30,10 +30,106 @@ pub fn get_context(command: &str) -> String {
         "review" => CONTEXT_REVIEW.to_string(),
         "shell" => CONTEXT_SHELL.to_string(),
         _ => CONTEXT_ASK.to_string(),
+    };
+
+    // Dynamically load project-level custom rules/guidelines (e.g. AGENTS.md or rules.md)
+    if let Ok(cwd) = std::env::current_dir() {
+        let paths_to_check = vec![
+            cwd.join(".uneven").join("rules.md"),
+            cwd.join(".agents").join("AGENTS.md"),
+        ];
+
+        for path in paths_to_check {
+            if path.exists() && path.is_file() {
+                if let Ok(custom_rules) = std::fs::read_to_string(&path) {
+                    base.push_str("\n\n=== ADDITIONAL WORKSPACE GUIDELINES ===\n");
+                    base.push_str(&custom_rules);
+                    break; // Use the first found file
+                }
+            }
+        }
+
+        // Dynamically load custom workspace skills (e.g. .agents/skills/* or .uneven/skills/*)
+        let skills_dirs = vec![
+            cwd.join(".agents").join("skills"),
+            cwd.join(".uneven").join("skills"),
+        ];
+
+        let mut skills_content = String::new();
+        for dir in skills_dirs {
+            if dir.exists() && dir.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_file() && path.extension().map_or(false, |ext| ext == "md") {
+                            if let Ok(content) = std::fs::read_to_string(&path) {
+                                skills_content.push_str(&format!("\n--- Skill: {} ---\n", path.file_stem().unwrap().to_string_lossy()));
+                                skills_content.push_str(&content);
+                            }
+                        } else if path.is_dir() {
+                            let skill_md = path.join("SKILL.md");
+                            if skill_md.exists() && skill_md.is_file() {
+                                if let Ok(content) = std::fs::read_to_string(&skill_md) {
+                                    skills_content.push_str(&format!("\n--- Skill: {} ---\n", path.file_name().unwrap().to_string_lossy()));
+                                    skills_content.push_str(&content);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !skills_content.is_empty() {
+            base.push_str("\n\n=== ADDITIONAL WORKSPACE SKILLS ===\n");
+            base.push_str(&skills_content);
+        }
     }
+
+    base
 }
 
 /// Returns consolidated instructions for external AI agents (Cursor, Copilot, etc.)
 pub fn get_agent_protocols() -> String {
     AGENT_RULES.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+    use std::fs;
+    use std::env;
+
+    #[test]
+    fn test_get_context_appends_agents_rules() {
+        let current_dir = env::current_dir().unwrap();
+        let temp = tempdir().unwrap();
+        env::set_current_dir(temp.path()).unwrap();
+
+        fs::create_dir(temp.path().join(".agents")).unwrap();
+        fs::write(temp.path().join(".agents/AGENTS.md"), "My custom guidelines").unwrap();
+
+        let ctx = get_context("ask");
+        assert!(ctx.contains("=== ADDITIONAL WORKSPACE GUIDELINES ==="));
+        assert!(ctx.contains("My custom guidelines"));
+
+        env::set_current_dir(current_dir).unwrap();
+    }
+
+    #[test]
+    fn test_get_context_appends_agents_skills() {
+        let current_dir = env::current_dir().unwrap();
+        let temp = tempdir().unwrap();
+        env::set_current_dir(temp.path()).unwrap();
+
+        fs::create_dir_all(temp.path().join(".agents/skills/my_skill")).unwrap();
+        fs::write(temp.path().join(".agents/skills/my_skill/SKILL.md"), "SKILL_CONTENT_HERE").unwrap();
+
+        let ctx = get_context("ask");
+        assert!(ctx.contains("=== ADDITIONAL WORKSPACE SKILLS ==="));
+        assert!(ctx.contains("SKILL_CONTENT_HERE"));
+
+        env::set_current_dir(current_dir).unwrap();
+    }
 }
