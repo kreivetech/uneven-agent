@@ -1348,12 +1348,38 @@ pub async fn run() -> Result<()> {
                         _ => {}
                     }
                 }
+            } else if slash_cmd == "/scan" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                let subcommand_args = if !payload.is_empty() {
+                    let mut args_vec = vec!["scan"];
+                    args_vec.extend(payload.split_whitespace());
+                    args_vec
+                } else {
+                    vec!["scan"]
+                };
+                println!("{}", truecolor("\n  ↳ Scanning for vulnerabilities and malicious patterns…\n", 107, 122, 150));
+                let _ = spawn_subcommand(&subcommand_args).await;
+                continue;
+            } else if slash_cmd == "/zeroday" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                let subcommand_args = if !payload.is_empty() {
+                    let mut args_vec = vec!["zeroday"];
+                    args_vec.extend(payload.split_whitespace());
+                    args_vec
+                } else {
+                    vec!["zeroday"]
+                };
+                println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
+                let _ = spawn_subcommand(&subcommand_args).await;
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
                     "/export     Export Environment Variable",
                     "/analyze    Database Analysis",
                     "/pentest    Active Pentest",
+                    "/scan       Vulnerability Scan",
+                    "/zeroday    Zero-Day Scan",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -1670,10 +1696,18 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(4) => {
+                        println!("{}", truecolor("\n  ↳ Scanning for vulnerabilities and malicious patterns…\n", 107, 122, 150));
+                        let _ = spawn_subcommand(&["scan"]).await;
+                    }
+                    Some(5) => {
+                        println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
+                        let _ = spawn_subcommand(&["zeroday"]).await;
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday\n", style("✗").red());
             }
             continue;
         }
