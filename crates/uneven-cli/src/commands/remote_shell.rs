@@ -34,7 +34,7 @@ pub async fn run() -> Result<()> {
         Some(c) => c,
         None => {
             return Err(anyhow::anyhow!(
-                "[UE-02000001] remoteShell is not configured in .uneven/config.json. Please add a remoteShell section to your config:\n  remoteShell: {{\n    port: 4242,\n    secret: 'your-secret-token'\n  }}"
+                "[UE-02000001] remoteShell is not configured. Please use '/' in the interactive shell to configure settings."
             ));
         }
     };

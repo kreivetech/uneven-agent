@@ -202,9 +202,9 @@ mod tests {
 
     #[test]
     fn test_sanitize_error_msg_whitelist_remoteshell() {
-        let raw = "[UE-02000001] remoteShell is not configured in .uneven/config.json";
+        let raw = "[UE-02000001] remoteShell is not configured. Please use '/' in the interactive shell to configure settings.";
         let sanitized = sanitize_error_msg(raw);
-        assert_eq!(sanitized, "[UE-02000001] remoteShell is not configured in .uneven/config.json");
+        assert_eq!(sanitized, "[UE-02000001] remoteShell is not configured. Please use '/' in the interactive shell to configure settings.");
     }
 
     #[test]
