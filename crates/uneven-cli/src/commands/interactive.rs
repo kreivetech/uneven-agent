@@ -453,7 +453,7 @@ async fn classify_with_brain(
         model: config.brain.model.clone(),
         threads,
         max_tokens: config.brain.max_tokens,
-        temperature: config.brain.temperature as f64,
+        temperature: 0.1,
         repeat_penalty: 1.1,
         max_context: 4096,
         grammar: None,
