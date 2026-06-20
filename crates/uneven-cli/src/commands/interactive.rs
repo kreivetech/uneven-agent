@@ -813,8 +813,6 @@ pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
     
-    // Silently run indexing in the background at startup
-    let startup_root = root.clone();
     tokio::spawn(async move {
         let _ = spawn_subcommand_silent(&["index"]).await;
     });
