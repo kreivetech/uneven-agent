@@ -963,9 +963,38 @@ pub async fn run() -> Result<()> {
                     println!("\n  {} Falha ao gravar chave no ambiente global\n", style("✗").red());
                 }
             } else if slash_cmd == "/models" || slash_cmd == "/model" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 let mut selected_opt = None;
+                
+                if !payload.is_empty() {
+                    let parsed_brains = parse_multi_brains(payload);
+                    if !parsed_brains.is_empty() {
+                        allocate_brains(parsed_brains, &mut config);
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        
+                        let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                        let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+                        
+                        println!("\n  {} Configuração de Multi-Brains ativada com sucesso!", ui::green("✓"));
+                        if let Some(ref r) = config.routing {
+                            for (cmd, bid) in r {
+                                println!("     - {}: {}", ui::accent(cmd), ui::bright(bid));
+                            }
+                        }
+                        println!();
+                        continue;
+                    }
+                }
+                
                 if slash_cmd == "/model" && parts.len() > 1 {
-                    let model_spec = trimmed.strip_prefix("/model").unwrap().trim();
+                    let model_spec = payload;
                     if let Some((p, m)) = model_spec.split_once('/') {
                         selected_opt = Some((m.trim().to_string(), p.trim().to_string()));
                     } else {
@@ -1020,7 +1049,7 @@ pub async fn run() -> Result<()> {
                     config.brain.provider = p.clone();
                     config.brain.model = m.clone();
                     
-                    let config_path = root.join(".uneven/config.json");
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
                     }
@@ -2199,6 +2228,229 @@ pub(crate) fn parse_all_need_file_tags(text: &str) -> std::collections::HashSet<
     files
 }
 
+fn match_model_string(s: &str) -> (String, String) {
+    let clean = s.to_lowercase().replace(' ', "-");
+    
+    if clean.contains("gemini") {
+        if clean.contains("3.5") {
+            ("gemini-3.5-flash".to_string(), "gemini".to_string())
+        } else {
+            ("gemini-2.5-flash".to_string(), "gemini".to_string())
+        }
+    } else if clean.contains("gpt") || clean.contains("openai") {
+        if clean.contains("4o") && clean.contains("mini") {
+            ("gpt-4o-mini".to_string(), "openai".to_string())
+        } else if clean.contains("3.5") {
+            ("gpt-3.5-turbo".to_string(), "openai".to_string())
+        } else {
+            ("gpt-4o".to_string(), "openai".to_string())
+        }
+    } else if clean.contains("claude") || clean.contains("sonnet") || clean.contains("haiku") || clean.contains("opus") {
+        if clean.contains("haiku") {
+            ("claude-haiku-4-5".to_string(), "claude".to_string())
+        } else if clean.contains("opus") {
+            ("claude-3-opus-20240229".to_string(), "claude".to_string())
+        } else {
+            ("claude-3-5-sonnet-latest".to_string(), "claude".to_string())
+        }
+    } else if clean.contains("deepseek") {
+        if clean.contains("r1") {
+            ("deepseek-r1".to_string(), "deepseek".to_string())
+        } else {
+            ("deepseek-v4-flash".to_string(), "deepseek".to_string())
+        }
+    } else if clean.contains("mistral") {
+        ("mistral-large-latest".to_string(), "mistral".to_string())
+    } else if clean.contains("groq") {
+        ("llama-3.3-70b-versatile".to_string(), "groq".to_string())
+    } else if clean.contains("ollama") {
+        ("llama3.2".to_string(), "ollama".to_string())
+    } else if clean.contains("llama") {
+        ("llama-3.2-1b-q4".to_string(), "local".to_string())
+    } else if clean.contains("qwen") {
+        ("qwen-2.5-1.5b-q8".to_string(), "local".to_string())
+    } else {
+        if let Some((p, m)) = clean.split_once('/') {
+            (m.to_string(), p.to_string())
+        } else {
+            (clean, "local".to_string())
+        }
+    }
+}
+
+fn parse_multi_brains(trimmed_args: &str) -> Vec<(Option<String>, String, String)> {
+    let words: Vec<&str> = trimmed_args.split_whitespace().collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    
+    let command_keywords = vec![
+        "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "review", "chat"
+    ];
+    let provider_keywords = vec![
+        "gemini", "gpt", "claude", "opus", "sonnet", "haiku", "deepseek", "mistral", "groq", "ollama", "llama", "qwen"
+    ];
+    
+    let has_command_keywords = words.iter().any(|w| command_keywords.contains(&w.to_lowercase().as_str()));
+    
+    let mut results = Vec::new();
+    
+    if has_command_keywords {
+        let mut current_command = None;
+        let mut current_model_tokens = Vec::new();
+        
+        for word in words {
+            let lower_word = word.to_lowercase();
+            if command_keywords.contains(&lower_word.as_str()) {
+                let cmd_name = if lower_word == "explan" {
+                    "explain".to_string()
+                } else {
+                    lower_word
+                };
+                if let Some(cmd) = current_command {
+                    if !current_model_tokens.is_empty() {
+                        let model_str = current_model_tokens.join(" ");
+                        let (m, p) = match_model_string(&model_str);
+                        results.push((Some(cmd), m, p));
+                    }
+                }
+                current_command = Some(cmd_name);
+                current_model_tokens = Vec::new();
+            } else {
+                current_model_tokens.push(word.to_string());
+            }
+        }
+        if let Some(cmd) = current_command {
+            if !current_model_tokens.is_empty() {
+                let model_str = current_model_tokens.join(" ");
+                let (m, p) = match_model_string(&model_str);
+                results.push((Some(cmd), m, p));
+            }
+        }
+    } else {
+        let mut current_model_tokens = Vec::new();
+        
+        for word in words {
+            let lower_word = word.to_lowercase();
+            let starts_new_model = provider_keywords.iter().any(|pk| lower_word.contains(pk));
+            
+            if starts_new_model && !current_model_tokens.is_empty() {
+                let model_str = current_model_tokens.join(" ");
+                let (m, p) = match_model_string(&model_str);
+                results.push((None, m, p));
+                current_model_tokens = Vec::new();
+            }
+            current_model_tokens.push(word.to_string());
+        }
+        
+        if !current_model_tokens.is_empty() {
+            let model_str = current_model_tokens.join(" ");
+            let (m, p) = match_model_string(&model_str);
+            results.push((None, m, p));
+        }
+    }
+    
+    results
+}
+
+fn allocate_brains(
+    parsed: Vec<(Option<String>, String, String)>,
+    config: &mut UnevenConfig,
+) {
+    if parsed.is_empty() {
+        return;
+    }
+    
+    let mut brains_list = Vec::new();
+    let mut routing_map = std::collections::HashMap::new();
+    
+    for (opt_cmd, m, p) in parsed.clone() {
+        let brain_id = format!("{}-{}", p, m);
+        let mut local_cfg = None;
+        if p == "local" {
+            local_cfg = Some(uneven_core::domain::LocalBrainConfig {
+                threads: Some(4),
+                gpu_layers: Some(32),
+                unload_timeout: Some(10),
+            });
+        }
+        
+        let brain_cfg = uneven_core::domain::BrainConfig {
+            id: Some(brain_id.clone()),
+            provider: p.clone(),
+            model: m.clone(),
+            api_key: None,
+            temperature: 0.3,
+            max_tokens: 2048,
+            local: local_cfg,
+        };
+        
+        if !brains_list.iter().any(|b: &uneven_core::domain::BrainConfig| b.id == brain_cfg.id) {
+            brains_list.push(brain_cfg);
+        }
+        
+        if let Some(cmd) = opt_cmd {
+            routing_map.insert(cmd, brain_id);
+        }
+    }
+    
+    let no_explicit_commands = parsed.iter().all(|(opt_cmd, _, _)| opt_cmd.is_none());
+    if no_explicit_commands && !brains_list.is_empty() {
+        if brains_list.len() == 1 {
+            config.brain = brains_list[0].clone();
+        } else {
+            let score = |b: &uneven_core::domain::BrainConfig| -> i32 {
+                let name = b.model.to_lowercase();
+                if name.contains("opus") || name.contains("r1") {
+                    100
+                } else if name.contains("sonnet") || name.contains("gpt-4o") || name.contains("gpt-4-") {
+                    if name.contains("mini") { 40 } else { 80 }
+                } else if name.contains("flash") || name.contains("haiku") || name.contains("mini") {
+                    30
+                } else {
+                    10
+                }
+            };
+            
+            let mut sorted_brains = brains_list.clone();
+            sorted_brains.sort_by_key(|b| -score(b));
+            
+            config.brain = sorted_brains[0].clone();
+            
+            if sorted_brains.len() == 2 {
+                let best_id = sorted_brains[0].id.clone().unwrap_or_default();
+                let fast_id = sorted_brains[1].id.clone().unwrap_or_default();
+                
+                for cmd in &["askf", "watch", "autofix", "pentest", "review"] {
+                    routing_map.insert(cmd.to_string(), best_id.clone());
+                }
+                for cmd in &["ask", "explain", "docs", "chat"] {
+                    routing_map.insert(cmd.to_string(), fast_id.clone());
+                }
+            } else if sorted_brains.len() >= 3 {
+                let best_id = sorted_brains[0].id.clone().unwrap_or_default();
+                let mid_id = sorted_brains[1].id.clone().unwrap_or_default();
+                let fast_id = sorted_brains.last().unwrap().id.clone().unwrap_or_default();
+                
+                for cmd in &["askf", "watch", "autofix"] {
+                    routing_map.insert(cmd.to_string(), best_id.clone());
+                }
+                for cmd in &["pentest", "review"] {
+                    routing_map.insert(cmd.to_string(), mid_id.clone());
+                }
+                for cmd in &["ask", "explain", "docs", "chat"] {
+                    routing_map.insert(cmd.to_string(), fast_id.clone());
+                }
+            }
+        }
+    }
+    
+    if !brains_list.is_empty() {
+        config.brains = Some(brains_list);
+        config.routing = Some(routing_map);
+    }
+}
+
 fn clear_last_response_block(content: &str) {
     let mut lines_count = 4; // surrounding lines: header, empty-line, done, tokens info
     lines_count += content.chars().filter(|&c| c == '\n').count();
@@ -2346,5 +2598,37 @@ mod tests {
         assert!(tags.contains("src/models.py"));
         assert!(tags.contains("src/views.py"));
         assert_eq!(tags.len(), 12);
+    }
+
+    #[test]
+    fn test_parse_multi_brains_no_explicit() {
+        let parsed = parse_multi_brains("gemini 3.5 flash opus 4.6 gpt 5.5");
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0], (None, "gemini-3.5-flash".to_string(), "gemini".to_string()));
+        assert_eq!(parsed[1], (None, "claude-3-opus-20240229".to_string(), "claude".to_string()));
+        assert_eq!(parsed[2], (None, "gpt-4o".to_string(), "openai".to_string()));
+    }
+
+    #[test]
+    fn test_parse_multi_brains_explicit_with_typo() {
+        let parsed = parse_multi_brains("explan gemini 3.5 flash pentest sonnet 3");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0], (Some("explain".to_string()), "gemini-3.5-flash".to_string(), "gemini".to_string()));
+        assert_eq!(parsed[1], (Some("pentest".to_string()), "claude-3-5-sonnet-latest".to_string(), "claude".to_string()));
+    }
+
+    #[test]
+    fn test_allocate_brains_smart_routing() {
+        let mut config = UnevenConfig::default();
+        let parsed = parse_multi_brains("gemini 3.5 flash opus 4.6 gpt 5.5");
+        allocate_brains(parsed, &mut config);
+        
+        let brains = config.brains.as_ref().unwrap();
+        assert_eq!(brains.len(), 3);
+        
+        assert_eq!(config.get_brain_for_command("watch").id.unwrap(), "claude-claude-3-opus-20240229");
+        assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-4o");
+        assert_eq!(config.get_brain_for_command("explain").id.unwrap(), "gemini-gemini-3.5-flash");
+        assert_eq!(config.get_brain_for_command("chat").id.unwrap(), "gemini-gemini-3.5-flash");
     }
 }
