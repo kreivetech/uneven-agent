@@ -2368,9 +2368,16 @@ fn allocate_brains(
         let brain_id = format!("{}-{}", p, m);
         let mut local_cfg = None;
         if p == "local" {
+            let hw = uneven_core::infrastructure::utils::hardware_detector::HardwareDetector::new()
+                .detect_system()
+                .ok();
+            let cpu_cores = hw.as_ref().map(|h| h.cpu_cores).unwrap_or(4);
+            let threads = std::cmp::max(2, if cpu_cores > 2 { cpu_cores - 1 } else { cpu_cores }) as u32;
+            let gpu_layers = hw.as_ref().map(|h| h.gpu.gpu_layers).unwrap_or(0);
+            
             local_cfg = Some(uneven_core::domain::LocalBrainConfig {
-                threads: Some(4),
-                gpu_layers: Some(32),
+                threads: Some(threads),
+                gpu_layers: Some(gpu_layers),
                 unload_timeout: Some(10),
             });
         }
