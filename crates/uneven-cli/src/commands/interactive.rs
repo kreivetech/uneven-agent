@@ -718,6 +718,17 @@ async fn run_inference_streaming(
     Ok(full_response)
 }
 
+async fn spawn_subcommand_silent(args: &[&str]) -> Result<i32> {
+    let current_exe = std::env::current_exe()?;
+    let mut child = tokio::process::Command::new(current_exe)
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    let status = child.wait().await?;
+    Ok(status.code().unwrap_or(0))
+}
+
 async fn spawn_subcommand(args: &[&str]) -> Result<i32> {
     SUBPROCESS_RUNNING.store(true, std::sync::atomic::Ordering::Relaxed);
     let current_exe = std::env::current_exe()?;
@@ -836,25 +847,20 @@ pub async fn run() -> Result<()> {
         .and_then(|n| n.to_str())
         .unwrap_or("project");
 
-    let project_name_watcher = project_name.to_string();
 
     let pending_index = Arc::new(AtomicBool::new(false));
     let pending_index_clone = pending_index.clone();
     
     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
     let mut _watcher = None;
+    let handle = tokio::runtime::Handle::current();
     if config_path.exists() {
+        let handle_clone = handle.clone();
         if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |_path| {
             pending_index_clone.store(true, Ordering::Relaxed);
-            print!(
-                "\n\n{} {} \n  {} {} {} ",
-                style("  [Config]").yellow(),
-                truecolor("config.json modified. Press Enter to reload the index.", 107, 122, 150),
-                truecolor("uneven", 232, 237, 245),
-                truecolor(&format!("({})", project_name_watcher), 107, 122, 150),
-                truecolor("›", 168, 200, 255)
-            );
-            let _ = std::io::stdout().flush();
+            handle_clone.spawn(async move {
+                let _ = spawn_subcommand_silent(&["index"]).await;
+            });
         }) {
             if fw.watch(&config_path.to_string_lossy()).is_ok() {
                 _watcher = Some(fw);
@@ -869,12 +875,6 @@ pub async fn run() -> Result<()> {
 
     loop {
         if pending_index.swap(false, Ordering::Relaxed) {
-            println!(
-                "\n{} {}",
-                truecolor("  › ", 168, 200, 255),
-                truecolor("Syncing new configuration (index)...", 107, 122, 150)
-            );
-            let _ = spawn_subcommand(&["index"]).await;
             if let Ok(new_cfg) = loader::load_config(&root) {
                 config = new_cfg;
             }
