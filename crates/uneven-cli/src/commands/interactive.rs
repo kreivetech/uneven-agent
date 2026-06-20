@@ -1350,11 +1350,11 @@ pub async fn run() -> Result<()> {
                 }
             } else if slash_cmd == "/" {
                 let menu_options = [
-                    "1. AI Models (/models)",
-                    "2. Export Environment Variable (/export)",
-                    "3. Database Analysis (/analyze)",
-                    "4. Active Pentest (/pentest)",
-                    "5. Cancel / Exit (ESC)",
+                    "/models     AI Models",
+                    "/export     Export Environment Variable",
+                    "/analyze    Database Analysis",
+                    "/pentest    Active Pentest",
+                    "ESC         Cancel / Exit",
                 ];
                 
                 match ui::select_item("Slash Command Menu:", &menu_options) {
@@ -1444,11 +1444,11 @@ pub async fn run() -> Result<()> {
                     }
                     Some(2) => {
                         let analyze_options = [
-                            "1. Database URL (/analyze db)",
-                            "2. SQLite File (/analyze file)",
-                            "3. Authorized Tables (/analyze tables)",
-                            "4. Column/Table Masking (/analyze mask)",
-                            "5. Back (ESC)",
+                            "/analyze db        Database URL",
+                            "/analyze file      SQLite File",
+                            "/analyze tables    Authorized Tables",
+                            "/analyze mask      Column/Table Masking",
+                            "ESC                Back",
                         ];
                         
                         match ui::select_item("Database Analysis Settings (/analyze):", &analyze_options) {
@@ -1534,9 +1534,9 @@ pub async fn run() -> Result<()> {
                             }
                             Some(3) => {
                                 let mask_options = [
-                                    "1. Mask Columns",
-                                    "2. Block Tables",
-                                    "3. Back (ESC)",
+                                    "Mask Columns",
+                                    "Block Tables",
+                                    "ESC            Back",
                                 ];
                                 match ui::select_item("Masking Options:", &mask_options) {
                                     Some(0) => {
