@@ -285,7 +285,7 @@ enum Commands {
     /// Detect malicious patterns and compromised npm packages (2 executions per 6h limit on Free tier)
     Scan {
         /// Directory to scan
-        #[arg(short, long, default_value = "./src")]
+        #[arg(short, long, default_value = "./")]
         dir: String,
 
         /// Generate HTML + Markdown report
@@ -348,7 +348,7 @@ enum Commands {
     /// Run the full CI pipeline
     Ci {
         /// Directory to scan
-        #[arg(short, long, default_value = "./src")]
+        #[arg(short, long, default_value = "./")]
         dir: String,
 
         /// Skip security scan step

@@ -841,7 +841,7 @@ pub async fn run() -> Result<()> {
     let pending_index = Arc::new(AtomicBool::new(false));
     let pending_index_clone = pending_index.clone();
     
-    let config_path = root.join("uneven.config.ts");
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
     let mut _watcher = None;
     if config_path.exists() {
         if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |_path| {
@@ -849,7 +849,7 @@ pub async fn run() -> Result<()> {
             print!(
                 "\n\n{} {} \n  {} {} {} ",
                 style("  [Config]").yellow(),
-                truecolor("uneven.config.ts modified. Press Enter to reload the index.", 107, 122, 150),
+                truecolor("config.json modified. Press Enter to reload the index.", 107, 122, 150),
                 truecolor("uneven", 232, 237, 245),
                 truecolor(&format!("({})", project_name_watcher), 107, 122, 150),
                 truecolor("›", 168, 200, 255)
@@ -1372,6 +1372,229 @@ pub async fn run() -> Result<()> {
                 println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
                 let _ = spawn_subcommand(&subcommand_args).await;
                 continue;
+            } else if slash_cmd == "/fix" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let sub_parts: Vec<&str> = payload.split_whitespace().collect();
+                    let mut action = "";
+                    let mut val_idx = 1;
+                    
+                    if sub_parts[0].to_lowercase() == "watch" || sub_parts[0].to_lowercase() == "proactive" {
+                        if sub_parts.len() > 1 {
+                            action = sub_parts[1];
+                            val_idx = 2;
+                        }
+                    } else {
+                        action = sub_parts[0];
+                    }
+                    
+                    let action_lower = action.to_lowercase();
+                    if sub_parts.len() <= val_idx {
+                        println!("\n  {} Usage: /fix terminal <cmd> | dirs <d1> <d2> ... | autofix <true/false> | confirm <true/false>\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    
+                    let mut w_cfg = config.watch.clone().unwrap_or_default();
+                    
+                    if action_lower == "terminal" {
+                        w_cfg.terminal = Some(sub_parts[val_idx..].join(" "));
+                    } else if action_lower == "dirs" {
+                        let dirs: Vec<String> = sub_parts[val_idx..].iter().map(|s| s.to_string()).collect();
+                        w_cfg.dirs = Some(dirs);
+                    } else if action_lower == "autofix" || action_lower == "enabled" {
+                        if let Ok(val) = sub_parts[val_idx].parse::<bool>() {
+                            w_cfg.auto_fix = Some(val);
+                        } else {
+                            println!("\n  {} Please provide true or false.\n", style("  ✗ ").red());
+                            continue;
+                        }
+                    } else if action_lower == "confirm" {
+                        if let Ok(val) = sub_parts[val_idx].parse::<bool>() {
+                            w_cfg.confirm_before_fix = Some(val);
+                        } else {
+                            println!("\n  {} Please provide true or false.\n", style("  ✗ ").red());
+                            continue;
+                        }
+                    } else {
+                        println!("\n  {} Unknown action. Options: terminal, dirs, autofix, confirm\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    
+                    config.watch = Some(w_cfg.clone());
+                    config.proactive = Some(uneven_core::domain::ProactiveConfig {
+                        enabled: Some(w_cfg.auto_fix.unwrap_or(true)),
+                        auto_fix: w_cfg.auto_fix,
+                        confirm_before_fix: w_cfg.confirm_before_fix,
+                        dirs: w_cfg.dirs.clone(),
+                        ..Default::default()
+                    });
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Watch and Auto-Fix settings updated successfully!\n", ui::green("✓"));
+                    continue;
+                }
+                
+                let mut temp_watch = config.watch.clone().unwrap_or_default();
+                loop {
+                    let w_term = temp_watch.terminal.as_deref().unwrap_or("None");
+                    let w_dirs = temp_watch.dirs.as_ref()
+                        .map(|d| d.join(", "))
+                        .unwrap_or_else(|| "None".to_string());
+                    let w_autofix = temp_watch.auto_fix.unwrap_or(false);
+                    let w_confirm = temp_watch.confirm_before_fix.unwrap_or(false);
+                    
+                    let options = [
+                        format!("Terminal Command: {} (Click to change)", w_term),
+                        format!("Directories to Watch/Fix: {} (Click to change)", w_dirs),
+                        format!("Auto Fix: {} (Toggle)", w_autofix),
+                        format!("Confirm Before Fix: {} (Toggle)", w_confirm),
+                        "Save and Exit".to_string(),
+                        "Cancel / Exit".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Auto-Fix / Watch Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter Watch Terminal command (e.g. npm run dev):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let val = buf.trim().to_string();
+                                if !val.is_empty() {
+                                    temp_watch.terminal = Some(val);
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            println!("\n  {} Enter Watch/Fix directories separated by space (e.g. ./src ./lib):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let dirs: Vec<String> = buf.split_whitespace().map(|s| s.to_string()).collect();
+                                if !dirs.is_empty() {
+                                    temp_watch.dirs = Some(dirs);
+                                }
+                            }
+                        }
+                        Some(2) => {
+                            temp_watch.auto_fix = Some(!w_autofix);
+                        }
+                        Some(3) => {
+                            temp_watch.confirm_before_fix = Some(!w_confirm);
+                        }
+                        Some(4) => {
+                            config.watch = Some(temp_watch.clone());
+                            config.proactive = Some(uneven_core::domain::ProactiveConfig {
+                                enabled: Some(temp_watch.auto_fix.unwrap_or(true)),
+                                auto_fix: temp_watch.auto_fix,
+                                confirm_before_fix: temp_watch.confirm_before_fix,
+                                dirs: temp_watch.dirs.clone(),
+                                ..Default::default()
+                            });
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Watch and Auto-Fix settings saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(5) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            } else if slash_cmd == "/knowledge" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let sub_parts: Vec<&str> = payload.split_whitespace().collect();
+                    if sub_parts[0].to_lowercase() == "urls" {
+                        if sub_parts.len() < 2 {
+                            println!("\n  {} Usage: /knowledge urls <url1> <url2> ...\n", style("  ✗ ").red());
+                            continue;
+                        }
+                        let urls: Vec<String> = sub_parts[1..].iter().map(|s| s.to_string()).collect();
+                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                        k_cfg.urls = Some(urls.clone());
+                        config.knowledge = Some(k_cfg);
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        println!("\n  {} Knowledge URLs updated: {}\n", ui::green("✓"), urls.join(", "));
+                    } else {
+                        println!("\n  {} Unknown subcommand. Usage: /knowledge urls <url1> <url2> ...\n", style("  ✗ ").red());
+                    }
+                    continue;
+                }
+                
+                let mut temp_knowledge = config.knowledge.clone().unwrap_or_default();
+                loop {
+                    let k_urls = temp_knowledge.urls.as_ref()
+                        .map(|u| u.join(", "))
+                        .unwrap_or_else(|| "None".to_string());
+                    
+                    let options = [
+                        format!("Documentation URLs: {} (Click to change)", k_urls),
+                        "Save and Exit".to_string(),
+                        "Cancel / Exit".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Knowledge Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter documentation URLs separated by space (e.g. http://docs1 http://docs2):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let urls: Vec<String> = buf.split_whitespace().map(|s| s.to_string()).collect();
+                                if !urls.is_empty() {
+                                    temp_knowledge.urls = Some(urls);
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            config.knowledge = Some(temp_knowledge.clone());
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Knowledge settings saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -1380,6 +1603,8 @@ pub async fn run() -> Result<()> {
                     "/pentest    Active Pentest",
                     "/scan       Vulnerability Scan",
                     "/zeroday    Zero-Day Scan",
+                    "/fix        Auto-Fix / Watch Settings",
+                    "/knowledge  Knowledge Settings",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -1704,10 +1929,139 @@ pub async fn run() -> Result<()> {
                         println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
                         let _ = spawn_subcommand(&["zeroday"]).await;
                     }
+                    Some(6) => {
+                        let mut temp_watch = config.watch.clone().unwrap_or_default();
+                        loop {
+                            let w_term = temp_watch.terminal.as_deref().unwrap_or("None");
+                            let w_dirs = temp_watch.dirs.as_ref()
+                                .map(|d| d.join(", "))
+                                .unwrap_or_else(|| "None".to_string());
+                            let w_autofix = temp_watch.auto_fix.unwrap_or(false);
+                            let w_confirm = temp_watch.confirm_before_fix.unwrap_or(false);
+                            
+                            let options = [
+                                format!("Terminal Command: {} (Click to change)", w_term),
+                                format!("Directories to Watch/Fix: {} (Click to change)", w_dirs),
+                                format!("Auto Fix: {} (Toggle)", w_autofix),
+                                format!("Confirm Before Fix: {} (Toggle)", w_confirm),
+                                "Save and Exit".to_string(),
+                                "Cancel / Exit".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Auto-Fix / Watch Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter Watch Terminal command (e.g. npm run dev):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let val = buf.trim().to_string();
+                                        if !val.is_empty() {
+                                            temp_watch.terminal = Some(val);
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    println!("\n  {} Enter Watch/Fix directories separated by space (e.g. ./src ./lib):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let dirs: Vec<String> = buf.split_whitespace().map(|s| s.to_string()).collect();
+                                        if !dirs.is_empty() {
+                                            temp_watch.dirs = Some(dirs);
+                                        }
+                                    }
+                                }
+                                Some(2) => {
+                                    temp_watch.auto_fix = Some(!w_autofix);
+                                }
+                                Some(3) => {
+                                    temp_watch.confirm_before_fix = Some(!w_confirm);
+                                }
+                                Some(4) => {
+                                    config.watch = Some(temp_watch.clone());
+                                    config.proactive = Some(uneven_core::domain::ProactiveConfig {
+                                        enabled: Some(temp_watch.auto_fix.unwrap_or(true)),
+                                        auto_fix: temp_watch.auto_fix,
+                                        confirm_before_fix: temp_watch.confirm_before_fix,
+                                        dirs: temp_watch.dirs.clone(),
+                                        ..Default::default()
+                                    });
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Watch and Auto-Fix settings saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(5) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Some(7) => {
+                        let mut temp_knowledge = config.knowledge.clone().unwrap_or_default();
+                        loop {
+                            let k_urls = temp_knowledge.urls.as_ref()
+                                .map(|u| u.join(", "))
+                                .unwrap_or_else(|| "None".to_string());
+                            
+                            let options = [
+                                format!("Documentation URLs: {} (Click to change)", k_urls),
+                                "Save and Exit".to_string(),
+                                "Cancel / Exit".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Knowledge Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter documentation URLs separated by space (e.g. http://docs1 http://docs2):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let urls: Vec<String> = buf.split_whitespace().map(|s| s.to_string()).collect();
+                                        if !urls.is_empty() {
+                                            temp_knowledge.urls = Some(urls);
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    config.knowledge = Some(temp_knowledge.clone());
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Knowledge settings saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /knowledge\n", style("✗").red());
             }
             continue;
         }

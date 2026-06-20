@@ -30,7 +30,7 @@ pub async fn run() -> Result<()> {
 
     println!("{}", b("  Quick start — three commands to get going:"));
     println!();
-    println!("  {} {}   {}", g("1."), a("uneven init"), d("→ creates uneven.config.ts in your project"));
+    println!("  {} {}   {}", g("1."), a("uneven init"), d("→ creates .uneven/config.json in your project"));
     println!("  {} {}  {}", g("2."), a("uneven index"), d("→ Uneven reads and learns your codebase"));
     println!("  {} {}  {}", g("3."), a("uneven watch"), d("→ Uneven runs your dev server and fixes errors live"));
     println!();
@@ -117,7 +117,7 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    -d, --dir <path>               Target directory to scan"));
     println!("{}", d("    -r, --report <format>          Generate report (md, html, both)"));
     println!("{}", w("remote-shell", "Expose secure local HTTP/HTTPS endpoint for bot integrations"));
-    println!("{}", d("    (Requires config.remoteShell settings in uneven.config.ts)"));
+    println!("{}", d("    (Requires remoteShell settings in your configuration)"));
     println!("{}", w("webhook notifications", "Integrate real-time Slack, Discord or generic webhooks"));
     println!("{}", d("    (Triggered on error detections. Requires config.notifications in watch mode)"));
 

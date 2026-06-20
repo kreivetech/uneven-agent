@@ -147,7 +147,7 @@ impl SafetyGuard {
                 }
             }
             // Block deleting critical project files
-            let critical_files = ["uneven.config.ts", "package.json", "cargo.toml"];
+            let critical_files = ["package.json", "cargo.toml"];
             for file in &critical_files {
                 if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
                     return Err(UnevenError::SecurityError(
@@ -170,7 +170,7 @@ impl SafetyGuard {
                 }
             }
             // Block deleting critical project files
-            let critical_files = ["uneven.config.ts", "package.json", "cargo.toml"];
+            let critical_files = ["package.json", "cargo.toml"];
             for file in &critical_files {
                 if parts.contains(file) || parts.iter().any(|p| p.ends_with(file)) {
                     return Err(UnevenError::SecurityError(
@@ -246,7 +246,7 @@ mod tests {
         assert!(guard.validate_command("rm -rf /").is_err());
         assert!(guard.validate_command("rm -rf .").is_err());
         assert!(guard.validate_command("rm -rf critical_folder/*").is_err());
-        assert!(guard.validate_command("rm uneven.config.ts").is_err());
+        assert!(guard.validate_command("rm package.json").is_err());
         assert!(guard.validate_command("del /f /s /q c:\\windows").is_err());
         assert!(guard.validate_command("drop database users;").is_err());
         assert!(guard.validate_command("drop table logs;").is_err());

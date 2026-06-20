@@ -34,7 +34,7 @@ pub async fn run(
             .knowledge
             .as_ref()
             .and_then(|k| k.dirs.clone())
-            .unwrap_or_else(|| vec!["./src".to_string()])
+            .unwrap_or_else(|| vec!["./".to_string()])
     };
 
     if let Some(ref mut k) = config.knowledge {

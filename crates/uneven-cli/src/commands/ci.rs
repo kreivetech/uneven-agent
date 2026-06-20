@@ -46,7 +46,7 @@ pub async fn run(
 
     let started_at = Instant::now();
     let project_name = root.file_name().and_then(|n| n.to_str()).unwrap_or("project");
-    let scan_dir = if dir.is_empty() { "./src".to_string() } else { dir };
+    let scan_dir = if dir.is_empty() { "./".to_string() } else { dir };
     let uneven_dir = root.join(".uneven");
     fs::create_dir_all(&uneven_dir)?;
 

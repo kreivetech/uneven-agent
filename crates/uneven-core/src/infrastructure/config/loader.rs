@@ -51,7 +51,7 @@ fn get_defaults() -> UnevenConfig {
         brains: None,
         routing: None,
         knowledge: Some(crate::domain::config::KnowledgeConfig {
-            dirs: Some(vec!["./src".to_string()]),
+            dirs: Some(vec!["./".to_string()]),
             files: Some(vec![]),
             db: None,
             urls: Some(vec![]),
@@ -64,7 +64,7 @@ fn get_defaults() -> UnevenConfig {
             auto_fix: Some(true),
             confirm_before_fix: Some(false),
             alert_only: Some(false),
-            dirs: Some(vec!["./src".to_string()]),
+            dirs: Some(vec!["./".to_string()]),
             only_use_strategies: Some(false),
             low_cpu_mode: Some(false),
         }),
@@ -89,7 +89,7 @@ fn get_defaults() -> UnevenConfig {
             enabled: Some(true),
             auto_fix: Some(true),
             confirm_before_fix: Some(false),
-            dirs: Some(vec!["./src".to_string()]),
+            dirs: Some(vec!["./".to_string()]),
             ignore: Some(vec![]),
             vendor: Some(vec![]),
             only_use_strategies: Some(false),
@@ -97,7 +97,7 @@ fn get_defaults() -> UnevenConfig {
         }),
         zeroday: Some(crate::domain::config::ZeroDayConfig {
             enabled: Some(true),
-            dirs: Some(vec!["./src".to_string()]),
+            dirs: Some(vec!["./".to_string()]),
             low_cpu_mode: Some(false),
         }),
     }

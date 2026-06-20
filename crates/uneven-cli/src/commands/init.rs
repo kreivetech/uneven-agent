@@ -188,12 +188,7 @@ pub async fn run() -> Result<()> {
     // 4. Writes config to .uneven/config.json directly
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root).unwrap_or_else(|_| {
-        let has_src = root.join("src").is_dir();
-        let default_dirs = if has_src {
-            vec!["./src".to_string()]
-        } else {
-            vec![".".to_string()]
-        };
+        let default_dirs = vec!["./".to_string()];
         
         uneven_core::domain::UnevenConfig {
             project_root: root.to_string_lossy().to_string(),

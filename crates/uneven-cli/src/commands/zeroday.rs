@@ -25,10 +25,10 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
         if let Some(ref d) = zd.dirs {
             d.clone()
         } else {
-            vec!["./src".to_string()]
+            vec!["./".to_string()]
         }
     } else {
-        vec!["./src".to_string()]
+        vec!["./".to_string()]
     };
 
     // 3. Resolve low cpu mode

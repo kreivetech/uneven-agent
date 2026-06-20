@@ -128,8 +128,8 @@ impl WatcherSession {
         drop(watchers);
 
         // 3. Setup File Watcher
-        let watch_dirs = self.config.proactive.as_ref()
-            .and_then(|p| p.dirs.clone())
+        let watch_dirs = self.config.watch.as_ref()
+            .and_then(|w| w.dirs.clone())
             .unwrap_or_else(|| {
                 self.config.knowledge.as_ref()
                     .and_then(|k| k.dirs.clone())
@@ -145,9 +145,9 @@ impl WatcherSession {
             file_watcher.watch(dir)?;
         }
         // Also watch config file if present
-        let config_ts = self.project_root.join("uneven.config.ts");
-        if config_ts.exists() {
-            if let Some(p) = config_ts.to_str() {
+        let config_json = crate::infrastructure::utils::paths::project_cache_dir(&self.project_root).join("config.json");
+        if config_json.exists() {
+            if let Some(p) = config_json.to_str() {
                 file_watcher.watch(p).ok();
             }
         }
@@ -372,7 +372,7 @@ impl WatcherSession {
 
                                 // Proactive auto-fix logic
                                 let path_obj = Path::new(&path);
-                                if path_obj.file_name().and_then(|n| n.to_str()) == Some("uneven.config.ts") {
+                                if path_obj.file_name().and_then(|n| n.to_str()) == Some("config.json") {
                                     // Recalculate or trigger index sync
                                     // In a real CLI, we restart the process watchers and spawn index,
                                     // for simplicity, we trigger the IndexSync internally
