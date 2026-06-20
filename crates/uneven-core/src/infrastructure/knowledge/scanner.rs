@@ -42,6 +42,42 @@ impl ProjectScanner {
                 Ok(entry) => {
                     if entry.file_type().is_some_and(|ft| ft.is_file()) {
                         if let Ok(rel) = entry.path().strip_prefix(&self.root) {
+                            // Filter out ignored folders (like node_modules, .git, .uneven, target, dist, build, venv, .venv)
+                            let has_ignored_component = rel.components().any(|c| {
+                                if let Some(s) = c.as_os_str().to_str() {
+                                    let s_lower = s.to_lowercase();
+                                    s_lower == ".git"
+                                        || s_lower == "node_modules"
+                                        || s_lower == ".uneven"
+                                        || s_lower == "target"
+                                        || s_lower == "dist"
+                                        || s_lower == "build"
+                                        || s_lower == "venv"
+                                        || s_lower == ".venv"
+                                } else {
+                                    false
+                                }
+                            });
+
+                            if has_ignored_component {
+                                continue;
+                            }
+
+                            // Filter out sensitive/unnecessary files (like .env, .gitignore, lockfiles)
+                            if let Some(file_name) = rel.file_name().and_then(|f| f.to_str()) {
+                                let f_lower = file_name.to_lowercase();
+                                if f_lower == ".env"
+                                    || f_lower.starts_with(".env.")
+                                    || f_lower == ".gitignore"
+                                    || f_lower == "package-lock.json"
+                                    || f_lower == "yarn.lock"
+                                    || f_lower == "pnpm-lock.yaml"
+                                    || f_lower == "cargo.lock"
+                                {
+                                    continue;
+                                }
+                            }
+
                             let rel_str = rel.to_string_lossy().to_string();
                             
                             // Check if this file is within one of the requested dirs
@@ -181,5 +217,32 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert!(files.contains(&"app/main.ts".to_string()));
         assert!(!files.contains(&"apple/main.ts".to_string()));
+    }
+
+    #[test]
+    fn test_scanner_default_ignored_paths() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        
+        fs::write(root.join("app.rs"), "fn main() {}").unwrap();
+        fs::write(root.join(".env"), "SECRET=key").unwrap();
+        fs::write(root.join(".env.local"), "SECRET=local").unwrap();
+        fs::write(root.join("package-lock.json"), "{}").unwrap();
+        
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".git/config"), "some git config").unwrap();
+        
+        fs::create_dir(root.join("target")).unwrap();
+        fs::write(root.join("target/debug"), "binary build").unwrap();
+        
+        let scanner = ProjectScanner::new(root);
+        let files = scanner.scan(vec![".".to_string()]).unwrap();
+        
+        assert!(files.contains(&"app.rs".to_string()));
+        assert!(!files.contains(&".env".to_string()));
+        assert!(!files.contains(&".env.local".to_string()));
+        assert!(!files.contains(&"package-lock.json".to_string()));
+        assert!(!files.contains(&".git/config".to_string()));
+        assert!(!files.contains(&"target/debug".to_string()));
     }
 }
