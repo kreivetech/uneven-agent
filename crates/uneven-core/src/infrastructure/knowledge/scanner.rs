@@ -33,8 +33,7 @@ impl ProjectScanner {
         let mut files = Vec::new();
         let walker = WalkBuilder::new(&self.root)
             .hidden(false)
-            .git_ignore(true)
-            .add_custom_ignore_filename(".gitignore")
+            .git_ignore(false)
             .build();
 
         for result in walker {
@@ -150,22 +149,23 @@ mod tests {
     }
 
     #[test]
-    fn test_scanner_gitignore() {
+    fn test_scanner_custom_ignores() {
         let dir = tempdir().unwrap();
         let root = dir.path();
         
-        fs::write(root.join(".gitignore"), "node_modules/\n*.log").unwrap();
         fs::create_dir(root.join("node_modules")).unwrap();
         fs::write(root.join("node_modules/index.js"), "console.log(1)").unwrap();
         fs::write(root.join("app.log"), "error").unwrap();
         fs::write(root.join("app.rs"), "fn main() {}").unwrap();
+        fs::write(root.join(".env"), "SECRET=123").unwrap();
         
         let scanner = ProjectScanner::new(root);
         let files = scanner.scan(vec![".".to_string()]).unwrap();
         
         assert!(files.contains(&"app.rs".to_string()));
+        assert!(files.contains(&"app.log".to_string()));
         assert!(!files.contains(&"node_modules/index.js".to_string()));
-        assert!(!files.contains(&"app.log".to_string()));
+        assert!(!files.contains(&".env".to_string()));
     }
 
     #[test]

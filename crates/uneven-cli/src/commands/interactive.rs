@@ -1524,31 +1524,22 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
-            } else if slash_cmd == "/knowledge" {
+            } else if slash_cmd == "/urls" {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 if !payload.is_empty() {
-                    let sub_parts: Vec<&str> = payload.split_whitespace().collect();
-                    if sub_parts[0].to_lowercase() == "urls" {
-                        if sub_parts.len() < 2 {
-                            println!("\n  {} Usage: /knowledge urls <url1> <url2> ...\n", style("  ✗ ").red());
-                            continue;
-                        }
-                        let urls: Vec<String> = sub_parts[1..].iter().map(|s| s.to_string()).collect();
-                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
-                        k_cfg.urls = Some(urls.clone());
-                        config.knowledge = Some(k_cfg);
-                        
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
-                        if let Some(parent) = config_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                            let _ = std::fs::write(&config_path, config_json);
-                        }
-                        println!("\n  {} Knowledge URLs updated: {}\n", ui::green("✓"), urls.join(", "));
-                    } else {
-                        println!("\n  {} Unknown subcommand. Usage: /knowledge urls <url1> <url2> ...\n", style("  ✗ ").red());
+                    let urls: Vec<String> = payload.split_whitespace().map(|s| s.to_string()).collect();
+                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                    k_cfg.urls = Some(urls.clone());
+                    config.knowledge = Some(k_cfg);
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
                     }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Documentation URLs updated: {}\n", ui::green("✓"), urls.join(", "));
                     continue;
                 }
                 
@@ -1560,15 +1551,15 @@ pub async fn run() -> Result<()> {
                     
                     let options = [
                         format!("Documentation URLs: {} (Click to change)", k_urls),
-                        "Save and Exit".to_string(),
-                        "Cancel / Exit".to_string(),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
                     ];
                     
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
                     
-                    match ui::select_item("Knowledge Settings:", &opt_refs) {
+                    match ui::select_item("URL Settings:", &opt_refs) {
                         Some(0) => {
-                            println!("\n  {} Enter documentation URLs separated by space (e.g. http://docs1 http://docs2):", ui::accent("›"));
+                            println!("\n  {} Enter documentation URLs separated by space (or press Enter to cancel):", ui::accent("›"));
                             print!("  › ");
                             let _ = std::io::stdout().flush();
                             let mut buf = String::new();
@@ -1589,7 +1580,7 @@ pub async fn run() -> Result<()> {
                             if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                 let _ = std::fs::write(&config_path, config_json);
                             }
-                            println!("\n  {} Knowledge settings saved successfully!\n", ui::green("✓"));
+                            println!("\n  {} URL settings saved successfully!\n", ui::green("✓"));
                             break;
                         }
                         Some(2) | None => {
@@ -1609,7 +1600,7 @@ pub async fn run() -> Result<()> {
                     "/scan       Vulnerability Scan",
                     "/zeroday    Zero-Day Scan",
                     "/fix        Auto-Fix / Watch Settings",
-                    "/knowledge  Knowledge Settings",
+                    "/urls       Documentation URLs",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -2023,15 +2014,15 @@ pub async fn run() -> Result<()> {
                             
                             let options = [
                                 format!("Documentation URLs: {} (Click to change)", k_urls),
-                                "Save and Exit".to_string(),
-                                "Cancel / Exit".to_string(),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
                             ];
                             
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
                             
-                            match ui::select_item("Knowledge Settings:", &opt_refs) {
+                            match ui::select_item("URL Settings:", &opt_refs) {
                                 Some(0) => {
-                                    println!("\n  {} Enter documentation URLs separated by space (e.g. http://docs1 http://docs2):", ui::accent("›"));
+                                    println!("\n  {} Enter documentation URLs separated by space (or press Enter to cancel):", ui::accent("›"));
                                     print!("  › ");
                                     let _ = std::io::stdout().flush();
                                     let mut buf = String::new();
@@ -2052,7 +2043,7 @@ pub async fn run() -> Result<()> {
                                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                         let _ = std::fs::write(&config_path, config_json);
                                     }
-                                    println!("\n  {} Knowledge settings saved successfully!\n", ui::green("✓"));
+                                    println!("\n  {} URL settings saved successfully!\n", ui::green("✓"));
                                     break;
                                 }
                                 Some(2) | None => {
@@ -2066,7 +2057,7 @@ pub async fn run() -> Result<()> {
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /knowledge\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls\n", style("✗").red());
             }
             continue;
         }
