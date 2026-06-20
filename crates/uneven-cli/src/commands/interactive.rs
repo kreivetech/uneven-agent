@@ -930,7 +930,7 @@ pub async fn run() -> Result<()> {
                 
                 let mut val_clean = val.trim_matches(|c| c == '\'' || c == '"').to_string();
                 if val_clean.is_empty() {
-                    println!("  {}", ui::accent(&format!("Enter the value for {} and press ENTER to confirm:", key)));
+                    println!("  {}", ui::accent(&format!("Enter the value for {} (or press Enter to cancel):", key)));
                     print!("  › ");
                     let _ = std::io::stdout().flush();
                     let mut val_buf = String::new();
@@ -940,7 +940,7 @@ pub async fn run() -> Result<()> {
                 }
                 
                 if val_clean.is_empty() {
-                    println!("\n  {} Empty value, operation cancelled.\n", style("  ✗ ").red());
+                    println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                     continue;
                 }
                 
@@ -1647,14 +1647,14 @@ pub async fn run() -> Result<()> {
                     }
                     Some(1) => {
                         println!("\n  Usage: /export <VARIABLE_NAME> [value]\n");
-                        println!("  {} Enter environment variable name (e.g. OPENAI_API_KEY):", ui::accent("›"));
+                        println!("  {} Enter environment variable name (or press Enter to cancel):", ui::accent("›"));
                         print!("  › ");
                         let _ = std::io::stdout().flush();
                         let mut key_buf = String::new();
                         if std::io::stdin().read_line(&mut key_buf).is_ok() {
                             let key = key_buf.trim().to_string();
                             if !key.is_empty() {
-                                println!("  {} Enter value for variable {}:", ui::accent("›"), key);
+                                println!("  {} Enter value for variable {} (or press Enter to cancel):", ui::accent("›"), key);
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
                                 let mut val_buf = String::new();
@@ -1684,8 +1684,12 @@ pub async fn run() -> Result<()> {
                                         } else {
                                             println!("\n  {} Failed to save key to global environment\n", style("✗").red());
                                         }
+                                    } else {
+                                        println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                     }
                                 }
+                            } else {
+                                println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                             }
                         }
                     }
@@ -1700,7 +1704,7 @@ pub async fn run() -> Result<()> {
                         
                         match ui::select_item("Database Analysis Settings (/analyze):", &analyze_options) {
                             Some(0) => {
-                                println!("\n  {} Enter Database URL (e.g. postgres://localhost/db):", ui::accent("›"));
+                                println!("\n  {} Enter Database URL (or press Enter to cancel):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
                                 let mut db_buf = String::new();
@@ -1721,11 +1725,13 @@ pub async fn run() -> Result<()> {
                                             let _ = std::fs::write(&config_path, config_json);
                                         }
                                         println!("\n  {} Database URL configured to: {}\n", ui::green("✓"), db_url);
+                                    } else {
+                                        println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                     }
                                 }
                             }
                             Some(1) => {
-                                println!("\n  {} Enter SQLite file path (e.g. database.db):", ui::accent("›"));
+                                println!("\n  {} Enter SQLite file path (or press Enter to cancel):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
                                 let mut db_buf = String::new();
@@ -1751,11 +1757,13 @@ pub async fn run() -> Result<()> {
                                             let _ = std::fs::write(&config_path, config_json);
                                         }
                                         println!("\n  {} SQLite database configured to: {}\n", ui::green("✓"), db_url);
+                                    } else {
+                                        println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                     }
                                 }
                             }
                             Some(2) => {
-                                println!("\n  {} Enter authorized tables separated by space (e.g. products sales):", ui::accent("›"));
+                                println!("\n  {} Enter authorized tables separated by space (or press Enter to cancel):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
                                 let mut tbl_buf = String::new();
@@ -1776,6 +1784,8 @@ pub async fn run() -> Result<()> {
                                             let _ = std::fs::write(&config_path, config_json);
                                         }
                                         println!("\n  {} Authorized tables updated: {}\n", ui::green("✓"), tables.join(", "));
+                                    } else {
+                                        println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                     }
                                 }
                             }
@@ -1787,7 +1797,7 @@ pub async fn run() -> Result<()> {
                                 ];
                                 match ui::select_item("Masking Options:", &mask_options) {
                                     Some(0) => {
-                                        println!("\n  {} Enter columns to mask separated by space (e.g. cpf password):", ui::accent("›"));
+                                        println!("\n  {} Enter columns to mask separated by space (or press Enter to cancel):", ui::accent("›"));
                                         print!("  › ");
                                         let _ = std::io::stdout().flush();
                                         let mut cols_buf = String::new();
@@ -1804,11 +1814,13 @@ pub async fn run() -> Result<()> {
                                                     let _ = std::fs::write(&config_path, config_json);
                                                 }
                                                 println!("\n  {} Masked columns updated: {}\n", ui::green("✓"), columns.join(", "));
+                                            } else {
+                                                println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                             }
                                         }
                                     }
                                     Some(1) => {
-                                        println!("\n  {} Enter tables to block separated by space (e.g. salaries logs):", ui::accent("›"));
+                                        println!("\n  {} Enter tables to block separated by space (or press Enter to cancel):", ui::accent("›"));
                                         print!("  › ");
                                         let _ = std::io::stdout().flush();
                                         let mut tbls_buf = String::new();
@@ -1825,6 +1837,8 @@ pub async fn run() -> Result<()> {
                                                     let _ = std::fs::write(&config_path, config_json);
                                                 }
                                                 println!("\n  {} Blocked tables updated: {}\n", ui::green("✓"), tables.join(", "));
+                                            } else {
+                                                println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                             }
                                         }
                                     }
@@ -1864,8 +1878,8 @@ pub async fn run() -> Result<()> {
                                 format!("Static - Secrets: {} (Toggle)", secrets_val),
                                 format!("Bruteforce: {} (Toggle)", bruteforce_val),
                                 format!("Firewall: {} (Toggle)", firewall_val),
-                                "Save and Exit".to_string(),
-                                "Cancel / Exit".to_string(),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
                             ];
                             
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
@@ -1906,7 +1920,7 @@ pub async fn run() -> Result<()> {
                                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                         let _ = std::fs::write(&config_path, config_json);
                                     }
-                                    println!("\n  {} Pentester configuration saved successfully!\n", ui::green("✓"));
+                                    println!("\n  {} Pentester settings saved successfully!\n", ui::green("✓"));
                                     break;
                                 }
                                 Some(6) | None => {
@@ -1940,15 +1954,15 @@ pub async fn run() -> Result<()> {
                                 format!("Directories to Watch/Fix: {} (Click to change)", w_dirs),
                                 format!("Auto Fix: {} (Toggle)", w_autofix),
                                 format!("Confirm Before Fix: {} (Toggle)", w_confirm),
-                                "Save and Exit".to_string(),
-                                "Cancel / Exit".to_string(),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
                             ];
                             
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
                             
                             match ui::select_item("Auto-Fix / Watch Settings:", &opt_refs) {
                                 Some(0) => {
-                                    println!("\n  {} Enter Watch Terminal command (e.g. npm run dev):", ui::accent("›"));
+                                    println!("\n  {} Enter Watch Terminal command (or press Enter to cancel):", ui::accent("›"));
                                     print!("  › ");
                                     let _ = std::io::stdout().flush();
                                     let mut buf = String::new();
@@ -1956,11 +1970,13 @@ pub async fn run() -> Result<()> {
                                         let val = buf.trim().to_string();
                                         if !val.is_empty() {
                                             temp_watch.terminal = Some(val);
+                                        } else {
+                                            println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                         }
                                     }
                                 }
                                 Some(1) => {
-                                    println!("\n  {} Enter Watch/Fix directories separated by space (e.g. ./src ./lib):", ui::accent("›"));
+                                    println!("\n  {} Enter Watch/Fix directories separated by space (or press Enter to cancel):", ui::accent("›"));
                                     print!("  › ");
                                     let _ = std::io::stdout().flush();
                                     let mut buf = String::new();
@@ -1968,6 +1984,8 @@ pub async fn run() -> Result<()> {
                                         let dirs: Vec<String> = buf.split_whitespace().map(|s| s.to_string()).collect();
                                         if !dirs.is_empty() {
                                             temp_watch.dirs = Some(dirs);
+                                        } else {
+                                            println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                                         }
                                     }
                                 }
