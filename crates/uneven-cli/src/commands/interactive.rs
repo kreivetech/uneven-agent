@@ -905,6 +905,140 @@ pub async fn run() -> Result<()> {
             continue;
         }
 
+        if trimmed.starts_with('/') {
+            let parts: Vec<&str> = trimmed.split_whitespace().collect();
+            let slash_cmd = parts[0].to_lowercase();
+            
+            if slash_cmd == "/export" {
+                if parts.len() < 2 {
+                    println!("\n  {} Uso: /export <NOME_DA_VARIAVEL> [chave]\n", style("  ✗ ").red());
+                    continue;
+                }
+                let payload = trimmed.strip_prefix("/export").unwrap().trim();
+                let (key, val) = if let Some((k, v)) = payload.split_once('=') {
+                    (k.trim(), v.trim())
+                } else if let Some((k, v)) = payload.split_once(' ') {
+                    (k.trim(), v.trim())
+                } else {
+                    (payload, "")
+                };
+                
+                let mut val_clean = val.trim_matches(|c| c == '\'' || c == '"').to_string();
+                if val_clean.is_empty() {
+                    println!("  {}", ui::accent(&format!("Digite a chave para {} e pressione ENTER para confirmar:", key)));
+                    print!("  › ");
+                    let _ = std::io::stdout().flush();
+                    let mut val_buf = String::new();
+                    if std::io::stdin().read_line(&mut val_buf).is_ok() {
+                        val_clean = val_buf.trim().trim_matches(|c| c == '\'' || c == '"').to_string();
+                    }
+                }
+                
+                if val_clean.is_empty() {
+                    println!("\n  {} Chave vazia, operação cancelada.\n", style("  ✗ ").red());
+                    continue;
+                }
+                
+                let global_env_path = uneven_core::infrastructure::utils::paths::global_bin_dir().join("env");
+                if let Some(parent) = global_env_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                
+                let mut lines = Vec::new();
+                if global_env_path.exists() {
+                    if let Ok(content) = std::fs::read_to_string(&global_env_path) {
+                        for line in content.lines() {
+                            let l_trim = line.trim();
+                            if !l_trim.starts_with(&format!("{}=", key)) && !l_trim.is_empty() {
+                                lines.push(line.to_string());
+                            }
+                        }
+                    }
+                }
+                lines.push(format!("{}={}", key, val_clean));
+                if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
+                    std::env::set_var(key, val_clean);
+                    println!("\n  {} {} gravado com sucesso no ambiente global!\n", ui::green("✓"), key);
+                } else {
+                    println!("\n  {} Falha ao gravar chave no ambiente global\n", style("✗").red());
+                }
+            } else if slash_cmd == "/models" || slash_cmd == "/model" {
+                let mut selected_opt = None;
+                if slash_cmd == "/model" && parts.len() > 1 {
+                    let model_spec = trimmed.strip_prefix("/model").unwrap().trim();
+                    if let Some((p, m)) = model_spec.split_once('/') {
+                        selected_opt = Some((m.trim().to_string(), p.trim().to_string()));
+                    } else {
+                        let m = model_spec.to_string();
+                        let p = if m.starts_with("gemini") {
+                            "gemini".to_string()
+                        } else if m.starts_with("gpt") {
+                            "openai".to_string()
+                        } else if m.starts_with("claude") {
+                            "claude".to_string()
+                        } else if m.starts_with("deepseek") {
+                            "deepseek".to_string()
+                        } else if m.starts_with("mistral") {
+                            "mistral".to_string()
+                        } else if m.starts_with("groq") {
+                            "groq".to_string()
+                        } else if m.starts_with("ollama") {
+                            "ollama".to_string()
+                        } else {
+                            "local".to_string()
+                        };
+                        selected_opt = Some((m, p));
+                    }
+                } else {
+                    let list_options = vec![
+                        "Gemini 2.5 Flash | Cloud model",
+                        "Gemini 3.5 Flash | Cloud model",
+                        "GPT 4o Mini | Cloud model",
+                        "Claude Haiku 4.5 | Cloud model",
+                        "DeepSeek V4 Flash | Cloud model",
+                        "Llama 3.2 1B Q4 | Local model",
+                        "Qwen 2.5 1.5B Q8 | Local model",
+                        "DeepSeek R1 Distill 1.5B Q8 | Local model",
+                    ];
+                    
+                    if let Some(idx) = ui::select_item("Escolha o modelo de IA:", &list_options) {
+                        let mapped = match idx {
+                            0 => ("gemini-2.5-flash", "gemini"),
+                            1 => ("gemini-3.5-flash", "gemini"),
+                            2 => ("gpt-4o-mini", "openai"),
+                            3 => ("claude-haiku-4-5", "claude"),
+                            4 => ("deepseek-v4-flash", "deepseek"),
+                            5 => ("llama-3.2-1b-q4", "local"),
+                            6 => ("qwen-2.5-1.5b-q8", "local"),
+                            _ => ("deepseek-r1-1.5b-q8", "local"),
+                        };
+                        selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
+                    }
+                }
+                
+                if let Some((m, p)) = selected_opt {
+                    config.brain.provider = p.clone();
+                    config.brain.model = m.clone();
+                    
+                    let config_path = root.join(".uneven/config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    
+                    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                    let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+                    
+                    println!("\n  {} Active Brain atualizado para: {} / {}\n", ui::green("✓"), p, m);
+                }
+            } else {
+                println!("\n  {} Comando slash desconhecido. Comandos disponíveis: /models, /model, /export\n", style("✗").red());
+            }
+            continue;
+        }
+
         let tokens = tokenize_shell_input(trimmed);
         if tokens.is_empty() {
             continue;

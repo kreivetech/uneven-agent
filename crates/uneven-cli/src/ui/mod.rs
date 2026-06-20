@@ -170,3 +170,45 @@ impl StreamRenderer {
     }
 }
 
+pub fn select_item(title: &str, options: &[&str]) -> Option<usize> {
+    use console::{Key, Term};
+    let term = Term::stdout();
+    let mut selected = 0;
+    let _ = term.hide_cursor();
+
+    loop {
+        println!("  {}", accent(title));
+        for (i, opt) in options.iter().enumerate() {
+            if i == selected {
+                println!("    {} {}", green("➔"), bright(opt));
+            } else {
+                println!("      {}", dim(opt));
+            }
+        }
+
+        let key = term.read_key().unwrap_or(Key::Unknown);
+        match key {
+            Key::ArrowUp if selected > 0 => {
+                selected -= 1;
+            }
+            Key::ArrowDown if selected < options.len() - 1 => {
+                selected += 1;
+            }
+            Key::Enter => {
+                let _ = term.show_cursor();
+                let _ = term.clear_last_lines(options.len() + 1);
+                return Some(selected);
+            }
+            Key::Escape => {
+                let _ = term.show_cursor();
+                let _ = term.clear_last_lines(options.len() + 1);
+                return None;
+            }
+            _ => {}
+        }
+
+        // Clear printed options + title line to redraw
+        let _ = term.clear_last_lines(options.len() + 1);
+    }
+}
+

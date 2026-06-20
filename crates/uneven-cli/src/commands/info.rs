@@ -48,7 +48,9 @@ pub async fn run() -> Result<()> {
 
     println!("\n{}", style("---").dim());
     println!("{}", style("Uneven AI is optimized for your hardware.").dim());
-    println!("{}", style("Configuration: ./.uneven/config.json\n").dim());
+    let root = uneven_core::infrastructure::config::loader::find_project_root(None);
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    println!("{}", style(format!("Configuration: {}\n", config_path.display())).dim());
 
     Ok(())
 }

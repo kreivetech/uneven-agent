@@ -2,7 +2,6 @@ use crate::domain::{UnevenConfig, UnevenError};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CONFIG_FILE: &str = ".uneven/config.json";
 const TS_CONFIG_FILE: &str = "uneven.config.ts";
 
 /// Ascending search for project root.
@@ -130,7 +129,7 @@ pub fn sync_config_from_ts(project_root: &Path) -> Result<(), UnevenError> {
     }
     let overlay_val = overlay.unwrap();
 
-    let config_path = project_root.join(CONFIG_FILE);
+    let config_path = crate::infrastructure::utils::paths::project_cache_dir(project_root).join("config.json");
     let mut current_json = String::new();
     let current_opt = if let Ok(content) = fs::read_to_string(&config_path) {
         current_json = content;
@@ -164,7 +163,7 @@ pub fn sync_config_from_ts(project_root: &Path) -> Result<(), UnevenError> {
 pub fn load_config(project_root: &Path) -> Result<UnevenConfig, UnevenError> {
     let _ = sync_config_from_ts(project_root);
 
-    let config_path = project_root.join(CONFIG_FILE);
+    let config_path = crate::infrastructure::utils::paths::project_cache_dir(project_root).join("config.json");
     if config_path.exists() {
         let content = fs::read_to_string(&config_path)?;
         let config: UnevenConfig = serde_json::from_str(&content)?;
@@ -887,7 +886,7 @@ mod tests {
 
         sync_config_from_ts(dir.path()).unwrap();
 
-        let config_json_path = dir.path().join(".uneven").join("config.json");
+        let config_json_path = crate::infrastructure::utils::paths::project_cache_dir(dir.path()).join("config.json");
         assert!(config_json_path.exists());
 
         let loaded = load_config(dir.path()).unwrap();

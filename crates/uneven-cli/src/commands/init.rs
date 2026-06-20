@@ -185,113 +185,78 @@ pub async fn run() -> Result<()> {
     ui::ok(&format!("Brain set to {}", ui::bright(provider_label)));
     ui::ok(&format!("Model set to {}", ui::bright(&model_id)));
 
-    // 4. Writes uneven.config.ts if missing
-    let config_ts_path = Path::new("uneven.config.ts");
-    if !config_ts_path.exists() {
-        let local_section = if provider == "local" {
-            format!(
-                ",\n\t\tlocal: {{\n\t\t\tthreads: {},\n\t\t\tgpuLayers: {},\n\t\t\tunloadTimeout: 10\n\t\t}}",
-                recommended_threads, recommended_gpu_layers
-            )
+    // 4. Writes config to .uneven/config.json directly
+    let root = loader::find_project_root(None);
+    let mut config = loader::load_config(&root).unwrap_or_else(|_| {
+        let has_src = root.join("src").is_dir();
+        let default_dirs = if has_src {
+            vec!["./src".to_string()]
         } else {
-            "".to_string()
+            vec![".".to_string()]
         };
-
-        let template = format!(
-            "import {{ UnevenConfig }} from './.uneven/types'\n\n\
-             export default {{\n\
-             \tbrain: {{\n\
-             \t\tprovider: '{}',\n\
-             \t\tmodel: '{}',\n\
-             \t\ttemperature: 0.3,\n\
-             \t\tmaxTokens: 2048{}\n\
-             \t}},\n\
-             \tknowledge: {{\n\
-             \t\tdirs: ['./src'],\n\
-             \t\tfiles: ['./context.md'],\n\
-             \t\turls: []\n\
-             \t}},\n\
-             \twatch: {{\n\
-             \t\tterminal: 'npm run dev',\n\
-             \t\tautoFix: true,\n\
-             \t\tconfirmBeforeFix: false,\n\
-             \t\tdirs: ['./src']\n\
-             \t}},\n\
-             \tlog: {{\n\
-             \t\tpath: './.uneven/logs/main.md'\n\
-             \t}}\n\
-             }} as UnevenConfig\n",
-            provider, model_id, local_section
-        );
-        fs::write(config_ts_path, template)?;
-        ui::ok("uneven.config.ts created");
-    } else {
-        ui::info("uneven.config.ts already exists — checking for brain updates...");
-        if let Ok(mut content) = fs::read_to_string(config_ts_path) {
-            let re_provider = regex::Regex::new(r#"(?m)(^\s*provider\s*:\s*['"`])([^'"`]*)(['"`]\s*,?)"#).unwrap();
-            let re_model = regex::Regex::new(r#"(?m)(^\s*model\s*:\s*['"`])([^'"`]*)(['"`]\s*,?)"#).unwrap();
-            
-            let mut updated = false;
-            let mut old_provider = String::new();
-            let mut old_model = String::new();
-
-            let re_import = regex::Regex::new(r#"import\s+\{\s*UnevenConfig\s*\}\s+from\s+['"]\./types(?:/index\.js)?['"]"#).unwrap();
-            if re_import.is_match(&content) {
-                content = re_import.replace(&content, "import { UnevenConfig } from './.uneven/types'").to_string();
-                updated = true;
-                ui::ok("Updated types import path in uneven.config.ts to point to .uneven/types");
-            }
-
-            if let Some(caps) = re_provider.captures(&content) {
-                old_provider = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
-            }
-            if let Some(caps) = re_model.captures(&content) {
-                old_model = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
-            }
-
-            if old_provider != provider || old_model != model_id {
-                // Replace the first occurrence of provider and model (the main active brain)
-                content = re_provider.replace(&content, |caps: &regex::Captures| {
-                    format!("{}{}{}", &caps[1], provider, &caps[3])
-                }).to_string();
-
-                content = re_model.replace(&content, |caps: &regex::Captures| {
-                    format!("{}{}{}", &caps[1], model_id, &caps[3])
-                }).to_string();
-
-                // If switching to a local brain, also try to update threads and gpuLayers inside local: { ... }
-                if provider == "local" {
-                    let re_threads = regex::Regex::new(r#"(?m)(^\s*threads\s*:\s*)([0-9]+)(\s*,?)"#).unwrap();
-                    let re_gpu = regex::Regex::new(r#"(?m)(^\s*gpuLayers\s*:\s*)([0-9]+)(\s*,?)"#).unwrap();
-                    
-                    content = re_threads.replace(&content, |caps: &regex::Captures| {
-                        format!("{}{}{}", &caps[1], recommended_threads, &caps[3])
-                    }).to_string();
-
-                    content = re_gpu.replace(&content, |caps: &regex::Captures| {
-                        format!("{}{}{}", &caps[1], recommended_gpu_layers, &caps[3])
-                    }).to_string();
-                }
-
-                ui::ok(&format!("Updated active brain in uneven.config.ts ({} → {})", 
-                    ui::dim(&format!("{}/{}", old_provider, old_model)), 
-                    ui::bright(&format!("{}/{}", provider, model_id))
-                ));
-                updated = true;
-            }
-
-            if updated {
-                fs::write(config_ts_path, content)?;
-            } else {
-                ui::info("uneven.config.ts already matches chosen brain — skipping updates");
-            }
+        
+        uneven_core::domain::UnevenConfig {
+            project_root: root.to_string_lossy().to_string(),
+            knowledge: Some(uneven_core::domain::KnowledgeConfig {
+                dirs: Some(default_dirs.clone()),
+                files: Some(vec![]),
+                db: None,
+                urls: Some(vec![]),
+                external_project: None,
+            }),
+            watch: Some(uneven_core::domain::WatchConfig {
+                terminal: Some("npm run dev".to_string()),
+                terminals: None,
+                ignore_patterns: None,
+                auto_fix: Some(true),
+                confirm_before_fix: Some(false),
+                alert_only: Some(false),
+                dirs: Some(default_dirs.clone()),
+                only_use_strategies: Some(false),
+                low_cpu_mode: Some(false),
+            }),
+            log: Some(uneven_core::domain::LogConfig {
+                path: Some("./.uneven/log.md".to_string()),
+                append: Some(true),
+                include_timestamp: Some(true),
+                include_diff: Some(true),
+            }),
+            proactive: Some(uneven_core::domain::ProactiveConfig {
+                enabled: Some(true),
+                auto_fix: Some(true),
+                confirm_before_fix: Some(false),
+                dirs: Some(default_dirs.clone()),
+                ignore: Some(vec![]),
+                vendor: Some(vec![]),
+                only_use_strategies: Some(false),
+                low_cpu_mode: Some(false),
+            }),
+            zeroday: Some(uneven_core::domain::ZeroDayConfig {
+                enabled: Some(true),
+                dirs: Some(default_dirs.clone()),
+                low_cpu_mode: Some(false),
+            }),
+            ..Default::default()
         }
+    });
+
+    config.brain.provider = provider.to_string();
+    config.brain.model = model_id.clone();
+    
+    if provider == "local" {
+        config.brain.local = Some(uneven_core::domain::LocalBrainConfig {
+            threads: Some(recommended_threads as u32),
+            gpu_layers: Some(recommended_gpu_layers),
+            unload_timeout: Some(10),
+        });
     }
 
-    // 5. Sincroniza config.json usando o loader nativo do Rust
-    let root = loader::find_project_root(None);
-    loader::sync_config_from_ts(&root)
-        .map_err(|e| anyhow!("Failed to sync config.json: {}", e))?;
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    if let Some(parent) = config_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let config_json = serde_json::to_string_pretty(&config)?;
+    fs::write(&config_path, config_json)?;
     ui::ok("Runtime config saved to .uneven/config.json");
 
     // 6. Update .gitignore
