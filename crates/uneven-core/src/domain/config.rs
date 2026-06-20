@@ -284,7 +284,7 @@ pub struct UnevenConfig {
 
 impl UnevenConfig {
     pub fn get_brain_for_command(&self, command_name: &str) -> BrainConfig {
-        self.routing.as_ref()
+        let mut brain = self.routing.as_ref()
             .and_then(|r| r.get(command_name))
             .and_then(|bid| {
                 self.brains.as_ref()
@@ -294,6 +294,15 @@ impl UnevenConfig {
                             .cloned()
                     })
             })
-            .unwrap_or_else(|| self.brain.clone())
+            .unwrap_or_else(|| self.brain.clone());
+
+        // Optimize temperature per command for maximum precision and natural interaction
+        if command_name == "chat" {
+            brain.temperature = 0.7;
+        } else {
+            brain.temperature = 0.2;
+        }
+        
+        brain
     }
 }

@@ -2633,6 +2633,11 @@ mod tests {
         assert_eq!(config.get_brain_for_command("analyze").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("scan").id.unwrap(), "openai-gpt-4o");
         assert_eq!(config.get_brain_for_command("zeroday").id.unwrap(), "openai-gpt-4o");
+
+        // Assert dynamic temperature mappings
+        assert_eq!(config.get_brain_for_command("chat").temperature, 0.7);
+        assert_eq!(config.get_brain_for_command("explain").temperature, 0.2);
+        assert_eq!(config.get_brain_for_command("watch").temperature, 0.2);
     }
 
     #[test]
