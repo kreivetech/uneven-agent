@@ -2634,4 +2634,21 @@ mod tests {
         assert_eq!(config.get_brain_for_command("scan").id.unwrap(), "openai-gpt-4o");
         assert_eq!(config.get_brain_for_command("zeroday").id.unwrap(), "openai-gpt-4o");
     }
+
+    #[test]
+    fn test_allocate_brains_local_models() {
+        let mut config = UnevenConfig::default();
+        let parsed = parse_multi_brains("llama qwen");
+        allocate_brains(parsed, &mut config);
+        
+        let brains = config.brains.as_ref().unwrap();
+        assert_eq!(brains.len(), 2);
+        assert_eq!(brains[0].provider, "local");
+        assert_eq!(brains[0].model, "llama-3.2-1b-q4");
+        assert!(brains[0].local.is_some());
+        
+        assert_eq!(brains[1].provider, "local");
+        assert_eq!(brains[1].model, "qwen-2.5-1.5b-q8");
+        assert!(brains[1].local.is_some());
+    }
 }
