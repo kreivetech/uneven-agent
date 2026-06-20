@@ -812,6 +812,13 @@ fn print_shell_help() {
 pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root)?;
+    
+    // Silently run indexing in the background at startup
+    let startup_root = root.clone();
+    tokio::spawn(async move {
+        let _ = spawn_subcommand_silent(&["index"]).await;
+    });
+
     let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
 
