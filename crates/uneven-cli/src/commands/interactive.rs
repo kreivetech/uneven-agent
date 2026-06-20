@@ -2285,7 +2285,7 @@ fn parse_multi_brains(trimmed_args: &str) -> Vec<(Option<String>, String, String
     }
     
     let command_keywords = vec![
-        "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "review", "chat"
+        "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "review", "chat", "analyze", "zeroday"
     ];
     let provider_keywords = vec![
         "gemini", "gpt", "claude", "opus", "sonnet", "haiku", "deepseek", "mistral", "groq", "ollama", "llama", "qwen"
@@ -2421,10 +2421,10 @@ fn allocate_brains(
                 let best_id = sorted_brains[0].id.clone().unwrap_or_default();
                 let fast_id = sorted_brains[1].id.clone().unwrap_or_default();
                 
-                for cmd in &["askf", "watch", "autofix", "pentest", "review"] {
+                for cmd in &["askf", "watch", "autofix", "pentest", "review", "scan", "zeroday"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
-                for cmd in &["ask", "explain", "docs", "chat"] {
+                for cmd in &["ask", "explain", "docs", "chat", "analyze"] {
                     routing_map.insert(cmd.to_string(), fast_id.clone());
                 }
             } else if sorted_brains.len() >= 3 {
@@ -2435,10 +2435,10 @@ fn allocate_brains(
                 for cmd in &["askf", "watch", "autofix"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
-                for cmd in &["pentest", "review"] {
+                for cmd in &["pentest", "review", "scan", "zeroday"] {
                     routing_map.insert(cmd.to_string(), mid_id.clone());
                 }
-                for cmd in &["ask", "explain", "docs", "chat"] {
+                for cmd in &["ask", "explain", "docs", "chat", "analyze"] {
                     routing_map.insert(cmd.to_string(), fast_id.clone());
                 }
             }
@@ -2630,5 +2630,8 @@ mod tests {
         assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-4o");
         assert_eq!(config.get_brain_for_command("explain").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("chat").id.unwrap(), "gemini-gemini-3.5-flash");
+        assert_eq!(config.get_brain_for_command("analyze").id.unwrap(), "gemini-gemini-3.5-flash");
+        assert_eq!(config.get_brain_for_command("scan").id.unwrap(), "openai-gpt-4o");
+        assert_eq!(config.get_brain_for_command("zeroday").id.unwrap(), "openai-gpt-4o");
     }
 }

@@ -110,7 +110,8 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
     all_findings.extend(supply_findings);
 
     // LLM Review
-    let reviewer = uneven_core::infrastructure::pentester::reviewer::LLMSecurityReviewer::new(&config.brain);
+    let scan_brain = config.get_brain_for_command("scan");
+    let reviewer = uneven_core::infrastructure::pentester::reviewer::LLMSecurityReviewer::new(&scan_brain);
     let _ = reviewer.review_findings(&mut all_findings).await;
 
     // Compute dependencies scanned

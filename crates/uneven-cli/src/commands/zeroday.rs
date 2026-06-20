@@ -54,7 +54,8 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
     // 5. LLM Review phase at the end
     // Use LLMSecurityReviewer if there are findings and brain config is available
     if !all_findings.is_empty() {
-        let reviewer = pentester::reviewer::LLMSecurityReviewer::new(&config.brain);
+        let zeroday_brain = config.get_brain_for_command("zeroday");
+        let reviewer = pentester::reviewer::LLMSecurityReviewer::new(&zeroday_brain);
         let _ = reviewer.review_findings(&mut all_findings).await;
     }
 
