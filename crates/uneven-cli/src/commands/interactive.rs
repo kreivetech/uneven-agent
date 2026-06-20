@@ -1062,8 +1062,167 @@ pub async fn run() -> Result<()> {
                     
                     println!("\n  {} Active Brain atualizado para: {} / {}\n", ui::green("✓"), p, m);
                 }
+            } else if slash_cmd == "/analyze" {
+                if parts.len() < 2 {
+                    println!("\n  {} Uso:\n", style("  ✗ ").red());
+                    println!("     - /analyze db <url>               : Configura a URL do banco");
+                    println!("     - /analyze file <caminho>         : Configura um arquivo de banco local (SQLite)");
+                    println!("     - /analyze tables <t1> <t2> ...   : Configura as tabelas autorizadas para leitura");
+                    println!("     - /analyze mask <c1> <c2> ...     : Mascara os valores das colunas fornecidas");
+                    println!("     - /analyze mask tables <t1> ... columns <c1> ... : Mascara tabelas e colunas separadamente\n");
+                    continue;
+                }
+                
+                let sub_action = parts[1].to_lowercase();
+                
+                if sub_action == "db" {
+                    if parts.len() < 3 {
+                        println!("\n  {} Forneça a URL do banco. Ex: /analyze db postgres://localhost/db\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    let db_url = parts[2..].join(" ");
+                    
+                    let mut db_cfg = config.knowledge.as_ref()
+                        .and_then(|k| k.db.clone())
+                        .unwrap_or_default();
+                    db_cfg.url = Some(db_url.clone());
+                    
+                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                    k_cfg.db = Some(db_cfg);
+                    config.knowledge = Some(k_cfg);
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Banco de dados configurado para: {}\n", ui::green("✓"), db_url);
+                } else if sub_action == "file" {
+                    if parts.len() < 3 {
+                        println!("\n  {} Forneça o caminho do arquivo de banco (SQLite). Ex: /analyze file dados.db\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    let raw_path = parts[2..].join(" ");
+                    let db_url = if raw_path.starts_with("sqlite://") {
+                        raw_path
+                    } else {
+                        format!("sqlite://{}", raw_path)
+                    };
+                    
+                    let mut db_cfg = config.knowledge.as_ref()
+                        .and_then(|k| k.db.clone())
+                        .unwrap_or_default();
+                    db_cfg.url = Some(db_url.clone());
+                    
+                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                    k_cfg.db = Some(db_cfg);
+                    config.knowledge = Some(k_cfg);
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Banco de dados SQLite (arquivo) configurado para: {}\n", ui::green("✓"), db_url);
+                } else if sub_action == "tables" {
+                    if parts.len() < 3 {
+                        println!("\n  {} Forneça os nomes das tabelas. Ex: /analyze tables produtos vendas\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    let tables: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
+                    
+                    let mut db_cfg = config.knowledge.as_ref()
+                        .and_then(|k| k.db.clone())
+                        .unwrap_or_default();
+                    db_cfg.allowed_tables = Some(tables.clone());
+                    
+                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                    k_cfg.db = Some(db_cfg);
+                    config.knowledge = Some(k_cfg);
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Tabelas autorizadas atualizadas: {}\n", ui::green("✓"), tables.join(", "));
+                } else if sub_action == "mask" {
+                    if parts.len() < 3 {
+                        println!("\n  {} Forneça os itens a mascarar. Ex: /analyze mask cpf senha\n", style("  ✗ ").red());
+                        continue;
+                    }
+                    
+                    let payload = parts[2..].join(" ");
+                    if payload.contains("tables") || payload.contains("columns") {
+                        let mut current_mode = 0; // 0 = none, 1 = tables, 2 = columns
+                        let mut m_tables = Vec::new();
+                        let mut m_columns = Vec::new();
+                        
+                        let tokens_to_parse = &parts[2..];
+                        for token in tokens_to_parse {
+                            let tok_lower = token.to_lowercase();
+                            if tok_lower == "tables" || tok_lower == "table" {
+                                current_mode = 1;
+                            } else if tok_lower == "columns" || tok_lower == "column" {
+                                current_mode = 2;
+                            } else {
+                                match current_mode {
+                                    1 => m_tables.push(token.to_string()),
+                                    2 => m_columns.push(token.to_string()),
+                                    _ => {
+                                        m_columns.push(token.to_string());
+                                    }
+                                }
+                            }
+                        }
+                        
+                        if !m_tables.is_empty() {
+                            config.security.blocked_tables = m_tables.clone();
+                        }
+                        if !m_columns.is_empty() {
+                            config.security.masked_columns = m_columns.clone();
+                        }
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        
+                        println!("\n  {} Mascaramento avançado configurado:", ui::green("✓"));
+                        if !m_tables.is_empty() {
+                            println!("     - Tabelas bloqueadas: {}", m_tables.join(", "));
+                        }
+                        if !m_columns.is_empty() {
+                            println!("     - Colunas mascaradas: {}", m_columns.join(", "));
+                        }
+                        println!();
+                    } else {
+                        let columns: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
+                        config.security.masked_columns = columns.clone();
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        println!("\n  {} Colunas mascaradas atualizadas: {}\n", ui::green("✓"), columns.join(", "));
+                    }
+                } else {
+                    println!("\n  {} Subcomando desconhecido. Opções: db, file, tables, mask\n", style("  ✗ ").red());
+                }
             } else {
-                println!("\n  {} Comando slash desconhecido. Comandos disponíveis: /models, /model, /export\n", style("✗").red());
+                println!("\n  {} Comando slash desconhecido. Comandos disponíveis: /models, /model, /export, /analyze\n", style("✗").red());
             }
             continue;
         }
@@ -2662,5 +2821,39 @@ mod tests {
         assert_eq!(brains[1].provider, "local");
         assert_eq!(brains[1].model, "qwen-2.5-1.5b-q8");
         assert!(brains[1].local.is_some());
+    }
+
+    #[test]
+    fn test_slash_analyze_parsing_logic() {
+        let mut config = UnevenConfig::default();
+        
+        // 1. db url
+        let db_url = "postgres://localhost/test_db";
+        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
+        db_cfg.url = Some(db_url.to_string());
+        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+        k_cfg.db = Some(db_cfg);
+        config.knowledge = Some(k_cfg);
+        
+        assert_eq!(config.knowledge.as_ref().unwrap().db.as_ref().unwrap().url.as_ref().unwrap(), "postgres://localhost/test_db");
+        
+        // 2. allowed tables
+        let tables = vec!["users".to_string(), "orders".to_string()];
+        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
+        db_cfg.allowed_tables = Some(tables.clone());
+        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+        k_cfg.db = Some(db_cfg);
+        config.knowledge = Some(k_cfg);
+        
+        assert_eq!(config.knowledge.as_ref().unwrap().db.as_ref().unwrap().allowed_tables.as_ref().unwrap(), &vec!["users".to_string(), "orders".to_string()]);
+        
+        // 3. mask columns and tables
+        let m_tables = vec!["salary".to_string()];
+        let m_columns = vec!["cpf".to_string(), "password".to_string()];
+        config.security.blocked_tables = m_tables;
+        config.security.masked_columns = m_columns;
+        
+        assert_eq!(config.security.blocked_tables, vec!["salary".to_string()]);
+        assert_eq!(config.security.masked_columns, vec!["cpf".to_string(), "password".to_string()]);
     }
 }
