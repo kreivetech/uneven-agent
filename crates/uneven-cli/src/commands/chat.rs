@@ -85,7 +85,7 @@ pub async fn run(
 
         // Validate intent using SafetyGuard
         if let Err(err) = safety.validate_intent(question) {
-            println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+            println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
             println!();
             continue;
         }

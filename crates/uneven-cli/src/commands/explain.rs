@@ -286,7 +286,7 @@ pub async fn run(
     let safety = SafetyGuard::new();
     let prompt_label = format!("Explain file: {}", rel_path.display());
     if let Err(err) = safety.validate_intent(&prompt_label) {
-        println!("\n{} {}", style("⚠️ [POLÍTICA DE SEGURANÇA]:").yellow().bold(), err);
+        println!("\n{} {}", style("⚠️ [SECURITY POLICY]:").yellow().bold(), err);
         return Ok(());
     }
 

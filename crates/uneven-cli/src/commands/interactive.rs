@@ -849,7 +849,7 @@ pub async fn run() -> Result<()> {
             print!(
                 "\n\n{} {} \n  {} {} {} ",
                 style("  [Config]").yellow(),
-                truecolor("uneven.config.ts modificado. Pressione Enter para recarregar o índice.", 107, 122, 150),
+                truecolor("uneven.config.ts modified. Press Enter to reload the index.", 107, 122, 150),
                 truecolor("uneven", 232, 237, 245),
                 truecolor(&format!("({})", project_name_watcher), 107, 122, 150),
                 truecolor("›", 168, 200, 255)
@@ -872,7 +872,7 @@ pub async fn run() -> Result<()> {
             println!(
                 "\n{} {}",
                 truecolor("  › ", 168, 200, 255),
-                truecolor("Sincronizando novas configurações (index)...", 107, 122, 150)
+                truecolor("Syncing new configuration (index)...", 107, 122, 150)
             );
             let _ = spawn_subcommand(&["index"]).await;
             if let Ok(new_cfg) = loader::load_config(&root) {
@@ -911,7 +911,7 @@ pub async fn run() -> Result<()> {
             
             if slash_cmd == "/export" {
                 if parts.len() < 2 {
-                    println!("\n  {} Uso: /export <NOME_DA_VARIAVEL> [chave]\n", style("  ✗ ").red());
+                    println!("\n  {} Usage: /export <VARIABLE_NAME> [value]\n", style("  ✗ ").red());
                     continue;
                 }
                 let payload = trimmed.strip_prefix("/export").unwrap().trim();
@@ -925,7 +925,7 @@ pub async fn run() -> Result<()> {
                 
                 let mut val_clean = val.trim_matches(|c| c == '\'' || c == '"').to_string();
                 if val_clean.is_empty() {
-                    println!("  {}", ui::accent(&format!("Digite a chave para {} e pressione ENTER para confirmar:", key)));
+                    println!("  {}", ui::accent(&format!("Enter the value for {} and press ENTER to confirm:", key)));
                     print!("  › ");
                     let _ = std::io::stdout().flush();
                     let mut val_buf = String::new();
@@ -935,7 +935,7 @@ pub async fn run() -> Result<()> {
                 }
                 
                 if val_clean.is_empty() {
-                    println!("\n  {} Chave vazia, operação cancelada.\n", style("  ✗ ").red());
+                    println!("\n  {} Empty value, operation cancelled.\n", style("  ✗ ").red());
                     continue;
                 }
                 
@@ -958,9 +958,9 @@ pub async fn run() -> Result<()> {
                 lines.push(format!("{}={}", key, val_clean));
                 if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
                     std::env::set_var(key, val_clean);
-                    println!("\n  {} {} gravado com sucesso no ambiente global!\n", ui::green("✓"), key);
+                    println!("\n  {} {} saved successfully to the global environment!\n", ui::green("✓"), key);
                 } else {
-                    println!("\n  {} Falha ao gravar chave no ambiente global\n", style("✗").red());
+                    println!("\n  {} Failed to save variable to the global environment\n", style("✗").red());
                 }
             } else if slash_cmd == "/models" || slash_cmd == "/model" {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
@@ -982,7 +982,7 @@ pub async fn run() -> Result<()> {
                         let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
                         let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
                         
-                        println!("\n  {} Configuração de Multi-Brains ativada com sucesso!", ui::green("✓"));
+                        println!("\n  {} Multi-Brains configuration successfully activated!", ui::green("✓"));
                         if let Some(ref r) = config.routing {
                             for (cmd, bid) in r {
                                 println!("     - {}: {}", ui::accent(cmd), ui::bright(bid));
@@ -1030,7 +1030,7 @@ pub async fn run() -> Result<()> {
                         "DeepSeek R1 Distill 1.5B Q8 | Local model",
                     ];
                     
-                    if let Some(idx) = ui::select_item("Escolha o modelo de IA:", &list_options) {
+                    if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
                         let mapped = match idx {
                             0 => ("gemini-2.5-flash", "gemini"),
                             1 => ("gemini-3.5-flash", "gemini"),
@@ -1060,16 +1060,16 @@ pub async fn run() -> Result<()> {
                     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
                     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
                     
-                    println!("\n  {} Active Brain atualizado para: {} / {}\n", ui::green("✓"), p, m);
+                    println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), p, m);
                 }
             } else if slash_cmd == "/analyze" {
                 if parts.len() < 2 {
-                    println!("\n  {} Uso:\n", style("  ✗ ").red());
-                    println!("     - /analyze db <url>               : Configura a URL do banco");
-                    println!("     - /analyze file <caminho>         : Configura um arquivo de banco local (SQLite)");
-                    println!("     - /analyze tables <t1> <t2> ...   : Configura as tabelas autorizadas para leitura");
-                    println!("     - /analyze mask <c1> <c2> ...     : Mascara os valores das colunas fornecidas");
-                    println!("     - /analyze mask tables <t1> ... columns <c1> ... : Mascara tabelas e colunas separadamente\n");
+                    println!("\n  {} Usage:\n", style("  ✗ ").red());
+                    println!("     - /analyze db <url>               : Configure database URL");
+                    println!("     - /analyze file <path>            : Configure local SQLite database file path");
+                    println!("     - /analyze tables <t1> <t2> ...   : Configure allowed tables for reading");
+                    println!("     - /analyze mask <c1> <c2> ...     : Mask values of specified columns");
+                    println!("     - /analyze mask tables <t1> ... columns <c1> ... : Mask tables and columns separately\n");
                     continue;
                 }
                 
@@ -1077,7 +1077,7 @@ pub async fn run() -> Result<()> {
                 
                 if sub_action == "db" {
                     if parts.len() < 3 {
-                        println!("\n  {} Forneça a URL do banco. Ex: /analyze db postgres://localhost/db\n", style("  ✗ ").red());
+                        println!("\n  {} Please provide the database URL. Ex: /analyze db postgres://localhost/db\n", style("  ✗ ").red());
                         continue;
                     }
                     let db_url = parts[2..].join(" ");
@@ -1098,10 +1098,10 @@ pub async fn run() -> Result<()> {
                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                         let _ = std::fs::write(&config_path, config_json);
                     }
-                    println!("\n  {} Banco de dados configurado para: {}\n", ui::green("✓"), db_url);
+                    println!("\n  {} Database configured to: {}\n", ui::green("✓"), db_url);
                 } else if sub_action == "file" {
                     if parts.len() < 3 {
-                        println!("\n  {} Forneça o caminho do arquivo de banco (SQLite). Ex: /analyze file dados.db\n", style("  ✗ ").red());
+                        println!("\n  {} Please provide the SQLite file path. Ex: /analyze file data.db\n", style("  ✗ ").red());
                         continue;
                     }
                     let raw_path = parts[2..].join(" ");
@@ -1127,10 +1127,10 @@ pub async fn run() -> Result<()> {
                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                         let _ = std::fs::write(&config_path, config_json);
                     }
-                    println!("\n  {} Banco de dados SQLite (arquivo) configurado para: {}\n", ui::green("✓"), db_url);
+                    println!("\n  {} SQLite database (file) configured to: {}\n", ui::green("✓"), db_url);
                 } else if sub_action == "tables" {
                     if parts.len() < 3 {
-                        println!("\n  {} Forneça os nomes das tabelas. Ex: /analyze tables produtos vendas\n", style("  ✗ ").red());
+                        println!("\n  {} Please provide the table names. Ex: /analyze tables products sales\n", style("  ✗ ").red());
                         continue;
                     }
                     let tables: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
@@ -1151,10 +1151,10 @@ pub async fn run() -> Result<()> {
                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                         let _ = std::fs::write(&config_path, config_json);
                     }
-                    println!("\n  {} Tabelas autorizadas atualizadas: {}\n", ui::green("✓"), tables.join(", "));
+                    println!("\n  {} Allowed tables updated: {}\n", ui::green("✓"), tables.join(", "));
                 } else if sub_action == "mask" {
                     if parts.len() < 3 {
-                        println!("\n  {} Forneça os itens a mascarar. Ex: /analyze mask cpf senha\n", style("  ✗ ").red());
+                        println!("\n  {} Please provide items to mask. Ex: /analyze mask cpf password\n", style("  ✗ ").red());
                         continue;
                     }
                     
@@ -1197,12 +1197,12 @@ pub async fn run() -> Result<()> {
                             let _ = std::fs::write(&config_path, config_json);
                         }
                         
-                        println!("\n  {} Mascaramento avançado configurado:", ui::green("✓"));
+                        println!("\n  {} Advanced masking configured:", ui::green("✓"));
                         if !m_tables.is_empty() {
-                            println!("     - Tabelas bloqueadas: {}", m_tables.join(", "));
+                            println!("     - Blocked tables: {}", m_tables.join(", "));
                         }
                         if !m_columns.is_empty() {
-                            println!("     - Colunas mascaradas: {}", m_columns.join(", "));
+                            println!("     - Masked columns: {}", m_columns.join(", "));
                         }
                         println!();
                     } else {
@@ -1216,13 +1216,464 @@ pub async fn run() -> Result<()> {
                         if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                             let _ = std::fs::write(&config_path, config_json);
                         }
-                        println!("\n  {} Colunas mascaradas atualizadas: {}\n", ui::green("✓"), columns.join(", "));
+                        println!("\n  {} Masked columns updated: {}\n", ui::green("✓"), columns.join(", "));
                     }
                 } else {
-                    println!("\n  {} Subcomando desconhecido. Opções: db, file, tables, mask\n", style("  ✗ ").red());
+                    println!("\n  {} Unknown subcommand. Options: db, file, tables, mask\n", style("  ✗ ").red());
+                }
+            } else if slash_cmd == "/pentest" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let sub_parts: Vec<&str> = payload.split_whitespace().collect();
+                    if sub_parts[0].to_lowercase() == "target" {
+                        if sub_parts.len() < 2 {
+                            println!("\n  {} Usage: /pentest target <target_url> [scope_file]\n", style("  ✗ ").red());
+                            continue;
+                        }
+                        let target_url = sub_parts[1].to_string();
+                        
+                        let mut p_cfg = config.pentester.clone().unwrap_or_default();
+                        p_cfg.target = Some(target_url.clone());
+                        config.pentester = Some(p_cfg);
+                        
+                        if sub_parts.len() >= 3 {
+                            let src_file = sub_parts[2];
+                            let src_path = std::path::Path::new(src_file);
+                            if src_path.exists() && src_path.is_file() {
+                                let dest_dir = root.join(".uneven");
+                                let _ = std::fs::create_dir_all(&dest_dir);
+                                let dest_path = dest_dir.join("pentest-scope.json");
+                                if let Err(e) = std::fs::copy(src_path, &dest_path) {
+                                    println!("\n  {} Error copying scope file: {}\n", style("✗").red(), e);
+                                } else {
+                                    println!("\n  {} Scope file successfully copied to: {}\n", ui::green("✓"), dest_path.to_string_lossy());
+                                }
+                            } else {
+                                println!("\n  {} Scope file '{}' not found.\n", style("  ✗ ").red(), src_file);
+                            }
+                        }
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        println!("\n  {} Pentest target configured to: {}\n", ui::green("✓"), target_url);
+                    } else {
+                        println!("\n  {} Unknown subcommand. Usage: /pentest target <target_url> [scope_file]\n", style("  ✗ ").red());
+                    }
+                    continue;
+                }
+                
+                let mut temp_pentester = config.pentester.clone().unwrap_or_default();
+                loop {
+                    let mode_str = match temp_pentester.mode {
+                        Some(uneven_core::domain::PentesterMode::Active) => "Active",
+                        _ => "Static",
+                    };
+                    
+                    let owasp_val = temp_pentester.static_config.as_ref()
+                        .and_then(|s| s.owasp)
+                        .unwrap_or(false);
+                        
+                    let secrets_val = temp_pentester.static_config.as_ref()
+                        .and_then(|s| s.secrets)
+                        .unwrap_or(false);
+                        
+                    let bruteforce_val = temp_pentester.bruteforce.as_ref()
+                        .and_then(|b| b.enabled)
+                        .unwrap_or(false);
+                        
+                    let firewall_val = temp_pentester.firewall.as_ref()
+                        .and_then(|f| f.enabled)
+                        .unwrap_or(false);
+                        
+                    let options = [
+                        format!("Mode: {} (Toggle Static/Active)", mode_str),
+                        format!("Static - OWASP: {} (Toggle)", owasp_val),
+                        format!("Static - Secrets: {} (Toggle)", secrets_val),
+                        format!("Bruteforce: {} (Toggle)", bruteforce_val),
+                        format!("Firewall: {} (Toggle)", firewall_val),
+                        "Save and Exit".to_string(),
+                        "Cancel / Exit".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Pentester Settings:", &opt_refs) {
+                        Some(0) => {
+                            temp_pentester.mode = match temp_pentester.mode {
+                                Some(uneven_core::domain::PentesterMode::Active) => Some(uneven_core::domain::PentesterMode::Static),
+                                _ => Some(uneven_core::domain::PentesterMode::Active),
+                            };
+                        }
+                        Some(1) => {
+                            let mut s_cfg = temp_pentester.static_config.clone().unwrap_or_default();
+                            s_cfg.owasp = Some(!owasp_val);
+                            temp_pentester.static_config = Some(s_cfg);
+                        }
+                        Some(2) => {
+                            let mut s_cfg = temp_pentester.static_config.clone().unwrap_or_default();
+                            s_cfg.secrets = Some(!secrets_val);
+                            temp_pentester.static_config = Some(s_cfg);
+                        }
+                        Some(3) => {
+                            let mut b_cfg = temp_pentester.bruteforce.clone().unwrap_or_default();
+                            b_cfg.enabled = Some(!bruteforce_val);
+                            temp_pentester.bruteforce = Some(b_cfg);
+                        }
+                        Some(4) => {
+                            let mut f_cfg = temp_pentester.firewall.clone().unwrap_or_default();
+                            f_cfg.enabled = Some(!firewall_val);
+                            temp_pentester.firewall = Some(f_cfg);
+                        }
+                        Some(5) => {
+                            config.pentester = Some(temp_pentester);
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Pentester configuration saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(6) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            } else if slash_cmd == "/" {
+                let menu_options = [
+                    "1. AI Models (/models)",
+                    "2. Export Environment Variable (/export)",
+                    "3. Database Analysis (/analyze)",
+                    "4. Active Pentest (/pentest)",
+                    "5. Cancel / Exit (ESC)",
+                ];
+                
+                match ui::select_item("Slash Command Menu:", &menu_options) {
+                    Some(0) => {
+                        let list_options = [
+                            "Gemini 2.5 Flash | Cloud model",
+                            "Gemini 3.5 Flash | Cloud model",
+                            "GPT 4o Mini | Cloud model",
+                            "Claude Haiku 4.5 | Cloud model",
+                            "DeepSeek V4 Flash | Cloud model",
+                            "Llama 3.2 1B Q4 | Local model",
+                            "Qwen 2.5 1.5B Q8 | Local model",
+                            "DeepSeek R1 Distill 1.5B Q8 | Local model",
+                        ];
+                        
+                        if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
+                            let mapped = match idx {
+                                0 => ("gemini-2.5-flash", "gemini"),
+                                1 => ("gemini-3.5-flash", "gemini"),
+                                2 => ("gpt-4o-mini", "openai"),
+                                3 => ("claude-haiku-4-5", "claude"),
+                                4 => ("deepseek-v4-flash", "deepseek"),
+                                5 => ("llama-3.2-1b-q4", "local"),
+                                6 => ("qwen-2.5-1.5b-q8", "local"),
+                                _ => ("deepseek-r1-1.5b-q8", "local"),
+                            };
+                            config.brain.provider = mapped.1.to_string();
+                            config.brain.model = mapped.0.to_string();
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            
+                            let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                            let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+                            
+                            println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), mapped.1, mapped.0);
+                        }
+                    }
+                    Some(1) => {
+                        println!("\n  Usage: /export <VARIABLE_NAME> [value]\n");
+                        println!("  {} Enter environment variable name (e.g. OPENAI_API_KEY):", ui::accent("›"));
+                        print!("  › ");
+                        let _ = std::io::stdout().flush();
+                        let mut key_buf = String::new();
+                        if std::io::stdin().read_line(&mut key_buf).is_ok() {
+                            let key = key_buf.trim().to_string();
+                            if !key.is_empty() {
+                                println!("  {} Enter value for variable {}:", ui::accent("›"), key);
+                                print!("  › ");
+                                let _ = std::io::stdout().flush();
+                                let mut val_buf = String::new();
+                                if std::io::stdin().read_line(&mut val_buf).is_ok() {
+                                    let val = val_buf.trim().trim_matches(|c| c == '\'' || c == '"').to_string();
+                                    if !val.is_empty() {
+                                        let global_env_path = uneven_core::infrastructure::utils::paths::global_bin_dir().join("env");
+                                        if let Some(parent) = global_env_path.parent() {
+                                            let _ = std::fs::create_dir_all(parent);
+                                        }
+                                        
+                                        let mut lines = Vec::new();
+                                        if global_env_path.exists() {
+                                            if let Ok(content) = std::fs::read_to_string(&global_env_path) {
+                                                for line in content.lines() {
+                                                    let l_trim = line.trim();
+                                                    if !l_trim.starts_with(&format!("{}=", key)) && !l_trim.is_empty() {
+                                                        lines.push(line.to_string());
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        lines.push(format!("{}={}", key, val));
+                                        if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
+                                            std::env::set_var(&key, val);
+                                            println!("\n  {} {} successfully saved to global environment!\n", ui::green("✓"), key);
+                                        } else {
+                                            println!("\n  {} Failed to save key to global environment\n", style("✗").red());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Some(2) => {
+                        let analyze_options = [
+                            "1. Database URL (/analyze db)",
+                            "2. SQLite File (/analyze file)",
+                            "3. Authorized Tables (/analyze tables)",
+                            "4. Column/Table Masking (/analyze mask)",
+                            "5. Back (ESC)",
+                        ];
+                        
+                        match ui::select_item("Database Analysis Settings (/analyze):", &analyze_options) {
+                            Some(0) => {
+                                println!("\n  {} Enter Database URL (e.g. postgres://localhost/db):", ui::accent("›"));
+                                print!("  › ");
+                                let _ = std::io::stdout().flush();
+                                let mut db_buf = String::new();
+                                if std::io::stdin().read_line(&mut db_buf).is_ok() {
+                                    let db_url = db_buf.trim().to_string();
+                                    if !db_url.is_empty() {
+                                        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
+                                        db_cfg.url = Some(db_url.clone());
+                                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                                        k_cfg.db = Some(db_cfg);
+                                        config.knowledge = Some(k_cfg);
+                                        
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        if let Some(parent) = config_path.parent() {
+                                            let _ = std::fs::create_dir_all(parent);
+                                        }
+                                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                            let _ = std::fs::write(&config_path, config_json);
+                                        }
+                                        println!("\n  {} Database URL configured to: {}\n", ui::green("✓"), db_url);
+                                    }
+                                }
+                            }
+                            Some(1) => {
+                                println!("\n  {} Enter SQLite file path (e.g. database.db):", ui::accent("›"));
+                                print!("  › ");
+                                let _ = std::io::stdout().flush();
+                                let mut db_buf = String::new();
+                                if std::io::stdin().read_line(&mut db_buf).is_ok() {
+                                    let raw_path = db_buf.trim().to_string();
+                                    if !raw_path.is_empty() {
+                                        let db_url = if raw_path.starts_with("sqlite://") {
+                                            raw_path
+                                        } else {
+                                            format!("sqlite://{}", raw_path)
+                                        };
+                                        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
+                                        db_cfg.url = Some(db_url.clone());
+                                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                                        k_cfg.db = Some(db_cfg);
+                                        config.knowledge = Some(k_cfg);
+                                        
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        if let Some(parent) = config_path.parent() {
+                                            let _ = std::fs::create_dir_all(parent);
+                                        }
+                                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                            let _ = std::fs::write(&config_path, config_json);
+                                        }
+                                        println!("\n  {} SQLite database configured to: {}\n", ui::green("✓"), db_url);
+                                    }
+                                }
+                            }
+                            Some(2) => {
+                                println!("\n  {} Enter authorized tables separated by space (e.g. products sales):", ui::accent("›"));
+                                print!("  › ");
+                                let _ = std::io::stdout().flush();
+                                let mut tbl_buf = String::new();
+                                if std::io::stdin().read_line(&mut tbl_buf).is_ok() {
+                                    let tables: Vec<String> = tbl_buf.split_whitespace().map(|s| s.to_string()).collect();
+                                    if !tables.is_empty() {
+                                        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
+                                        db_cfg.allowed_tables = Some(tables.clone());
+                                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                                        k_cfg.db = Some(db_cfg);
+                                        config.knowledge = Some(k_cfg);
+                                        
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        if let Some(parent) = config_path.parent() {
+                                            let _ = std::fs::create_dir_all(parent);
+                                        }
+                                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                            let _ = std::fs::write(&config_path, config_json);
+                                        }
+                                        println!("\n  {} Authorized tables updated: {}\n", ui::green("✓"), tables.join(", "));
+                                    }
+                                }
+                            }
+                            Some(3) => {
+                                let mask_options = [
+                                    "1. Mask Columns",
+                                    "2. Block Tables",
+                                    "3. Back (ESC)",
+                                ];
+                                match ui::select_item("Masking Options:", &mask_options) {
+                                    Some(0) => {
+                                        println!("\n  {} Enter columns to mask separated by space (e.g. cpf password):", ui::accent("›"));
+                                        print!("  › ");
+                                        let _ = std::io::stdout().flush();
+                                        let mut cols_buf = String::new();
+                                        if std::io::stdin().read_line(&mut cols_buf).is_ok() {
+                                            let columns: Vec<String> = cols_buf.split_whitespace().map(|s| s.to_string()).collect();
+                                            if !columns.is_empty() {
+                                                config.security.masked_columns = columns.clone();
+                                                
+                                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                                if let Some(parent) = config_path.parent() {
+                                                    let _ = std::fs::create_dir_all(parent);
+                                                }
+                                                if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                                    let _ = std::fs::write(&config_path, config_json);
+                                                }
+                                                println!("\n  {} Masked columns updated: {}\n", ui::green("✓"), columns.join(", "));
+                                            }
+                                        }
+                                    }
+                                    Some(1) => {
+                                        println!("\n  {} Enter tables to block separated by space (e.g. salaries logs):", ui::accent("›"));
+                                        print!("  › ");
+                                        let _ = std::io::stdout().flush();
+                                        let mut tbls_buf = String::new();
+                                        if std::io::stdin().read_line(&mut tbls_buf).is_ok() {
+                                            let tables: Vec<String> = tbls_buf.split_whitespace().map(|s| s.to_string()).collect();
+                                            if !tables.is_empty() {
+                                                config.security.blocked_tables = tables.clone();
+                                                
+                                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                                if let Some(parent) = config_path.parent() {
+                                                    let _ = std::fs::create_dir_all(parent);
+                                                }
+                                                if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                                    let _ = std::fs::write(&config_path, config_json);
+                                                }
+                                                println!("\n  {} Blocked tables updated: {}\n", ui::green("✓"), tables.join(", "));
+                                            }
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    Some(3) => {
+                        let mut temp_pentester = config.pentester.clone().unwrap_or_default();
+                        loop {
+                            let mode_str = match temp_pentester.mode {
+                                Some(uneven_core::domain::PentesterMode::Active) => "Active",
+                                _ => "Static",
+                            };
+                            
+                            let owasp_val = temp_pentester.static_config.as_ref()
+                                .and_then(|s| s.owasp)
+                                .unwrap_or(false);
+                            
+                            let secrets_val = temp_pentester.static_config.as_ref()
+                                .and_then(|s| s.secrets)
+                                .unwrap_or(false);
+                            
+                            let bruteforce_val = temp_pentester.bruteforce.as_ref()
+                                .and_then(|b| b.enabled)
+                                .unwrap_or(false);
+                            
+                            let firewall_val = temp_pentester.firewall.as_ref()
+                                .and_then(|f| f.enabled)
+                                .unwrap_or(false);
+                            
+                            let options = [
+                                format!("Mode: {} (Toggle Static/Active)", mode_str),
+                                format!("Static - OWASP: {} (Toggle)", owasp_val),
+                                format!("Static - Secrets: {} (Toggle)", secrets_val),
+                                format!("Bruteforce: {} (Toggle)", bruteforce_val),
+                                format!("Firewall: {} (Toggle)", firewall_val),
+                                "Save and Exit".to_string(),
+                                "Cancel / Exit".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Pentester Settings:", &opt_refs) {
+                                Some(0) => {
+                                    temp_pentester.mode = match temp_pentester.mode {
+                                        Some(uneven_core::domain::PentesterMode::Active) => Some(uneven_core::domain::PentesterMode::Static),
+                                        _ => Some(uneven_core::domain::PentesterMode::Active),
+                                    };
+                                }
+                                Some(1) => {
+                                    let mut s_cfg = temp_pentester.static_config.clone().unwrap_or_default();
+                                    s_cfg.owasp = Some(!owasp_val);
+                                    temp_pentester.static_config = Some(s_cfg);
+                                }
+                                Some(2) => {
+                                    let mut s_cfg = temp_pentester.static_config.clone().unwrap_or_default();
+                                    s_cfg.secrets = Some(!secrets_val);
+                                    temp_pentester.static_config = Some(s_cfg);
+                                }
+                                Some(3) => {
+                                    let mut b_cfg = temp_pentester.bruteforce.clone().unwrap_or_default();
+                                    b_cfg.enabled = Some(!bruteforce_val);
+                                    temp_pentester.bruteforce = Some(b_cfg);
+                                }
+                                Some(4) => {
+                                    let mut f_cfg = temp_pentester.firewall.clone().unwrap_or_default();
+                                    f_cfg.enabled = Some(!firewall_val);
+                                    temp_pentester.firewall = Some(f_cfg);
+                                }
+                                Some(5) => {
+                                    config.pentester = Some(temp_pentester);
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Pentester configuration saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(6) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             } else {
-                println!("\n  {} Comando slash desconhecido. Comandos disponíveis: /models, /model, /export, /analyze\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest\n", style("✗").red());
             }
             continue;
         }
@@ -1724,7 +2175,7 @@ pub async fn run() -> Result<()> {
                 };
                 if !question.is_empty() {
                     if let Err(err) = safety.validate_intent(&question) {
-                        println!("\n{} {}", truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+                        println!("\n{} {}", truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
                         1
                     } else {
                         println!();
@@ -2855,5 +3306,41 @@ mod tests {
         
         assert_eq!(config.security.blocked_tables, vec!["salary".to_string()]);
         assert_eq!(config.security.masked_columns, vec!["cpf".to_string(), "password".to_string()]);
+    }
+
+    #[test]
+    fn test_slash_pentest_parsing_logic() {
+        let mut config = UnevenConfig::default();
+        
+        let mut p_cfg = config.pentester.clone().unwrap_or_default();
+        p_cfg.target = Some("http://localhost:3000".to_string());
+        config.pentester = Some(p_cfg);
+        
+        assert_eq!(config.pentester.as_ref().unwrap().target.as_ref().unwrap(), "http://localhost:3000");
+        
+        let mut p_cfg = config.pentester.clone().unwrap_or_default();
+        p_cfg.mode = Some(uneven_core::domain::PentesterMode::Active);
+        
+        let mut s_cfg = p_cfg.static_config.clone().unwrap_or_default();
+        s_cfg.owasp = Some(true);
+        s_cfg.secrets = Some(false);
+        p_cfg.static_config = Some(s_cfg);
+        
+        let mut b_cfg = p_cfg.bruteforce.clone().unwrap_or_default();
+        b_cfg.enabled = Some(true);
+        p_cfg.bruteforce = Some(b_cfg);
+        
+        let mut f_cfg = p_cfg.firewall.clone().unwrap_or_default();
+        f_cfg.enabled = Some(false);
+        p_cfg.firewall = Some(f_cfg);
+        
+        config.pentester = Some(p_cfg);
+        
+        let saved_p = config.pentester.as_ref().unwrap();
+        assert_eq!(saved_p.mode, Some(uneven_core::domain::PentesterMode::Active));
+        assert_eq!(saved_p.static_config.as_ref().unwrap().owasp, Some(true));
+        assert_eq!(saved_p.static_config.as_ref().unwrap().secrets, Some(false));
+        assert_eq!(saved_p.bruteforce.as_ref().unwrap().enabled, Some(true));
+        assert_eq!(saved_p.firewall.as_ref().unwrap().enabled, Some(false));
     }
 }

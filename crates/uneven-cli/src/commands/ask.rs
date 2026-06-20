@@ -24,7 +24,7 @@ pub async fn run(
     // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();
     if let Err(err) = safety.validate_intent(&question) {
-        println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [POLÍTICA DE SEGURANÇA]:", 255, 107, 53), err);
+        println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
         return Ok(());
     }
 
