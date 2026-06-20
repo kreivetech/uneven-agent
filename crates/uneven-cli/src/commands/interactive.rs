@@ -1008,7 +1008,6 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
-                } else {
                     let list_options = vec![
                         "Gemini 2.5 Flash | Cloud model",
                         "Gemini 3.5 Flash | Cloud model",
@@ -1018,6 +1017,10 @@ pub async fn run() -> Result<()> {
                         "Llama 3.2 1B Q4 | Local model",
                         "Qwen 2.5 1.5B Q8 | Local model",
                         "DeepSeek R1 Distill 1.5B Q8 | Local model",
+                        "Gemma 3 1B Q8 | Local model",
+                        "SmolLM2 1.7B Q8 | Local model",
+                        "Phi-4 Mini 3.8B Q4 | Local model",
+                        "Qwen 2.5 3B Q4 | Local model",
                     ];
                     
                     if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
@@ -1029,7 +1032,11 @@ pub async fn run() -> Result<()> {
                             4 => ("deepseek-v4-flash", "deepseek"),
                             5 => ("llama-3.2-1b-q4", "local"),
                             6 => ("qwen-2.5-1.5b-q8", "local"),
-                            _ => ("deepseek-r1-1.5b-q8", "local"),
+                            7 => ("deepseek-r1-1.5b-q8", "local"),
+                            8 => ("gemma-3-1b-q8", "local"),
+                            9 => ("smollm2-1.7b-q8", "local"),
+                            10 => ("phi-4-mini-q4", "local"),
+                            _ => ("qwen-2.5-3b-q4", "local"),
                         };
                         selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                     }
@@ -1572,6 +1579,10 @@ pub async fn run() -> Result<()> {
                             "Llama 3.2 1B Q4 | Local model",
                             "Qwen 2.5 1.5B Q8 | Local model",
                             "DeepSeek R1 Distill 1.5B Q8 | Local model",
+                            "Gemma 3 1B Q8 | Local model",
+                            "SmolLM2 1.7B Q8 | Local model",
+                            "Phi-4 Mini 3.8B Q4 | Local model",
+                            "Qwen 2.5 3B Q4 | Local model",
                         ];
                         
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
@@ -1583,10 +1594,16 @@ pub async fn run() -> Result<()> {
                                 4 => ("deepseek-v4-flash", "deepseek"),
                                 5 => ("llama-3.2-1b-q4", "local"),
                                 6 => ("qwen-2.5-1.5b-q8", "local"),
-                                _ => ("deepseek-r1-1.5b-q8", "local"),
+                                7 => ("deepseek-r1-1.5b-q8", "local"),
+                                8 => ("gemma-3-1b-q8", "local"),
+                                9 => ("smollm2-1.7b-q8", "local"),
+                                10 => ("phi-4-mini-q4", "local"),
+                                _ => ("qwen-2.5-3b-q4", "local"),
                             };
                             config.brain.provider = mapped.1.to_string();
                             config.brain.model = mapped.0.to_string();
+                            config.brains = None;
+                            config.routing = None;
                             
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
