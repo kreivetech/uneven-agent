@@ -1071,7 +1071,6 @@ pub async fn run() -> Result<()> {
                 if parts.len() < 2 {
                     println!("\n  {} Usage:\n", style("  ✗ ").red());
                     println!("     - /analyze db <url>               : Configure database URL");
-                    println!("     - /analyze file <path>            : Configure local SQLite database file path");
                     println!("     - /analyze tables <t1> <t2> ...   : Configure allowed tables for reading");
                     println!("     - /analyze mask <c1> <c2> ...     : Mask values of specified columns");
                     println!("     - /analyze mask tables <t1> ... columns <c1> ... : Mask tables and columns separately\n");
@@ -1104,35 +1103,6 @@ pub async fn run() -> Result<()> {
                         let _ = std::fs::write(&config_path, config_json);
                     }
                     println!("\n  {} Database configured to: {}\n", ui::green("✓"), db_url);
-                } else if sub_action == "file" {
-                    if parts.len() < 3 {
-                        println!("\n  {} Please provide the SQLite file path. Ex: /analyze file data.db\n", style("  ✗ ").red());
-                        continue;
-                    }
-                    let raw_path = parts[2..].join(" ");
-                    let db_url = if raw_path.starts_with("sqlite://") {
-                        raw_path
-                    } else {
-                        format!("sqlite://{}", raw_path)
-                    };
-                    
-                    let mut db_cfg = config.knowledge.as_ref()
-                        .and_then(|k| k.db.clone())
-                        .unwrap_or_default();
-                    db_cfg.url = Some(db_url.clone());
-                    
-                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
-                    k_cfg.db = Some(db_cfg);
-                    config.knowledge = Some(k_cfg);
-                    
-                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
-                    if let Some(parent) = config_path.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
-                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                        let _ = std::fs::write(&config_path, config_json);
-                    }
-                    println!("\n  {} SQLite database (file) configured to: {}\n", ui::green("✓"), db_url);
                 } else if sub_action == "tables" {
                     if parts.len() < 3 {
                         println!("\n  {} Please provide the table names. Ex: /analyze tables products sales\n", style("  ✗ ").red());
@@ -1696,7 +1666,6 @@ pub async fn run() -> Result<()> {
                     Some(2) => {
                         let analyze_options = [
                             "/analyze db        Database URL",
-                            "/analyze file      SQLite File",
                             "/analyze tables    Authorized Tables",
                             "/analyze mask      Column/Table Masking",
                             "ESC                Back",
@@ -1731,38 +1700,6 @@ pub async fn run() -> Result<()> {
                                 }
                             }
                             Some(1) => {
-                                println!("\n  {} Enter SQLite file path (or press Enter to cancel):", ui::accent("›"));
-                                print!("  › ");
-                                let _ = std::io::stdout().flush();
-                                let mut db_buf = String::new();
-                                if std::io::stdin().read_line(&mut db_buf).is_ok() {
-                                    let raw_path = db_buf.trim().to_string();
-                                    if !raw_path.is_empty() {
-                                        let db_url = if raw_path.starts_with("sqlite://") {
-                                            raw_path
-                                        } else {
-                                            format!("sqlite://{}", raw_path)
-                                        };
-                                        let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
-                                        db_cfg.url = Some(db_url.clone());
-                                        let mut k_cfg = config.knowledge.clone().unwrap_or_default();
-                                        k_cfg.db = Some(db_cfg);
-                                        config.knowledge = Some(k_cfg);
-                                        
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
-                                        if let Some(parent) = config_path.parent() {
-                                            let _ = std::fs::create_dir_all(parent);
-                                        }
-                                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                                            let _ = std::fs::write(&config_path, config_json);
-                                        }
-                                        println!("\n  {} SQLite database configured to: {}\n", ui::green("✓"), db_url);
-                                    } else {
-                                        println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
-                                    }
-                                }
-                            }
-                            Some(2) => {
                                 println!("\n  {} Enter authorized tables separated by space (or press Enter to cancel):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
@@ -1789,7 +1726,7 @@ pub async fn run() -> Result<()> {
                                     }
                                 }
                             }
-                            Some(3) => {
+                            Some(2) => {
                                 let mask_options = [
                                     "Mask Columns",
                                     "Block Tables",
