@@ -1941,6 +1941,9 @@ pub async fn run() -> Result<()> {
                     }
                     Some(6) => {
                         let mut temp_watch = config.watch.clone().unwrap_or_default();
+                        if temp_watch.dirs.is_none() || temp_watch.dirs.as_ref().map(|d| d.is_empty()).unwrap_or(false) {
+                            temp_watch.dirs = Some(vec!["./".to_string()]);
+                        }
                         loop {
                             let w_term = temp_watch.terminal.as_deref().unwrap_or("None");
                             let w_dirs = temp_watch.dirs.as_ref()
