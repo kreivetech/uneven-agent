@@ -108,7 +108,7 @@ pub async fn run(
     };
 
     let session_id = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
-    let report_dir = std::env::current_dir()?.join("uneven-reports").join("analysis").join(&session_id);
+    let report_dir = std::env::current_dir()?.join(".uneven").join("reports").join("analysis").join(&session_id);
     std::fs::create_dir_all(&report_dir)?;
 
     let allowed_tables = config.knowledge.as_ref()

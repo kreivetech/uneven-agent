@@ -58,10 +58,10 @@ pub async fn run() -> Result<()> {
     fs::create_dir_all(global_models_dir.join("embeddings"))?;
     fs::create_dir_all(".uneven/logs")?;
     fs::create_dir_all(".uneven/obsolete")?;
+    fs::create_dir_all(".uneven/reports")?;
     fs::write(".uneven/types.d.ts", TYPES_D_TS)?;
-    fs::create_dir_all("uneven-reports")?;
     spinner.finish_and_clear();
-    println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Workspace ready"), ui::dim("  (.uneven/ and uneven-reports/)"));
+    println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Workspace ready"), ui::dim("  (.uneven/)"));
     println!();
 
     // 3. Selection of brain type
@@ -252,7 +252,7 @@ pub async fn run() -> Result<()> {
     }
     let config_json = serde_json::to_string_pretty(&config)?;
     fs::write(&config_path, config_json)?;
-    ui::ok("Runtime config saved to .uneven/config.json");
+    ui::ok("Runtime config saved to cache");
 
     // 6. Update .gitignore
     let gitignore_path = Path::new(".gitignore");
@@ -267,11 +267,7 @@ pub async fn run() -> Result<()> {
         if !gitignore_content.is_empty() && !gitignore_content.ends_with('\n') {
             gitignore_content.push('\n');
         }
-        gitignore_content.push_str("\n# Uneven\n.uneven/\n");
-        updated = true;
-    }
-    if !gitignore_content.contains("uneven-reports/") {
-        gitignore_content.push_str("uneven-reports/\n");
+        gitignore_content.push_str("\n# Uneven cache and logs\n.uneven/\n");
         updated = true;
     }
 
@@ -413,5 +409,79 @@ pub async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<(
 
     pb.finish_and_clear();
     println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Downloaded"), ui::dim(label));
+    Ok(())
+}
+
+pub async fn ensure_workspace_initialized() -> Result<()> {
+    let root = loader::find_project_root(None);
+    let uneven_dir = root.join(".uneven");
+    let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
+
+    // 1. Create global and local folders
+    let _ = fs::create_dir_all(global_models_dir.join("embeddings"));
+    let _ = fs::create_dir_all(uneven_dir.join("logs"));
+    let _ = fs::create_dir_all(uneven_dir.join("obsolete"));
+    let _ = fs::create_dir_all(uneven_dir.join("reports"));
+
+    // 2. Write types.d.ts if missing
+    let types_path = uneven_dir.join("types.d.ts");
+    if !types_path.exists() {
+        let _ = fs::write(&types_path, TYPES_D_TS);
+    }
+
+    // 3. Update .gitignore if needed
+    let gitignore_path = root.join(".gitignore");
+    if gitignore_path.exists() {
+        if let Ok(content) = fs::read_to_string(&gitignore_path) {
+            if !content.contains(".uneven/") {
+                let mut new_content = content;
+                if !new_content.ends_with('\n') {
+                    new_content.push('\n');
+                }
+                new_content.push_str("\n# Uneven cache and logs\n.uneven/\n");
+                let _ = fs::write(&gitignore_path, new_content);
+            }
+        }
+    }
+
+    // 4. Check and download embedding model files (BERT)
+    let mut missing_embeddings = false;
+    for file_entry in EMBEDDING_FILES {
+        let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+        let dest = global_models_dir.join(suffix);
+        if !dest.exists() {
+            missing_embeddings = true;
+            break;
+        }
+    }
+
+    if missing_embeddings {
+        println!("\n  {} Initializing local embeddings engine (approx. 90MB)...", ui::accent("›"));
+        for file_entry in EMBEDDING_FILES {
+            let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+            let dest = global_models_dir.join(suffix);
+            let label = dest.file_name().unwrap_or_default().to_string_lossy();
+            if dest.exists() {
+                continue;
+            }
+            download_file(file_entry.url, &dest, &label).await?;
+        }
+        println!();
+    }
+
+    // 5. Create default config.json if not present
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    if !config_path.exists() {
+        if let Some(parent) = config_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let default_config = loader::load_config(&root).unwrap_or_else(|_| {
+            uneven_core::UnevenConfig::default()
+        });
+        if let Ok(config_json) = serde_json::to_string_pretty(&default_config) {
+            let _ = fs::write(&config_path, config_json);
+        }
+    }
+
     Ok(())
 }

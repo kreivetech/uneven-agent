@@ -450,6 +450,9 @@ async fn main() -> Result<()> {
         }
     }
 
+    // Automatically ensure workspace setup and embedding models are initialized
+    let _ = commands::init::ensure_workspace_initialized().await;
+
     let cli = Cli::parse();
 
     tokio::spawn(async {

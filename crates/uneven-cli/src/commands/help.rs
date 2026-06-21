@@ -30,13 +30,13 @@ pub async fn run() -> Result<()> {
 
     println!("{}", b("  Quick start — three commands to get going:"));
     println!();
-    println!("  {} {}   {}", g("1."), a("uneven init"), d("→ creates .uneven/config.json in your project"));
+    println!("  {} {}   {}", g("1."), a("uneven info"), d("→ check system environment and AI brain status"));
     println!("  {} {}  {}", g("2."), a("uneven index"), d("→ Uneven reads and learns your codebase"));
     println!("  {} {}  {}", g("3."), a("uneven watch"), d("→ Uneven runs your dev server and fixes errors live"));
     println!();
 
     print_section("Setup & Utilities (Free)");
-    println!("{}", w("init", "Create config file and choose AI brain"));
+    println!("{}", w("init", "Optionally configure AI brain and workspace"));
     println!("{}", w("info", "Show system diagnostics and GPU status"));
     println!("{}", w("stats", "Show API usage costs and optimization stats"));
     println!("{}", w("update", "Update Uneven AI to the latest stable release"));

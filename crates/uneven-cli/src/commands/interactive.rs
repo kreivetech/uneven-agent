@@ -3070,7 +3070,7 @@ fn save_review_report(
     brain: &uneven_core::domain::config::BrainConfig,
     review_text: &str,
 ) -> Result<()> {
-    let reports_dir = root.join("uneven-reports").join("reviews");
+    let reports_dir = root.join(".uneven").join("reports").join("reviews");
     std::fs::create_dir_all(&reports_dir)?;
     let date_str = chrono::Utc::now().to_rfc3339().replace(':', "-");
     let report_path = reports_dir.join(format!("review-{}.md", date_str));

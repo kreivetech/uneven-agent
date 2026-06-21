@@ -119,7 +119,7 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
 
     // 7. Generate report (Markdown/HTML) if requested
     if let Some(ref fmt) = report {
-        let reports_dir = root.join("uneven-reports").join("security");
+        let reports_dir = root.join(".uneven").join("reports").join("security");
         fs::create_dir_all(&reports_dir)?;
 
         let (gen_md, gen_html) = match fmt.as_str() {

@@ -254,7 +254,7 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
 
     // Save report
     if report {
-        let reports_dir = root.join("uneven-reports").join("security");
+        let reports_dir = root.join(".uneven").join("reports").join("security");
         fs::create_dir_all(&reports_dir)?;
         
         let md_report = build_markdown_report(&all_findings, &root.to_string_lossy(), &dir);
