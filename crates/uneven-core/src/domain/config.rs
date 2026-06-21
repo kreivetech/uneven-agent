@@ -280,6 +280,7 @@ pub struct UnevenConfig {
     pub remote_shell: Option<RemoteShellConfig>,
     pub proactive: Option<ProactiveConfig>,
     pub zeroday: Option<ZeroDayConfig>,
+    pub skills: Option<String>,
 }
 
 impl UnevenConfig {

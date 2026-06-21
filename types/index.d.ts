@@ -234,6 +234,7 @@ export interface UnevenConfig {
    */
   proactive?: ProactiveConfig
   zeroday?: ZeroDayConfig
+  skills?: string
 }
 
 

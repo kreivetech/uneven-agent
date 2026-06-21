@@ -50,10 +50,21 @@ pub fn get_context(command: &str) -> String {
         }
 
         // Dynamically load custom workspace skills (e.g. .agents/skills/* or .uneven/skills/*)
-        let skills_dirs = vec![
+        let mut skills_dirs = vec![
             cwd.join(".agents").join("skills"),
             cwd.join(".uneven").join("skills"),
         ];
+
+        if let Ok(config) = crate::infrastructure::config::loader::load_config(&cwd) {
+            if let Some(ref custom_skills) = config.skills {
+                let custom_path = std::path::PathBuf::from(custom_skills);
+                if custom_path.is_absolute() {
+                    skills_dirs.push(custom_path);
+                } else {
+                    skills_dirs.push(cwd.join(custom_path));
+                }
+            }
+        }
 
         let mut skills_content = String::new();
         for dir in skills_dirs {
@@ -129,6 +140,42 @@ mod tests {
         let ctx = get_context("ask");
         assert!(ctx.contains("=== ADDITIONAL WORKSPACE SKILLS ==="));
         assert!(ctx.contains("SKILL_CONTENT_HERE"));
+
+        env::set_current_dir(current_dir).unwrap();
+    }
+
+    #[test]
+    fn test_get_context_appends_config_skills() {
+        let current_dir = env::current_dir().unwrap();
+        let temp = tempdir().unwrap();
+        env::set_current_dir(temp.path()).unwrap();
+
+        // 1. Create a custom skills dir
+        let custom_skills_dir = temp.path().join("my_custom_skills");
+        fs::create_dir_all(custom_skills_dir.join("test_skill")).unwrap();
+        fs::write(custom_skills_dir.join("test_skill/SKILL.md"), "CUSTOM_SKILL_CONTENT").unwrap();
+
+        // 2. Create the config in the project cache directory
+        let cache_dir = crate::infrastructure::utils::paths::project_cache_dir(temp.path());
+        fs::create_dir_all(&cache_dir).unwrap();
+        
+        let config_json = serde_json::json!({
+            "projectRoot": temp.path().to_string_lossy().to_string(),
+            "brain": {
+                "provider": "local",
+                "model": "test-model"
+            },
+            "skills": custom_skills_dir.to_string_lossy().to_string()
+        });
+        fs::write(cache_dir.join("config.json"), serde_json::to_string_pretty(&config_json).unwrap()).unwrap();
+
+        // 3. Call get_context and assert it contains our custom skill content
+        let ctx = get_context("ask");
+        assert!(ctx.contains("=== ADDITIONAL WORKSPACE SKILLS ==="));
+        assert!(ctx.contains("CUSTOM_SKILL_CONTENT"));
+
+        // Clean up the cache directory
+        let _ = fs::remove_dir_all(cache_dir);
 
         env::set_current_dir(current_dir).unwrap();
     }

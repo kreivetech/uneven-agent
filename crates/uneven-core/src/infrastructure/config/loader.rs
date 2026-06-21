@@ -100,6 +100,7 @@ fn get_defaults() -> UnevenConfig {
             dirs: Some(vec!["./".to_string()]),
             low_cpu_mode: Some(false),
         }),
+        skills: None,
     }
 }
 

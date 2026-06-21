@@ -1621,6 +1621,68 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/skills" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    config.skills = Some(payload.to_string());
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    println!("\n  {} Custom skills path updated: {}\n", ui::green("✓"), payload);
+                    continue;
+                }
+                
+                let mut temp_skills = config.skills.clone();
+                loop {
+                    let current_skills = temp_skills.as_deref().unwrap_or("None");
+                    
+                    let options = [
+                        format!("Skills Path: {} (Click to change)", current_skills),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Custom Skills Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let new_path = buf.trim().to_string();
+                                if !new_path.is_empty() {
+                                    temp_skills = Some(new_path);
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            config.skills = temp_skills;
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Custom skills path saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -1631,6 +1693,7 @@ pub async fn run() -> Result<()> {
                     "/zeroday    Zero-Day Scan",
                     "/fix        Auto-Fix / Watch Settings",
                     "/urls       Documentation URLs",
+                    "/skills     Custom Skills Path",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -2117,10 +2180,57 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(8) => {
+                        let mut temp_skills = config.skills.clone();
+                        loop {
+                            let current_skills = temp_skills.as_deref().unwrap_or("None");
+                            
+                            let options = [
+                                format!("Skills Path: {} (Click to change)", current_skills),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Custom Skills Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let new_path = buf.trim().to_string();
+                                        if !new_path.is_empty() {
+                                            temp_skills = Some(new_path);
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    config.skills = temp_skills;
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Custom skills path saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills\n", style("✗").red());
             }
             continue;
         }

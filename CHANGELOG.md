@@ -5,6 +5,19 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-06-21 [STABLE]
+
+### Added
+- **Configless Workspace Architecture** — Completely redesigned the boot flow to run out-of-the-box with zero workspace files. Generates configuration lazily in the global project cache directory.
+- **Fast Path Path-Caching** — Implemented a real-time, two-phase path caching engine utilizing `file-list-cache.json` to enable instantaneous lookup updates and avoid redundant indexing traversals.
+- **Uninstall Command** — Introduced `uneven uninstall` command to completely clean up global binaries, configuration cache folders, environment files, and helper path exports.
+- **Custom Skills Directory Configuration** — Added the `/skills` slash command (and `"skills"` config JSON key) to allow configuring custom folders for workspace-level rules and skills dynamically appended to the LLM system instructions.
+
+### Changed
+- **Unified Command Prefix** — Standardized all binary entrypoints and CLI command instructions to use the `uneven` command prefix instead of `uneven-ai`.
+- **First-Run UX Polish** — Improved first-run welcome banner detection to show an introductory description rather than local model diagnostic info before model choices, and removed confusing "Zero cloud" references.
+- **Global Path Relocation** — Moved all active state tracking, scraped assets, and database analyst caching from the local project root into the global project cache directory under `~/.uneven/bin/cache/<project-hash>/`.
+
 ## [1.12.2] - 2026-06-16 [STABLE]
 
 ### Changed

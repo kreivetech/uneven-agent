@@ -149,79 +149,77 @@ uneven-ai ci
 
 ## Configuration
 
-Create `uneven.config.ts` in your project root:
+Uneven AI runs **out-of-the-box with zero configuration files** required in your workspace root. 
 
-```typescript
-import { UnevenConfig } from 'uneven-ai'
+When you first launch `uneven`, a default configuration is generated and stored globally in the project's cache directory: `~/.uneven/bin/cache/<project-hash>/config.json`.
 
-const config: UnevenConfig = {
-  brain: {
-    provider: 'local',          // 'local' (Snatchy) | 'ollama' | 'gemini' | 'openai' | 'claude'
-    model: '',                  // set automatically by 'uneven-ai init'
-    apiKey: process.env.AI_KEY, // cloud providers only
-    temperature: 0.3,
-    maxTokens: 2048,
-    local: {
-      threads: 4,
-      gpuLayers: 35,            // set by init based on your VRAM
-    },
-  },
-  knowledge: {
-    dirs: ['./src', './docs'],
-    files: ['./README.md'],
-    db: {
-      url: process.env.DATABASE_URL, // PostgreSQL, MySQL, SQLite, MongoDB
-      tables: ['products', 'faq'],
-    },
-    urls: ['https://docs.example.com'],
-  },
-  watch: {
-    terminal: 'npm run dev',
-    autoFix: true,
-    confirmBeforeFix: false,
-  },
-  pentester: {
-    enabled: false,
-    mode: 'static',             // 'static' | 'active'
-    target: 'http://localhost:3000',
-  },
-  notifications: {
-    webhookUrl: 'https://hooks.slack.com/...',
-    minSeverity: 'error',       // Notify only critical errors
-  },
-  remoteShell: {
-    port: 4242,
-    secret: 'your-master-key',  // Bearer Auth
-    https: {
-      cert: './cert.pem',
-      key: './key.pem',
+You can configure Uneven in three ways:
+
+1. **Interactive Slash Commands** — Modify settings directly inside the conversational shell:
+   - `/models` — Choose or configure AI providers and models.
+   - `/analyze` — Set up database connection URLs, allowed tables, and data masking filters.
+   - `/fix` — Configure watch terminal commands, auto-fix preferences, and confirmations.
+   - `/urls` — Add documentation URLs for web loading/scraping.
+   - `/skills` — Set path to a custom directory for workspace-level skills/rules.
+   - `/export` — Save persistent API keys globally.
+
+2. **Direct Cache Editing** — Modify the JSON configuration file directly at:
+   `~/.uneven/bin/cache/<project-hash>/config.json`
+
+3. **Shell Environment Variables** — Export API keys in your terminal session or a local `.env` file:
+   - `export GOOGLE_API_KEY=AI...` (Gemini)
+   - `export OPENAI_API_KEY=sk-...` (OpenAI)
+   - `export ANTHROPIC_API_KEY=sk-ant-...` (Claude)
+   - `export DEEPSEEK_API_KEY=sk-...` (DeepSeek)
+
+### Configuration Schema Reference
+
+If you choose to edit the `config.json` file directly, here is the supported schema:
+
+```json
+{
+  "brain": {
+    "provider": "local",          // "local" (Snatchy) | "ollama" | "gemini" | "openai" | "claude" | "deepseek"
+    "model": "llama-3.2-1b-q4",   // set automatically or via /models
+    "apiKey": null,
+    "temperature": 0.3,
+    "maxTokens": 2048,
+    "local": {
+      "threads": 4,
+      "gpuLayers": 35             // configured automatically based on your VRAM
     }
   },
-  log: {
-    path: './.uneven/log.md',
+  "knowledge": {
+    "dirs": ["./src"],
+    "files": ["./README.md"],
+    "db": {
+      "url": "postgresql://...", // PostgreSQL, MySQL, SQLite, MongoDB
+      "allowedTables": ["products", "faq"]
+    },
+    "urls": ["https://docs.example.com"]
   },
-}
-
-export default config
-```
-
-### Low-memory / API mode
-
-```typescript
-const config: UnevenConfig = {
-  brain: {
-    provider: 'gemini',
-    model: 'gemini-2.5-flash',
-    apiKey: process.env.GOOGLE_API_KEY,
-    maxTokens: 1024,
+  "watch": {
+    "terminal": "npm run dev",
+    "autoFix": true,
+    "confirmBeforeFix": false
   },
-  knowledge: {
-    dirs: ['./src'],
+  "pentester": {
+    "enabled": false,
+    "mode": "static",             // "static" | "active"
+    "target": "http://localhost:3000"
   },
-  watch: {
-    terminal: 'npm run dev',
-    autoFix: true,
+  "notifications": {
+    "webhookUrl": "https://hooks.slack.com/...",
+    "minSeverity": "error"
   },
+  "remoteShell": {
+    "port": 4242,
+    "secret": "your-master-key"
+  },
+  "log": {
+    "path": "./.uneven/log.md"
+  },
+  "skills": "./custom-skills"
 }
 ```
 
@@ -234,37 +232,38 @@ In API mode Uneven AI stays well under 512 MB — only the local embeddings mode
 ### Shell & Knowledge
 
 ```bash
-uneven-ai                         # Open conversational shell (natural language interface)
-uneven-ai init                    # Initialize project (interactive setup + model download)
-uneven-ai index                   # Index knowledge base (codebase, docs, DBs, URLs)
-uneven-ai ask "query"             # Single-turn question about your codebase
-uneven-ai explain <file>          # Explain a file in plain English
-uneven-ai docs <file>             # Generate Markdown documentation for a file
-uneven-ai log                     # View Uneven activity history
-uneven-ai undo                    # Undo last applied fix
-uneven-ai restore                 # Restore file from backup
-uneven-ai reset                   # Clear cache and re-index
-uneven-ai info                    # Show system info (GPU, version, model)
+uneven                         # Open conversational shell (natural language interface)
+uneven init                    # Initialize project (interactive setup + model download)
+uneven index                   # Index knowledge base (codebase, docs, DBs, URLs)
+uneven ask "query"             # Single-turn question about your codebase
+uneven explain <file>          # Explain a file in plain English
+uneven docs <file>             # Generate Markdown documentation for a file
+uneven log                     # View Uneven activity history
+uneven undo                    # Undo last applied fix
+uneven restore                 # Restore file from backup
+uneven reset                   # Clear cache and re-index
+uneven info                    # Show system info (GPU, version, model)
+uneven uninstall               # Uninstall Uneven AI and clean up all global files
 ```
 
 ### Watch & Fix
 
 ```bash
-uneven-ai start                   # Start full agent (watch + auto-fix) [Pro]
-uneven-ai watch "npm run dev"     # Watch terminal — log errors only (Free) / auto-fix (Pro)
-uneven-ai watch "cmd1" "cmd2"     # Watch multiple processes simultaneously
-uneven-ai askf "create a login endpoint"   # AI writes/edits files for the task (Free)
-uneven-ai review                  # AI code review of latest commit [Pro]
-uneven-ai review --staged         # Review staged changes
-uneven-ai review --from <ref>     # Review from a git ref
+uneven start                   # Start full agent (watch + auto-fix) [Pro]
+uneven watch "npm run dev"     # Watch terminal — log errors only (Free) / auto-fix (Pro)
+uneven watch "cmd1" "cmd2"     # Watch multiple processes simultaneously
+uneven askf "create a login endpoint"   # AI writes/edits files for the task (Free)
+uneven review                  # AI code review of latest commit [Pro]
+uneven review --staged         # Review staged changes
+uneven review --from <ref>     # Review from a git ref
 ```
 
 ### Malware Scanner
 
 ```bash
-uneven-ai scan                  # Scan project files and dependencies
-uneven-ai scan --report         # Generate HTML + Markdown report
-uneven-ai scan --json           # JSON output for CI integration
+uneven scan                  # Scan project files and dependencies
+uneven scan --report         # Generate HTML + Markdown report
+uneven scan --json           # JSON output for CI integration
 ```
 
 Detects:
@@ -280,10 +279,10 @@ Detects:
 ### Data Analyst [Pro]
 
 ```bash
-uneven-ai analyze --db postgresql://localhost/mydb
-uneven-ai analyze --db sqlite://./data.db
-uneven-ai analyze --db mongodb://localhost/mydb
-uneven-ai analyze --db mysql://user:pass@localhost/mydb --package-exe
+uneven analyze --db postgresql://localhost/mydb
+uneven analyze --db sqlite://./data.db
+uneven analyze --db mongodb://localhost/mydb
+uneven analyze --db mysql://user:pass@localhost/mydb --package-exe
 ```
 
 Interactive workflow:
@@ -305,11 +304,11 @@ Interactive workflow:
 ### Pentester [Pro]
 
 ```bash
-uneven-ai pentest                         # Static analysis
-uneven-ai pentest --mode active           # Active testing (requires scope declaration)
-uneven-ai pentest --declare-scope         # Declare authorization scope
-uneven-ai pentest --report html           # Generate HTML report
-uneven-ai pentest --report both           # HTML + Markdown
+uneven pentest                         # Static analysis
+uneven pentest --mode active           # Active testing (requires scope declaration)
+uneven pentest --declare-scope         # Declare authorization scope
+uneven pentest --report html           # Generate HTML report
+uneven pentest --report both           # HTML + Markdown
 ```
 
 Active mode requires explicit authorization:
@@ -329,12 +328,12 @@ Active mode requires explicit authorization:
 ### CI/CD [Pro]
 
 ```bash
-uneven-ai ci                        # Full pipeline
-uneven-ai ci --skip-security        # Skip malware scan step
-uneven-ai ci --skip-tests           # Skip test suite step
-uneven-ai ci --strict-security      # Fail on medium findings (default: high+)
-uneven-ai ci --github               # Write GitHub Actions step summary
-uneven-ai ci --output ./ci-out.json # Custom output path
+uneven ci                        # Full pipeline
+uneven ci --skip-security        # Skip malware scan step
+uneven ci --skip-tests           # Skip test suite step
+uneven ci --strict-security      # Fail on medium findings (default: high+)
+uneven ci --github               # Write GitHub Actions step summary
+uneven ci --output ./ci-out.json # Custom output path
 ```
 
 Pipeline steps: type check → malware scan → test suite. Exit code 0 = pass.
