@@ -2,6 +2,9 @@
 
 This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes and user-facing messages.
 
+### Rationale & Design Goal
+Error codes and sanitization are used to avoid exposing internal system/engine error traces to the user. Instead of seeing detailed paths, stack traces, database schemas, or LLM connection diagnostics, the user receives a sanitized, friendly error message along with a unique error code (e.g., `[UE-06000013]`). Developers use these codes internally to locate the failing method or module in the codebase and apply corrections without exposing internal architecture or security-sensitive details to the end-user.
+
 ## Category Overview
 
 | Range | Category | Description |
@@ -94,6 +97,10 @@ This document maps unique error codes (`UE-XXXXXXXX`) to their technical causes 
 | `UE-06000009` | `helpers.ts` | Analysis truncated. | Response cut off because it reached the maximum token limit. |
 | `UE-06000010` | `bridge.ts` | Could not apply the suggested fix. | The patch operation failed. |
 | `UE-06000011` | `fix.rs` | File state has changed. | The file has been modified externally; aborting patch application. |
+| `UE-06000012` | `multi_agents.rs` | Subagent LLM initialization failed. | LLM initialization failed for a subagent execution. |
+| `UE-06000013` | `multi_agents.rs` | Subagent inference failed. | Inference engine or API call failed for a subagent. |
+| `UE-06000014` | `multi_agents.rs` | Subagent file write failed. | Failed to write subagent modifications to the file system. |
+| `UE-06000015` | `multi_agents.rs` | Subagent file modification limit exceeded. | Subagent attempted to modify more than the limit of 3 files. |
 
 ### [07] Pentester
 

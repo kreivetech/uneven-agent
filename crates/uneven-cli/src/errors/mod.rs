@@ -36,6 +36,15 @@ pub fn sanitize_error_msg(raw: &str) -> String {
         "[UE-01999999]".to_string()
     };
 
+    // Fast-path friendly whitelist pre-check
+    let friendly_re = Regex::new(
+        r"(?i)pro license|team license|requires uneven|policy violation|interrupted by user|not initialized|not a git repository|no relationships found|access restricted|file state has changed|license|lockout|webhook|insight|remoteshell|subagent|multi-agent"
+    ).unwrap();
+
+    if raw.starts_with("[UE-") && friendly_re.is_match(raw) {
+        return raw.to_string();
+    }
+
     // 2. Specialized user-friendly messages for common failures using Regex
     let model_re = Regex::new(r"(?i)(local\s+model|llama|mistral).*not\s+(found|loaded)|cannot\s+open.*models|no\s+such\s+file").unwrap();
     let tokenizer_re = Regex::new(r"(?i)tokenizer not found").unwrap();
@@ -97,7 +106,7 @@ pub fn sanitize_error_msg(raw: &str) -> String {
 
     // 3. Final Fallback: Mask raw technical details unless it matches a friendly whitelist
     let friendly_re = Regex::new(
-        r"(?i)pro license|team license|requires uneven|policy violation|interrupted by user|not initialized|not a git repository|no relationships found|access restricted|file state has changed|license|lockout|webhook|insight|remoteshell"
+        r"(?i)pro license|team license|requires uneven|policy violation|interrupted by user|not initialized|not a git repository|no relationships found|access restricted|file state has changed|license|lockout|webhook|insight|remoteshell|subagent|multi-agent"
     ).unwrap();
 
     if raw.starts_with("[UE-") {
@@ -219,5 +228,24 @@ mod tests {
         let raw = "[UE-05000001] LLM error: Provider API error (402 Payment Required): {\"error\":{\"message\":\"Insufficient Balance\",\"type\":\"unknown_error\",\"param\":null,\"code\":\"invalid_request_error\"}}";
         let sanitized = sanitize_error_msg(raw);
         assert_eq!(sanitized, "[UE-05000001] LLM error: Provider API error (402 Payment Required): Insufficient Balance");
+    }
+
+    #[test]
+    fn test_sanitize_error_msg_subagents() {
+        let raw = "[UE-06000012] Subagent LLM initialization failed: provider connection timed out";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-06000012] Subagent LLM initialization failed: provider connection timed out");
+
+        let raw = "[UE-06000013] Subagent inference failed: API error (503)";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-06000013] Subagent inference failed: API error (503)");
+
+        let raw = "[UE-06000014] Subagent file write failed: read-only filesystem";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-06000014] Subagent file write failed: read-only filesystem");
+
+        let raw = "[UE-06000015] Subagent file modification limit exceeded";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-06000015] Subagent file modification limit exceeded");
     }
 }

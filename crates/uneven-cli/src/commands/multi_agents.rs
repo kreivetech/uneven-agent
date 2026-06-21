@@ -50,8 +50,10 @@ pub async fn run(
         // 2. Initialize LLM for the subagent
         let threads = askf_brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
         if let Err(e) = init_llm(&askf_brain.provider, &askf_brain.model, threads).await {
-            let error_msg = format!("LLM Initialization Failed: {}", e);
-            println!("{}", style(&error_msg).red());
+            let internal_err = uneven_core::domain::error::UnevenError::SubagentInitFailed(e.to_string());
+            let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+            eprintln!("  [DEBUG] Subagent LLM initialization failed: {:?}", e);
+            println!("  {}", style(&error_msg).red());
             reports.push((task_desc.clone(), error_msg));
             continue;
         }
@@ -121,7 +123,9 @@ pub async fn run(
         
         match infer_res {
             Err(e) => {
-                let error_msg = format!("Task failed due to inference error: {}", e);
+                let internal_err = uneven_core::domain::error::UnevenError::SubagentInferenceFailed(e.to_string());
+                let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                eprintln!("  [DEBUG] Subagent inference failed: {:?}", e);
                 println!("  {}", style(&error_msg).red());
                 reports.push((task_desc.clone(), error_msg));
             }
@@ -134,10 +138,9 @@ pub async fn run(
                 
                 // Enforce safety limit of 3 modified files per subagent
                 if files.len() > 3 {
-                    let reject_msg = format!(
-                        "REJECTED: Subagent tried to modify {} files, which exceeds the limit of 3 files per subagent.",
-                        files.len()
-                    );
+                    let internal_err = uneven_core::domain::error::UnevenError::SubagentLimitExceeded;
+                    let reject_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                    eprintln!("  [DEBUG] Subagent file modification limit exceeded (tried to modify {} files)", files.len());
                     println!("  {}", style(&reject_msg).yellow().bold());
                     
                     // Retrieve summary explanation if any
@@ -152,15 +155,18 @@ pub async fn run(
                     explanation = file_regex.replace_all(&explanation, "").to_string();
                     
                     let final_status = format!(
-                        "{}\nAgent explanation/thoughts:\n{}",
+                        "{} (Tried to modify {} files, limit is 3)\nAgent explanation/thoughts:\n{}",
                         reject_msg,
+                        files.len(),
                         explanation.trim()
                     );
                     reports.push((task_desc.clone(), final_status));
                 } else if !files.is_empty() {
                     // Write parsed files to disk since it is within limits
                     if let Err(e) = crate::commands::askf::write_parsed_files(&root, files) {
-                        let err_msg = format!("Failed to apply file modifications: {}", e);
+                        let internal_err = uneven_core::domain::error::UnevenError::SubagentFileWriteFailed(e.to_string());
+                        let err_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                        eprintln!("  [DEBUG] Subagent file write failed: {:?}", e);
                         println!("  {}", style(&err_msg).red());
                         reports.push((task_desc.clone(), err_msg));
                     } else {

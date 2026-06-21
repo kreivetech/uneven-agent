@@ -519,7 +519,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                         let _ = stream.write_all(res.as_bytes()).await;
                     }
                     Err(e) => {
-                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                        let body = format!("{{\"error\":\"{}\"}}", sanitized);
                         let res = format!(
                             "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             body.len(),
@@ -604,7 +605,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                         }
                     }
                     Err(e) => {
-                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                        let body = format!("{{\"error\":\"{}\"}}", sanitized);
                         let res = format!(
                             "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             body.len(),
@@ -727,7 +729,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                         let _ = stream.write_all(res.as_bytes()).await;
                     }
                     Err(e) => {
-                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                        let body = format!("{{\"error\":\"{}\"}}", sanitized);
                         let res = format!(
                             "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             body.len(),
@@ -850,7 +853,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                             }
                         }
                         Err(e) => {
-                            let body = format!("{{\"error\":\"{}\"}}", e);
+                            let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                            let body = format!("{{\"error\":\"{}\"}}", sanitized);
                             let res = format!(
                                 "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                 body.len(),

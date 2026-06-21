@@ -3610,7 +3610,8 @@ pub async fn run() -> Result<()> {
 
                         if let Err(e) = llm_init_res {
                             spinner.finish_and_clear();
-                            println!("{}", style(format!("  Failed to initialize LLM: {}", e)).red());
+                            let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                            println!("{}", style(format!("  Failed to initialize LLM: {}", sanitized)).red());
                             1
                         } else {
                             let params = InferParams {
@@ -3738,7 +3739,8 @@ pub async fn run() -> Result<()> {
                                     0
                                 }
                                 Err(e) => {
-                                    println!("{}", style(format!("  Failed to run task: {}", e)).red());
+                                    let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                                    println!("{}", style(format!("  Failed to run task: {}", sanitized)).red());
                                     1
                                 }
                             }
@@ -3860,7 +3862,8 @@ pub async fn run() -> Result<()> {
                             0
                         }
                         Err(e) => {
-                            println!("{}", style(format!("  Failed to run multi-agent tasks: {}", e)).red());
+                            let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                            println!("{}", style(format!("  Failed to run multi-agent tasks: {}", sanitized)).red());
                             1
                         }
                     }

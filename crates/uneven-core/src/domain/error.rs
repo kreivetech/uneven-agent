@@ -41,6 +41,18 @@ pub enum UnevenError {
     #[error("[UE-06000002] Agent error: {0}")]
     AgentError(String),
 
+    #[error("[UE-06000012] Subagent LLM initialization failed: {0}")]
+    SubagentInitFailed(String),
+
+    #[error("[UE-06000013] Subagent inference failed: {0}")]
+    SubagentInferenceFailed(String),
+
+    #[error("[UE-06000014] Subagent file write failed: {0}")]
+    SubagentFileWriteFailed(String),
+
+    #[error("[UE-06000015] Subagent file modification limit exceeded")]
+    SubagentLimitExceeded,
+
     #[error("[UE-07000003] Pentester error: {0}")]
     PentesterError(String),
 
@@ -138,6 +150,24 @@ mod tests {
         let e = UnevenError::AgentError("fix loop diverged".into());
         assert!(e.to_string().contains("Agent error:"));
         assert!(e.to_string().starts_with("[UE-06000002]"));
+    }
+
+    #[test]
+    fn subagent_errors_contain_prefix_and_details() {
+        let e = UnevenError::SubagentInitFailed("no api key".into());
+        assert!(e.to_string().starts_with("[UE-06000012]"));
+        assert!(e.to_string().contains("no api key"));
+
+        let e = UnevenError::SubagentInferenceFailed("timeout".into());
+        assert!(e.to_string().starts_with("[UE-06000013]"));
+        assert!(e.to_string().contains("timeout"));
+
+        let e = UnevenError::SubagentFileWriteFailed("permission error".into());
+        assert!(e.to_string().starts_with("[UE-06000014]"));
+        assert!(e.to_string().contains("permission error"));
+
+        let e = UnevenError::SubagentLimitExceeded;
+        assert_eq!(e.to_string(), "[UE-06000015] Subagent file modification limit exceeded");
     }
 
     #[test]
