@@ -811,6 +811,9 @@ fn print_shell_help() {
 
 pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    let is_first_run = !config_path.exists();
+
     let mut config = loader::load_config(&root)?;
     
     tokio::spawn(async move {
@@ -826,6 +829,25 @@ pub async fn run() -> Result<()> {
     let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
     print_welcome(version, &active_brain);
+
+    if is_first_run {
+        let accent = |s: &str| style(s.to_string()).color256(111).bold();
+        let dim = |s: &str| style(s.to_string()).dim();
+        let bold = |s: &str| style(s.to_string()).bold();
+
+        println!("  {} Welcome to Uneven! Let's get you set up.", style("◈").color256(111).bold());
+        println!("  {} To get started, type {} (to open the menu) and select {} to choose your model before continuing.", 
+            style("›").color256(111).bold(), accent("/"), accent("/models")
+        );
+        println!();
+        println!("  {} Configuring Cloud API Keys (if using cloud brains):", style("ℹ").color256(111).bold());
+        println!("  You can supply your API keys (e.g., GOOGLE_API_KEY or OPENAI_API_KEY) in three ways:");
+        println!("    {}  {}   Export them directly in your current terminal session (e.g., export GOOGLE_API_KEY=...).", dim("1."), bold("Session:"));
+        println!("    {}  {}   Create a {} file in the root directory of your project.", dim("2."), bold("Project:"), accent(".env"));
+        println!("    {}  {}   Use the {} command inside this shell. This is a global, secure,", dim("3."), bold("Global:"), accent("/export <KEY> [value]"));
+        println!("                  and persistent setup stored at {} that works across all your projects.", dim("~/.uneven/bin/env"));
+        println!();
+    }
 
     let total_session_tokens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let total_session_tokens_ctrlc = total_session_tokens.clone();
