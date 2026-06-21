@@ -15,9 +15,11 @@ pub const CONTEXT_SHELL: &str = include_str!("../../../../../uneven-contexts/int
 
 pub const AGENT_RULES: &str = include_str!("../../../../../uneven-contexts/external-agents/agent-rules.md");
 
+pub const DEFAULT_PERSONA: &str = "You are Snatchy, a senior software engineer and QA specialist. Your goal is to write clean, compile-ready code, analyze system logic, diagnose issues, and help the user build their project with strict engineering standards.";
+
 /// Returns the exact context string for the specified command.
 pub fn get_context(command: &str) -> String {
-    let mut base = match command {
+    let base = match command {
         "analyze" => CONTEXT_ANALYZE.to_string(),
         "ask" => CONTEXT_ASK.to_string(),
         "askf" => CONTEXT_ASKF.to_string(),
@@ -32,6 +34,10 @@ pub fn get_context(command: &str) -> String {
         _ => CONTEXT_ASK.to_string(),
     };
 
+    let mut custom_rules = String::new();
+    let mut skills_content = String::new();
+    let mut custom_persona = None;
+
     // Dynamically load project-level custom rules/guidelines (e.g. AGENTS.md or rules.md)
     if let Ok(cwd) = std::env::current_dir() {
         let paths_to_check = vec![
@@ -41,9 +47,8 @@ pub fn get_context(command: &str) -> String {
 
         for path in paths_to_check {
             if path.exists() && path.is_file() {
-                if let Ok(custom_rules) = std::fs::read_to_string(&path) {
-                    base.push_str("\n\n=== ADDITIONAL WORKSPACE GUIDELINES ===\n");
-                    base.push_str(&custom_rules);
+                if let Ok(rules) = std::fs::read_to_string(&path) {
+                    custom_rules = rules;
                     break; // Use the first found file
                 }
             }
@@ -56,6 +61,7 @@ pub fn get_context(command: &str) -> String {
         ];
 
         if let Ok(config) = crate::infrastructure::config::loader::load_config(&cwd) {
+            custom_persona = config.persona.clone();
             if let Some(ref custom_skills) = config.skills {
                 let custom_path = std::path::PathBuf::from(custom_skills);
                 if custom_path.is_absolute() {
@@ -66,7 +72,6 @@ pub fn get_context(command: &str) -> String {
             }
         }
 
-        let mut skills_content = String::new();
         for dir in skills_dirs {
             if dir.exists() && dir.is_dir() {
                 if let Ok(entries) = std::fs::read_dir(dir) {
@@ -90,14 +95,32 @@ pub fn get_context(command: &str) -> String {
                 }
             }
         }
-
-        if !skills_content.is_empty() {
-            base.push_str("\n\n=== ADDITIONAL WORKSPACE SKILLS ===\n");
-            base.push_str(&skills_content);
-        }
     }
 
-    base
+    let mut final_context = String::new();
+
+    // Inject persona
+    final_context.push_str("=== AGENT PERSONA ===\n");
+    if let Some(ref pers) = custom_persona {
+        final_context.push_str(pers);
+    } else {
+        final_context.push_str(DEFAULT_PERSONA);
+    }
+    final_context.push_str("\n\n");
+
+    final_context.push_str(&base);
+
+    if !custom_rules.is_empty() {
+        final_context.push_str("\n\n=== ADDITIONAL WORKSPACE GUIDELINES ===\n");
+        final_context.push_str(&custom_rules);
+    }
+
+    if !skills_content.is_empty() {
+        final_context.push_str("\n\n=== ADDITIONAL WORKSPACE SKILLS ===\n");
+        final_context.push_str(&skills_content);
+    }
+
+    final_context
 }
 
 /// Returns consolidated instructions for external AI agents (Cursor, Copilot, etc.)

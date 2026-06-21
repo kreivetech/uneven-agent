@@ -1910,6 +1910,75 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/person" || slash_cmd == "/persona" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    if payload.to_lowercase() == "default" || payload.to_lowercase() == "reset" {
+                        config.persona = None;
+                        println!("\n  {} Custom agent persona reset to default (Senior Engineer).\n", ui::green("✓"));
+                    } else {
+                        config.persona = Some(payload.to_string());
+                        println!("\n  {} Custom agent persona updated: {}\n", ui::green("✓"), payload);
+                    }
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    continue;
+                }
+                
+                let mut temp_persona = config.persona.clone();
+                loop {
+                    let current_persona = temp_persona.as_deref().unwrap_or("Default (Senior Engineer)");
+                    
+                    let options = [
+                        format!("Agent Persona: {} (Click to change)", current_persona),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Custom Agent Persona Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter your custom agent persona description (or press Enter to reset to default):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let new_persona = buf.trim().to_string();
+                                if !new_persona.is_empty() {
+                                    temp_persona = Some(new_persona);
+                                } else {
+                                    temp_persona = None;
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            config.persona = temp_persona;
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Custom agent persona saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/max_tokens" || slash_cmd == "/max-tokens" || slash_cmd == "/maxtokens" {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 if !payload.is_empty() {
@@ -1989,6 +2058,7 @@ pub async fn run() -> Result<()> {
                     "/fix        Auto-Fix / Watch Settings",
                     "/urls       Documentation URLs",
                     "/skills     Custom Skills Path",
+                    "/person     Custom Agent Persona",
                     "/max_tokens Max Output Tokens",
                     "/dir        External Project Path",
                     "ESC         Cancel / Exit",
@@ -2525,6 +2595,55 @@ pub async fn run() -> Result<()> {
                         }
                     }
                     Some(9) => {
+                        let mut temp_persona = config.persona.clone();
+                        loop {
+                            let current_persona = temp_persona.as_deref().unwrap_or("Default (Senior Engineer)");
+                            
+                            let options = [
+                                format!("Agent Persona: {} (Click to change)", current_persona),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Custom Agent Persona Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter your custom agent persona description (or press Enter to reset to default):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let new_persona = buf.trim().to_string();
+                                        if !new_persona.is_empty() {
+                                            temp_persona = Some(new_persona);
+                                        } else {
+                                            temp_persona = None;
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    config.persona = temp_persona;
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Custom agent persona saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Some(10) => {
                         let mut temp_tokens = config.brain.max_tokens;
                         loop {
                             let options = [
@@ -2573,7 +2692,7 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
-                    Some(10) => {
+                    Some(11) => {
                         let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
                         loop {
                             let current_dir = temp_dir.as_deref().unwrap_or("None");
@@ -2645,7 +2764,7 @@ pub async fn run() -> Result<()> {
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /max_tokens, /dir\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /dir\n", style("✗").red());
             }
             continue;
         }

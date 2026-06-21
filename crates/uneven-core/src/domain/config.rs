@@ -281,6 +281,7 @@ pub struct UnevenConfig {
     pub proactive: Option<ProactiveConfig>,
     pub zeroday: Option<ZeroDayConfig>,
     pub skills: Option<String>,
+    pub persona: Option<String>,
 }
 
 impl UnevenConfig {

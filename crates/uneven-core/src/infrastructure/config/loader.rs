@@ -97,6 +97,7 @@ fn get_defaults() -> UnevenConfig {
             low_cpu_mode: Some(false),
         }),
         skills: None,
+        persona: None,
     }
 }
 
