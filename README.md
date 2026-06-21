@@ -164,6 +164,7 @@ You can configure Uneven in three ways:
    - `/person` — Configure a custom agent description or modular persona (e.g. administrative assistant).
    - `/max_tokens` — Set the maximum number of output tokens (default: 2048).
    - `/effort` — Configure reasoning effort (e.g. low, medium, high, none, or custom tokens limit).
+   - `/agents` — Toggle multi-agent task execution mode (runs complex tasks across isolated subagents).
    - `/export` — Save persistent API keys globally.
 
 2. **Direct Cache Editing** — Modify the JSON configuration file directly at:
@@ -224,7 +225,8 @@ If you choose to edit the `config.json` file directly, here is the supported sch
     "path": "./.uneven/log.md"
   },
   "skills": "./custom-skills",
-  "persona": "You are a professional administrative assistant..."
+  "persona": "You are a professional administrative assistant...",
+  "multiAgents": false            // Toggle multi-agent task execution mode (runs complex tasks across isolated subagents)
 }
 ```
 

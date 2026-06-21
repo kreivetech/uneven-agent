@@ -15,12 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Custom Agent Persona Configuration** — Added the `/person` slash command (and `"persona"` config JSON key) to allow configuring custom agent descriptions and modular personas, dynamically prepended to the system context in place of the default software engineer identity.
 - **Reasoning Effort Configuration** — Integrated support for reasoning effort / thinking parameters across OpenAI (o1/o3-mini), Google Gemini (Gemini 2.5/3), and Anthropic Claude (Claude 3.7 Sonnet). Added the `/effort` and `/reasoning` slash commands and the `"reasoningEffort"` configuration key.
 - **Remote Shell API & Slash Commands** — Added `/config` GET and POST endpoints to the Remote Shell server, allowing external clients (like IDE extensions) to read and patch configuration dynamically. Integrated interactive slash command interception (`/model`, `/person`, `/effort`, etc.) in the conversational chat and message channels.
+- **Multi-Agent Task Orchestration** — Integrated support for delegating complex, multi-step, or multi-file programming tasks to isolated subagents using the `/agents` toggle slash command. Subagents run in sandboxed contexts with unique session IDs, proportional token limits (minimum floor of 10k output tokens per subagent), and a strict safety limit of 3 modified files to prevent codebase pollution.
 
 ### Changed
 - **Unified Command Prefix** — Standardized all binary entrypoints and CLI command instructions to use the `uneven` command prefix instead of `uneven-ai`.
 - **First-Run UX Polish** — Improved first-run welcome banner detection to show an introductory description rather than local model diagnostic info before model choices, and removed confusing "Zero cloud" references.
 - **Global Path Relocation** — Moved all active state tracking, scraped assets, and database analyst caching from the local project root into the global project cache directory under `~/.uneven/bin/cache/<project-hash>/`.
 - **High-Efficiency Markdown Laws Optimization** — Redesigned and streamlined all internal markdown system instructions (laws) in `uneven-contexts/` (such as `shell.md` and `askf.md`) to neutralize hardcoded personas and reduce input token overhead by over 50%.
+- **Robust Modularity Rules** — Refined internal context rules in `askf.md` to prevent LLM code destruction and truncation hallucinations during file edits, clarifying that modularity line limits only apply to newly created files.
 
 ## [1.12.2] - 2026-06-16 [STABLE]
 
