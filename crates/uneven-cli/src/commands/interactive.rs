@@ -701,28 +701,33 @@ async fn run_inference_streaming(
 
     let mut full_response = String::new();
     let mut streaming_started = false;
+    let mut formatter = crate::ui::TerminalMarkdownFormatter::new();
 
     while let Some(token) = rx.recv().await {
         if !streaming_started {
             spinner.finish_and_clear();
             println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
             println!();
-            print!("  ");
+            print!("  \x1b[38;2;232;237;245m");
             std::io::stdout().flush()?;
             streaming_started = true;
         }
         let parts: Vec<&str> = token.split('\n').collect();
         for (i, part) in parts.iter().enumerate() {
             if i > 0 {
-                print!("\n  ");
+                print!("\n  \x1b[38;2;232;237;245m");
             }
-            print!("{}", truecolor(part, 232, 237, 245));
+            let formatted = formatter.process_token(part);
+            print!("{}", formatted);
         }
         std::io::stdout().flush()?;
         full_response.push_str(&token);
     }
 
-    if !streaming_started {
+    if streaming_started {
+        print!("\x1b[0m");
+        println!();
+    } else {
         spinner.finish_and_clear();
     }
 

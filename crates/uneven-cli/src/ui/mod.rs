@@ -217,3 +217,120 @@ pub fn select_item(title: &str, options: &[&str]) -> Option<usize> {
     }
 }
 
+pub struct TerminalMarkdownFormatter {
+    pub bold_active: bool,
+    pub pending_star: bool,
+    pub heading_active: bool,
+    pub line_start: bool,
+    pub pending_hashes: usize,
+}
+
+impl TerminalMarkdownFormatter {
+    pub fn new() -> Self {
+        Self {
+            bold_active: false,
+            pending_star: false,
+            heading_active: false,
+            line_start: true,
+            pending_hashes: 0,
+        }
+    }
+
+    pub fn process_token(&mut self, token: &str) -> String {
+        let mut result = String::new();
+        let mut chars = token.chars().peekable();
+        
+        while let Some(c) = chars.next() {
+            if c == '\n' {
+                if self.heading_active {
+                    result.push_str("\x1b[0m");
+                    self.heading_active = false;
+                }
+                result.push('\n');
+                self.line_start = true;
+                self.pending_hashes = 0;
+                continue;
+            }
+            
+            if self.line_start {
+                if c == '#' {
+                    self.pending_hashes += 1;
+                    continue;
+                } else if c == ' ' && self.pending_hashes > 0 {
+                    self.heading_active = true;
+                    self.line_start = false;
+                    self.pending_hashes = 0;
+                    result.push_str("\x1b[1;36m"); // Cyan Bold
+                    continue;
+                } else {
+                    for _ in 0..self.pending_hashes {
+                        result.push('#');
+                    }
+                    self.pending_hashes = 0;
+                    self.line_start = false;
+                }
+            }
+            
+            if c == '*' {
+                if self.pending_star {
+                    self.bold_active = !self.bold_active;
+                    self.pending_star = false;
+                    if self.bold_active {
+                        result.push_str("\x1b[1m");
+                    } else {
+                        result.push_str("\x1b[22m");
+                    }
+                } else {
+                    if chars.peek() == Some(&'*') {
+                        chars.next();
+                        self.bold_active = !self.bold_active;
+                        if self.bold_active {
+                            result.push_str("\x1b[1m");
+                        } else {
+                            result.push_str("\x1b[22m");
+                        }
+                    } else {
+                        self.pending_star = true;
+                    }
+                }
+            } else {
+                if self.pending_star {
+                    result.push('*');
+                    self.pending_star = false;
+                }
+                result.push(c);
+            }
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_terminal_markdown_formatter_bold() {
+        let mut formatter = TerminalMarkdownFormatter::new();
+        
+        // Single token bold
+        assert_eq!(formatter.process_token("This is **bold** text"), "This is \x1b[1mbold\x1b[22m text");
+        
+        // Bold split across tokens
+        let mut formatter2 = TerminalMarkdownFormatter::new();
+        assert_eq!(formatter2.process_token("This is **"), "This is \x1b[1m");
+        assert_eq!(formatter2.process_token("bold** text"), "bold\x1b[22m text");
+    }
+
+    #[test]
+    fn test_terminal_markdown_formatter_heading() {
+        let mut formatter = TerminalMarkdownFormatter::new();
+        
+        // Heading detection
+        assert_eq!(formatter.process_token("## Heading Title"), "\x1b[1;36mHeading Title");
+        
+        // Heading reset on newline
+        assert_eq!(formatter.process_token("\nNormal text"), "\x1b[0m\nNormal text");
+    }
+}
+
