@@ -82,7 +82,7 @@ pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     println!("  {}", bright(&line1));
     println!("  {}", dim(line2));
     if is_first_run {
-        let line3 = "Description: Autonomous local development agent. Zero cloud.";
+        let line3 = "Description: Autonomous local development agent.";
         println!("  {}", dim(line3));
     } else {
         let line3 = format!("Brain: {}", brain);
