@@ -884,15 +884,28 @@ pub async fn run() -> Result<()> {
     let handle = tokio::runtime::Handle::current();
     if config_path.exists() {
         let handle_clone = handle.clone();
-        if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |_path| {
-            pending_index_clone.store(true, Ordering::Relaxed);
-            handle_clone.spawn(async move {
-                let _ = spawn_subcommand_silent(&["index"]).await;
-            });
-        }) {
-            if fw.watch(&config_path.to_string_lossy()).is_ok() {
-                _watcher = Some(fw);
+        if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |path| {
+            let path_lower = path.to_lowercase();
+            // Ignore system, dependency, and cache directories to avoid recursion loops and CPU overhead
+            let is_ignored = path_lower.contains("/.git/") || path_lower.contains("\\.git\\")
+                || path_lower.contains("/.uneven/") || path_lower.contains("\\.uneven\\")
+                || path_lower.contains("/node_modules/") || path_lower.contains("\\node_modules\\")
+                || path_lower.contains("/target/") || path_lower.contains("\\target\\")
+                || path_lower.contains("/dist/") || path_lower.contains("\\dist\\")
+                || path_lower.contains("/build/") || path_lower.contains("\\build\\")
+                || path_lower.contains("/venv/") || path_lower.contains("\\venv\\")
+                || path_lower.contains("/.venv/") || path_lower.contains("\\.venv\\");
+
+            if !is_ignored {
+                pending_index_clone.store(true, Ordering::Relaxed);
+                handle_clone.spawn(async move {
+                    let _ = spawn_subcommand_silent(&["index"]).await;
+                });
             }
+        }) {
+            let _ = fw.watch(&root.to_string_lossy());
+            let _ = fw.watch(&config_path.to_string_lossy());
+            _watcher = Some(fw);
         }
     }
 

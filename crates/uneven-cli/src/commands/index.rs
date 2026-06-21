@@ -85,6 +85,14 @@ pub async fn run(
         file_list.dedup();
     }
 
+    // Save paths list cache immediately to the global cache directory
+    let cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root);
+    let _ = fs::create_dir_all(&cache_dir);
+    let cache_path = cache_dir.join("file-list-cache.json");
+    if let Ok(json_content) = serde_json::to_string(&file_list) {
+        let _ = fs::write(&cache_path, json_content);
+    }
+
     let _pruned = inc_idx.prune_deleted_files()?;
 
     let mut to_index = Vec::new();
@@ -123,12 +131,12 @@ pub async fn run(
         }
     }
 
-    // Index URLs from config (scrape and save as local file cache under .uneven/scraped_urls/)
+    // Index URLs from config (scrape and save as local file cache under global cache scraped_urls/)
     if let Some(ref k) = config.knowledge {
         if let Some(ref urls) = k.urls {
             if !urls.is_empty() {
                 let scraper = uneven_core::infrastructure::knowledge::web_loader::WebScraper::new();
-                let scrape_dir = root.join(".uneven").join("scraped_urls");
+                let scrape_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("scraped_urls");
                 let _ = fs::create_dir_all(&scrape_dir);
 
                 for url in urls {

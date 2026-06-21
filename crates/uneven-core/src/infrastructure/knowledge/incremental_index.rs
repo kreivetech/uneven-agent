@@ -6,7 +6,6 @@ use sha2::{Sha256, Digest};
 use chrono::Utc;
 use crate::UnevenError;
 
-const STATE_FILE: &str = ".uneven/index-state.json";
 const STATE_VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -31,14 +30,17 @@ pub struct IndexState {
 }
 
 pub struct IncrementalIndex {
+    project_root: PathBuf,
     state_path: PathBuf,
     pub state: IndexState,
 }
 
 impl IncrementalIndex {
     pub fn new<P: AsRef<Path>>(project_root: P) -> Self {
-        let state_path = project_root.as_ref().join(STATE_FILE);
+        let root_buf = project_root.as_ref().to_path_buf();
+        let state_path = crate::infrastructure::utils::paths::project_cache_dir(&root_buf).join("index-state.json");
         let mut idx = Self {
+            project_root: root_buf,
             state_path,
             state: IndexState {
                 version: STATE_VERSION,
@@ -178,6 +180,24 @@ impl IncrementalIndex {
         let content = serde_json::to_string_pretty(&self.state)?;
         fs::write(&tmp, content)?;
         fs::rename(tmp, &self.state_path)?;
+
+        // Update file-list-cache.json to keep it in sync with the index state
+        let cache_path = self.state_path.with_file_name("file-list-cache.json");
+        let mut relative_paths: Vec<String> = self.state.files.keys()
+            .filter_map(|abs_path| {
+                Path::new(abs_path).strip_prefix(&self.project_root).ok()
+                    .map(|p| p.to_string_lossy().to_string())
+            })
+            .collect();
+        relative_paths.sort();
+        relative_paths.dedup();
+        if let Ok(json_content) = serde_json::to_string(&relative_paths) {
+            let tmp_cache = cache_path.with_extension("tmp");
+            if fs::write(&tmp_cache, json_content).is_ok() {
+                let _ = fs::rename(tmp_cache, cache_path);
+            }
+        }
+
         Ok(())
     }
 

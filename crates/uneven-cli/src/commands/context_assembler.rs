@@ -28,14 +28,27 @@ impl ContextAssembler {
         }
 
         if paths_to_load.is_empty() {
-            // Load index state / files list
-            let inc_idx = IncrementalIndex::new(root);
-            let mut files: Vec<String> = inc_idx.state.files.keys()
-                .filter_map(|abs_path| {
-                    Path::new(abs_path).strip_prefix(root).ok()
-                        .map(|p| p.to_string_lossy().to_string())
-                })
-                .collect();
+            // Load file list cache from the global cache directory
+            let cache_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("file-list-cache.json");
+            let mut files = Vec::new();
+            if cache_path.exists() {
+                if let Ok(content) = fs::read_to_string(&cache_path) {
+                    if let Ok(parsed) = serde_json::from_str::<Vec<String>>(&content) {
+                        files = parsed;
+                    }
+                }
+            }
+
+            // Fallback to index state / files list
+            if files.is_empty() {
+                let inc_idx = IncrementalIndex::new(root);
+                files = inc_idx.state.files.keys()
+                    .filter_map(|abs_path| {
+                        Path::new(abs_path).strip_prefix(root).ok()
+                            .map(|p| p.to_string_lossy().to_string())
+                    })
+                    .collect();
+            }
 
             // If empty, fallback to a directory scan on the fly
             if files.is_empty() {
