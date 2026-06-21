@@ -55,6 +55,7 @@ pub enum ShellAction {
     None,
     Unknown,
     RunCmd,
+    MultiAgents,
 }
 
 static SUBPROCESS_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -72,6 +73,7 @@ pub struct ClassifiedIntent {
     pub base: Option<String>,
     pub paths: Vec<String>,
     pub report: bool,
+    pub tasks: Option<Vec<String>>,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -188,6 +190,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
             base: None,
             paths: Vec::new(),
             report: false,
+            tasks: None,
         };
     }
 
@@ -206,6 +209,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         base: None,
         paths: Vec::new(),
         report: false,
+        tasks: None,
     };
 
     if first == "exit" || first == "quit" || first == "bye" {
@@ -351,6 +355,7 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
         base: None,
         paths: parsed.paths.clone(),
         report: false,
+        tasks: None,
     };
 
     match command.as_str() {
@@ -375,6 +380,10 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
         "askf" => {
             intent.action = ShellAction::Askf;
             intent.task = args.first().cloned();
+        }
+        "multi_agents" | "multi-agents" | "multi_agent" => {
+            intent.action = ShellAction::MultiAgents;
+            intent.tasks = Some(args.clone());
         }
         "ask" => {
             intent.action = ShellAction::Ask;
@@ -3001,6 +3010,7 @@ pub async fn run() -> Result<()> {
                 base: None,
                 paths: Vec::new(),
                 report: false,
+                tasks: None,
             };
 
             match cmd.as_str() {
@@ -3826,6 +3836,37 @@ pub async fn run() -> Result<()> {
                             0
                         }
                     }
+                }
+            }
+            ShellAction::MultiAgents => {
+                let tasks = match intent.tasks {
+                    Some(ref t) => t.clone(),
+                    None => Vec::new(),
+                };
+                if !tasks.is_empty() {
+                    let config_brain_max_tokens = config.brain.max_tokens;
+                    match crate::commands::multi_agents::run(&tasks, config_brain_max_tokens, &config).await {
+                        Ok(reports) => {
+                            let mut report_msg = String::new();
+                            report_msg.push_str("Multi-agent task execution completed.\n\n");
+                            for (i, (task_desc, status)) in reports.iter().enumerate() {
+                                report_msg.push_str(&format!("Agent {} [Task: {}]:\n{}\n\n", i + 1, task_desc, status));
+                            }
+                            
+                            auto_prompt = Some(format!(
+                                "[System: All subagent tasks executed. Results are as follows. Please review them, make any adjustments if needed, and give a unified final explanation to the user:\n\n{}]",
+                                report_msg
+                            ));
+                            0
+                        }
+                        Err(e) => {
+                            println!("{}", style(format!("  Failed to run multi-agent tasks: {}", e)).red());
+                            1
+                        }
+                    }
+                } else {
+                    println!("{}", style("  No tasks specified for multi-agents.").yellow());
+                    1
                 }
             }
             ShellAction::Unknown => {

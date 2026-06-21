@@ -99,6 +99,7 @@ fn get_defaults() -> UnevenConfig {
         }),
         skills: None,
         persona: None,
+        multi_agents: None,
     }
 }
 

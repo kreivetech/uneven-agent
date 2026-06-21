@@ -104,6 +104,28 @@ pub fn handle_slash_command(trimmed: &str, config: &UnevenConfig, root: &std::pa
                 format!("External project path updated: {}", payload)
             }
         }
+        "/agents" | "/multi_agents" | "/multi-agents" => {
+            if payload.is_empty() {
+                let active = !config.multi_agents.unwrap_or(false);
+                updated_config.multi_agents = Some(active);
+                if active {
+                    "Multi-agent mode enabled.".to_string()
+                } else {
+                    "Multi-agent mode disabled.".to_string()
+                }
+            } else {
+                let lower = payload.to_lowercase();
+                if lower == "on" || lower == "true" || lower == "enable" {
+                    updated_config.multi_agents = Some(true);
+                    "Multi-agent mode enabled.".to_string()
+                } else if lower == "off" || lower == "false" || lower == "disable" {
+                    updated_config.multi_agents = Some(false);
+                    "Multi-agent mode disabled.".to_string()
+                } else {
+                    return Err(anyhow::anyhow!("Invalid option for multi-agent mode: {}. Use 'on' or 'off'.", payload));
+                }
+            }
+        }
         _ => return Err(anyhow::anyhow!("Unknown slash command: {}", cmd)),
     };
 
@@ -139,7 +161,17 @@ pub async fn handle_chat_message(
 
     let brain = config.get_brain_for_command("chat");
 
-    let system_instructions = laws::get_context("shell");
+    let mut system_instructions = laws::get_context("shell");
+    if config.multi_agents.unwrap_or(false) {
+        system_instructions = format!(
+            "{}\n\n## Multi-Agent Mode is ACTIVE\n\
+            - You MUST delegate complex tasks involving multiple logical steps or multiple files to the `multi_agents` command.\n\
+            - Output format: {{\"command\": \"multi_agents\", \"args\": [\"Detailed subtask 1 description in English\", \"Detailed subtask 2 description in English\", ...], \"paths\": [], \"message\": \"\"}}\n\
+            - Break the user request down into smaller, atomic, sequential or independent subtasks. Each subtask must be specific, focused, and fully describable in English.\n\
+            - Do NOT suggest `askf` directly for complex multi-file or multi-step requests when Multi-Agent Mode is active. Use `multi_agents` instead.",
+            system_instructions
+        );
+    }
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
 
     // Initialize LLM
@@ -297,6 +329,62 @@ pub async fn handle_chat_message(
         attempts -= 1;
     }
 
+    // Check if the response contains multi_agents command
+    if let Some(parsed) = extract_json_local(&final_raw_response_content) {
+        if parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent" {
+            let config_brain_max_tokens = config.brain.max_tokens;
+            if let Ok(reports) = crate::commands::multi_agents::run(&parsed.args, config_brain_max_tokens, config).await {
+                let mut report_msg = String::new();
+                report_msg.push_str("Multi-agent task execution completed.\n\n");
+                for (i, (task_desc, status)) in reports.iter().enumerate() {
+                    report_msg.push_str(&format!("Agent {} [Task: {}]:\n{}\n\n", i + 1, task_desc, status));
+                }
+                
+                let feedback = format!(
+                    "[System: All subagent tasks executed. Results are as follows. Please review them, make any adjustments if needed, and give a unified final explanation to the user:\n\n{}]",
+                    report_msg
+                );
+                
+                history.push(("user".to_string(), feedback.clone()));
+                
+                let params = InferParams {
+                    model: brain.model.clone(),
+                    threads,
+                    max_tokens: brain.max_tokens,
+                    temperature: brain.temperature as f64,
+                    repeat_penalty: 1.1,
+                    max_context: 4096,
+                    grammar: None,
+                    provider: Some(brain.provider.clone()),
+                    system: Some(system_instructions.clone()),
+                    history: Some(history.clone()),
+                };
+                
+                let final_prompt = if brain.provider == "local" {
+                    let local_turns = history.iter().map(|turn| {
+                        uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
+                            role: turn.0.clone(),
+                            content: turn.1.clone(),
+                        }
+                    }).collect::<Vec<_>>();
+                    let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
+                    uneven_core::infrastructure::llm::inference::chat_template::apply_template(
+                        &chat_template,
+                        "", // System prompt is inside params
+                        &local_turns[..local_turns.len()-1],
+                        &feedback,
+                    )
+                } else {
+                    feedback.clone()
+                };
+                
+                if let Ok(new_res) = infer_with_params(&final_prompt, &params).await {
+                    final_raw_response_content = new_res.content;
+                }
+            }
+        }
+    }
+
     let mut clean_response = final_raw_response_content.clone();
 
     // Check if the response contains any files generated using the FILE_SESSIONID format
@@ -418,4 +506,25 @@ mod tests {
         let loaded = loader::load_config(dir.path()).unwrap();
         assert_eq!(loaded.brain.reasoning_effort.as_deref(), Some("high"));
     }
+}
+
+#[derive(serde::Deserialize, Debug)]
+struct BrainResponse {
+    command: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    _message: String,
+    #[serde(default)]
+    _paths: Vec<String>,
+}
+
+fn extract_json_local(text: &str) -> Option<BrainResponse> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    if start > end {
+        return None;
+    }
+    let json_str = &text[start..=end];
+    serde_json::from_str(json_str).ok()
 }

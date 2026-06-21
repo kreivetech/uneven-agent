@@ -284,6 +284,8 @@ pub struct UnevenConfig {
     pub zeroday: Option<ZeroDayConfig>,
     pub skills: Option<String>,
     pub persona: Option<String>,
+    #[serde(alias = "multi_agents")]
+    pub multi_agents: Option<bool>,
 }
 
 impl UnevenConfig {
