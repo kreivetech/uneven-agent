@@ -936,20 +936,22 @@ pub async fn run() -> Result<()> {
             let term = console::Term::stdout();
             let (rows, cols) = term.size();
             if rows > 3 {
-                    // Save cursor position, set scrolling region, move to bottom line, print status bar, restore cursor
-                    print!("\x1b[s\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 1, rows);
-                    let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
-                    let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
-                    let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
-                    let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-                    
-                    // Dark grey background (RGB 30, 35, 45) and light grey text (RGB 170, 180, 195)
-                    let styled_bar = truecolor(&bar, 170, 180, 195);
-                    let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
-                    print!("{}", bar_bg);
-                    print!("\x1b[u");
-                    let _ = std::io::stdout().flush();
-                }
+                // Set scrolling region and move to bottom line to draw status bar
+                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 1, rows);
+                let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
+                let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
+                let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
+                let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
+                
+                // Dark grey background (RGB 30, 35, 45) and light grey text (RGB 170, 180, 195)
+                let styled_bar = truecolor(&bar, 170, 180, 195);
+                let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
+                print!("{}", bar_bg);
+                
+                // Move cursor to the prompt line (rows - 1) and clear it
+                print!("\x1b[{};1H\x1b[2K", rows - 1);
+                let _ = std::io::stdout().flush();
+            }
 
             print!(
                 "  {} {} {} ",

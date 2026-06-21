@@ -111,9 +111,13 @@ mod tests {
     use tempfile::tempdir;
     use std::fs;
     use std::env;
+    use std::sync::Mutex;
+
+    static TEST_MUTEX: Mutex<()> = Mutex::new(());
 
     #[test]
     fn test_get_context_appends_agents_rules() {
+        let _lock = TEST_MUTEX.lock().unwrap();
         let current_dir = env::current_dir().unwrap();
         let temp = tempdir().unwrap();
         env::set_current_dir(temp.path()).unwrap();
@@ -130,6 +134,7 @@ mod tests {
 
     #[test]
     fn test_get_context_appends_agents_skills() {
+        let _lock = TEST_MUTEX.lock().unwrap();
         let current_dir = env::current_dir().unwrap();
         let temp = tempdir().unwrap();
         env::set_current_dir(temp.path()).unwrap();
@@ -146,6 +151,7 @@ mod tests {
 
     #[test]
     fn test_get_context_appends_config_skills() {
+        let _lock = TEST_MUTEX.lock().unwrap();
         let current_dir = env::current_dir().unwrap();
         let temp = tempdir().unwrap();
         env::set_current_dir(temp.path()).unwrap();
