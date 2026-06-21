@@ -774,10 +774,10 @@ fn get_hint(action: &ShellAction) -> Option<&'static str> {
     }
 }
 
-fn print_welcome(version: &str, brain: &str) {
+fn print_welcome(version: &str, brain: &str, is_first_run: bool) {
     let d = |s: &str| truecolor(s, 107, 122, 150);
     println!();
-    ui::box_welcome(version, brain);
+    ui::box_welcome(version, brain, is_first_run);
     println!();
     println!("{}", d("  How can I help you today? (type \"help\" or \"exit\")"));
     println!();
@@ -828,7 +828,7 @@ pub async fn run() -> Result<()> {
 
     let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
-    print_welcome(version, &active_brain);
+    print_welcome(version, &active_brain, is_first_run);
 
     if is_first_run {
         let accent = |s: &str| style(s.to_string()).color256(111).bold();

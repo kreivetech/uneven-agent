@@ -75,14 +75,19 @@ pub fn box_header(version: &str) {
     println!();
 }
 
-pub fn box_welcome(version: &str, brain: &str) {
+pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     let line1 = format!("◈  U N E V E N   A I   v{}", version);
     let line2 = "Agent: Snatchy (Senior Engineer)";
-    let line3 = format!("Brain: {}", brain);
 
     println!("  {}", bright(&line1));
     println!("  {}", dim(line2));
-    println!("  {}", dim(&line3));
+    if is_first_run {
+        let line3 = "Description: Autonomous local development agent. Zero cloud.";
+        println!("  {}", dim(line3));
+    } else {
+        let line3 = format!("Brain: {}", brain);
+        println!("  {}", dim(&line3));
+    }
     println!();
 }
 
