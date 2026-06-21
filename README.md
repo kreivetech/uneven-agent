@@ -161,6 +161,7 @@ You can configure Uneven in three ways:
    - `/fix` — Configure watch terminal commands, auto-fix preferences, and confirmations.
    - `/urls` — Add documentation URLs for web loading/scraping.
    - `/skills` — Set path to a custom directory for workspace-level skills/rules.
+   - `/person` — Configure a custom agent description or modular persona (e.g. administrative assistant).
    - `/max_tokens` — Set the maximum number of output tokens (default: 2048).
    - `/export` — Save persistent API keys globally.
 
@@ -220,7 +221,8 @@ If you choose to edit the `config.json` file directly, here is the supported sch
   "log": {
     "path": "./.uneven/log.md"
   },
-  "skills": "./custom-skills"
+  "skills": "./custom-skills",
+  "persona": "You are a professional administrative assistant..."
 }
 ```
 
