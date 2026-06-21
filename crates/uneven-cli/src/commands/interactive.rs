@@ -1004,9 +1004,9 @@ pub async fn run() -> Result<()> {
             // Draw the sticky bottom status bar
             let term = console::Term::stdout();
             let (rows, cols) = term.size();
-            if rows > 3 {
-                // Set scrolling region and move to bottom line to draw status bar
-                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 1, rows);
+            if rows > 5 {
+                // Set scrolling region (1 to rows - 3) and move to bottom line (rows) to draw status bar
+                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 3, rows);
                 let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
                 let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
                 let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
@@ -1017,7 +1017,25 @@ pub async fn run() -> Result<()> {
                 let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
                 print!("{}", bar_bg);
                 
-                // Move cursor to the prompt line (rows - 1) and clear it
+                // Clear the two lines of space (rows - 1 and rows - 2)
+                print!("\x1b[{};1H\x1b[2K", rows - 1);
+                print!("\x1b[{};1H\x1b[2K", rows - 2);
+                
+                // Move cursor to the prompt line (rows - 3) and clear it
+                print!("\x1b[{};1H\x1b[2K", rows - 3);
+                let _ = std::io::stdout().flush();
+            } else if rows > 3 {
+                // Fallback for smaller screens
+                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 1, rows);
+                let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
+                let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
+                let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
+                let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
+                
+                let styled_bar = truecolor(&bar, 170, 180, 195);
+                let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
+                print!("{}", bar_bg);
+                
                 print!("\x1b[{};1H\x1b[2K", rows - 1);
                 let _ = std::io::stdout().flush();
             }
