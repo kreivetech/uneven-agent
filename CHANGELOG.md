@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Custom Skills Directory Configuration** — Added the `/skills` slash command (and `"skills"` config JSON key) to allow configuring custom folders for workspace-level rules and skills dynamically appended to the LLM system instructions.
 - **Custom Agent Persona Configuration** — Added the `/person` slash command (and `"persona"` config JSON key) to allow configuring custom agent descriptions and modular personas, dynamically prepended to the system context in place of the default software engineer identity.
 - **Reasoning Effort Configuration** — Integrated support for reasoning effort / thinking parameters across OpenAI (o1/o3-mini), Google Gemini (Gemini 2.5/3), and Anthropic Claude (Claude 3.7 Sonnet). Added the `/effort` and `/reasoning` slash commands and the `"reasoningEffort"` configuration key.
+- **Remote Shell API & Slash Commands** — Added `/config` GET and POST endpoints to the Remote Shell server, allowing external clients (like IDE extensions) to read and patch configuration dynamically. Integrated interactive slash command interception (`/model`, `/person`, `/effort`, etc.) in the conversational chat and message channels.
 
 ### Changed
 - **Unified Command Prefix** — Standardized all binary entrypoints and CLI command instructions to use the `uneven` command prefix instead of `uneven-ai`.

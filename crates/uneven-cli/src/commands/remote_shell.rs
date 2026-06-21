@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use uneven_core::infrastructure::config::loader;
 use uneven_core::domain::config::RemoteShellConfig;
+use uneven_core::UnevenConfig;
 use crate::commands::license;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -318,6 +319,23 @@ fn reset_auth_failures(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: &s
     map.remove(ip);
 }
 
+fn merge_json(a: &mut serde_json::Value, b: &serde_json::Value) {
+    match (a, b) {
+        (serde_json::Value::Object(ref mut a_map), serde_json::Value::Object(ref b_map)) => {
+            for (k, v) in b_map {
+                if let Some(a_val) = a_map.get_mut(k) {
+                    merge_json(a_val, v);
+                } else {
+                    a_map.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        (a_val, b_val) => {
+            *a_val = b_val.clone();
+        }
+    }
+}
+
 pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     let port = config.port;
     let secret = config.secret.clone();
@@ -477,13 +495,124 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
             // GET /health
             if method == "GET" && path == "/health" {
-                let body = "{\"status\":\"ok\",\"version\":\"1.12.0\"}";
+                let body = "{\"status\":\"ok\",\"version\":\"2.0.0\"}";
                 let res = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );
                 let _ = stream.write_all(res.as_bytes()).await;
+                return;
+            }
+
+            // GET /config
+            if method == "GET" && path == "/config" {
+                let root = loader::find_project_root(None);
+                match loader::load_config(&root) {
+                    Ok(config) => {
+                        let body = serde_json::to_string(&config).unwrap_or_default();
+                        let res = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                    }
+                    Err(e) => {
+                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let res = format!(
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                    }
+                }
+                return;
+            }
+
+            // POST /config
+            if method == "POST" && path == "/config" {
+                let content_length = headers
+                    .get("content-length")
+                    .and_then(|l| l.parse::<usize>().ok())
+                    .unwrap_or(0);
+
+                if content_length > 65536 {
+                    let res = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n\r\n";
+                    let _ = stream.write_all(res.as_bytes()).await;
+                    return;
+                }
+
+                let header_end_idx = match request_str.find("\r\n\r\n") {
+                    Some(idx) => idx + 4,
+                    None => return,
+                };
+                let mut body_bytes = request_bytes[header_end_idx..].to_vec();
+                while body_bytes.len() < content_length {
+                    let n = match stream.read(&mut buf).await {
+                        Ok(n) if n > 0 => n,
+                        _ => break,
+                    };
+                    body_bytes.extend_from_slice(&buf[..n]);
+                }
+
+                let body_str = String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
+                let patch: serde_json::Value = match serde_json::from_str(&body_str) {
+                    Ok(val) => val,
+                    Err(_) => {
+                        let res = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
+                        let _ = stream.write_all(res.as_bytes()).await;
+                        return;
+                    }
+                };
+
+                let root = loader::find_project_root(None);
+                let config_res = loader::load_config(&root);
+                match config_res {
+                    Ok(config) => {
+                        let mut config_val = serde_json::to_value(&config).unwrap_or_default();
+                        merge_json(&mut config_val, &patch);
+                        
+                        match serde_json::from_value::<UnevenConfig>(config_val) {
+                            Ok(updated_config) => {
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                if let Some(parent) = config_path.parent() {
+                                    let _ = std::fs::create_dir_all(parent);
+                                }
+                                if let Ok(config_json) = serde_json::to_string_pretty(&updated_config) {
+                                    let _ = std::fs::write(&config_path, config_json);
+                                }
+                                
+                                let body = serde_json::to_string(&updated_config).unwrap_or_default();
+                                let res = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                    body.len(),
+                                    body
+                                );
+                                let _ = stream.write_all(res.as_bytes()).await;
+                            }
+                            Err(e) => {
+                                let body = format!("{{\"error\":\"Invalid config structure: {}\"}}", e);
+                                let res = format!(
+                                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                    body.len(),
+                                    body
+                                );
+                                let _ = stream.write_all(res.as_bytes()).await;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        let body = format!("{{\"error\":\"{}\"}}", e);
+                        let res = format!(
+                            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(res.as_bytes()).await;
+                    }
+                }
                 return;
             }
 
@@ -682,6 +811,57 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     return;
                 }
 
+                if text.starts_with('/') {
+                    let root = loader::find_project_root(None);
+                    let config_res = loader::load_config(&root);
+                    match config_res {
+                        Ok(config) => {
+                            match super::shell_engine::handle_slash_command(text, &config, &root) {
+                                Ok(reply) => {
+                                    let result = RemoteShellResult {
+                                        action: "config".to_string(),
+                                        message: reply.clone(),
+                                        output: reply,
+                                        status: "ok".to_string(),
+                                    };
+                                    let response_body = serde_json::to_string(&result).unwrap_or_default();
+                                    let res = format!(
+                                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                        response_body.len(),
+                                        response_body
+                                    );
+                                    let _ = stream.write_all(res.as_bytes()).await;
+                                }
+                                Err(e) => {
+                                    let result = RemoteShellResult {
+                                        action: "config".to_string(),
+                                        message: format!("Error: {}", e),
+                                        output: e.to_string(),
+                                        status: "error".to_string(),
+                                    };
+                                    let response_body = serde_json::to_string(&result).unwrap_or_default();
+                                    let res = format!(
+                                        "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                        response_body.len(),
+                                        response_body
+                                    );
+                                    let _ = stream.write_all(res.as_bytes()).await;
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            let body = format!("{{\"error\":\"{}\"}}", e);
+                            let res = format!(
+                                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                body.len(),
+                                body
+                            );
+                            let _ = stream.write_all(res.as_bytes()).await;
+                        }
+                    }
+                    return;
+                }
+
                 let intent = classify_intent(text);
                 let result = execute_intent(intent).await;
                 
@@ -703,25 +883,30 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
             if method == "GET" && path == "/" {
                 let help_json = serde_json::json!({
                     "service": "Uneven Remote Shell",
-                    "version": "1.12.0",
+                    "version": "2.0.0",
                     "endpoints": {
                         "/health": {
                             "method": "GET",
                             "description": "Check server health status."
                         },
+                        "/config": {
+                            "method": "GET / POST",
+                            "description": "Retrieve or dynamically patch/update the global JSON configuration.",
+                            "payload_post": "Partial UnevenConfig JSON schema"
+                        },
                         "/chat": {
                             "method": "POST",
-                            "description": "Conversational unified shell chat with context-optimized history.",
+                            "description": "Conversational unified shell chat with context-optimized history. Supports interactive slash commands.",
                             "payload": {
-                                "text": "user message (required)",
+                                "text": "user message or slash command (required)",
                                 "id": "session_id (optional)"
                             }
                         },
                         "/message": {
                             "method": "POST",
-                            "description": "Execute stateless CLI commands (e.g., scan, pentest, review, explain).",
+                            "description": "Execute stateless CLI commands or interactive slash commands.",
                             "payload": {
-                                "text": "command text (required)"
+                                "text": "command text or slash command (required)"
                             }
                         }
                     }
@@ -766,6 +951,33 @@ mod tests {
         // Reset failures -> should unlock
         reset_auth_failures(&tracker, &ip);
         assert!(!is_ip_locked(&tracker, &ip));
+    }
+
+    #[test]
+    fn test_merge_json() {
+        let mut original = serde_json::json!({
+            "brain": {
+                "provider": "openai",
+                "model": "gpt-4o",
+                "maxTokens": 2048
+            },
+            "persona": "Default Persona"
+        });
+
+        let patch = serde_json::json!({
+            "brain": {
+                "model": "gpt-5.5",
+                "maxTokens": 4096
+            },
+            "persona": "New Persona"
+        });
+
+        merge_json(&mut original, &patch);
+
+        assert_eq!(original["brain"]["provider"].as_str().unwrap(), "openai");
+        assert_eq!(original["brain"]["model"].as_str().unwrap(), "gpt-5.5");
+        assert_eq!(original["brain"]["maxTokens"].as_i64().unwrap(), 4096);
+        assert_eq!(original["persona"].as_str().unwrap(), "New Persona");
     }
 }
 

@@ -7,6 +7,117 @@ use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::llm::{InferParams, init as init_llm, infer_with_params};
 use uneven_core::infrastructure::llm::history_manager::optimize_context;
 
+pub fn handle_slash_command(trimmed: &str, config: &UnevenConfig, root: &std::path::Path) -> Result<String> {
+    let mut updated_config = config.clone();
+    let parts: Vec<&str> = trimmed.split_whitespace().collect();
+    if parts.is_empty() {
+        return Err(anyhow::anyhow!("Empty slash command"));
+    }
+    let cmd = parts[0].to_lowercase();
+    let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+
+    let reply = match cmd.as_str() {
+        "/model" | "/models" => {
+            if payload.is_empty() {
+                format!("Active Brain: {} / {}", config.brain.provider, config.brain.model)
+            } else {
+                let (provider, model) = if payload.contains('/') {
+                    let p: Vec<&str> = payload.splitn(2, '/').collect();
+                    (p[0].to_string(), p[1].to_string())
+                } else {
+                    let p: Vec<&str> = payload.split_whitespace().collect();
+                    if p.len() >= 2 {
+                        (p[0].to_string(), p[1].to_string())
+                    } else {
+                        let m = p[0].to_lowercase();
+                        let inferred_provider = if m.contains("gpt") || m.contains("o1") || m.contains("o3") {
+                            "openai"
+                        } else if m.contains("claude") {
+                            "claude"
+                        } else if m.contains("gemini") {
+                            "gemini"
+                        } else if m.contains("deepseek") {
+                            "deepseek"
+                        } else if m.contains("llama") || m.contains("qwen") || m.contains("phi") {
+                            "local"
+                        } else {
+                            "openai"
+                        };
+                        (inferred_provider.to_string(), p[0].to_string())
+                    }
+                };
+
+                updated_config.brain.provider = provider.clone();
+                updated_config.brain.model = model.clone();
+                updated_config.brains = None;
+                updated_config.routing = None;
+                format!("Active Brain updated to: {} / {}", provider, model)
+            }
+        }
+        "/person" | "/persona" => {
+            if payload.is_empty() {
+                format!("Custom Agent Persona: {}", config.persona.as_deref().unwrap_or("Default (Senior Engineer)"))
+            } else if payload.to_lowercase() == "default" || payload.to_lowercase() == "reset" {
+                updated_config.persona = None;
+                "Custom agent persona reset to default (Senior Engineer).".to_string()
+            } else {
+                updated_config.persona = Some(payload.to_string());
+                format!("Custom agent persona updated: {}", payload)
+            }
+        }
+        "/effort" | "/reasoning" => {
+            if payload.is_empty() {
+                format!("Reasoning Effort: {}", config.brain.reasoning_effort.as_deref().unwrap_or("Default (None / Provider Managed)"))
+            } else if payload.to_lowercase() == "default" || payload.to_lowercase() == "reset" || payload.to_lowercase() == "none" {
+                updated_config.brain.reasoning_effort = None;
+                "Reasoning effort reset to default.".to_string()
+            } else {
+                updated_config.brain.reasoning_effort = Some(payload.to_string());
+                format!("Reasoning effort updated: {}", payload)
+            }
+        }
+        "/max_tokens" | "/max-tokens" | "/maxtokens" => {
+            if payload.is_empty() {
+                format!("Max Tokens: {}", config.brain.max_tokens)
+            } else if let Ok(tokens) = payload.parse::<usize>() {
+                updated_config.brain.max_tokens = tokens;
+                format!("Max tokens updated: {}", tokens)
+            } else {
+                return Err(anyhow::anyhow!("Invalid token number: {}", payload));
+            }
+        }
+        "/skills" => {
+            if payload.is_empty() {
+                format!("Skills Path: {}", config.skills.as_deref().unwrap_or("None"))
+            } else {
+                updated_config.skills = Some(payload.to_string());
+                format!("Custom skills path updated: {}", payload)
+            }
+        }
+        "/dir" => {
+            if payload.is_empty() {
+                format!("External Project Path: {}", config.knowledge.as_ref().and_then(|k| k.external_project.as_deref()).unwrap_or("None"))
+            } else {
+                let mut k_cfg = updated_config.knowledge.clone().unwrap_or_default();
+                k_cfg.external_project = Some(payload.to_string());
+                updated_config.knowledge = Some(k_cfg);
+                format!("External project path updated: {}", payload)
+            }
+        }
+        _ => return Err(anyhow::anyhow!("Unknown slash command: {}", cmd)),
+    };
+
+    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
+    if let Some(parent) = config_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(config_json) = serde_json::to_string_pretty(&updated_config) {
+        let _ = std::fs::write(&config_path, config_json);
+    }
+
+    Ok(reply)
+}
+
 pub type ChatSessions = Arc<Mutex<HashMap<String, Vec<(String, String)>>>>;
 
 pub async fn handle_chat_message(
@@ -16,6 +127,12 @@ pub async fn handle_chat_message(
     sessions: ChatSessions,
 ) -> Result<String> {
     let root = loader::find_project_root(None);
+    
+    let trimmed = user_message.trim();
+    if trimmed.starts_with('/') {
+        let reply = handle_slash_command(trimmed, config, &root)?;
+        return Ok(reply);
+    }
 
     // Automatically run silent index to keep knowledge base up-to-date
     let _ = super::index::run(None, false, false, false, None, false).await;
@@ -263,4 +380,42 @@ pub async fn handle_chat_message(
     }
 
     Ok(clean_response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_handle_slash_command_person() {
+        let dir = tempdir().unwrap();
+        let mut config = UnevenConfig::default();
+        config.persona = None;
+
+        let reply = handle_slash_command("/person custom-persona", &config, dir.path()).unwrap();
+        assert!(reply.contains("Custom agent persona updated"));
+
+        let loaded = loader::load_config(dir.path()).unwrap();
+        assert_eq!(loaded.persona.as_deref(), Some("custom-persona"));
+
+        let reply = handle_slash_command("/person reset", &loaded, dir.path()).unwrap();
+        assert!(reply.contains("persona reset to default"));
+        
+        let loaded_reset = loader::load_config(dir.path()).unwrap();
+        assert!(loaded_reset.persona.is_none());
+    }
+
+    #[test]
+    fn test_handle_slash_command_effort() {
+        let dir = tempdir().unwrap();
+        let mut config = UnevenConfig::default();
+        config.brain.reasoning_effort = None;
+
+        let reply = handle_slash_command("/effort high", &config, dir.path()).unwrap();
+        assert!(reply.contains("Reasoning effort updated"));
+
+        let loaded = loader::load_config(dir.path()).unwrap();
+        assert_eq!(loaded.brain.reasoning_effort.as_deref(), Some("high"));
+    }
 }
