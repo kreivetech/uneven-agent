@@ -19,7 +19,44 @@ pub fn global_bin_dir() -> PathBuf {
 }
 
 pub fn global_models_dir() -> PathBuf {
-    global_bin_dir()
+    let old_dir = global_bin_dir();
+    let new_dir = old_dir.join("models");
+    
+    // One-time lazy migration of legacy models from global bin/ to global bin/models/
+    if old_dir.exists() && !new_dir.exists() {
+        let has_old_models = old_dir.join("embeddings").exists() 
+            || std::fs::read_dir(&old_dir).map(|rd| {
+                rd.filter_map(Result::ok).any(|entry| {
+                    entry.path().extension().is_some_and(|ext| ext == "gguf")
+                })
+            }).unwrap_or(false);
+            
+        if has_old_models {
+            let _ = std::fs::create_dir_all(&new_dir);
+            
+            // Move embeddings folder
+            let old_emb = old_dir.join("embeddings");
+            let new_emb = new_dir.join("embeddings");
+            if old_emb.exists() {
+                let _ = std::fs::rename(&old_emb, &new_emb);
+            }
+            
+            // Move .gguf and tokenizer files
+            if let Ok(entries) = std::fs::read_dir(&old_dir) {
+                for entry in entries.filter_map(Result::ok) {
+                    let path = entry.path();
+                    if path.is_file() {
+                        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                        if name.ends_with(".gguf") || name.contains("tokenizer.json") {
+                            let _ = std::fs::rename(&path, new_dir.join(&name));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    new_dir
 }
 
 pub fn project_run_dir() -> PathBuf {

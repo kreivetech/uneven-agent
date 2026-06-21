@@ -1028,6 +1028,10 @@ pub async fn run() -> Result<()> {
                         "SmolLM2 1.7B Q8 | Local model",
                         "Phi-4 Mini 3.8B Q4 | Local model",
                         "Qwen 2.5 3B Q4 | Local model",
+                        "Qwen 2.5 7B Q4 | Local model",
+                        "DeepSeek R1 Distill 8B Q4 | Local model",
+                        "Phi-4 14B Q4 | Local model",
+                        "Llama 3.3 70B Q4 | Local model",
                     ];
                     
                     if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
@@ -1050,7 +1054,11 @@ pub async fn run() -> Result<()> {
                             15 => ("gemma-3-1b-q8", "local"),
                             16 => ("smollm2-1.7b-q8", "local"),
                             17 => ("phi-4-mini-q4", "local"),
-                            _ => ("qwen-2.5-3b-q4", "local"),
+                            18 => ("qwen-2.5-3b-q4", "local"),
+                            19 => ("qwen-2.5-7b-q4", "local"),
+                            20 => ("deepseek-r1-8b-q4", "local"),
+                            21 => ("phi-4-14b-q4", "local"),
+                            _ => ("llama-3.3-70b-q4", "local"),
                         };
                         selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                     }
@@ -1604,6 +1612,10 @@ pub async fn run() -> Result<()> {
                             "SmolLM2 1.7B Q8 | Local model",
                             "Phi-4 Mini 3.8B Q4 | Local model",
                             "Qwen 2.5 3B Q4 | Local model",
+                            "Qwen 2.5 7B Q4 | Local model",
+                            "DeepSeek R1 Distill 8B Q4 | Local model",
+                            "Phi-4 14B Q4 | Local model",
+                            "Llama 3.3 70B Q4 | Local model",
                         ];
                         
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
@@ -1626,7 +1638,11 @@ pub async fn run() -> Result<()> {
                                 15 => ("gemma-3-1b-q8", "local"),
                                 16 => ("smollm2-1.7b-q8", "local"),
                                 17 => ("phi-4-mini-q4", "local"),
-                                _ => ("qwen-2.5-3b-q4", "local"),
+                                18 => ("qwen-2.5-3b-q4", "local"),
+                                19 => ("qwen-2.5-7b-q4", "local"),
+                                20 => ("deepseek-r1-8b-q4", "local"),
+                                21 => ("phi-4-14b-q4", "local"),
+                                _ => ("llama-3.3-70b-q4", "local"),
                             };
                             config.brain.provider = mapped.1.to_string();
                             config.brain.model = mapped.0.to_string();

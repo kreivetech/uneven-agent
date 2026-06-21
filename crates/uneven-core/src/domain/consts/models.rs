@@ -159,6 +159,78 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
             },
         ],
     },
+    LocalModelEntry {
+        id: "qwen-2.5-7b-q4",
+        label: "Qwen 2.5 7B Instruct Q4",
+        ram: "~8 GB",
+        storage: "~4.7 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/qwen-2.5-7b-q4.gguf",
+                size: "~4.7 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/qwen-2.5-7b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "deepseek-r1-8b-q4",
+        label: "DeepSeek R1 Distill Qwen 8B Q4",
+        ram: "~9 GB",
+        storage: "~4.9 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-8B-Q4_K_M.gguf",
+                dest: ".uneven/models/deepseek-r1-8b-q4.gguf",
+                size: "~4.9 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-8B/resolve/main/tokenizer.json",
+                dest: ".uneven/models/deepseek-r1-8b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "phi-4-14b-q4",
+        label: "Phi-4 14B Instruct Q4",
+        ram: "~16 GB",
+        storage: "~9.1 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/phi-4-GGUF/resolve/main/phi-4-Q4_K_M.gguf",
+                dest: ".uneven/models/phi-4-14b-q4.gguf",
+                size: "~9.1 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/unsloth/phi-4/resolve/main/tokenizer.json",
+                dest: ".uneven/models/phi-4-14b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "llama-3.3-70b-q4",
+        label: "Llama 3.3 70B Instruct Q4",
+        ram: "~45 GB",
+        storage: "~42 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/Llama-3.3-70B-Instruct-GGUF/resolve/main/Llama-3.3-70B-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/llama-3.3-70b-q4.gguf",
+                size: "~42 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/unsloth/Llama-3.3-70B-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/llama-3.3-70b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
 ];
 
 pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
@@ -320,6 +392,78 @@ pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
             ModelFile {
                 url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct/resolve/main/tokenizer.json",
                 dest: ".uneven/models/qwen-2.5-3b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "qwen-2.5-7b-q4",
+        label: "Qwen 2.5 7B Instruct Q4",
+        ram: "~8 GB",
+        storage: "~4.7 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/qwen-2.5-7b-q4.gguf",
+                size: "~4.7 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/qwen-2.5-7b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "deepseek-r1-8b-q4",
+        label: "DeepSeek R1 Distill Qwen 8B Q4",
+        ram: "~9 GB",
+        storage: "~4.9 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-8B-Q4_K_M.gguf",
+                dest: ".uneven/models/deepseek-r1-8b-q4.gguf",
+                size: "~4.9 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-8B/resolve/main/tokenizer.json",
+                dest: ".uneven/models/deepseek-r1-8b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "phi-4-14b-q4",
+        label: "Phi-4 14B Instruct Q4",
+        ram: "~16 GB",
+        storage: "~9.1 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/phi-4-GGUF/resolve/main/phi-4-Q4_K_M.gguf",
+                dest: ".uneven/models/phi-4-14b-q4.gguf",
+                size: "~9.1 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/unsloth/phi-4/resolve/main/tokenizer.json",
+                dest: ".uneven/models/phi-4-14b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "llama-3.3-70b-q4",
+        label: "Llama 3.3 70B Instruct Q4",
+        ram: "~45 GB",
+        storage: "~42 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/bartowski/Llama-3.3-70B-Instruct-GGUF/resolve/main/Llama-3.3-70B-Instruct-Q4_K_M.gguf",
+                dest: ".uneven/models/llama-3.3-70b-q4.gguf",
+                size: "~42 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/unsloth/Llama-3.3-70B-Instruct/resolve/main/tokenizer.json",
+                dest: ".uneven/models/llama-3.3-70b-q4-tokenizer.json",
                 size: "~1.7 MB",
             },
         ],
