@@ -1713,6 +1713,74 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/max_tokens" || slash_cmd == "/max-tokens" || slash_cmd == "/maxtokens" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    if let Ok(tokens) = payload.parse::<usize>() {
+                        config.brain.max_tokens = tokens;
+                        
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        if let Some(parent) = config_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                            let _ = std::fs::write(&config_path, config_json);
+                        }
+                        println!("\n  {} Max tokens updated: {}\n", ui::green("✓"), tokens);
+                    } else {
+                        println!("\n  {} Invalid token number: {}\n", style("✗").red(), payload);
+                    }
+                    continue;
+                }
+                
+                let mut temp_tokens = config.brain.max_tokens;
+                loop {
+                    let options = [
+                        format!("Max Tokens: {} (Click to change)", temp_tokens),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Max Tokens Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter maximum output tokens (default: 2048):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let val = buf.trim();
+                                if !val.is_empty() {
+                                    if let Ok(tokens) = val.parse::<usize>() {
+                                        temp_tokens = tokens;
+                                    } else {
+                                        println!("\n  {} Invalid number: {}\n", style("✗").red(), val);
+                                    }
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            config.brain.max_tokens = temp_tokens;
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Max tokens saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -1724,6 +1792,7 @@ pub async fn run() -> Result<()> {
                     "/fix        Auto-Fix / Watch Settings",
                     "/urls       Documentation URLs",
                     "/skills     Custom Skills Path",
+                    "/max_tokens Max Output Tokens",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -2257,10 +2326,59 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(9) => {
+                        let mut temp_tokens = config.brain.max_tokens;
+                        loop {
+                            let options = [
+                                format!("Max Tokens: {} (Click to change)", temp_tokens),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Max Tokens Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter maximum output tokens (default: 2048):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let val = buf.trim();
+                                        if !val.is_empty() {
+                                            if let Ok(tokens) = val.parse::<usize>() {
+                                                temp_tokens = tokens;
+                                            } else {
+                                                println!("\n  {} Invalid number: {}\n", style("✗").red(), val);
+                                            }
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    config.brain.max_tokens = temp_tokens;
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Max tokens saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /max_tokens\n", style("✗").red());
             }
             continue;
         }

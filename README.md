@@ -161,6 +161,7 @@ You can configure Uneven in three ways:
    - `/fix` — Configure watch terminal commands, auto-fix preferences, and confirmations.
    - `/urls` — Add documentation URLs for web loading/scraping.
    - `/skills` — Set path to a custom directory for workspace-level skills/rules.
+   - `/max_tokens` — Set the maximum number of output tokens (default: 2048).
    - `/export` — Save persistent API keys globally.
 
 2. **Direct Cache Editing** — Modify the JSON configuration file directly at:
