@@ -134,7 +134,8 @@ pub async fn run(
         if !streaming_started {
             spinner.finish_and_clear();
             println!("\n{}", crate::ui::dim("  ┌─ Response"));
-            print!("  │  ");
+            println!();
+            print!("  ");
             let _ = std::io::stdout().flush();
             streaming_started = true;
         }

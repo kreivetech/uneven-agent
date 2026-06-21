@@ -92,7 +92,8 @@ pub async fn run(
 
         println!();
         println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
-        print!("  │\n  │  ");
+        println!();
+        print!("  ");
         std::io::stdout().flush()?;
 
         let system_instructions = laws::get_context("chat");

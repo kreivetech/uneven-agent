@@ -154,7 +154,7 @@ pub struct StreamRenderer {
 impl StreamRenderer {
     pub fn new() -> Self {
         Self {
-            prefix: dim("  │  "),
+            prefix: "  ".to_string(),
         }
     }
 

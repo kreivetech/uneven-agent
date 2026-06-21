@@ -671,14 +671,15 @@ async fn run_inference_streaming(
         if !streaming_started {
             spinner.finish_and_clear();
             println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
-            print!("  │\n  │  ");
+            println!();
+            print!("  ");
             std::io::stdout().flush()?;
             streaming_started = true;
         }
         let parts: Vec<&str> = token.split('\n').collect();
         for (i, part) in parts.iter().enumerate() {
             if i > 0 {
-                print!("\n  │  ");
+                print!("\n  ");
             }
             print!("{}", truecolor(part, 232, 237, 245));
         }
