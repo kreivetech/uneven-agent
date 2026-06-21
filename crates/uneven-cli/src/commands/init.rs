@@ -369,7 +369,7 @@ pub async fn run() -> Result<()> {
     Ok(())
 }
 
-async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<()> {
+pub async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<()> {
     if let Some(parent) = dest_path.parent() {
         fs::create_dir_all(parent)?;
     }

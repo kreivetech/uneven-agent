@@ -1009,12 +1009,14 @@ pub async fn run() -> Result<()> {
                         }
                     }
                     let list_options = vec![
+                        "GPT 5.5                         | Cloud model",
+                        "GPT 4o                          | Cloud model",
                         "Gemini 3.5 Flash                 | Cloud model",
                         "Gemini 2.5 Flash                 | Cloud model",
-                        "Gemini 2.5 Pro                   | Cloud model",
-                        "GPT 4o                           | Cloud model",
+                        "Claude 4.8 Opus                 | Cloud model",
                         "Claude 3.5 Sonnet                | Cloud model",
                         "DeepSeek R1 (API)                | Cloud model",
+                        "DeepSeek V4 Flash                | Cloud model",
                         "Llama 3.2 1B Q4                  | Local model",
                         "Qwen 2.5 1.5B Q8                 | Local model",
                         "DeepSeek R1 Distill 8B Q4        | Local model",
@@ -1023,7 +1025,7 @@ pub async fn run() -> Result<()> {
                     ];
                     
                     if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                        if idx == 10 {
+                        if idx == 12 {
                             println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                             print!("  › ");
                             let _ = std::io::stdout().flush();
@@ -1047,15 +1049,17 @@ pub async fn run() -> Result<()> {
                             }
                         } else {
                             let mapped = match idx {
-                                0 => ("gemini-3.5-flash", "gemini"),
-                                1 => ("gemini-2.5-flash", "gemini"),
-                                2 => ("gemini-2.5-pro", "gemini"),
-                                3 => ("gpt-4o", "openai"),
-                                4 => ("claude-3-5-sonnet-latest", "claude"),
-                                5 => ("deepseek-r1", "deepseek"),
-                                6 => ("llama-3.2-1b-q4", "local"),
-                                7 => ("qwen-2.5-1.5b-q8", "local"),
-                                8 => ("deepseek-r1-8b-q4", "local"),
+                                0 => ("gpt-5.5", "openai"),
+                                1 => ("gpt-4o", "openai"),
+                                2 => ("gemini-3.5-flash", "gemini"),
+                                3 => ("gemini-2.5-flash", "gemini"),
+                                4 => ("claude-opus-4", "claude"),
+                                5 => ("claude-3-5-sonnet-latest", "claude"),
+                                6 => ("deepseek-r1", "deepseek"),
+                                7 => ("deepseek-v4-flash", "deepseek"),
+                                8 => ("llama-3.2-1b-q4", "local"),
+                                9 => ("qwen-2.5-1.5b-q8", "local"),
+                                10 => ("deepseek-r1-8b-q4", "local"),
                                 _ => ("phi-4-14b-q4", "local"),
                             };
                             selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
@@ -1064,6 +1068,12 @@ pub async fn run() -> Result<()> {
                 }
                 
                 if let Some((m, p)) = selected_opt {
+                    if p == "local" {
+                        if let Err(e) = ensure_local_model_files(&m).await {
+                            println!("\n  {} {}\n", style("✗").red(), e);
+                            continue;
+                        }
+                    }
                     config.brain.provider = p.clone();
                     config.brain.model = m.clone();
                     config.brains = None;
@@ -1592,12 +1602,14 @@ pub async fn run() -> Result<()> {
                 match ui::select_item("Slash Command Menu:", &menu_options) {
                     Some(0) => {
                         let list_options = [
+                            "GPT 5.5                         | Cloud model",
+                            "GPT 4o                          | Cloud model",
                             "Gemini 3.5 Flash                 | Cloud model",
                             "Gemini 2.5 Flash                 | Cloud model",
-                            "Gemini 2.5 Pro                   | Cloud model",
-                            "GPT 4o                           | Cloud model",
+                            "Claude 4.8 Opus                 | Cloud model",
                             "Claude 3.5 Sonnet                | Cloud model",
                             "DeepSeek R1 (API)                | Cloud model",
+                            "DeepSeek V4 Flash                | Cloud model",
                             "Llama 3.2 1B Q4                  | Local model",
                             "Qwen 2.5 1.5B Q8                 | Local model",
                             "DeepSeek R1 Distill 8B Q4        | Local model",
@@ -1607,7 +1619,7 @@ pub async fn run() -> Result<()> {
                         
                         let mut selected_opt = None;
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                            if idx == 10 {
+                            if idx == 12 {
                                 println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
@@ -1630,21 +1642,29 @@ pub async fn run() -> Result<()> {
                                 }
                             } else {
                                 let mapped = match idx {
-                                    0 => ("gemini-3.5-flash", "gemini"),
-                                    1 => ("gemini-2.5-flash", "gemini"),
-                                    2 => ("gemini-2.5-pro", "gemini"),
-                                    3 => ("gpt-4o", "openai"),
-                                    4 => ("claude-3-5-sonnet-latest", "claude"),
-                                    5 => ("deepseek-r1", "deepseek"),
-                                    6 => ("llama-3.2-1b-q4", "local"),
-                                    7 => ("qwen-2.5-1.5b-q8", "local"),
-                                    8 => ("deepseek-r1-8b-q4", "local"),
+                                    0 => ("gpt-5.5", "openai"),
+                                    1 => ("gpt-4o", "openai"),
+                                    2 => ("gemini-3.5-flash", "gemini"),
+                                    3 => ("gemini-2.5-flash", "gemini"),
+                                    4 => ("claude-opus-4", "claude"),
+                                    5 => ("claude-3-5-sonnet-latest", "claude"),
+                                    6 => ("deepseek-r1", "deepseek"),
+                                    7 => ("deepseek-v4-flash", "deepseek"),
+                                    8 => ("llama-3.2-1b-q4", "local"),
+                                    9 => ("qwen-2.5-1.5b-q8", "local"),
+                                    10 => ("deepseek-r1-8b-q4", "local"),
                                     _ => ("phi-4-14b-q4", "local"),
                                 };
                                 selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                             }
                             
                             if let Some((m, p)) = selected_opt {
+                                if p == "local" {
+                                    if let Err(e) = ensure_local_model_files(&m).await {
+                                        println!("\n  {} {}\n", style("✗").red(), e);
+                                        continue;
+                                    }
+                                }
                                 config.brain.provider = p.clone();
                                 config.brain.model = m.clone();
                                 config.brains = None;
@@ -3266,7 +3286,13 @@ fn match_model_string(s: &str) -> Result<(String, String), String> {
             Ok(("gemini-2.5-flash".to_string(), "gemini".to_string()))
         }
     } else if clean.contains("gpt") || clean.contains("openai") {
-        if clean.contains("4o") && clean.contains("mini") {
+        if clean.contains("5.5") || clean.contains("5") {
+            if clean.contains("pro") {
+                Ok(("gpt-5.5-pro".to_string(), "openai".to_string()))
+            } else {
+                Ok(("gpt-5.5".to_string(), "openai".to_string()))
+            }
+        } else if clean.contains("4o") && clean.contains("mini") {
             Ok(("gpt-4o-mini".to_string(), "openai".to_string()))
         } else if clean.contains("3.5") {
             Ok(("gpt-3.5-turbo".to_string(), "openai".to_string()))
@@ -3277,7 +3303,11 @@ fn match_model_string(s: &str) -> Result<(String, String), String> {
         if clean.contains("haiku") {
             Ok(("claude-haiku-4-5".to_string(), "claude".to_string()))
         } else if clean.contains("opus") {
-            Ok(("claude-3-opus-20240229".to_string(), "claude".to_string()))
+            if clean.contains("4.8") || clean.contains("4") || clean.contains("4.6") {
+                Ok(("claude-opus-4".to_string(), "claude".to_string()))
+            } else {
+                Ok(("claude-3-opus-20240229".to_string(), "claude".to_string()))
+            }
         } else {
             Ok(("claude-3-5-sonnet-latest".to_string(), "claude".to_string()))
         }
@@ -3436,7 +3466,7 @@ fn allocate_brains(
         } else {
             let score = |b: &uneven_core::domain::BrainConfig| -> i32 {
                 let name = b.model.to_lowercase();
-                if name.contains("opus") || name.contains("r1") {
+                if name.contains("opus") || name.contains("r1") || name.contains("gpt-5") {
                     100
                 } else if name.contains("sonnet") || name.contains("gpt-4o") || name.contains("gpt-4-") {
                     if name.contains("mini") { 40 } else { 80 }
@@ -3493,6 +3523,46 @@ fn clear_last_response_block(content: &str) {
         print!("\x1b[1A\x1b[2K");
     }
     let _ = std::io::stdout().flush();
+}
+
+async fn ensure_local_model_files(model: &str) -> Result<(), String> {
+    let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
+    let gguf_path = global_models_dir.join(format!("{}.gguf", model));
+    let tokenizer_path = global_models_dir.join(format!("{}-tokenizer.json", model));
+
+    if gguf_path.exists() && tokenizer_path.exists() {
+        return Ok(());
+    }
+
+    // Find the catalog entry for this model
+    let catalog_entry = uneven_core::domain::consts::models::SUPPORTED_LOCAL_MODELS.iter()
+        .find(|m| m.id == model);
+
+    match catalog_entry {
+        Some(entry) => {
+            println!("\n  {} Local model files are missing for '{}'. Starting automatic download...", ui::accent("›"), model);
+            for file_entry in entry.files {
+                let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+                let dest = global_models_dir.join(suffix);
+                let label = dest.file_name().unwrap_or_default().to_string_lossy();
+                if dest.exists() {
+                    continue;
+                }
+                if let Err(e) = super::init::download_file(file_entry.url, &dest, &label).await {
+                    return Err(format!("Failed to download {}: {}", label, e));
+                }
+            }
+            println!();
+            Ok(())
+        }
+        None => {
+            Err(format!(
+                "Model '{}' is not in the supported local catalog for auto-download.\n  \
+                 Please place the GGUF file manually in {} as '{}.gguf' and tokenizer as '{}-tokenizer.json'.",
+                model, global_models_dir.display(), model, model
+            ))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3640,8 +3710,8 @@ mod tests {
         let parsed = parse_multi_brains("gemini 3.5 flash opus 4.6 gpt 5.5").unwrap();
         assert_eq!(parsed.len(), 3);
         assert_eq!(parsed[0], (None, "gemini-3.5-flash".to_string(), "gemini".to_string()));
-        assert_eq!(parsed[1], (None, "claude-3-opus-20240229".to_string(), "claude".to_string()));
-        assert_eq!(parsed[2], (None, "gpt-4o".to_string(), "openai".to_string()));
+        assert_eq!(parsed[1], (None, "claude-opus-4".to_string(), "claude".to_string()));
+        assert_eq!(parsed[2], (None, "gpt-5.5".to_string(), "openai".to_string()));
     }
 
     #[test]
@@ -3669,13 +3739,13 @@ mod tests {
         let brains = config.brains.as_ref().unwrap();
         assert_eq!(brains.len(), 3);
         
-        assert_eq!(config.get_brain_for_command("watch").id.unwrap(), "claude-claude-3-opus-20240229");
-        assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-4o");
+        assert_eq!(config.get_brain_for_command("watch").id.unwrap(), "claude-claude-opus-4");
+        assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-5.5");
         assert_eq!(config.get_brain_for_command("explain").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("chat").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("analyze").id.unwrap(), "gemini-gemini-3.5-flash");
-        assert_eq!(config.get_brain_for_command("scan").id.unwrap(), "openai-gpt-4o");
-        assert_eq!(config.get_brain_for_command("zeroday").id.unwrap(), "openai-gpt-4o");
+        assert_eq!(config.get_brain_for_command("scan").id.unwrap(), "openai-gpt-5.5");
+        assert_eq!(config.get_brain_for_command("zeroday").id.unwrap(), "openai-gpt-5.5");
 
         // Assert dynamic temperature mappings
         assert_eq!(config.get_brain_for_command("chat").temperature, 0.7);
