@@ -1009,58 +1009,57 @@ pub async fn run() -> Result<()> {
                         }
                     }
                     let list_options = vec![
-                        "Gemini 2.5 Flash | Cloud model",
-                        "Gemini 3.5 Flash | Cloud model",
-                        "Gemini 2.5 Pro | Cloud model",
-                        "Gemini 3.5 Pro | Cloud model",
-                        "GPT 4o Mini | Cloud model",
-                        "GPT 4o | Cloud model",
-                        "GPT 5.4 Mini | Cloud model",
-                        "Claude Haiku 4.5 | Cloud model",
-                        "Claude 3.5 Sonnet | Cloud model",
-                        "Claude 3 Opus | Cloud model",
-                        "DeepSeek V4 Flash | Cloud model",
-                        "DeepSeek R1 (API) | Cloud model",
-                        "Llama 3.2 1B Q4 | Local model",
-                        "Qwen 2.5 1.5B Q8 | Local model",
-                        "DeepSeek R1 Distill 1.5B Q8 | Local model",
-                        "Gemma 3 1B Q8 | Local model",
-                        "SmolLM2 1.7B Q8 | Local model",
-                        "Phi-4 Mini 3.8B Q4 | Local model",
-                        "Qwen 2.5 3B Q4 | Local model",
-                        "Qwen 2.5 7B Q4 | Local model",
-                        "DeepSeek R1 Distill 8B Q4 | Local model",
-                        "Phi-4 14B Q4 | Local model",
-                        "Llama 3.3 70B Q4 | Local model",
+                        "Gemini 3.5 Flash                 | Cloud model",
+                        "Gemini 2.5 Flash                 | Cloud model",
+                        "Gemini 2.5 Pro                   | Cloud model",
+                        "GPT 4o                           | Cloud model",
+                        "Claude 3.5 Sonnet                | Cloud model",
+                        "DeepSeek R1 (API)                | Cloud model",
+                        "Llama 3.2 1B Q4                  | Local model",
+                        "Qwen 2.5 1.5B Q8                 | Local model",
+                        "DeepSeek R1 Distill 8B Q4        | Local model",
+                        "Phi-4 14B Q4                     | Local model",
+                        "Others (Type custom spec)        | Custom model",
                     ];
                     
                     if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                        let mapped = match idx {
-                            0 => ("gemini-2.5-flash", "gemini"),
-                            1 => ("gemini-3.5-flash", "gemini"),
-                            2 => ("gemini-2.5-pro", "gemini"),
-                            3 => ("gemini-3.5-pro", "gemini"),
-                            4 => ("gpt-4o-mini", "openai"),
-                            5 => ("gpt-4o", "openai"),
-                            6 => ("gpt-5.4-mini", "openai"),
-                            7 => ("claude-haiku-4-5", "claude"),
-                            8 => ("claude-3-5-sonnet-latest", "claude"),
-                            9 => ("claude-3-opus-20240229", "claude"),
-                            10 => ("deepseek-v4-flash", "deepseek"),
-                            11 => ("deepseek-r1", "deepseek"),
-                            12 => ("llama-3.2-1b-q4", "local"),
-                            13 => ("qwen-2.5-1.5b-q8", "local"),
-                            14 => ("deepseek-r1-1.5b-q8", "local"),
-                            15 => ("gemma-3-1b-q8", "local"),
-                            16 => ("smollm2-1.7b-q8", "local"),
-                            17 => ("phi-4-mini-q4", "local"),
-                            18 => ("qwen-2.5-3b-q4", "local"),
-                            19 => ("qwen-2.5-7b-q4", "local"),
-                            20 => ("deepseek-r1-8b-q4", "local"),
-                            21 => ("phi-4-14b-q4", "local"),
-                            _ => ("llama-3.3-70b-q4", "local"),
-                        };
-                        selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
+                        if idx == 10 {
+                            println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut spec_buf = String::new();
+                            if std::io::stdin().read_line(&mut spec_buf).is_ok() {
+                                let spec = spec_buf.trim().to_string();
+                                if !spec.is_empty() {
+                                    match parse_multi_brains(&spec) {
+                                        Err(e) => {
+                                            println!("\n  {} {}\n", style("  ✗ ").red(), e);
+                                            continue;
+                                        }
+                                        Ok(parsed_brains) => {
+                                            if !parsed_brains.is_empty() && parsed_brains[0].0.is_none() {
+                                                let (_, m, p) = &parsed_brains[0];
+                                                selected_opt = Some((m.clone(), p.clone()));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            let mapped = match idx {
+                                0 => ("gemini-3.5-flash", "gemini"),
+                                1 => ("gemini-2.5-flash", "gemini"),
+                                2 => ("gemini-2.5-pro", "gemini"),
+                                3 => ("gpt-4o", "openai"),
+                                4 => ("claude-3-5-sonnet-latest", "claude"),
+                                5 => ("deepseek-r1", "deepseek"),
+                                6 => ("llama-3.2-1b-q4", "local"),
+                                7 => ("qwen-2.5-1.5b-q8", "local"),
+                                8 => ("deepseek-r1-8b-q4", "local"),
+                                _ => ("phi-4-14b-q4", "local"),
+                            };
+                            selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
+                        }
                     }
                 }
                 
@@ -1593,74 +1592,77 @@ pub async fn run() -> Result<()> {
                 match ui::select_item("Slash Command Menu:", &menu_options) {
                     Some(0) => {
                         let list_options = [
-                            "Gemini 2.5 Flash | Cloud model",
-                            "Gemini 3.5 Flash | Cloud model",
-                            "Gemini 2.5 Pro | Cloud model",
-                            "Gemini 3.5 Pro | Cloud model",
-                            "GPT 4o Mini | Cloud model",
-                            "GPT 4o | Cloud model",
-                            "GPT 5.4 Mini | Cloud model",
-                            "Claude Haiku 4.5 | Cloud model",
-                            "Claude 3.5 Sonnet | Cloud model",
-                            "Claude 3 Opus | Cloud model",
-                            "DeepSeek V4 Flash | Cloud model",
-                            "DeepSeek R1 (API) | Cloud model",
-                            "Llama 3.2 1B Q4 | Local model",
-                            "Qwen 2.5 1.5B Q8 | Local model",
-                            "DeepSeek R1 Distill 1.5B Q8 | Local model",
-                            "Gemma 3 1B Q8 | Local model",
-                            "SmolLM2 1.7B Q8 | Local model",
-                            "Phi-4 Mini 3.8B Q4 | Local model",
-                            "Qwen 2.5 3B Q4 | Local model",
-                            "Qwen 2.5 7B Q4 | Local model",
-                            "DeepSeek R1 Distill 8B Q4 | Local model",
-                            "Phi-4 14B Q4 | Local model",
-                            "Llama 3.3 70B Q4 | Local model",
+                            "Gemini 3.5 Flash                 | Cloud model",
+                            "Gemini 2.5 Flash                 | Cloud model",
+                            "Gemini 2.5 Pro                   | Cloud model",
+                            "GPT 4o                           | Cloud model",
+                            "Claude 3.5 Sonnet                | Cloud model",
+                            "DeepSeek R1 (API)                | Cloud model",
+                            "Llama 3.2 1B Q4                  | Local model",
+                            "Qwen 2.5 1.5B Q8                 | Local model",
+                            "DeepSeek R1 Distill 8B Q4        | Local model",
+                            "Phi-4 14B Q4                     | Local model",
+                            "Others (Type custom spec)        | Custom model",
                         ];
                         
+                        let mut selected_opt = None;
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                            let mapped = match idx {
-                                0 => ("gemini-2.5-flash", "gemini"),
-                                1 => ("gemini-3.5-flash", "gemini"),
-                                2 => ("gemini-2.5-pro", "gemini"),
-                                3 => ("gemini-3.5-pro", "gemini"),
-                                4 => ("gpt-4o-mini", "openai"),
-                                5 => ("gpt-4o", "openai"),
-                                6 => ("gpt-5.4-mini", "openai"),
-                                7 => ("claude-haiku-4-5", "claude"),
-                                8 => ("claude-3-5-sonnet-latest", "claude"),
-                                9 => ("claude-3-opus-20240229", "claude"),
-                                10 => ("deepseek-v4-flash", "deepseek"),
-                                11 => ("deepseek-r1", "deepseek"),
-                                12 => ("llama-3.2-1b-q4", "local"),
-                                13 => ("qwen-2.5-1.5b-q8", "local"),
-                                14 => ("deepseek-r1-1.5b-q8", "local"),
-                                15 => ("gemma-3-1b-q8", "local"),
-                                16 => ("smollm2-1.7b-q8", "local"),
-                                17 => ("phi-4-mini-q4", "local"),
-                                18 => ("qwen-2.5-3b-q4", "local"),
-                                19 => ("qwen-2.5-7b-q4", "local"),
-                                20 => ("deepseek-r1-8b-q4", "local"),
-                                21 => ("phi-4-14b-q4", "local"),
-                                _ => ("llama-3.3-70b-q4", "local"),
-                            };
-                            config.brain.provider = mapped.1.to_string();
-                            config.brain.model = mapped.0.to_string();
-                            config.brains = None;
-                            config.routing = None;
-                            
-                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
-                            if let Some(parent) = config_path.parent() {
-                                let _ = std::fs::create_dir_all(parent);
+                            if idx == 10 {
+                                println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
+                                print!("  › ");
+                                let _ = std::io::stdout().flush();
+                                let mut spec_buf = String::new();
+                                if std::io::stdin().read_line(&mut spec_buf).is_ok() {
+                                    let spec = spec_buf.trim().to_string();
+                                    if !spec.is_empty() {
+                                        match parse_multi_brains(&spec) {
+                                            Err(e) => {
+                                                println!("\n  {} {}\n", style("  ✗ ").red(), e);
+                                            }
+                                            Ok(parsed_brains) => {
+                                                if !parsed_brains.is_empty() && parsed_brains[0].0.is_none() {
+                                                    let (_, m, p) = &parsed_brains[0];
+                                                    selected_opt = Some((m.clone(), p.clone()));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                let mapped = match idx {
+                                    0 => ("gemini-3.5-flash", "gemini"),
+                                    1 => ("gemini-2.5-flash", "gemini"),
+                                    2 => ("gemini-2.5-pro", "gemini"),
+                                    3 => ("gpt-4o", "openai"),
+                                    4 => ("claude-3-5-sonnet-latest", "claude"),
+                                    5 => ("deepseek-r1", "deepseek"),
+                                    6 => ("llama-3.2-1b-q4", "local"),
+                                    7 => ("qwen-2.5-1.5b-q8", "local"),
+                                    8 => ("deepseek-r1-8b-q4", "local"),
+                                    _ => ("phi-4-14b-q4", "local"),
+                                };
+                                selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                             }
-                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                                let _ = std::fs::write(&config_path, config_json);
+                            
+                            if let Some((m, p)) = selected_opt {
+                                config.brain.provider = p.clone();
+                                config.brain.model = m.clone();
+                                config.brains = None;
+                                config.routing = None;
+                                
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                if let Some(parent) = config_path.parent() {
+                                    let _ = std::fs::create_dir_all(parent);
+                                }
+                                if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                    let _ = std::fs::write(&config_path, config_json);
+                                }
+                                
+                                let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+                                let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+                                
+                                println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), p, m);
                             }
-                            
-                            let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-                            let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-                            
-                            println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), mapped.1, mapped.0);
                         }
                     }
                     Some(1) => {
