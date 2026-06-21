@@ -30,17 +30,69 @@ pub struct ParsedFile {
     pub rename_to: Option<String>,
 }
 
-pub fn is_safe_filename(name: &str) -> bool {
+pub fn normalize_path(path: &Path) -> std::path::PathBuf {
+    let components = path.components();
+    let mut normalized = std::path::PathBuf::new();
+    
+    for component in components {
+        match component {
+            std::path::Component::Prefix(..) => {
+                normalized.push(component.as_os_str());
+            }
+            std::path::Component::RootDir => {
+                normalized.push(component.as_os_str());
+            }
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                normalized.pop();
+            }
+            std::path::Component::Normal(c) => {
+                normalized.push(c);
+            }
+        }
+    }
+    normalized
+}
+
+pub fn is_safe_path_internal(name: &str, root: &Path, external_dir: Option<&Path>) -> bool {
     let path = Path::new(name);
-    if path.is_absolute() {
-        return false;
+    
+    // Resolve relative and absolute paths
+    let abs_target = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        root.join(path)
+    };
+    
+    let normalized = normalize_path(&abs_target);
+    let norm_root = normalize_path(root);
+    
+    // Check if descendant of project root
+    if normalized.starts_with(&norm_root) {
+        return true;
     }
-    // Traverse checks
-    let normalized = path.to_string_lossy().to_string();
-    if normalized.starts_with("..") || normalized.contains("../") || normalized.contains(r"..\") {
-        return false;
+    
+    // Check if descendant of external project root
+    if let Some(ext) = external_dir {
+        let norm_ext = normalize_path(ext);
+        if normalized.starts_with(&norm_ext) {
+            return true;
+        }
     }
-    true
+    
+    false
+}
+
+pub fn is_safe_filename(name: &str) -> bool {
+    let clean_name = name.replace('\\', "/");
+    let root = loader::find_project_root(None);
+    let config = loader::load_config(&root).ok();
+    let ext_project = config.as_ref()
+        .and_then(|c| c.knowledge.as_ref())
+        .and_then(|k| k.external_project.as_ref())
+        .map(std::path::PathBuf::from);
+    
+    is_safe_path_internal(&clean_name, &root, ext_project.as_deref())
 }
 
 pub fn build_prompt(user_request: &str, session_id: &str) -> String {
@@ -389,8 +441,24 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
     for file in files {
         let safe_filename = file.filename.replace('\\', "/");
         let file_path = root.join(&safe_filename);
+        let norm_file_path = normalize_path(&file_path);
 
-        if !file_path.starts_with(root) {
+        let config = loader::load_config(root).ok();
+        let ext_project = config.as_ref()
+            .and_then(|c| c.knowledge.as_ref())
+            .and_then(|k| k.external_project.as_ref())
+            .map(std::path::PathBuf::from);
+
+        let mut path_is_safe = norm_file_path.starts_with(normalize_path(root));
+        if !path_is_safe {
+            if let Some(ref ext) = ext_project {
+                if norm_file_path.starts_with(normalize_path(ext)) {
+                    path_is_safe = true;
+                }
+            }
+        }
+
+        if !path_is_safe {
             println!(
                 "{} {}",
                 truecolor("  ⚠ ", 255, 107, 53),
@@ -428,7 +496,24 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
             }
         } else if let Some(ref new_name) = file.rename_to {
             let new_path = root.join(new_name.replace('\\', "/"));
-            if !new_path.starts_with(root) {
+            let norm_new_path = normalize_path(&new_path);
+
+            let config = loader::load_config(root).ok();
+            let ext_project = config.as_ref()
+                .and_then(|c| c.knowledge.as_ref())
+                .and_then(|k| k.external_project.as_ref())
+                .map(std::path::PathBuf::from);
+
+            let mut new_path_is_safe = norm_new_path.starts_with(normalize_path(root));
+            if !new_path_is_safe {
+                if let Some(ref ext) = ext_project {
+                    if norm_new_path.starts_with(normalize_path(ext)) {
+                        new_path_is_safe = true;
+                    }
+                }
+            }
+
+            if !new_path_is_safe {
                 println!(
                     "{} {}",
                     truecolor("  ⚠ ", 255, 107, 53),
@@ -811,6 +896,25 @@ mod tests {
         assert!(!is_safe_filename("../outside.ts"));
         assert!(!is_safe_filename("src/../../outside.ts"));
         assert!(!is_safe_filename(r"src\..\..\outside.ts"));
+    }
+
+    #[test]
+    fn test_is_safe_path_internal() {
+        let root = Path::new("/home/user/project");
+        let external = Path::new("/home/user/other");
+        
+        // Files inside root
+        assert!(is_safe_path_internal("src/main.rs", root, Some(external)));
+        assert!(is_safe_path_internal("/home/user/project/src/main.rs", root, Some(external)));
+        
+        // Files inside external project
+        assert!(is_safe_path_internal("../other/src/lib.rs", root, Some(external)));
+        assert!(is_safe_path_internal("/home/user/other/src/lib.rs", root, Some(external)));
+        
+        // Unsafe files outside both roots
+        assert!(!is_safe_path_internal("/etc/passwd", root, Some(external)));
+        assert!(!is_safe_path_internal("../outside/src/lib.rs", root, Some(external)));
+        assert!(!is_safe_path_internal("../../etc/passwd", root, Some(external)));
     }
 
     #[test]

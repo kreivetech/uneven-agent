@@ -430,14 +430,48 @@ async fn classify_with_brain(
     history: &[BrainTurn],
     files_map: &str,
     config: &UnevenConfig,
+    external_files: Option<&[String]>,
 ) -> Option<(ClassifiedIntent, String, usize)> {
-    let system_instructions = laws::get_context("shell");
+    let mut system_instructions = laws::get_context("shell");
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref()) {
+        let ext_folder_name = std::path::Path::new(ext_project_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(ext_project_path);
+        system_instructions = format!(
+            "{}\n\nAttached Repositories: [ {} ]",
+            system_instructions,
+            ext_folder_name
+        );
+    }
+
     let mut prompt_lines = Vec::new();
     if !files_map.is_empty() {
         prompt_lines.push("PROJECT FILES MAP (Relative paths):".to_string());
         prompt_lines.push(files_map.to_string());
         prompt_lines.push("".to_string());
     }
+
+    // Inject external files map under [EXTERNAL_FILES_MAP] tag only when the query references the external project
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref()) {
+        if let Some(ext_folder_name) = std::path::Path::new(ext_project_path).file_name().and_then(|n| n.to_str()) {
+            let input_lower = input.to_lowercase();
+            let folder_lower = ext_folder_name.to_lowercase();
+            let references_external = input_lower.contains(&folder_lower) || input.contains("../") || input.contains(r"..\");
+            
+            if references_external {
+                if let Some(files) = external_files {
+                    if !files.is_empty() {
+                        prompt_lines.push("[EXTERNAL_FILES_MAP]".to_string());
+                        prompt_lines.push(files.join("\n"));
+                        prompt_lines.push("[/EXTERNAL_FILES_MAP]".to_string());
+                        prompt_lines.push("".to_string());
+                    }
+                }
+            }
+        }
+    }
+
     for turn in history {
         if turn.role == "user" {
             prompt_lines.push(format!("User: {}", turn.content));
@@ -455,7 +489,7 @@ async fn classify_with_brain(
         max_tokens: config.brain.max_tokens,
         temperature: 0.1,
         repeat_penalty: 1.1,
-        max_context: 4096,
+        max_context: 5000, // Classifier context limit increased to 5000 tokens
         grammar: None,
         provider: Some(config.brain.provider.clone()),
         system: Some(system_instructions),
@@ -473,6 +507,7 @@ pub async fn classify(
     history: &[BrainTurn],
     files_map: &str,
     config: &UnevenConfig,
+    external_files: Option<&[String]>,
 ) -> (ClassifiedIntent, String, usize) {
     let quick = classify_intent(input);
     let is_utility = matches!(
@@ -491,7 +526,7 @@ pub async fn classify(
     }
 
     if config.brain.provider != "local" && !config.brain.provider.is_empty() {
-        if let Some((intent, message, tokens)) = classify_with_brain(input, history, files_map, config).await {
+        if let Some((intent, message, tokens)) = classify_with_brain(input, history, files_map, config, external_files).await {
             return (intent, message, tokens);
         }
     }
@@ -730,6 +765,18 @@ async fn spawn_subcommand_silent(args: &[&str]) -> Result<i32> {
     Ok(status.code().unwrap_or(0))
 }
 
+async fn spawn_subcommand_silent_in_dir(args: &[&str], dir: &std::path::Path) -> Result<i32> {
+    let current_exe = std::env::current_exe()?;
+    let mut child = tokio::process::Command::new(current_exe)
+        .args(args)
+        .current_dir(dir)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    let status = child.wait().await?;
+    Ok(status.code().unwrap_or(0))
+}
+
 async fn spawn_subcommand(args: &[&str]) -> Result<i32> {
     SUBPROCESS_RUNNING.store(true, std::sync::atomic::Ordering::Relaxed);
     let current_exe = std::env::current_exe()?;
@@ -828,6 +875,28 @@ pub async fn run() -> Result<()> {
     tokio::spawn(async move {
         let _ = spawn_subcommand_silent(&["index"]).await;
     });
+
+    let mut external_files_list: Option<Vec<String>> = None;
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref()) {
+        let ext_path = std::path::Path::new(ext_project_path);
+        let ext_hash = uneven_core::infrastructure::utils::paths::project_hash(ext_path);
+        let cache_path = uneven_core::infrastructure::utils::paths::global_bin_dir()
+            .join("cache")
+            .join(&ext_hash)
+            .join("file-list-cache.json");
+        if cache_path.exists() {
+            if let Ok(content) = std::fs::read_to_string(&cache_path) {
+                if let Ok(files) = serde_json::from_str::<Vec<String>>(&content) {
+                    external_files_list = Some(files);
+                }
+            }
+        }
+        
+        let ext_dir = std::path::PathBuf::from(ext_project_path);
+        tokio::spawn(async move {
+            let _ = spawn_subcommand_silent_in_dir(&["index"], &ext_dir).await;
+        });
+    }
 
     let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
@@ -1651,6 +1720,111 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/dir" || slash_cmd == "/directory" || slash_cmd == "/folder" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let path = std::path::Path::new(payload);
+                    let abs_path = if path.is_absolute() {
+                        path.to_path_buf()
+                    } else {
+                        root.join(path)
+                    };
+                    let resolved_path = abs_path.canonicalize().unwrap_or(abs_path);
+                    let resolved_str = resolved_path.to_string_lossy().to_string();
+
+                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                    k_cfg.external_project = Some(resolved_str.clone());
+                    config.knowledge = Some(k_cfg);
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    
+                    if let Some(files) = sync_external_project(&resolved_str) {
+                        external_files_list = Some(files);
+                        let ext_dir = resolved_path.clone();
+                        tokio::spawn(async move {
+                            let _ = spawn_subcommand_silent_in_dir(&["index"], &ext_dir).await;
+                        });
+                        println!("\n  {} External project path updated and synced: {}\n", ui::green("✓"), resolved_str);
+                    } else {
+                        println!("\n  {} Failed to sync external project: {}\n", style("✗").red(), resolved_str);
+                    }
+                    continue;
+                }
+                
+                let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
+                loop {
+                    let current_dir = temp_dir.as_deref().unwrap_or("None");
+                    
+                    let options = [
+                        format!("External Project Path: {} (Click to change)", current_dir),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("External Project Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter the path to your external project directory (or press Enter to cancel):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let new_path_str = buf.trim().to_string();
+                                if !new_path_str.is_empty() {
+                                    let path = std::path::Path::new(&new_path_str);
+                                    let abs_path = if path.is_absolute() {
+                                        path.to_path_buf()
+                                    } else {
+                                        root.join(path)
+                                    };
+                                    let resolved_path = abs_path.canonicalize().unwrap_or(abs_path);
+                                    temp_dir = Some(resolved_path.to_string_lossy().to_string());
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                            k_cfg.external_project = temp_dir.clone();
+                            config.knowledge = Some(k_cfg);
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            
+                            if let Some(ref resolved_str) = temp_dir {
+                                if let Some(files) = sync_external_project(resolved_str) {
+                                    external_files_list = Some(files);
+                                    let ext_dir = std::path::PathBuf::from(resolved_str);
+                                    tokio::spawn(async move {
+                                        let _ = spawn_subcommand_silent_in_dir(&["index"], &ext_dir).await;
+                                    });
+                                }
+                            } else {
+                                external_files_list = None;
+                            }
+                            
+                            println!("\n  {} External project path saved and synced successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/skills" {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 if !payload.is_empty() {
@@ -1793,6 +1967,7 @@ pub async fn run() -> Result<()> {
                     "/urls       Documentation URLs",
                     "/skills     Custom Skills Path",
                     "/max_tokens Max Output Tokens",
+                    "/dir        External Project Path",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -2375,10 +2550,79 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(10) => {
+                        let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
+                        loop {
+                            let current_dir = temp_dir.as_deref().unwrap_or("None");
+                            
+                            let options = [
+                                format!("External Project Path: {} (Click to change)", current_dir),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("External Project Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter the path to your external project directory (or press Enter to cancel):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let new_path_str = buf.trim().to_string();
+                                        if !new_path_str.is_empty() {
+                                            let path = std::path::Path::new(&new_path_str);
+                                            let abs_path = if path.is_absolute() {
+                                                path.to_path_buf()
+                                            } else {
+                                                root.join(path)
+                                            };
+                                            let resolved_path = abs_path.canonicalize().unwrap_or(abs_path);
+                                            temp_dir = Some(resolved_path.to_string_lossy().to_string());
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    let mut k_cfg = config.knowledge.clone().unwrap_or_default();
+                                    k_cfg.external_project = temp_dir.clone();
+                                    config.knowledge = Some(k_cfg);
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    
+                                    if let Some(ref resolved_str) = temp_dir {
+                                        if let Some(files) = sync_external_project(resolved_str) {
+                                            external_files_list = Some(files);
+                                            let ext_dir = std::path::PathBuf::from(resolved_str);
+                                            tokio::spawn(async move {
+                                                let _ = spawn_subcommand_silent_in_dir(&["index"], &ext_dir).await;
+                                            });
+                                        }
+                                    } else {
+                                        external_files_list = None;
+                                    }
+                                    
+                                    println!("\n  {} External project path saved and synced successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /max_tokens\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /max_tokens, /dir\n", style("✗").red());
             }
             continue;
         }
@@ -2595,7 +2839,7 @@ pub async fn run() -> Result<()> {
 
             let files_map = files.join("\n");
             let start_classify = std::time::Instant::now();
-            let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config).await;
+            let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
             elapsed_classify = start_classify.elapsed();
             classifier_tokens = tokens;
             total_session_tokens.fetch_add(tokens, std::sync::atomic::Ordering::Relaxed);
@@ -3488,7 +3732,33 @@ fn parse_loaded_files_from_context(context: &str) -> std::collections::HashSet<S
 }
 
 pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Option<String> {
-    let abs_path = root.join(rel_path);
+    let p = std::path::Path::new(rel_path);
+    let abs_path = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        root.join(p)
+    };
+    
+    let norm_path = super::askf::normalize_path(&abs_path);
+    let config = loader::load_config(root).ok();
+    let ext_project = config.as_ref()
+        .and_then(|c| c.knowledge.as_ref())
+        .and_then(|k| k.external_project.as_ref())
+        .map(std::path::PathBuf::from);
+    
+    let mut is_safe = norm_path.starts_with(super::askf::normalize_path(root));
+    if !is_safe {
+        if let Some(ref ext) = ext_project {
+            if norm_path.starts_with(super::askf::normalize_path(ext)) {
+                is_safe = true;
+            }
+        }
+    }
+    
+    if !is_safe {
+        return None;
+    }
+
     if abs_path.exists() && abs_path.is_file() {
         if is_binary_file(&abs_path) {
             return None;
@@ -3541,6 +3811,29 @@ pub(crate) fn parse_all_need_file_tags(text: &str) -> std::collections::HashSet<
         }
     }
     files
+}
+
+fn sync_external_project(ext_project_path: &str) -> Option<Vec<String>> {
+    let ext_path = std::path::Path::new(ext_project_path);
+    if !ext_path.exists() || !ext_path.is_dir() {
+        return None;
+    }
+    let canonical = ext_path.canonicalize().unwrap_or_else(|_| ext_path.to_path_buf());
+    
+    // scan using ProjectScanner
+    let scanner = ProjectScanner::new(&canonical);
+    let mut files = scanner.scan(vec![".".to_string()]).unwrap_or_default();
+    files.sort();
+    files.dedup();
+    
+    let cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&canonical);
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let cache_path = cache_dir.join("file-list-cache.json");
+    if let Ok(json_content) = serde_json::to_string(&files) {
+        let _ = std::fs::write(&cache_path, json_content);
+    }
+    
+    Some(files)
 }
 
 fn match_model_string(s: &str) -> Result<(String, String), String> {
