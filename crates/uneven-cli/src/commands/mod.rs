@@ -30,3 +30,4 @@ pub mod resource_guardian;
 pub mod help;
 pub mod zeroday;
 pub mod stats;
+pub mod uninstall;

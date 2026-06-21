@@ -392,6 +392,13 @@ enum Commands {
 
     /// Show API usage costs and optimization stats
     Stats,
+
+    /// Uninstall Uneven AI and clean up all global files/configurations
+    Uninstall {
+        /// Bypass confirmation prompt (non-interactive mode)
+        #[arg(short, long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -569,6 +576,9 @@ async fn main() -> Result<()> {
         }
         Some(Commands::Stats) => {
             commands::stats::run().await
+        }
+        Some(Commands::Uninstall { yes }) => {
+            commands::uninstall::run(yes).await
         }
         None => {
             commands::interactive::run().await
