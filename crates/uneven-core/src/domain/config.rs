@@ -27,6 +27,8 @@ pub struct BrainConfig {
     #[serde(default, alias = "max_tokens")]
     pub max_tokens: usize,
     pub local: Option<LocalBrainConfig>,
+    #[serde(alias = "reasoning_effort")]
+    pub reasoning_effort: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]

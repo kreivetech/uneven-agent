@@ -163,6 +163,7 @@ You can configure Uneven in three ways:
    - `/skills` — Set path to a custom directory for workspace-level skills/rules.
    - `/person` — Configure a custom agent description or modular persona (e.g. administrative assistant).
    - `/max_tokens` — Set the maximum number of output tokens (default: 2048).
+   - `/effort` — Configure reasoning effort (e.g. low, medium, high, none, or custom tokens limit).
    - `/export` — Save persistent API keys globally.
 
 2. **Direct Cache Editing** — Modify the JSON configuration file directly at:
@@ -186,6 +187,7 @@ If you choose to edit the `config.json` file directly, here is the supported sch
     "apiKey": null,
     "temperature": 0.3,
     "maxTokens": 2048,
+    "reasoningEffort": "medium",  // "low" | "medium" | "high" | "none" or custom tokens limit
     "local": {
       "threads": 4,
       "gpuLayers": 35             // configured automatically based on your VRAM

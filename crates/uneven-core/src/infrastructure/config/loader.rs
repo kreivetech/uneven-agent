@@ -43,6 +43,7 @@ fn get_defaults() -> UnevenConfig {
             temperature: 0.3,
             max_tokens: 2048,
             local: None,
+            reasoning_effort: None,
         },
         brains: None,
         routing: None,
@@ -362,6 +363,9 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
             if let Some(max_tok) = num_val(block, "maxTokens") {
                 brain_map.insert("maxTokens".to_string(), serde_json::json!(max_tok as usize));
             }
+            if let Some(re) = str_val(block, "reasoningEffort").or_else(|| str_val(block, "reasoning_effort")) {
+                brain_map.insert("reasoningEffort".to_string(), serde_json::Value::String(re));
+            }
             if let Some(local_src) = extract_section(block, "local") {
                 let mut local_map = serde_json::Map::new();
                 if let Some(t) = num_val(&local_src, "threads") {
@@ -394,6 +398,9 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
         }
         if let Some(max_tok) = num_val(&brain_src, "maxTokens") {
             brain_map.insert("maxTokens".to_string(), serde_json::json!(max_tok as usize));
+        }
+        if let Some(re) = str_val(&brain_src, "reasoningEffort").or_else(|| str_val(&brain_src, "reasoning_effort")) {
+            brain_map.insert("reasoningEffort".to_string(), serde_json::Value::String(re));
         }
         if let Some(local_src) = extract_section(&brain_src, "local") {
             let mut local_map = serde_json::Map::new();
@@ -755,6 +762,13 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
         map.insert("remoteShell".to_string(), serde_json::Value::Object(rs_map));
     }
 
+    if let Some(persona) = str_val(&src, "persona") {
+        map.insert("persona".to_string(), serde_json::Value::String(persona));
+    }
+    if let Some(skills) = str_val(&src, "skills") {
+        map.insert("skills".to_string(), serde_json::Value::String(skills));
+    }
+
     Some(serde_json::Value::Object(map))
 }
 
@@ -892,5 +906,31 @@ mod tests {
         assert_eq!(loaded.brain.model, "gpt-4");
         assert_eq!(loaded.brain.max_tokens, 1000);
         assert_eq!(loaded.security.blocked_columns, vec!["pass", "salt"]);
+    }
+
+    #[test]
+    fn test_parse_config_ts_persona_and_reasoning_effort() {
+        let dir = tempdir().unwrap();
+        let ts_content = r#"
+            export default {
+                persona: "Custom Assistant Persona",
+                brain: {
+                    provider: "gemini",
+                    model: "gemini-2.5-flash",
+                    reasoningEffort: "medium"
+                }
+            }
+        "#;
+        fs::write(dir.path().join("uneven.config.ts"), ts_content).unwrap();
+
+        let val = parse_config_ts(dir.path()).unwrap();
+        assert_eq!(val.get("persona").unwrap().as_str().unwrap(), "Custom Assistant Persona");
+        
+        let brain = val.get("brain").unwrap();
+        assert_eq!(brain.get("reasoningEffort").unwrap().as_str().unwrap(), "medium");
+
+        let loaded = load_config(dir.path()).unwrap();
+        assert_eq!(loaded.persona.as_deref(), Some("Custom Assistant Persona"));
+        assert_eq!(loaded.brain.reasoning_effort.as_deref(), Some("medium"));
     }
 }

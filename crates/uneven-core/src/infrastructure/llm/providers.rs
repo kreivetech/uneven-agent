@@ -54,9 +54,13 @@ struct OpenAiMessage {
 struct OpenAiRequest {
     model: String,
     messages: Vec<OpenAiMessage>,
-    max_tokens: usize,
-    temperature: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
     stream: bool,
+    #[serde(rename = "reasoning_effort", skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -111,10 +115,21 @@ struct GeminiSystemInstruction {
 }
 
 #[derive(Serialize)]
+struct GeminiThinkingConfig {
+    #[serde(rename = "thinkingBudget", skip_serializing_if = "Option::is_none")]
+    thinking_budget: Option<i32>,
+    #[serde(rename = "thinkingLevel", skip_serializing_if = "Option::is_none")]
+    thinking_level: Option<String>,
+}
+
+#[derive(Serialize)]
 struct GeminiGenerationConfig {
     #[serde(rename = "maxOutputTokens")]
     max_output_tokens: usize,
-    temperature: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+    #[serde(rename = "thinkingConfig", skip_serializing_if = "Option::is_none")]
+    thinking_config: Option<GeminiThinkingConfig>,
 }
 
 #[derive(Serialize)]
@@ -133,6 +148,13 @@ struct ClaudeMessage {
 }
 
 #[derive(Serialize)]
+struct ClaudeThinkingConfig {
+    #[serde(rename = "type")]
+    thinking_type: String,
+    budget_tokens: usize,
+}
+
+#[derive(Serialize)]
 struct ClaudeRequest {
     model: String,
     max_tokens: usize,
@@ -140,7 +162,10 @@ struct ClaudeRequest {
     system: Option<serde_json::Value>,
     messages: Vec<ClaudeMessage>,
     stream: bool,
-    temperature: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<ClaudeThinkingConfig>,
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
@@ -175,7 +200,7 @@ pub async fn route_inference(
                 model, api_key
             );
 
-            let req_body = build_gemini_request(prompt, system, history, max_tokens, temperature);
+            let req_body = build_gemini_request(model, prompt, system, history, max_tokens, temperature);
             let client = reqwest::Client::new();
             let res = client.post(&endpoint)
                 .json(&req_body)
@@ -320,7 +345,7 @@ where
                 model, api_key
             );
 
-            let req_body = build_gemini_request(prompt, system, history, max_tokens, temperature);
+            let req_body = build_gemini_request(model, prompt, system, history, max_tokens, temperature);
             let client = reqwest::Client::new();
             let res = client.post(&endpoint)
                 .json(&req_body)
@@ -507,7 +532,17 @@ where
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+fn get_active_reasoning_effort() -> Option<String> {
+    let project_root = crate::infrastructure::config::loader::find_project_root(None);
+    if let Ok(config) = crate::infrastructure::config::loader::load_config(&project_root) {
+        config.brain.reasoning_effort
+    } else {
+        None
+    }
+}
+
 fn build_gemini_request(
+    model: &str,
     prompt: &str,
     system: Option<&str>,
     history: Option<&[(String, String)]>,
@@ -532,12 +567,49 @@ fn build_gemini_request(
         parts: vec![GeminiPart { text: prompt.to_string() }],
     });
 
+    let effort = get_active_reasoning_effort();
+    let mut thinking_config = None;
+    let final_temperature = Some(temperature);
+
+    if let Some(ref e) = effort {
+        let budget = match e.to_lowercase().as_str() {
+            "low" => Some((Some("LOW".to_string()), Some(1024))),
+            "medium" => Some((Some("MEDIUM".to_string()), Some(2048))),
+            "high" => Some((Some("HIGH".to_string()), Some(4096))),
+            other => {
+                if let Ok(num) = other.parse::<i32>() {
+                    Some((None, Some(num)))
+                } else {
+                    Some((Some(other.to_uppercase()), None))
+                }
+            }
+        };
+
+        let is_gemini_2_5 = model.contains("2.5");
+        if is_gemini_2_5 {
+            if let Some((_, Some(b))) = budget {
+                thinking_config = Some(GeminiThinkingConfig {
+                    thinking_budget: Some(b),
+                    thinking_level: None,
+                });
+            }
+        } else {
+            if let Some((Some(lvl), _)) = budget {
+                thinking_config = Some(GeminiThinkingConfig {
+                    thinking_budget: None,
+                    thinking_level: Some(lvl),
+                });
+            }
+        }
+    }
+
     GeminiRequest {
         system_instruction,
         contents,
         generation_config: GeminiGenerationConfig {
             max_output_tokens: max_tokens,
-            temperature,
+            temperature: final_temperature,
+            thinking_config,
         },
     }
 }
@@ -581,13 +653,38 @@ fn build_claude_request(
         ])
     });
 
+    let effort = get_active_reasoning_effort();
+    let mut thinking = None;
+    let mut final_max_tokens = max_tokens;
+    let mut final_temperature = Some(temperature);
+
+    if let Some(ref e) = effort {
+        let budget = match e.to_lowercase().as_str() {
+            "low" => Some(1024),
+            "medium" => Some(2048),
+            "high" => Some(4096),
+            other => other.parse::<usize>().ok().filter(|&val| val >= 1024),
+        };
+        if let Some(b) = budget {
+            thinking = Some(ClaudeThinkingConfig {
+                thinking_type: "enabled".to_string(),
+                budget_tokens: b,
+            });
+            if final_max_tokens <= b {
+                final_max_tokens = b + 2048;
+            }
+            final_temperature = None;
+        }
+    }
+
     ClaudeRequest {
         model: model.to_string(),
-        max_tokens,
+        max_tokens: final_max_tokens,
         system: system_value,
         messages,
         stream,
-        temperature,
+        temperature: final_temperature,
+        thinking,
     }
 }
 
@@ -620,12 +717,16 @@ fn build_openai_request(
         content: prompt.to_string(),
     });
 
+    let effort = get_active_reasoning_effort();
+    let has_effort = effort.is_some();
+
     OpenAiRequest {
         model: model.to_string(),
         messages,
-        max_tokens,
-        temperature,
+        max_tokens: Some(max_tokens),
+        temperature: if has_effort { None } else { Some(temperature) },
         stream,
+        reasoning_effort: effort,
     }
 }
 

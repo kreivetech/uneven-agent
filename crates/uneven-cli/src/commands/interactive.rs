@@ -2047,6 +2047,75 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/effort" || slash_cmd == "/reasoning" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    if payload.to_lowercase() == "default" || payload.to_lowercase() == "reset" || payload.to_lowercase() == "none" {
+                        config.brain.reasoning_effort = None;
+                        println!("\n  {} Reasoning effort reset to default.\n", ui::green("✓"));
+                    } else {
+                        config.brain.reasoning_effort = Some(payload.to_string());
+                        println!("\n  {} Reasoning effort updated: {}\n", ui::green("✓"), payload);
+                    }
+                    
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    continue;
+                }
+                
+                let mut temp_effort = config.brain.reasoning_effort.clone();
+                loop {
+                    let current_effort = temp_effort.as_deref().unwrap_or("Default (None / Provider Managed)");
+                    
+                    let options = [
+                        format!("Reasoning Effort: {} (Click to change)", current_effort),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    
+                    match ui::select_item("Reasoning Effort Settings:", &opt_refs) {
+                        Some(0) => {
+                            println!("\n  {} Enter reasoning effort (low, medium, high, none, or custom tokens limit):", ui::accent("›"));
+                            print!("  › ");
+                            let _ = std::io::stdout().flush();
+                            let mut buf = String::new();
+                            if std::io::stdin().read_line(&mut buf).is_ok() {
+                                let new_effort = buf.trim().to_string();
+                                if !new_effort.is_empty() && new_effort.to_lowercase() != "none" {
+                                    temp_effort = Some(new_effort);
+                                } else {
+                                    temp_effort = None;
+                                }
+                            }
+                        }
+                        Some(1) => {
+                            config.brain.reasoning_effort = temp_effort;
+                            
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            println!("\n  {} Reasoning effort saved successfully!\n", ui::green("✓"));
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -2060,6 +2129,7 @@ pub async fn run() -> Result<()> {
                     "/skills     Custom Skills Path",
                     "/person     Custom Agent Persona",
                     "/max_tokens Max Output Tokens",
+                    "/effort     Reasoning Effort Settings",
                     "/dir        External Project Path",
                     "ESC         Cancel / Exit",
                 ];
@@ -2693,6 +2763,55 @@ pub async fn run() -> Result<()> {
                         }
                     }
                     Some(11) => {
+                        let mut temp_effort = config.brain.reasoning_effort.clone();
+                        loop {
+                            let current_effort = temp_effort.as_deref().unwrap_or("Default (None / Provider Managed)");
+                            
+                            let options = [
+                                format!("Reasoning Effort: {} (Click to change)", current_effort),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            
+                            match ui::select_item("Reasoning Effort Settings:", &opt_refs) {
+                                Some(0) => {
+                                    println!("\n  {} Enter reasoning effort (low, medium, high, none, or custom tokens limit):", ui::accent("›"));
+                                    print!("  › ");
+                                    let _ = std::io::stdout().flush();
+                                    let mut buf = String::new();
+                                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                                        let new_effort = buf.trim().to_string();
+                                        if !new_effort.is_empty() && new_effort.to_lowercase() != "none" {
+                                            temp_effort = Some(new_effort);
+                                        } else {
+                                            temp_effort = None;
+                                        }
+                                    }
+                                }
+                                Some(1) => {
+                                    config.brain.reasoning_effort = temp_effort;
+                                    
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    println!("\n  {} Reasoning effort saved successfully!\n", ui::green("✓"));
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Some(12) => {
                         let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
                         loop {
                             let current_dir = temp_dir.as_deref().unwrap_or("None");
@@ -2764,7 +2883,7 @@ pub async fn run() -> Result<()> {
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /dir\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir\n", style("✗").red());
             }
             continue;
         }
@@ -4176,6 +4295,7 @@ fn allocate_brains(
             temperature: 0.3,
             max_tokens: 2048,
             local: local_cfg,
+            reasoning_effort: None,
         };
         
         if !brains_list.iter().any(|b: &uneven_core::domain::BrainConfig| b.id == brain_cfg.id) {
