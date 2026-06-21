@@ -812,8 +812,7 @@ fn print_shell_help() {
 
 pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
-    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
-    let is_first_run = !config_path.exists();
+    let is_first_run = std::env::var("UNEVEN_FIRST_RUN").is_ok();
 
     let mut config = loader::load_config(&root)?;
     

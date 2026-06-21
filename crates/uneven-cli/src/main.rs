@@ -451,6 +451,12 @@ async fn main() -> Result<()> {
     }
 
     // Automatically ensure workspace setup and embedding models are initialized
+    let first_run_root = uneven_core::infrastructure::config::loader::find_project_root(None);
+    let first_run_config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&first_run_root).join("config.json");
+    if !first_run_config_path.exists() {
+        std::env::set_var("UNEVEN_FIRST_RUN", "true");
+    }
+
     let _ = commands::init::ensure_workspace_initialized().await;
 
     let cli = Cli::parse();
