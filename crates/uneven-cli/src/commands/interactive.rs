@@ -3845,7 +3845,10 @@ pub async fn run() -> Result<()> {
                     Some(ref t) => t.clone(),
                     None => Vec::new(),
                 };
-                if !tasks.is_empty() {
+                let cached_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("multi_agent_tasks.json");
+                let has_cached = cached_path.exists();
+
+                if !tasks.is_empty() || has_cached {
                     let config_brain_max_tokens = config.brain.max_tokens;
                     match crate::commands::multi_agents::run(&tasks, config_brain_max_tokens, &config).await {
                         Ok(reports) => {

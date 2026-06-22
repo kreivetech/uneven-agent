@@ -8,30 +8,111 @@ use indicatif::{ProgressBar, ProgressStyle};
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::llm::{InferParams, init as init_llm, infer_with_params_streaming};
 use std::time::Instant;
+use std::fs;
+use std::path::PathBuf;
+use std::io::{Write, IsTerminal};
+
+fn get_cache_path(root: &std::path::Path) -> PathBuf {
+    uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("multi_agent_tasks.json")
+}
+
+fn load_cached_tasks(root: &std::path::Path) -> Vec<String> {
+    let path = get_cache_path(root);
+    if path.exists() {
+        if let Ok(content) = fs::read_to_string(path) {
+            if let Ok(tasks) = serde_json::from_str::<Vec<String>>(&content) {
+                return tasks;
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn save_cached_tasks(root: &std::path::Path, tasks: &[String]) {
+    let path = get_cache_path(root);
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(content) = serde_json::to_string_pretty(tasks) {
+        let _ = fs::write(path, content);
+    }
+}
+
+fn clear_cached_tasks(root: &std::path::Path) {
+    let path = get_cache_path(root);
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+}
 
 pub async fn run(
     tasks: &[String],
     total_tokens: usize,
     config: &UnevenConfig,
 ) -> Result<Vec<(String, String)>> {
+    let root = loader::find_project_root(None);
+    let mut tasks_to_run = tasks.to_vec();
+
+    let cached = load_cached_tasks(&root);
+    if !cached.is_empty() {
+        let should_resume = if tasks.is_empty() {
+            true
+        } else {
+            let is_interactive = std::io::stdin().is_terminal();
+            if is_interactive {
+                println!("\n{}", style("  ⚠️ [MULTI-AGENT]: Found pending tasks from a previous interrupted run in cache.").yellow());
+                print!("  ? Do you want to resume the pending tasks instead of starting a new list? [y/n] › ");
+                let _ = std::io::stdout().flush();
+                
+                let confirm = tokio::task::spawn_blocking(|| {
+                    let mut buf = String::new();
+                    if std::io::stdin().read_line(&mut buf).is_ok() {
+                        let trimmed = buf.trim().to_lowercase();
+                        trimmed == "y" || trimmed == "yes"
+                    } else {
+                        false
+                    }
+                }).await.unwrap_or(false);
+                
+                confirm
+            } else {
+                false
+            }
+        };
+
+        if should_resume {
+            println!("{}", style("  [MULTI-AGENT]: Resuming tasks from cache...").bold().cyan());
+            tasks_to_run = cached;
+        }
+    }
+
+    if tasks_to_run.is_empty() {
+        println!("{}", style("  [MULTI-AGENT]: No tasks to run.").yellow());
+        return Ok(Vec::new());
+    }
+
+    // Save initial list
+    save_cached_tasks(&root, &tasks_to_run);
+
     // If the user's limit is less than or equal to 2048, each subagent gets a safe floor of 10000.
     // If the user defined a larger limit, we respect that larger limit.
     let max_tokens_per_agent = std::cmp::max(total_tokens, 10000);
     
-    println!("\n{}", style(format!("  [MULTI-AGENT ORCHESTRATOR]: Starting execution of {} subtask(s)...", tasks.len())).bold().cyan());
+    println!("\n{}", style(format!("  [MULTI-AGENT ORCHESTRATOR]: Starting execution of {} subtask(s)...", tasks_to_run.len())).bold().cyan());
     println!("  ↳ Safety output token budget per agent: {}", max_tokens_per_agent);
     
-    let root = loader::find_project_root(None);
     let mut reports = Vec::new();
     let file_regex = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#)?;
     
-    
-    for (i, task_desc) in tasks.iter().enumerate() {
+    for (i, task_desc) in tasks_to_run.iter().enumerate() {
+        // Save the remaining tasks in the cache file before starting
+        save_cached_tasks(&root, &tasks_to_run[i..]);
+
         let agent_id = format!("AGENT_{}", i + 1);
         let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
         let agent_label = format!("{} (Session ID: {})", agent_id, session_id);
         
-        println!("\n{}", style(format!("  ► Executing Task {}/{}: {}", i + 1, tasks.len(), task_desc)).bold().magenta());
+        println!("\n{}", style(format!("  ► Executing Task {}/{}: {}", i + 1, tasks_to_run.len(), task_desc)).bold().magenta());
         
         // 1. Context Assembly for this subagent
         let askf_brain = config.get_brain_for_command("askf");
@@ -209,6 +290,9 @@ pub async fn run(
         }
     }
     
+    // Success: clear the tasks list cache
+    clear_cached_tasks(&root);
+
     println!("\n{}", style("  [MULTI-AGENT ORCHESTRATOR]: All subtasks processed.").bold().green());
     Ok(reports)
 }
