@@ -23,10 +23,10 @@ Uneven supports two inference modes:
 - **Local model** — runs fully offline; no API key required. The engine uses your CPU (or GPU when available) to run a bundled quantized model.
 - **Cloud brain** — delegates reasoning to an external provider (OpenAI, Claude, Gemini, or Ollama). Your API key stays local; only the prompt and response travel over the network.
 
-Both modes use the same interface. You can switch at any time via `uneven-ai configure`.
+Both modes use the same interface. You can switch at any time via `uneven configure`.
 
 ### GPU Acceleration
-During `uneven-ai init`, Uneven detects your GPU and automatically installs the optimized native binary for your hardware. No manual steps or recompilation required.
+During `uneven init`, Uneven detects your GPU and automatically installs the optimized native binary for your hardware. No manual steps or recompilation required.
 
 Supported acceleration: **CUDA** (NVIDIA), **Metal** (Apple Silicon). Falls back to CPU on unsupported hardware.
 
@@ -37,7 +37,7 @@ A background process monitors your terminal for runtime errors. When an error is
 Static analysis across your dependency tree and source files detects malicious patterns, supply chain indicators, and compromised packages. Results are scoped strictly to your project.
 
 ### Conversational Shell
-Running `uneven-ai` with no arguments opens an interactive shell. You can issue any command through natural language in any language. The shell routes your input to the correct subsystem and responds conversationally.
+Running `uneven` with no arguments opens an interactive shell. You can issue any command through natural language in any language. The shell routes your input to the correct subsystem and responds conversationally.
 
 The shell is available on the **free tier**. Special commands like `review`, `ci`, and `pentest` require a Pro/Team license.
 
@@ -47,7 +47,7 @@ The shell is available on the **free tier**. Special commands like `review`, `ci
 
 This section details the internal runtime behavior, flows, and optimization strategies for the primary CLI commands.
 
-### 1. Conversational Shell (`uneven-ai` / No Arguments)
+### 1. Conversational Shell (`uneven` / No Arguments)
 The interactive shell manages natural language dialogues using a multi-mode optimization loop to minimize cloud latency and token consumption:
 * **Heuristic Routing:** Inputs are first run through a 100% local, quick scanner. Unambiguous actions (like `exit`, `help`, `watch`, `scan`, `index`, `undo`) are executed locally without calling the brain (0 ms latency).
 * **Brain Classifier (`shell.md`):** If the input is conversational, the shell runs a classification step sending the query, files map, and recent conversation history.
@@ -62,9 +62,11 @@ The interactive shell manages natural language dialogues using a multi-mode opti
   * *Local brain (`provider: "local"`):* Retains the last **8 turns** (maximizing generation speed and preventing OOM errors on consumer hardware).
   * *Cloud brain (e.g., `provider: "gemini"`):* Retains the last **14 turns** (taking advantage of larger context windows and prefix caching).
 * **White-Label Compatibility (Brand-Neutrality):** All internal prompts and instruction files are brand-neutral, removing product-specific names and corporate references to allow seamless integration into white-labeled enterprise environments.
+* **Active Loading Spinner & EOF Graceful Exit:** When the shell initializes, it shows an active loader spinner during model boot up to prevent visual lag. Stdin reads check for zero-byte returns (EOF) to exit cleanly when inputs are piped or closed.
 
 ### 2. `index` (Knowledge Base Indexer)
 Scans directories listed in `knowledge.dirs` and independent configuration files in `knowledge.files` (such as `package.json`). It breaks them down into semantic text chunks, calculates vector embeddings, and populates the incremental local database. Only modified files are processed during subsequent index operations.
+* **Fast Startup Ignore Filter:** Utilizes `WalkBuilder` filter entries to explicitly skip traversing compiler build artifacts, dependency directories, and repository state folders (such as `target/`, `node_modules/`, `.git/`, `dist/`). This optimizes indexing startup times from minutes down to milliseconds.
 
 ### 3. `ask` (CLI Q&A Interface)
 Executes a single-turn question over the codebase. It triggers the `ContextAssembler` to identify relevant files via vector lookup or semantic routing, loads their contents, formats the context instructions, and calls the brain model to provide a precise, offline-validated response.
@@ -82,6 +84,7 @@ Spawns target commands (like `npm run dev`) in a monitored subprocess. It interc
 * It parses the traceback, finds the failing code file and line, and queries the local knowledge database for matching context.
 * It feeds the error and context into the `fix` brain.
 * Propose surgical fixes that resolve the error with minimal modifications, applying them automatically (Pro) or upon confirmation (Free).
+* **Watcher Event Filtering:** Verifies change events against path components, ignoring nested events inside the `.uneven/` cache folders. This prevents write-loop triggers and database lock contention.
 
 ### 6. `scan` (Malware & Supply Chain Auditor)
 Runs fully offline static analysis over source code and dependencies. It checks for signatures of supply chain injections, reverse shells, obfuscated payload loaders, rogue network calls, credential exfiltration, and typosquatting.
@@ -98,6 +101,12 @@ Runs interactive natural language business intelligence queries:
 
 ### 9. `pentest` (Security Pentester)
 Conducts automated vulnerability scanning and active target exploitation tests. It strictly enforces security boundaries by requiring explicit authorization declaration and integrity signature before executing active modes.
+
+### 10. Multi-Agent Task Orchestrator (Multi-Agent Mode)
+When multi-agent mode is enabled (via `/agents`), complex programming directives are analyzed and decomposed into a sequence of logical subtasks. The orchestrator delegates each subtask to an isolated subagent:
+* **Sandboxed Subagents:** Each subagent is initialized with its own context session ID, token constraints (with a safe minimum floor of 10,000 output tokens), and a strict system law boundary restricting file modifications to a maximum of 3 files to prevent accidental codebase pollution.
+* **Resumption Cache:** Subtask queues are serialized to disk (`multi_agent_tasks_<session-id>.json`) within the project's global cache directory. If a run is interrupted or fails due to token exhaustion, the remaining tasks are preserved, enabling seamless user-confirmed resumption on the next run.
+* **Non-Blocking Asynchronous Cancellation:** A background keyboard monitor listens asynchronously on standard input. If `stop`, `abort`, or `exit` is detected, the orchestrator breaks the task loops and terminates ongoing subagent inferences instantly, returning the terminal control back to the interactive prompt cleanly.
 
 ---
 
