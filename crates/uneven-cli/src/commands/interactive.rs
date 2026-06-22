@@ -3199,7 +3199,8 @@ pub async fn run() -> Result<()> {
 
                 match diff_res {
                     Err(e) => {
-                        println!("\n{}", style(format!("  Failed to load git diff: {}", e)).red());
+                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                        println!("\n{}", style(format!("  Failed to load git diff: {}", sanitized)).red());
                         1
                     }
                     Ok((diff, diff_label, stats)) => {
@@ -3845,12 +3846,12 @@ pub async fn run() -> Result<()> {
                     Some(ref t) => t.clone(),
                     None => Vec::new(),
                 };
-                let cached_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("multi_agent_tasks.json");
+                let cached_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("multi_agent_tasks_interactive.json");
                 let has_cached = cached_path.exists();
 
                 if !tasks.is_empty() || has_cached {
                     let config_brain_max_tokens = config.brain.max_tokens;
-                    match crate::commands::multi_agents::run(&tasks, config_brain_max_tokens, &config).await {
+                    match crate::commands::multi_agents::run(&tasks, config_brain_max_tokens, &config, "interactive").await {
                         Ok(reports) => {
                             let mut report_msg = String::new();
                             report_msg.push_str("Multi-agent task execution completed.\n\n");

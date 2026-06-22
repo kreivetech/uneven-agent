@@ -333,7 +333,7 @@ pub async fn handle_chat_message(
     if let Some(parsed) = extract_json_local(&final_raw_response_content) {
         if parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent" {
             let config_brain_max_tokens = config.brain.max_tokens;
-            if let Ok(reports) = crate::commands::multi_agents::run(&parsed.args, config_brain_max_tokens, config).await {
+            if let Ok(reports) = crate::commands::multi_agents::run(&parsed.args, config_brain_max_tokens, config, session_id).await {
                 let mut report_msg = String::new();
                 report_msg.push_str("Multi-agent task execution completed.\n\n");
                 for (i, (task_desc, status)) in reports.iter().enumerate() {

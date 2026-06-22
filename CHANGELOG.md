@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Multi-Agent Task Orchestration** — Integrated support for delegating complex, multi-step, or multi-file programming tasks to isolated subagents using the `/agents` toggle slash command. Subagents run in sandboxed contexts with unique session IDs, proportional token limits (minimum floor of 10k output tokens per subagent), and a strict safety limit of 3 modified files to prevent codebase pollution.
 - **Sanitized Subagent Error Mapping** — Added 4 specific error codes (UE-06000012 to UE-06000015) in Category 06 (Automation) to map subagent-specific failures (initialization, inference, file write, and file limit exceeded) to sanitized user-facing messages, preventing technical leakage to the user.
 - **Multi-Agent Task Resumption Cache** — Implemented task list serialization in `multi_agent_tasks.json` within the project cache directory. This preserves outstanding subtasks in case of token exhaustion or interruption, allowing the user to seamlessly resume the remaining steps upon restarting.
+- **Session-Isolated Resumption Cache** — Updated multi-agent task caching to key file names using session ID suffixes (e.g. `multi_agent_tasks_<session-id>.json`), resolving race conditions in concurrent multi-user environments like Remote Shell.
 
 ### Changed
 - **Unified Command Prefix** — Standardized all binary entrypoints and CLI command instructions to use the `uneven` command prefix instead of `uneven-ai`.
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **High-Efficiency Markdown Laws Optimization** — Redesigned and streamlined all internal markdown system instructions (laws) in `uneven-contexts/` (such as `shell.md` and `askf.md`) to neutralize hardcoded personas and reduce input token overhead by over 50%.
 - **Robust Modularity Rules** — Refined internal context rules in `askf.md` to prevent LLM code destruction and truncation hallucinations during file edits, clarifying that modularity line limits only apply to newly created files.
 - **Robust API & Shell Sanitization** — Consolidated error handling across the interactive shell and the Remote Shell API endpoints to guarantee all technical database, compiler, and LLM inference error details are sanitized via the error code dictionary before presentation.
+- **Sanitized Git Review Traces** — Applied `sanitize_error_msg` to Git diff load errors in the interactive `Review` action block to prevent low-level command outputs or repository paths from leaking to users.
 
 ## [1.12.2] - 2026-06-16 [STABLE]
 

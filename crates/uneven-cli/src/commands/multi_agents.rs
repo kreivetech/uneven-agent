@@ -12,12 +12,14 @@ use std::fs;
 use std::path::PathBuf;
 use std::io::{Write, IsTerminal};
 
-fn get_cache_path(root: &std::path::Path) -> PathBuf {
-    uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("multi_agent_tasks.json")
+fn get_cache_path(root: &std::path::Path, session_id: &str) -> PathBuf {
+    let sanitized_id = session_id.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect::<String>();
+    let filename = format!("multi_agent_tasks_{}.json", sanitized_id);
+    uneven_core::infrastructure::utils::paths::project_cache_dir(root).join(filename)
 }
 
-fn load_cached_tasks(root: &std::path::Path) -> Vec<String> {
-    let path = get_cache_path(root);
+fn load_cached_tasks(root: &std::path::Path, session_id: &str) -> Vec<String> {
+    let path = get_cache_path(root, session_id);
     if path.exists() {
         if let Ok(content) = fs::read_to_string(path) {
             if let Ok(tasks) = serde_json::from_str::<Vec<String>>(&content) {
@@ -28,8 +30,8 @@ fn load_cached_tasks(root: &std::path::Path) -> Vec<String> {
     Vec::new()
 }
 
-fn save_cached_tasks(root: &std::path::Path, tasks: &[String]) {
-    let path = get_cache_path(root);
+fn save_cached_tasks(root: &std::path::Path, tasks: &[String], session_id: &str) {
+    let path = get_cache_path(root, session_id);
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -38,8 +40,8 @@ fn save_cached_tasks(root: &std::path::Path, tasks: &[String]) {
     }
 }
 
-fn clear_cached_tasks(root: &std::path::Path) {
-    let path = get_cache_path(root);
+fn clear_cached_tasks(root: &std::path::Path, session_id: &str) {
+    let path = get_cache_path(root, session_id);
     if path.exists() {
         let _ = fs::remove_file(path);
     }
@@ -49,11 +51,12 @@ pub async fn run(
     tasks: &[String],
     total_tokens: usize,
     config: &UnevenConfig,
+    session_id: &str,
 ) -> Result<Vec<(String, String)>> {
     let root = loader::find_project_root(None);
     let mut tasks_to_run = tasks.to_vec();
 
-    let cached = load_cached_tasks(&root);
+    let cached = load_cached_tasks(&root, session_id);
     if !cached.is_empty() {
         let should_resume = if tasks.is_empty() {
             true
@@ -92,7 +95,7 @@ pub async fn run(
     }
 
     // Save initial list
-    save_cached_tasks(&root, &tasks_to_run);
+    save_cached_tasks(&root, &tasks_to_run, session_id);
 
     // If the user's limit is less than or equal to 2048, each subagent gets a safe floor of 10000.
     // If the user defined a larger limit, we respect that larger limit.
@@ -106,7 +109,7 @@ pub async fn run(
     
     for (i, task_desc) in tasks_to_run.iter().enumerate() {
         // Save the remaining tasks in the cache file before starting
-        save_cached_tasks(&root, &tasks_to_run[i..]);
+        save_cached_tasks(&root, &tasks_to_run[i..], session_id);
 
         let agent_id = format!("AGENT_{}", i + 1);
         let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
@@ -291,7 +294,7 @@ pub async fn run(
     }
     
     // Success: clear the tasks list cache
-    clear_cached_tasks(&root);
+    clear_cached_tasks(&root, session_id);
 
     println!("\n{}", style("  [MULTI-AGENT ORCHESTRATOR]: All subtasks processed.").bold().green());
     Ok(reports)
