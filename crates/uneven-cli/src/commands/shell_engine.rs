@@ -168,6 +168,7 @@ pub async fn handle_chat_message(
             - You MUST delegate complex tasks involving multiple logical steps or multiple files to the `multi_agents` command.\n\
             - Output format: {{\"command\": \"multi_agents\", \"args\": [\"Detailed subtask 1 description in English\", \"Detailed subtask 2 description in English\", ...], \"paths\": [], \"message\": \"\"}}\n\
             - Break the user request down into smaller, atomic, sequential or independent subtasks. Each subtask must be specific, focused, and fully describable in English.\n\
+            - IMPORTANT: Subagents are executed SEQUENTIALLY, and their file changes are written to disk immediately. Each subsequent agent will scan the updated codebase and see the files created or modified by preceding agents. Therefore, you must order subtasks logically by dependency (e.g., create base interfaces, models, or services BEFORE creating controllers or routes that depend on them).\n\
             - Do NOT suggest `askf` directly for complex multi-file or multi-step requests when Multi-Agent Mode is active. Use `multi_agents` instead.",
             system_instructions
         );
