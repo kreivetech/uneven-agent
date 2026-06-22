@@ -479,8 +479,10 @@ mod tests {
     #[test]
     fn test_handle_slash_command_person() {
         let dir = tempdir().unwrap();
-        let mut config = UnevenConfig::default();
-        config.persona = None;
+        let config = UnevenConfig {
+            persona: None,
+            ..Default::default()
+        };
 
         let reply = handle_slash_command("/person custom-persona", &config, dir.path()).unwrap();
         assert!(reply.contains("Custom agent persona updated"));

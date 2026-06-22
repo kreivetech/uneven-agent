@@ -1093,7 +1093,11 @@ pub async fn run() -> Result<()> {
 
             match tokio::task::spawn_blocking(|| {
                 let mut buf = String::new();
-                std::io::stdin().read_line(&mut buf).map(|_| buf)
+                match std::io::stdin().read_line(&mut buf) {
+                    Ok(0) => Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF")),
+                    Ok(_) => Ok(buf),
+                    Err(e) => Err(e),
+                }
             }).await {
                 Ok(Ok(line)) => line,
                 _ => break,
@@ -2154,6 +2158,66 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/agents" || slash_cmd == "/multi_agents" || slash_cmd == "/multi-agents" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let lower = payload.to_lowercase();
+                    let active = if lower == "on" || lower == "true" || lower == "enable" {
+                        true
+                    } else if lower == "off" || lower == "false" || lower == "disable" {
+                        false
+                    } else {
+                        println!("\n  {} Invalid option for multi-agent mode: {}. Use 'on' or 'off'.\n", style("✗").red(), payload);
+                        continue;
+                    };
+                    
+                    config.multi_agents = Some(active);
+                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                    if let Some(parent) = config_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                        let _ = std::fs::write(&config_path, config_json);
+                    }
+                    let msg = if active { "enabled" } else { "disabled" };
+                    println!("\n  {} Multi-agent mode {} successfully!\n", ui::green("✓"), msg);
+                    continue;
+                }
+                
+                let mut temp_agents = config.multi_agents.unwrap_or(false);
+                loop {
+                    let current_status = if temp_agents { "Enabled" } else { "Disabled" };
+                    let options = [
+                        format!("Multi-Agent Mode: {} (Click to toggle)", current_status),
+                        "Apply and return to chat".to_string(),
+                        "Cancel and return to chat".to_string(),
+                    ];
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    match ui::select_item("Multi-Agent Mode Settings:", &opt_refs) {
+                        Some(0) => {
+                            temp_agents = !temp_agents;
+                        }
+                        Some(1) => {
+                            config.multi_agents = Some(temp_agents);
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            if let Some(parent) = config_path.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                let _ = std::fs::write(&config_path, config_json);
+                            }
+                            let msg = if temp_agents { "enabled" } else { "disabled" };
+                            println!("\n  {} Multi-agent mode {} successfully!\n", ui::green("✓"), msg);
+                            break;
+                        }
+                        Some(2) | None => {
+                            println!("\n  Changes discarded.\n");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -2169,6 +2233,7 @@ pub async fn run() -> Result<()> {
                     "/max_tokens Max Output Tokens",
                     "/effort     Reasoning Effort Settings",
                     "/dir        External Project Path",
+                    "/agents     Multi-Agent Settings",
                     "ESC         Cancel / Exit",
                 ];
                 
@@ -2918,10 +2983,45 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(13) => {
+                        let mut temp_agents = config.multi_agents.unwrap_or(false);
+                        loop {
+                            let current_status = if temp_agents { "Enabled" } else { "Disabled" };
+                            let options = [
+                                format!("Multi-Agent Mode: {} (Click to toggle)", current_status),
+                                "Apply and return to chat".to_string(),
+                                "Cancel and return to chat".to_string(),
+                            ];
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            match ui::select_item("Multi-Agent Mode Settings:", &opt_refs) {
+                                Some(0) => {
+                                    temp_agents = !temp_agents;
+                                }
+                                Some(1) => {
+                                    config.multi_agents = Some(temp_agents);
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    if let Some(parent) = config_path.parent() {
+                                        let _ = std::fs::create_dir_all(parent);
+                                    }
+                                    if let Ok(config_json) = serde_json::to_string_pretty(&config) {
+                                        let _ = std::fs::write(&config_path, config_json);
+                                    }
+                                    let msg = if temp_agents { "enabled" } else { "disabled" };
+                                    println!("\n  {} Multi-agent mode {} successfully!\n", ui::green("✓"), msg);
+                                    break;
+                                }
+                                Some(2) | None => {
+                                    println!("\n  Changes discarded.\n");
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents\n", style("✗").red());
             }
             continue;
         }
