@@ -977,15 +977,21 @@ pub async fn run() -> Result<()> {
         let handle_clone = handle.clone();
         if let Ok(mut fw) = uneven_core::infrastructure::watcher::file::FileWatcher::new(move |path| {
             let path_lower = path.to_lowercase();
-            // Ignore system, dependency, and cache directories to avoid recursion loops and CPU overhead
-            let is_ignored = path_lower.contains("/.git/") || path_lower.contains("\\.git\\")
-                || path_lower.contains("/.uneven/") || path_lower.contains("\\.uneven\\")
-                || path_lower.contains("/node_modules/") || path_lower.contains("\\node_modules\\")
-                || path_lower.contains("/target/") || path_lower.contains("\\target\\")
-                || path_lower.contains("/dist/") || path_lower.contains("\\dist\\")
-                || path_lower.contains("/build/") || path_lower.contains("\\build\\")
-                || path_lower.contains("/venv/") || path_lower.contains("\\venv\\")
-                || path_lower.contains("/.venv/") || path_lower.contains("\\.venv\\");
+            let path_buf = std::path::Path::new(&path_lower);
+            let is_ignored = path_buf.components().any(|c| {
+                if let Some(s) = c.as_os_str().to_str() {
+                    s == ".git"
+                        || s == ".uneven"
+                        || s == "node_modules"
+                        || s == "target"
+                        || s == "dist"
+                        || s == "build"
+                        || s == "venv"
+                        || s == ".venv"
+                } else {
+                    false
+                }
+            });
 
             if !is_ignored {
                 pending_index_clone.store(true, Ordering::Relaxed);

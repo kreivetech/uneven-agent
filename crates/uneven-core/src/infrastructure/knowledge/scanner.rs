@@ -34,6 +34,24 @@ impl ProjectScanner {
         let walker = WalkBuilder::new(&self.root)
             .hidden(false)
             .git_ignore(false)
+            .filter_entry(|entry| {
+                if entry.depth() == 0 {
+                    return true;
+                }
+                if let Some(name) = entry.file_name().to_str() {
+                    let s_lower = name.to_lowercase();
+                    s_lower != ".git"
+                        && s_lower != ".uneven"
+                        && s_lower != "node_modules"
+                        && s_lower != "target"
+                        && s_lower != "dist"
+                        && s_lower != "build"
+                        && s_lower != "venv"
+                        && s_lower != ".venv"
+                } else {
+                    true
+                }
+            })
             .build();
 
         for result in walker {

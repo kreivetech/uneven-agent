@@ -516,11 +516,23 @@ fn should_ignore_path(path_str: &str, project_root: &Path, config: &UnevenConfig
     let path = Path::new(path_str);
     let path_normalized = path_str.replace('\\', "/");
     
-    if path_normalized.contains("/.git/") || path_normalized.contains(".git/")
-        || path_normalized.contains("/.uneven/") || path_normalized.contains(".uneven/")
-        || path_normalized.contains("/node_modules/") || path_normalized.contains("node_modules/")
-        || path_normalized.contains("/target/") || path_normalized.contains("target/")
-    {
+    let is_ignored = path.components().any(|c| {
+        if let Some(s) = c.as_os_str().to_str() {
+            let s_lower = s.to_lowercase();
+            s_lower == ".git"
+                || s_lower == ".uneven"
+                || s_lower == "node_modules"
+                || s_lower == "target"
+                || s_lower == "dist"
+                || s_lower == "build"
+                || s_lower == "venv"
+                || s_lower == ".venv"
+        } else {
+            false
+        }
+    });
+
+    if is_ignored {
         return true;
     }
 
