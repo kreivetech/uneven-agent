@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sanitized Subagent Error Mapping** — Added 4 specific error codes (UE-06000012 to UE-06000015) in Category 06 (Automation) to map subagent-specific failures (initialization, inference, file write, and file limit exceeded) to sanitized user-facing messages, preventing technical leakage to the user.
 - **Multi-Agent Task Resumption Cache** — Implemented task list serialization in `multi_agent_tasks.json` within the project cache directory. This preserves outstanding subtasks in case of token exhaustion or interruption, allowing the user to seamlessly resume the remaining steps upon restarting.
 - **Session-Isolated Resumption Cache** — Updated multi-agent task caching to key file names using session ID suffixes (e.g. `multi_agent_tasks_<session-id>.json`), resolving race conditions in concurrent multi-user environments like Remote Shell.
+- **Fast Startup & Directory-Ignore Scan Optimization** — Refactored the file tree indexer scan by configuring `WalkBuilder` to ignore compiler artifacts and hidden directories (like `target/`, `.git/`, `node_modules/`), reducing boot lookup traversal time from seconds/minutes to milliseconds.
+- **Watcher Lock Contention & Event Filter** — Prevented recursive modify loops in file watching by filtering directory-level modify events under the `.uneven/` project folder, resolving CPU and IO resource exhaustion.
+- **Interactive Initializer Spinner** — Integrated active loading visual feedback (a spinner) in the interactive shell initialization to replace terminal lag and flickering during model boot up.
+- **Multi-Agent Task Interruption & Cancellation** — Deployed an asynchronous, non-blocking `abort_monitor` capturing keyboard actions (`stop`, `abort`, `exit`) to instantly cancel subagent runs and return control to the main interactive prompt.
+- **EOF Handled Gracefully in Stdin Reader** — Updated input loops to exit cleanly on EOF (like closed stdin or redirection) instead of spinning CPU resources in an infinite loop.
 
 ### Changed
 - **Unified Command Prefix** — Standardized all binary entrypoints and CLI command instructions to use the `uneven` command prefix instead of `uneven-ai`.

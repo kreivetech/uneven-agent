@@ -104,43 +104,43 @@ npm install uneven-ai
 
 ```bash
 # 1. Initialize — choose brain, download models, auto-detect GPU
-uneven-ai init
+uneven init
 
 # 2. Index your knowledge base
-uneven-ai index
+uneven index
 
 # 3. Open the conversational shell (natural language interface)
-uneven-ai
+uneven
 
 # 4. Ask questions about your code
-uneven-ai ask "What does the authenticateUser function do?"
+uneven ask "What does the authenticateUser function do?"
 
 # 5. Start the autonomous agent (watch + auto-fix) [Pro]
-uneven-ai start
+uneven start
 
 # 6. Scan for malware and supply chain attacks
-uneven-ai scan
+uneven scan
 
 # 7. Run a code review [Pro]
-uneven-ai review
+uneven review
 
 # 8. Analyze data & Dashboards [Pro]
-uneven-ai analyze --db postgresql://localhost/mydb
+uneven analyze --db postgresql://localhost/mydb
 # Generate a complete sales dashboard for the last month in a single prompt.
 # Uneven processes the data locally and delivers the ready-to-use insight.
 
 # 9. Run security analysis [Pro]
-uneven-ai pentest
+uneven pentest
 
 # 10. Run CI pipeline [Pro]
-uneven-ai ci
+uneven ci
 ```
 
 ---
 
 ## Setup & Configuration
 
-`uneven-ai init` walks you through selecting a provider and configuring your environment:
+`uneven init` walks you through selecting a provider and configuring your environment:
 
 - **Snatchy (Local)** — Runs everything on your machine. No internet required after setup.
 - **Cloud providers** — Use your existing accounts (OpenAI, Claude, Gemini).
@@ -353,7 +353,7 @@ Pipeline steps: type check → malware scan → test suite. Exit code 0 = pass.
 import { Uneven } from 'uneven-ai'
 
 const ai = new Uneven({
-  brain: { provider: 'local' },  // model set by 'uneven-ai init'
+  brain: { provider: 'local' },  // model set by 'uneven init'
   knowledge: { dirs: ['./src'] },
   watch: { terminal: 'npm run dev', autoFix: true },
 })
