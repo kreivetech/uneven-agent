@@ -916,7 +916,19 @@ pub async fn run() -> Result<()> {
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    
+    let spinner = ProgressBar::new_spinner();
+    spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            .template("{spinner:.cyan} {msg}").unwrap_or_else(|_| ProgressStyle::default_spinner()),
+    );
+    spinner.set_message("Loading Uneven AI...");
+    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+    
+    spinner.finish_and_clear();
 
     let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);

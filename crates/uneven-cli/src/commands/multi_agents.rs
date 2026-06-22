@@ -103,11 +103,30 @@ pub async fn run(
     
     println!("\n{}", style(format!("  [MULTI-AGENT ORCHESTRATOR]: Starting execution of {} subtask(s)...", tasks_to_run.len())).bold().cyan());
     println!("  ↳ Safety output token budget per agent: {}", max_tokens_per_agent);
+    println!("  ↳ {}", style("Type 'stop' or 'abort' + Enter at any time to cancel all agent tasks.").yellow());
     
+    let abort_signal = Arc::new(AtomicBool::new(false));
+    let abort_signal_clone = abort_signal.clone();
+    let abort_monitor = tokio::spawn(async move {
+        use tokio::io::AsyncBufReadExt;
+        let mut reader = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = reader.next_line().await {
+            let trimmed = line.trim().to_lowercase();
+            if trimmed == "stop" || trimmed == "abort" || trimmed == "exit" {
+                abort_signal_clone.store(true, Ordering::Relaxed);
+                break;
+            }
+        }
+    });
+
     let mut reports = Vec::new();
     let file_regex = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#)?;
     
     for (i, task_desc) in tasks_to_run.iter().enumerate() {
+        if abort_signal.load(Ordering::Relaxed) {
+            println!("\n{}", style("  ✗ [MULTI-AGENT]: Execution cancelled by user.").red().bold());
+            break;
+        }
         // Save the remaining tasks in the cache file before starting
         save_cached_tasks(&root, &tasks_to_run[i..], session_id);
 
@@ -183,38 +202,55 @@ pub async fn run(
         let first_token_clone = first_token.clone();
         let agent_label_clone = agent_label.clone();
         
-        let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
-            if first_token_clone.swap(false, Ordering::Relaxed) {
-                let generating_frames = [
-                    format!("{} {}", style("⠋").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
-                    format!("{} {}", style("⠙").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
-                    format!("{} {}", style("⠹").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
-                    format!("{} {}", style("⠸").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
-                    format!("{} {}", style("⠼").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
-                    format!("{} {}", style("⠴").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
-                ];
-                let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
-                spinner_clone.set_style(
-                    ProgressStyle::default_spinner()
-                        .tick_strings(&generating_frames_ref)
-                        .template("  ↳ {spinner}").unwrap(),
-                );
-            }
-        }).await;
+        let infer_res = tokio::select! {
+            res = infer_with_params_streaming(&prompt, &params, move |_token| {
+                if first_token_clone.swap(false, Ordering::Relaxed) {
+                    let generating_frames = [
+                        format!("{} {}", style("⠋").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
+                        format!("{} {}", style("⠙").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
+                        format!("{} {}", style("⠹").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
+                        format!("{} {}", style("⠸").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
+                        format!("{} {}", style("⠼").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
+                        format!("{} {}", style("⠴").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
+                    ];
+                    let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
+                    spinner_clone.set_style(
+                        ProgressStyle::default_spinner()
+                            .tick_strings(&generating_frames_ref)
+                            .template("  ↳ {spinner}").unwrap(),
+                    );
+                }
+            }) => Some(res),
+            _ = async {
+                while !abort_signal.load(Ordering::Relaxed) {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            } => None,
+        };
         
         spinner.finish_and_clear();
         let _elapsed = start_time.elapsed();
         
-        match infer_res {
-            Err(e) => {
+        if abort_signal.load(Ordering::Relaxed) {
+            println!("\n{}", style("  ✗ [MULTI-AGENT]: Execution cancelled by user.").red().bold());
+            break;
+        }
+
+        let res = match infer_res {
+            Some(Ok(r)) => r,
+            Some(Err(e)) => {
                 let internal_err = uneven_core::domain::error::UnevenError::SubagentInferenceFailed(e.to_string());
                 let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
                 eprintln!("  [DEBUG] Subagent inference failed: {:?}", e);
                 println!("  {}", style(&error_msg).red());
                 reports.push((task_desc.clone(), error_msg));
+                continue;
             }
-            Ok(res) => {
-                // Parse generated files
+            None => {
+                break;
+            }
+        };
+        // Parse generated files
                 let mut files = crate::commands::askf::parse_files_with_id(&res.content, &session_id);
                 if files.is_empty() {
                     files = crate::commands::askf::parse_files(&res.content);
@@ -289,12 +325,12 @@ pub async fn run(
                     );
                     reports.push((task_desc.clone(), final_status));
                 }
-            }
-        }
     }
     
     // Success: clear the tasks list cache
     clear_cached_tasks(&root, session_id);
+
+    abort_monitor.abort();
 
     println!("\n{}", style("  [MULTI-AGENT ORCHESTRATOR]: All subtasks processed.").bold().green());
     Ok(reports)
