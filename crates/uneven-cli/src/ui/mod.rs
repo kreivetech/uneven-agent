@@ -76,7 +76,7 @@ pub fn box_header(version: &str) {
 }
 
 pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
-    let line1 = format!("◈  U N E V E N   A I   v{}", version);
+    let line1 = format!("◈  U N E V E N   A G E N T   v{}", version);
     let line2 = "Person: (Senior Engineer)";
 
     println!("  {}", bright(&line1));
@@ -239,7 +239,7 @@ impl TerminalMarkdownFormatter {
     pub fn process_token(&mut self, token: &str) -> String {
         let mut result = String::new();
         let mut chars = token.chars().peekable();
-        
+
         while let Some(c) = chars.next() {
             if c == '\n' {
                 if self.heading_active {
@@ -251,7 +251,7 @@ impl TerminalMarkdownFormatter {
                 self.pending_hashes = 0;
                 continue;
             }
-            
+
             if self.line_start {
                 if c == '#' {
                     self.pending_hashes += 1;
@@ -270,7 +270,7 @@ impl TerminalMarkdownFormatter {
                     self.line_start = false;
                 }
             }
-            
+
             if c == '*' {
                 if self.pending_star {
                     self.bold_active = !self.bold_active;
@@ -312,10 +312,13 @@ mod tests {
     #[test]
     fn test_terminal_markdown_formatter_bold() {
         let mut formatter = TerminalMarkdownFormatter::new();
-        
+
         // Single token bold
-        assert_eq!(formatter.process_token("This is **bold** text"), "This is \x1b[1mbold\x1b[22m text");
-        
+        assert_eq!(
+            formatter.process_token("This is **bold** text"),
+            "This is \x1b[1mbold\x1b[22m text"
+        );
+
         // Bold split across tokens
         let mut formatter2 = TerminalMarkdownFormatter::new();
         assert_eq!(formatter2.process_token("This is **"), "This is \x1b[1m");
@@ -325,12 +328,17 @@ mod tests {
     #[test]
     fn test_terminal_markdown_formatter_heading() {
         let mut formatter = TerminalMarkdownFormatter::new();
-        
+
         // Heading detection
-        assert_eq!(formatter.process_token("## Heading Title"), "\x1b[1;36mHeading Title");
-        
+        assert_eq!(
+            formatter.process_token("## Heading Title"),
+            "\x1b[1;36mHeading Title"
+        );
+
         // Heading reset on newline
-        assert_eq!(formatter.process_token("\nNormal text"), "\x1b[0m\nNormal text");
+        assert_eq!(
+            formatter.process_token("\nNormal text"),
+            "\x1b[0m\nNormal text"
+        );
     }
 }
-
