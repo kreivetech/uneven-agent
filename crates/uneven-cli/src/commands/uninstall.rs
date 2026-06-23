@@ -8,7 +8,7 @@ pub async fn run(yes: bool) -> Result<()> {
 
     if !yes {
         print!(
-            "Are you sure you want to uninstall Uneven AI? This will delete all global configurations, models, logs, and caches at {}. [y/N]: ",
+            "Are you sure you want to uninstall Uneven Agent? This will delete all global configurations, models, logs, and caches at {}. [y/N]: ",
             style(global_dir.to_string_lossy()).cyan()
         );
         let _ = io::stdout().flush();
@@ -25,7 +25,7 @@ pub async fn run(yes: bool) -> Result<()> {
         }
     }
 
-    println!("{}", style("Uninstalling Uneven AI...").yellow());
+    println!("{}", style("Uninstalling Uneven Agent...").yellow());
 
     // Remove global directory
     if global_dir.exists() {
@@ -72,6 +72,6 @@ pub async fn run(yes: bool) -> Result<()> {
         }
     }
 
-    println!("\n  {} Uneven AI has been uninstalled successfully.", style("✓").green().bold());
+    println!("\n  {} Uneven Agent has been uninstalled successfully.", style("✓").green().bold());
     Ok(())
 }
