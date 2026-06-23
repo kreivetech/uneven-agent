@@ -67,7 +67,7 @@ pub fn center(str: &str, total: usize) -> String {
 const W: usize = 52; // Largura interna do box de diálogo
 
 pub fn box_header(version: &str) {
-    let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗜   {}  ◈", version);
+    let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗚 𝗘 𝗡 𝗧   v{}  ◈", version);
     let line2 = "autonomous development agent";
     println!();
     println!("  {}", bright(&line1));
@@ -76,7 +76,7 @@ pub fn box_header(version: &str) {
 }
 
 pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
-    let line1 = format!("◈  U N E V E N   A G E N T   v{}", version);
+    let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗚 𝗘 𝗡 𝗧   v{}  ◈", version);
     let line2 = "Person: (Senior Engineer)";
 
     println!("  {}", bright(&line1));
