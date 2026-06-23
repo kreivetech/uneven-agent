@@ -360,7 +360,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     let proto = if acceptor.is_some() { "https" } else { "http" };
 
     println!("\n  ┌─────────────────────────────────────────────────┐");
-    println!("  │  ◈  UNEVEN REMOTE SHELL                         │");
+    println!("  │  ◈  UNEVEN AGENT REMOTE SHELL                     │");
     println!("  │  Listening for messages from external tools     │");
     println!("  └─────────────────────────────────────────────────┘\n");
     println!("  {} Server running on {}://{}", style("✓").green().bold(), proto, addr);

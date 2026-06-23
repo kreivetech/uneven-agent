@@ -49,7 +49,7 @@ pub async fn run() -> Result<()> {
         }
     }
 
-    println!("Checking for Uneven AI updates...");
+    println!("Checking for Uneven Agent updates...");
 
     // Save current check timestamp
     let _ = std::fs::create_dir_all(&uneven_dir);
@@ -73,7 +73,7 @@ pub async fn run() -> Result<()> {
     let latest_version = data.version.clone();
 
     if current_version == latest_version {
-        ui::print_success(&format!("Uneven AI is already up to date (v{}).", current_version));
+        ui::print_success(&format!("Uneven Agent is already up to date (v{}).", current_version));
         return Ok(());
     }
 
@@ -139,7 +139,7 @@ pub async fn run() -> Result<()> {
         }
     }
 
-    ui::print_success(&format!("Successfully updated Uneven AI to v{}!", latest_version));
+    ui::print_success(&format!("Successfully updated Uneven Agent to v{}!", latest_version));
     Ok(())
 }
 

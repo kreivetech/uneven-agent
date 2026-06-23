@@ -77,7 +77,7 @@ pub fn box_header(version: &str) {
 
 pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     let line1 = format!("◈  U N E V E N   A I   v{}", version);
-    let line2 = "Agent: Snatchy (Senior Engineer)";
+    let line2 = "Person: (Senior Engineer)";
 
     println!("  {}", bright(&line1));
     println!("  {}", dim(line2));

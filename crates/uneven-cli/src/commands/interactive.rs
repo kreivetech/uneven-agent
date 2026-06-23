@@ -950,7 +950,7 @@ pub async fn run() -> Result<()> {
         let dim = |s: &str| style(s.to_string()).dim();
         let bold = |s: &str| style(s.to_string()).bold();
 
-        println!("  {} Welcome to Uneven! Let's get you set up.", style("◈").color256(111).bold());
+        println!("  {} Welcome to Uneven Agent! Let's get you set up.", style("◈").color256(111).bold());
         println!("  {} To get started, type {} (to open the menu) and select {} to choose your model before continuing.", 
             style("›").color256(111).bold(), accent("/"), accent("/models")
         );
@@ -1208,11 +1208,11 @@ pub async fn run() -> Result<()> {
                         }
                     }
                     let list_options = vec![
-                        "GPT 5.5                         | Cloud model",
-                        "GPT 4o                          | Cloud model",
+                        "GPT 5.5                          | Cloud model",
+                        "GPT 4o                           | Cloud model",
                         "Gemini 3.5 Flash                 | Cloud model",
                         "Gemini 2.5 Flash                 | Cloud model",
-                        "Claude 4.8 Opus                 | Cloud model",
+                        "Claude 4.8 Opus                  | Cloud model",
                         "Claude 3.5 Sonnet                | Cloud model",
                         "DeepSeek R1 (API)                | Cloud model",
                         "DeepSeek V4 Flash                | Cloud model",
@@ -2240,11 +2240,11 @@ pub async fn run() -> Result<()> {
                 match ui::select_item("Slash Command Menu:", &menu_options) {
                     Some(0) => {
                         let list_options = [
-                            "GPT 5.5                         | Cloud model",
-                            "GPT 4o                          | Cloud model",
+                            "GPT 5.5                          | Cloud model",
+                            "GPT 4o                           | Cloud model",
                             "Gemini 3.5 Flash                 | Cloud model",
                             "Gemini 2.5 Flash                 | Cloud model",
-                            "Claude 4.8 Opus                 | Cloud model",
+                            "Claude 4.8 Opus                  | Cloud model",
                             "Claude 3.5 Sonnet                | Cloud model",
                             "DeepSeek R1 (API)                | Cloud model",
                             "DeepSeek V4 Flash                | Cloud model",

@@ -7,7 +7,7 @@ mod errors;
 
 #[derive(Parser)]
 #[command(name = "uneven")]
-#[command(about = "Autonomous local development agent. Zero cloud. Zero API keys required.", long_about = None)]
+#[command(about = "Autonomous local development agent.", long_about = None)]
 #[command(version)]
 struct Cli {
     /// Enable or disable auto-fix for the current session

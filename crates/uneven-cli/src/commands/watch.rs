@@ -278,7 +278,7 @@ pub async fn run(
                         .unwrap_or(file);
 
                     println!();
-                    println!("{}", style("  ⚡ UNEVEN AUTO-FIX — Authorization Required").bold().yellow());
+                    println!("{}", style("  ⚡ UNEVEN AGENT AUTO-FIX — Authorization Required").bold().yellow());
                     println!("{}", style("  ".to_string() + &"─".repeat(50)).dim());
                     println!("  File       : {}:{}", file, line);
                     println!("  Error      : {}", message);
