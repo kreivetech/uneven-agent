@@ -1,12 +1,14 @@
+use crate::ui;
 use anyhow::{anyhow, Result};
 use futures::StreamExt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
-use uneven_core::domain::consts::models::{EMBEDDING_FILES, LOCAL_MODEL_CATALOG, SUPPORTED_LOCAL_MODELS};
-use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
+use uneven_core::domain::consts::models::{
+    EMBEDDING_FILES, LOCAL_MODEL_CATALOG, SUPPORTED_LOCAL_MODELS,
+};
 use uneven_core::infrastructure::config::loader;
-use crate::ui;
+use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
 
 const TYPES_D_TS: &str = include_str!("../../../../types/index.d.ts");
 
@@ -19,15 +21,28 @@ pub async fn run() -> Result<()> {
     let hardware = detector.detect_system()?;
 
     let recommended_threads = hardware.cpu_cores.clamp(2, 8);
-    let recommended_gpu_layers = if hardware.gpu.detected { hardware.gpu.gpu_layers } else { 0 };
+    let recommended_gpu_layers = if hardware.gpu.detected {
+        hardware.gpu.gpu_layers
+    } else {
+        0
+    };
 
-    let recommended_model = SUPPORTED_LOCAL_MODELS.iter().find(|m| m.id == hardware.recommended_model_id);
+    let recommended_model = SUPPORTED_LOCAL_MODELS
+        .iter()
+        .find(|m| m.id == hardware.recommended_model_id);
 
     if hardware.is_weak_system {
         ui::warn("Low hardware detected!");
-        ui::info(&format!("CPU Cores: {} | RAM: {}GB", hardware.cpu_cores, (hardware.ram_total_mb as f64 / 1024.0).round()));
+        ui::info(&format!(
+            "CPU Cores: {} | RAM: {}GB",
+            hardware.cpu_cores,
+            (hardware.ram_total_mb as f64 / 1024.0).round()
+        ));
         let model_label = recommended_model.map(|m| m.label).unwrap_or("Llama 3.2 1B");
-        ui::info(&format!("Recommended: {} (Safe mode)", ui::bright(model_label)));
+        ui::info(&format!(
+            "Recommended: {} (Safe mode)",
+            ui::bright(model_label)
+        ));
         ui::blank();
     } else {
         ui::ok("Hardware diagnostic: System meets recommended standards.");
@@ -43,11 +58,17 @@ pub async fn run() -> Result<()> {
             gpu_info
         ));
         let model_label = recommended_model.map(|m| m.label).unwrap_or("Llama 3.2 1B");
-        ui::info(&format!("Best Match:  {} (Optimal for your hardware)", ui::bright(model_label)));
+        ui::info(&format!(
+            "Best Match:  {} (Optimal for your hardware)",
+            ui::bright(model_label)
+        ));
         ui::blank();
     }
 
-    println!("{}", ui::crystal("  Welcome! Let's set up Uneven for your project."));
+    println!(
+        "{}",
+        ui::crystal("  Welcome! Let's set up Uneven for your project.")
+    );
     println!("{}", ui::dim("  This will only take a moment."));
     println!();
 
@@ -61,13 +82,28 @@ pub async fn run() -> Result<()> {
     fs::create_dir_all(".uneven/reports")?;
     fs::write(".uneven/types.d.ts", TYPES_D_TS)?;
     spinner.finish_and_clear();
-    println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Workspace ready"), ui::dim("  (.uneven/)"));
+    println!(
+        "{} {} {}",
+        ui::green("  ✓  "),
+        ui::crystal("Workspace ready"),
+        ui::dim("  (.uneven/)")
+    );
     println!();
 
     // 3. Selection of brain type
     ui::section("Which brain type should power Uneven?");
-    println!("{}  {}         {}", ui::dim("  1"), ui::accent("  Snatchy"), ui::dim("— Native engine, local & offline, runs on your hardware"));
-    println!("{}  {} {}", ui::dim("  2"), ui::accent("  Cloud Connection"), ui::dim("— Remote models or Ollama, requires API/network"));
+    println!(
+        "{}  {}         {}",
+        ui::dim("  1"),
+        ui::accent("  Snatchy"),
+        ui::dim("— Native engine, local & offline, runs on your hardware")
+    );
+    println!(
+        "{}  {} {}",
+        ui::dim("  2"),
+        ui::accent("  Cloud Connection"),
+        ui::dim("— Remote models or Ollama, requires API/network")
+    );
     ui::blank();
 
     print!("{}", ui::accent("  Selection [1-2] (default: 1): "));
@@ -118,7 +154,7 @@ pub async fn run() -> Result<()> {
 
         model_id = match provider {
             "openai" => "gpt-5.4-mini".to_string(),
-            "claude" => "claude-haiku-4-5".to_string(),
+            "claude" => "claude-opus-4-8".to_string(),
             "deepseek" => "deepseek-v4-flash".to_string(),
             "mistral" => "mistral-large-latest".to_string(),
             "groq" => "llama-3.3-70b-versatile".to_string(),
@@ -146,7 +182,13 @@ pub async fn run() -> Result<()> {
         }
         ui::blank();
 
-        print!("{}", ui::accent(&format!("  Selection [1-{}] (default recommended): ", LOCAL_MODEL_CATALOG.len())));
+        print!(
+            "{}",
+            ui::accent(&format!(
+                "  Selection [1-{}] (default recommended): ",
+                LOCAL_MODEL_CATALOG.len()
+            ))
+        );
         io::stdout().flush()?;
         let mut model_choice = String::new();
         io::stdin().read_line(&mut model_choice)?;
@@ -156,10 +198,12 @@ pub async fn run() -> Result<()> {
         let selected_entry = if index > 0 && index <= LOCAL_MODEL_CATALOG.len() {
             &LOCAL_MODEL_CATALOG[index - 1]
         } else {
-            LOCAL_MODEL_CATALOG.iter()
+            LOCAL_MODEL_CATALOG
+                .iter()
                 .find(|m| m.id == hardware.recommended_model_id)
                 .or_else(|| {
-                    SUPPORTED_LOCAL_MODELS.iter()
+                    SUPPORTED_LOCAL_MODELS
+                        .iter()
                         .find(|m| m.id == hardware.recommended_model_id)
                 })
                 .unwrap_or(&LOCAL_MODEL_CATALOG[0])
@@ -167,7 +211,10 @@ pub async fn run() -> Result<()> {
 
         model_id = selected_entry.id.to_string();
         ui::blank();
-        ui::ok(&format!("Model set to {}", ui::bright(selected_entry.label)));
+        ui::ok(&format!(
+            "Model set to {}",
+            ui::bright(selected_entry.label)
+        ));
     }
 
     ui::blank();
@@ -189,7 +236,7 @@ pub async fn run() -> Result<()> {
     let root = loader::find_project_root(None);
     let mut config = loader::load_config(&root).unwrap_or_else(|_| {
         let default_dirs = vec!["./".to_string()];
-        
+
         uneven_core::domain::UnevenConfig {
             project_root: root.to_string_lossy().to_string(),
             knowledge: Some(uneven_core::domain::KnowledgeConfig {
@@ -237,7 +284,7 @@ pub async fn run() -> Result<()> {
 
     config.brain.provider = provider.to_string();
     config.brain.model = model_id.clone();
-    
+
     if provider == "local" {
         config.brain.local = Some(uneven_core::domain::LocalBrainConfig {
             threads: Some(recommended_threads as u32),
@@ -246,7 +293,8 @@ pub async fn run() -> Result<()> {
         });
     }
 
-    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    let config_path =
+        uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -283,7 +331,10 @@ pub async fn run() -> Result<()> {
 
     let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
     for file_entry in EMBEDDING_FILES {
-        let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+        let suffix = file_entry
+            .dest
+            .strip_prefix(".uneven/models/")
+            .unwrap_or(file_entry.dest);
         let dest = global_models_dir.join(suffix);
         let label = dest.file_name().unwrap_or_default().to_string_lossy();
         if dest.exists() {
@@ -295,16 +346,23 @@ pub async fn run() -> Result<()> {
 
     // 8. Downloads local LLM model files if local provider selected
     if provider == "local" {
-        let catalog_entry = SUPPORTED_LOCAL_MODELS.iter()
+        let catalog_entry = SUPPORTED_LOCAL_MODELS
+            .iter()
             .find(|m| m.id == model_id)
             .unwrap_or(&LOCAL_MODEL_CATALOG[0]);
 
-        ui::section(&format!("Snatchy Local Engine ({} — {})", catalog_entry.label, catalog_entry.storage));
+        ui::section(&format!(
+            "Snatchy Local Engine ({} — {})",
+            catalog_entry.label, catalog_entry.storage
+        ));
         ui::info("Runs 100% on your machine, totally offline.");
         ui::blank();
 
         for file_entry in catalog_entry.files {
-            let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+            let suffix = file_entry
+                .dest
+                .strip_prefix(".uneven/models/")
+                .unwrap_or(file_entry.dest);
             let dest = global_models_dir.join(suffix);
             let label = dest.file_name().unwrap_or_default().to_string_lossy();
             if dest.exists() {
@@ -313,7 +371,10 @@ pub async fn run() -> Result<()> {
             }
             if let Err(err) = download_file(file_entry.url, &dest, &label).await {
                 ui::blank();
-                ui::warn(&format!("Could not download {} automatically: {}", label, err));
+                ui::warn(&format!(
+                    "Could not download {} automatically: {}",
+                    label, err
+                ));
                 ui::hint("If the model requires a HuggingFace token, set HF_TOKEN env var.");
                 ui::blank();
             }
@@ -338,14 +399,20 @@ pub async fn run() -> Result<()> {
             _ => &[],
         };
         for (lbl, cmd) in instructions {
-            println!("  {}  {}", ui::dim(&format!("{:width$}", lbl, width = 20)), ui::accent(cmd));
+            println!(
+                "  {}  {}",
+                ui::dim(&format!("{:width$}", lbl, width = 20)),
+                ui::accent(cmd)
+            );
         }
         ui::blank();
         ui::info("Manage your Pro license:  uneven license activate <key>");
     }
 
     // Sync Agent Protocols
-    let synced = uneven_core::infrastructure::security::agent_sync::sync_agent_protocols(&root.to_string_lossy());
+    let synced = uneven_core::infrastructure::security::agent_sync::sync_agent_protocols(
+        &root.to_string_lossy(),
+    );
     if !synced.is_empty() {
         ui::ok(&format!("AI Agent Protocols synced: {}", synced.join(", ")));
     }
@@ -354,7 +421,10 @@ pub async fn run() -> Result<()> {
     println!();
     println!("{}", ui::dim(&"─".repeat(52)));
     println!();
-    println!("{}", ui::bright("  ◈  You're all set! Here's what to do next:"));
+    println!(
+        "{}",
+        ui::bright("  ◈  You're all set! Here's what to do next:")
+    );
     println!();
     ui::cmd_line("uneven index", "— index your codebase for semantic search");
     ui::cmd_line("uneven ask \"hello\"", "— test the brain");
@@ -371,11 +441,18 @@ pub async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<(
     }
 
     let client = reqwest::Client::new();
-    let res = client.get(url).send().await
+    let res = client
+        .get(url)
+        .send()
+        .await
         .map_err(|e| anyhow!("Failed to download {}: {}", label, e))?;
 
     if !res.status().is_success() {
-        return Err(anyhow!("Failed to download {}, status code: {}", label, res.status()));
+        return Err(anyhow!(
+            "Failed to download {}, status code: {}",
+            label,
+            res.status()
+        ));
     }
 
     let total_size = res.content_length().unwrap_or(0);
@@ -408,7 +485,12 @@ pub async fn download_file(url: &str, dest_path: &Path, label: &str) -> Result<(
     }
 
     pb.finish_and_clear();
-    println!("{} {} {}", ui::green("  ✓  "), ui::crystal("Downloaded"), ui::dim(label));
+    println!(
+        "{} {} {}",
+        ui::green("  ✓  "),
+        ui::crystal("Downloaded"),
+        ui::dim(label)
+    );
     Ok(())
 }
 
@@ -447,7 +529,10 @@ pub async fn ensure_workspace_initialized() -> Result<()> {
     // 4. Check and download embedding model files (BERT)
     let mut missing_embeddings = false;
     for file_entry in EMBEDDING_FILES {
-        let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+        let suffix = file_entry
+            .dest
+            .strip_prefix(".uneven/models/")
+            .unwrap_or(file_entry.dest);
         let dest = global_models_dir.join(suffix);
         if !dest.exists() {
             missing_embeddings = true;
@@ -456,9 +541,15 @@ pub async fn ensure_workspace_initialized() -> Result<()> {
     }
 
     if missing_embeddings {
-        println!("\n  {} Initializing local embeddings engine (approx. 90MB)...", ui::accent("›"));
+        println!(
+            "\n  {} Initializing local embeddings engine (approx. 90MB)...",
+            ui::accent("›")
+        );
         for file_entry in EMBEDDING_FILES {
-            let suffix = file_entry.dest.strip_prefix(".uneven/models/").unwrap_or(file_entry.dest);
+            let suffix = file_entry
+                .dest
+                .strip_prefix(".uneven/models/")
+                .unwrap_or(file_entry.dest);
             let dest = global_models_dir.join(suffix);
             let label = dest.file_name().unwrap_or_default().to_string_lossy();
             if dest.exists() {
@@ -470,14 +561,14 @@ pub async fn ensure_workspace_initialized() -> Result<()> {
     }
 
     // 5. Create default config.json if not present
-    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+    let config_path =
+        uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
     if !config_path.exists() {
         if let Some(parent) = config_path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let default_config = loader::load_config(&root).unwrap_or_else(|_| {
-            uneven_core::UnevenConfig::default()
-        });
+        let default_config =
+            loader::load_config(&root).unwrap_or_else(|_| uneven_core::UnevenConfig::default());
         if let Ok(config_json) = serde_json::to_string_pretty(&default_config) {
             let _ = fs::write(&config_path, config_json);
         }

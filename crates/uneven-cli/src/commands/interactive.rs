@@ -127,7 +127,7 @@ fn parse_analyze_input(input_after_analyze: &str) -> Vec<String> {
     let raw_tokens = tokenize_shell_input(input_after_analyze);
     let mut args = vec!["analyze".to_string()];
     let mut prompt_words = Vec::new();
-    
+
     let mut i = 0;
     while i < raw_tokens.len() {
         let token = &raw_tokens[i];
@@ -150,13 +150,13 @@ fn parse_analyze_input(input_after_analyze: &str) -> Vec<String> {
             i += 1;
         }
     }
-    
+
     if !prompt_words.is_empty() {
         let prompt_str = prompt_words.join(" ");
         args.push("--prompt".to_string());
         args.push(prompt_str);
     }
-    
+
     args
 }
 
@@ -164,7 +164,7 @@ fn extract_file_path(input: &str) -> Option<String> {
     let re = regex::Regex::new(
         r"^(\.{1,2}/)?([\w.-]+/)*[\w.-]+\.[\w]{1,6}$"
     ).ok()?;
-    
+
     for word in input.split_whitespace() {
         let clean_word = word.trim_matches(|c| c == '?' || c == '!' || c == ',' || c == '.' || c == ';');
         if re.is_match(clean_word) {
@@ -478,7 +478,7 @@ async fn classify_with_brain(
             let input_lower = input.to_lowercase();
             let folder_lower = ext_folder_name.to_lowercase();
             let references_external = input_lower.contains(&folder_lower) || input.contains("../") || input.contains(r"..\");
-            
+
             if references_external {
                 if let Some(files) = external_files {
                     if !files.is_empty() {
@@ -693,7 +693,7 @@ async fn run_inference_streaming(
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
     let prompt_to_use_clone = prompt_to_use.clone();
-    
+
     let params_clone = InferParams {
         model: params.model.clone(),
         threads: params.threads,
@@ -775,7 +775,7 @@ async fn run_inference_streaming(
             107, 122, 150
         )
     );
-    
+
     Ok(full_response)
 }
 
@@ -896,7 +896,7 @@ pub async fn run() -> Result<()> {
     let is_first_run = std::env::var("UNEVEN_FIRST_RUN").is_ok();
 
     let mut config = loader::load_config(&root)?;
-    
+
     tokio::spawn(async move {
         let _ = spawn_subcommand_silent(&["index"]).await;
     });
@@ -916,7 +916,7 @@ pub async fn run() -> Result<()> {
                 }
             }
         }
-        
+
         let ext_dir = std::path::PathBuf::from(ext_project_path);
         tokio::spawn(async move {
             let _ = spawn_subcommand_silent_in_dir(&["index"], &ext_dir).await;
@@ -927,7 +927,7 @@ pub async fn run() -> Result<()> {
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    
+
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         ProgressStyle::default_spinner()
@@ -938,7 +938,7 @@ pub async fn run() -> Result<()> {
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-    
+
     spinner.finish_and_clear();
 
     let version = env!("CARGO_PKG_VERSION");
@@ -951,12 +951,12 @@ pub async fn run() -> Result<()> {
         let bold = |s: &str| style(s.to_string()).bold();
 
         println!("  {} Welcome to Uneven Agent! Let's get you set up.", style("◈").color256(111).bold());
-        println!("  {} To get started, type {} (to open the menu) and select {} to choose your model before continuing.", 
+        println!("  {} To get started, type {} (to open the menu) and select {} to choose your model before continuing.",
             style("›").color256(111).bold(), accent("/"), accent("/models")
         );
         println!();
         println!("  {} Configuring Cloud API Keys (if using cloud brains):", style("ℹ").color256(111).bold());
-        println!("  You can supply your API keys (e.g., GOOGLE_API_KEY or OPENAI_API_KEY) in three ways:");
+        println!("  You can supply your API keys (e.g., GOOGLE_API_KEY or ANTHROPIC_API_KEY) in three ways:");
         println!("    {}  {}   Export them directly in your current terminal session (e.g., export GOOGLE_API_KEY=...).", dim("1."), bold("Session:"));
         println!("    {}  {}   Create a {} file in the root directory of your project.", dim("2."), bold("Project:"), accent(".env"));
         println!("    {}  {}   Use the {} command inside this shell. This is a global, secure,", dim("3."), bold("Global:"), accent("/export <KEY> [value]"));
@@ -992,7 +992,7 @@ pub async fn run() -> Result<()> {
 
     let pending_index = Arc::new(AtomicBool::new(false));
     let pending_index_clone = pending_index.clone();
-    
+
     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
     let mut _watcher = None;
     let handle = tokio::runtime::Handle::current();
@@ -1054,16 +1054,16 @@ pub async fn run() -> Result<()> {
                 let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
                 let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
                 let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-                
+
                 // Dark grey background (RGB 30, 35, 45) and light grey text (RGB 170, 180, 195)
                 let styled_bar = truecolor(&bar, 170, 180, 195);
                 let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
                 print!("{}", bar_bg);
-                
+
                 // Clear the two lines of space (rows - 1 and rows - 2)
                 print!("\x1b[{};1H\x1b[2K", rows - 1);
                 print!("\x1b[{};1H\x1b[2K", rows - 2);
-                
+
                 // Move cursor to the prompt line (rows - 3) and clear it
                 print!("\x1b[{};1H\x1b[2K", rows - 3);
                 let _ = std::io::stdout().flush();
@@ -1074,11 +1074,11 @@ pub async fn run() -> Result<()> {
                 let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
                 let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
                 let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-                
+
                 let styled_bar = truecolor(&bar, 170, 180, 195);
                 let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
                 print!("{}", bar_bg);
-                
+
                 print!("\x1b[{};1H\x1b[2K", rows - 1);
                 let _ = std::io::stdout().flush();
             }
@@ -1112,7 +1112,7 @@ pub async fn run() -> Result<()> {
         if trimmed.starts_with('/') {
             let parts: Vec<&str> = trimmed.split_whitespace().collect();
             let slash_cmd = parts[0].to_lowercase();
-            
+
             if slash_cmd == "/export" {
                 if parts.len() < 2 {
                     println!("\n  {} Usage: /export <VARIABLE_NAME> [value]\n", style("  ✗ ").red());
@@ -1126,7 +1126,7 @@ pub async fn run() -> Result<()> {
                 } else {
                     (payload, "")
                 };
-                
+
                 let mut val_clean = val.trim_matches(|c| c == '\'' || c == '"').to_string();
                 if val_clean.is_empty() {
                     println!("  {}", ui::accent(&format!("Enter the value for {} (or press Enter to cancel):", key)));
@@ -1137,17 +1137,17 @@ pub async fn run() -> Result<()> {
                         val_clean = val_buf.trim().trim_matches(|c| c == '\'' || c == '"').to_string();
                     }
                 }
-                
+
                 if val_clean.is_empty() {
                     println!("\n  {} Operation cancelled.\n", style("  ✗ ").red());
                     continue;
                 }
-                
+
                 let global_env_path = uneven_core::infrastructure::utils::paths::global_bin_dir().join("env");
                 if let Some(parent) = global_env_path.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
-                
+
                 let mut lines = Vec::new();
                 if global_env_path.exists() {
                     if let Ok(content) = std::fs::read_to_string(&global_env_path) {
@@ -1169,7 +1169,7 @@ pub async fn run() -> Result<()> {
             } else if slash_cmd == "/models" || slash_cmd == "/model" {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 let mut selected_opt = None;
-                
+
                 if !payload.is_empty() {
                     match parse_multi_brains(payload) {
                         Err(e) => {
@@ -1183,7 +1183,7 @@ pub async fn run() -> Result<()> {
                                     selected_opt = Some((m.clone(), p.clone()));
                                 } else {
                                     allocate_brains(parsed_brains, &mut config);
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -1191,10 +1191,10 @@ pub async fn run() -> Result<()> {
                                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                         let _ = std::fs::write(&config_path, config_json);
                                     }
-                                    
+
                                     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
                                     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-                                    
+
                                     println!("\n  {} Multi-Brains configuration successfully activated!", ui::green("✓"));
                                     if let Some(ref r) = config.routing {
                                         for (cmd, bid) in r {
@@ -1213,16 +1213,16 @@ pub async fn run() -> Result<()> {
                         "Gemini 3.5 Flash                 | Cloud model",
                         "Gemini 2.5 Flash                 | Cloud model",
                         "Claude 4.8 Opus                  | Cloud model",
-                        "Claude 3.5 Sonnet                | Cloud model",
-                        "DeepSeek R1 (API)                | Cloud model",
+                        "Claude 4.6 Sonnet                | Cloud model",
                         "DeepSeek V4 Flash                | Cloud model",
+                        "DeepSeek V4 Pro                  | Cloud model",
                         "Llama 3.2 1B Q4                  | Local model",
                         "Qwen 2.5 1.5B Q8                 | Local model",
                         "DeepSeek R1 Distill 8B Q4        | Local model",
                         "Phi-4 14B Q4                     | Local model",
                         "Others (Type custom spec)        | Custom model",
                     ];
-                    
+
                     if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
                         if idx == 12 {
                             println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
@@ -1252,10 +1252,10 @@ pub async fn run() -> Result<()> {
                                 1 => ("gpt-4o", "openai"),
                                 2 => ("gemini-3.5-flash", "gemini"),
                                 3 => ("gemini-2.5-flash", "gemini"),
-                                4 => ("claude-opus-4", "claude"),
-                                5 => ("claude-3-5-sonnet-latest", "claude"),
-                                6 => ("deepseek-r1", "deepseek"),
-                                7 => ("deepseek-v4-flash", "deepseek"),
+                                4 => ("claude-opus-4-8", "claude"),
+                                5 => ("claude-sonnet-4-6", "claude"),
+                                6 => ("deepseek-v4-flash", "deepseek"),
+                                7 => ("deepseek-v4-pro", "deepseek"),
                                 8 => ("llama-3.2-1b-q4", "local"),
                                 9 => ("qwen-2.5-1.5b-q8", "local"),
                                 10 => ("deepseek-r1-8b-q4", "local"),
@@ -1265,7 +1265,7 @@ pub async fn run() -> Result<()> {
                         }
                     }
                 }
-                
+
                 if let Some((m, p)) = selected_opt {
                     if p == "local" {
                         if let Err(e) = ensure_local_model_files(&m).await {
@@ -1277,7 +1277,7 @@ pub async fn run() -> Result<()> {
                     config.brain.model = m.clone();
                     config.brains = None;
                     config.routing = None;
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1285,10 +1285,10 @@ pub async fn run() -> Result<()> {
                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                         let _ = std::fs::write(&config_path, config_json);
                     }
-                    
+
                     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
                     let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-                    
+
                     println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), p, m);
                 }
             } else if slash_cmd == "/analyze" {
@@ -1300,25 +1300,25 @@ pub async fn run() -> Result<()> {
                     println!("     - /analyze mask tables <t1> ... columns <c1> ... : Mask tables and columns separately\n");
                     continue;
                 }
-                
+
                 let sub_action = parts[1].to_lowercase();
-                
+
                 if sub_action == "db" {
                     if parts.len() < 3 {
                         println!("\n  {} Please provide the database URL. Ex: /analyze db postgres://localhost/db\n", style("  ✗ ").red());
                         continue;
                     }
                     let db_url = parts[2..].join(" ");
-                    
+
                     let mut db_cfg = config.knowledge.as_ref()
                         .and_then(|k| k.db.clone())
                         .unwrap_or_default();
                     db_cfg.url = Some(db_url.clone());
-                    
+
                     let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                     k_cfg.db = Some(db_cfg);
                     config.knowledge = Some(k_cfg);
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1333,16 +1333,16 @@ pub async fn run() -> Result<()> {
                         continue;
                     }
                     let tables: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
-                    
+
                     let mut db_cfg = config.knowledge.as_ref()
                         .and_then(|k| k.db.clone())
                         .unwrap_or_default();
                     db_cfg.allowed_tables = Some(tables.clone());
-                    
+
                     let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                     k_cfg.db = Some(db_cfg);
                     config.knowledge = Some(k_cfg);
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1356,13 +1356,13 @@ pub async fn run() -> Result<()> {
                         println!("\n  {} Please provide items to mask. Ex: /analyze mask cpf password\n", style("  ✗ ").red());
                         continue;
                     }
-                    
+
                     let payload = parts[2..].join(" ");
                     if payload.contains("tables") || payload.contains("columns") {
                         let mut current_mode = 0; // 0 = none, 1 = tables, 2 = columns
                         let mut m_tables = Vec::new();
                         let mut m_columns = Vec::new();
-                        
+
                         let tokens_to_parse = &parts[2..];
                         for token in tokens_to_parse {
                             let tok_lower = token.to_lowercase();
@@ -1380,14 +1380,14 @@ pub async fn run() -> Result<()> {
                                 }
                             }
                         }
-                        
+
                         if !m_tables.is_empty() {
                             config.security.blocked_tables = m_tables.clone();
                         }
                         if !m_columns.is_empty() {
                             config.security.masked_columns = m_columns.clone();
                         }
-                        
+
                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
@@ -1395,7 +1395,7 @@ pub async fn run() -> Result<()> {
                         if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                             let _ = std::fs::write(&config_path, config_json);
                         }
-                        
+
                         println!("\n  {} Advanced masking configured:", ui::green("✓"));
                         if !m_tables.is_empty() {
                             println!("     - Blocked tables: {}", m_tables.join(", "));
@@ -1407,7 +1407,7 @@ pub async fn run() -> Result<()> {
                     } else {
                         let columns: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
                         config.security.masked_columns = columns.clone();
-                        
+
                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
@@ -1430,11 +1430,11 @@ pub async fn run() -> Result<()> {
                             continue;
                         }
                         let target_url = sub_parts[1].to_string();
-                        
+
                         let mut p_cfg = config.pentester.clone().unwrap_or_default();
                         p_cfg.target = Some(target_url.clone());
                         config.pentester = Some(p_cfg);
-                        
+
                         if sub_parts.len() >= 3 {
                             let src_file = sub_parts[2];
                             let src_path = std::path::Path::new(src_file);
@@ -1451,7 +1451,7 @@ pub async fn run() -> Result<()> {
                                 println!("\n  {} Scope file '{}' not found.\n", style("  ✗ ").red(), src_file);
                             }
                         }
-                        
+
                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
@@ -1465,30 +1465,30 @@ pub async fn run() -> Result<()> {
                     }
                     continue;
                 }
-                
+
                 let mut temp_pentester = config.pentester.clone().unwrap_or_default();
                 loop {
                     let mode_str = match temp_pentester.mode {
                         Some(uneven_core::domain::PentesterMode::Active) => "Active",
                         _ => "Static",
                     };
-                    
+
                     let owasp_val = temp_pentester.static_config.as_ref()
                         .and_then(|s| s.owasp)
                         .unwrap_or(false);
-                        
+
                     let secrets_val = temp_pentester.static_config.as_ref()
                         .and_then(|s| s.secrets)
                         .unwrap_or(false);
-                        
+
                     let bruteforce_val = temp_pentester.bruteforce.as_ref()
                         .and_then(|b| b.enabled)
                         .unwrap_or(false);
-                        
+
                     let firewall_val = temp_pentester.firewall.as_ref()
                         .and_then(|f| f.enabled)
                         .unwrap_or(false);
-                        
+
                     let options = [
                         format!("Mode: {} (Toggle Static/Active)", mode_str),
                         format!("Static - OWASP: {} (Toggle)", owasp_val),
@@ -1498,9 +1498,9 @@ pub async fn run() -> Result<()> {
                         "Save and Exit".to_string(),
                         "Cancel / Exit".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Pentester Settings:", &opt_refs) {
                         Some(0) => {
                             temp_pentester.mode = match temp_pentester.mode {
@@ -1577,7 +1577,7 @@ pub async fn run() -> Result<()> {
                     let sub_parts: Vec<&str> = payload.split_whitespace().collect();
                     let mut action = "";
                     let mut val_idx = 1;
-                    
+
                     if sub_parts[0].to_lowercase() == "watch" || sub_parts[0].to_lowercase() == "proactive" {
                         if sub_parts.len() > 1 {
                             action = sub_parts[1];
@@ -1586,15 +1586,15 @@ pub async fn run() -> Result<()> {
                     } else {
                         action = sub_parts[0];
                     }
-                    
+
                     let action_lower = action.to_lowercase();
                     if sub_parts.len() <= val_idx {
                         println!("\n  {} Usage: /fix terminal <cmd> | dirs <d1> <d2> ... | autofix <true/false> | confirm <true/false>\n", style("  ✗ ").red());
                         continue;
                     }
-                    
+
                     let mut w_cfg = config.watch.clone().unwrap_or_default();
-                    
+
                     if action_lower == "terminal" {
                         w_cfg.terminal = Some(sub_parts[val_idx..].join(" "));
                     } else if action_lower == "dirs" {
@@ -1618,7 +1618,7 @@ pub async fn run() -> Result<()> {
                         println!("\n  {} Unknown action. Options: terminal, dirs, autofix, confirm\n", style("  ✗ ").red());
                         continue;
                     }
-                    
+
                     config.watch = Some(w_cfg.clone());
                     config.proactive = Some(uneven_core::domain::ProactiveConfig {
                         enabled: Some(w_cfg.auto_fix.unwrap_or(true)),
@@ -1627,7 +1627,7 @@ pub async fn run() -> Result<()> {
                         dirs: w_cfg.dirs.clone(),
                         ..Default::default()
                     });
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1638,7 +1638,7 @@ pub async fn run() -> Result<()> {
                     println!("\n  {} Watch and Auto-Fix settings updated successfully!\n", ui::green("✓"));
                     continue;
                 }
-                
+
                 let mut temp_watch = config.watch.clone().unwrap_or_default();
                 loop {
                     let w_term = temp_watch.terminal.as_deref().unwrap_or("None");
@@ -1647,7 +1647,7 @@ pub async fn run() -> Result<()> {
                         .unwrap_or_else(|| "None".to_string());
                     let w_autofix = temp_watch.auto_fix.unwrap_or(false);
                     let w_confirm = temp_watch.confirm_before_fix.unwrap_or(false);
-                    
+
                     let options = [
                         format!("Terminal Command: {} (Click to change)", w_term),
                         format!("Directories to Watch/Fix: {} (Click to change)", w_dirs),
@@ -1656,9 +1656,9 @@ pub async fn run() -> Result<()> {
                         "Save and Exit".to_string(),
                         "Cancel / Exit".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Auto-Fix / Watch Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter Watch Terminal command (e.g. npm run dev):", ui::accent("›"));
@@ -1699,7 +1699,7 @@ pub async fn run() -> Result<()> {
                                 dirs: temp_watch.dirs.clone(),
                                 ..Default::default()
                             });
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -1725,7 +1725,7 @@ pub async fn run() -> Result<()> {
                     let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                     k_cfg.urls = Some(urls.clone());
                     config.knowledge = Some(k_cfg);
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1736,21 +1736,21 @@ pub async fn run() -> Result<()> {
                     println!("\n  {} Documentation URLs updated: {}\n", ui::green("✓"), urls.join(", "));
                     continue;
                 }
-                
+
                 let mut temp_knowledge = config.knowledge.clone().unwrap_or_default();
                 loop {
                     let k_urls = temp_knowledge.urls.as_ref()
                         .map(|u| u.join(", "))
                         .unwrap_or_else(|| "None".to_string());
-                    
+
                     let options = [
                         format!("Documentation URLs: {} (Click to change)", k_urls),
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("URL Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter documentation URLs separated by space (or press Enter to cancel):", ui::accent("›"));
@@ -1766,7 +1766,7 @@ pub async fn run() -> Result<()> {
                         }
                         Some(1) => {
                             config.knowledge = Some(temp_knowledge.clone());
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -1800,7 +1800,7 @@ pub async fn run() -> Result<()> {
                     let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                     k_cfg.external_project = Some(resolved_str.clone());
                     config.knowledge = Some(k_cfg);
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1808,7 +1808,7 @@ pub async fn run() -> Result<()> {
                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                         let _ = std::fs::write(&config_path, config_json);
                     }
-                    
+
                     if let Some(files) = sync_external_project(&resolved_str) {
                         external_files_list = Some(files);
                         let ext_dir = resolved_path.clone();
@@ -1821,19 +1821,19 @@ pub async fn run() -> Result<()> {
                     }
                     continue;
                 }
-                
+
                 let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
                 loop {
                     let current_dir = temp_dir.as_deref().unwrap_or("None");
-                    
+
                     let options = [
                         format!("External Project Path: {} (Click to change)", current_dir),
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("External Project Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter the path to your external project directory (or press Enter to cancel):", ui::accent("›"));
@@ -1858,7 +1858,7 @@ pub async fn run() -> Result<()> {
                             let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                             k_cfg.external_project = temp_dir.clone();
                             config.knowledge = Some(k_cfg);
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -1866,7 +1866,7 @@ pub async fn run() -> Result<()> {
                             if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                 let _ = std::fs::write(&config_path, config_json);
                             }
-                            
+
                             if let Some(ref resolved_str) = temp_dir {
                                 if let Some(files) = sync_external_project(resolved_str) {
                                     external_files_list = Some(files);
@@ -1878,7 +1878,7 @@ pub async fn run() -> Result<()> {
                             } else {
                                 external_files_list = None;
                             }
-                            
+
                             println!("\n  {} External project path saved and synced successfully!\n", ui::green("✓"));
                             break;
                         }
@@ -1894,7 +1894,7 @@ pub async fn run() -> Result<()> {
                 let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                 if !payload.is_empty() {
                     config.skills = Some(payload.to_string());
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1905,19 +1905,19 @@ pub async fn run() -> Result<()> {
                     println!("\n  {} Custom skills path updated: {}\n", ui::green("✓"), payload);
                     continue;
                 }
-                
+
                 let mut temp_skills = config.skills.clone();
                 loop {
                     let current_skills = temp_skills.as_deref().unwrap_or("None");
-                    
+
                     let options = [
                         format!("Skills Path: {} (Click to change)", current_skills),
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Custom Skills Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
@@ -1933,7 +1933,7 @@ pub async fn run() -> Result<()> {
                         }
                         Some(1) => {
                             config.skills = temp_skills;
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -1962,7 +1962,7 @@ pub async fn run() -> Result<()> {
                         config.persona = Some(payload.to_string());
                         println!("\n  {} Custom agent persona updated: {}\n", ui::green("✓"), payload);
                     }
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -1972,19 +1972,19 @@ pub async fn run() -> Result<()> {
                     }
                     continue;
                 }
-                
+
                 let mut temp_persona = config.persona.clone();
                 loop {
                     let current_persona = temp_persona.as_deref().unwrap_or("Default (Senior Engineer)");
-                    
+
                     let options = [
                         format!("Agent Persona: {} (Click to change)", current_persona),
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Custom Agent Persona Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter your custom agent persona description (or press Enter to reset to default):", ui::accent("›"));
@@ -2002,7 +2002,7 @@ pub async fn run() -> Result<()> {
                         }
                         Some(1) => {
                             config.persona = temp_persona;
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -2026,7 +2026,7 @@ pub async fn run() -> Result<()> {
                 if !payload.is_empty() {
                     if let Ok(tokens) = payload.parse::<usize>() {
                         config.brain.max_tokens = tokens;
-                        
+
                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
@@ -2040,7 +2040,7 @@ pub async fn run() -> Result<()> {
                     }
                     continue;
                 }
-                
+
                 let mut temp_tokens = config.brain.max_tokens;
                 loop {
                     let options = [
@@ -2048,9 +2048,9 @@ pub async fn run() -> Result<()> {
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Max Tokens Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter maximum output tokens (default: 2048):", ui::accent("›"));
@@ -2070,7 +2070,7 @@ pub async fn run() -> Result<()> {
                         }
                         Some(1) => {
                             config.brain.max_tokens = temp_tokens;
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -2099,7 +2099,7 @@ pub async fn run() -> Result<()> {
                         config.brain.reasoning_effort = Some(payload.to_string());
                         println!("\n  {} Reasoning effort updated: {}\n", ui::green("✓"), payload);
                     }
-                    
+
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
                         let _ = std::fs::create_dir_all(parent);
@@ -2109,19 +2109,19 @@ pub async fn run() -> Result<()> {
                     }
                     continue;
                 }
-                
+
                 let mut temp_effort = config.brain.reasoning_effort.clone();
                 loop {
                     let current_effort = temp_effort.as_deref().unwrap_or("Default (None / Provider Managed)");
-                    
+
                     let options = [
                         format!("Reasoning Effort: {} (Click to change)", current_effort),
                         "Apply and return to chat".to_string(),
                         "Cancel and return to chat".to_string(),
                     ];
-                    
+
                     let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                    
+
                     match ui::select_item("Reasoning Effort Settings:", &opt_refs) {
                         Some(0) => {
                             println!("\n  {} Enter reasoning effort (low, medium, high, none, or custom tokens limit):", ui::accent("›"));
@@ -2139,7 +2139,7 @@ pub async fn run() -> Result<()> {
                         }
                         Some(1) => {
                             config.brain.reasoning_effort = temp_effort;
-                            
+
                             let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
@@ -2170,7 +2170,7 @@ pub async fn run() -> Result<()> {
                         println!("\n  {} Invalid option for multi-agent mode: {}. Use 'on' or 'off'.\n", style("✗").red(), payload);
                         continue;
                     };
-                    
+
                     config.multi_agents = Some(active);
                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                     if let Some(parent) = config_path.parent() {
@@ -2183,7 +2183,7 @@ pub async fn run() -> Result<()> {
                     println!("\n  {} Multi-agent mode {} successfully!\n", ui::green("✓"), msg);
                     continue;
                 }
-                
+
                 let mut temp_agents = config.multi_agents.unwrap_or(false);
                 loop {
                     let current_status = if temp_agents { "Enabled" } else { "Disabled" };
@@ -2236,7 +2236,7 @@ pub async fn run() -> Result<()> {
                     "/agents     Multi-Agent Settings",
                     "ESC         Cancel / Exit",
                 ];
-                
+
                 match ui::select_item("Slash Command Menu:", &menu_options) {
                     Some(0) => {
                         let list_options = [
@@ -2254,7 +2254,7 @@ pub async fn run() -> Result<()> {
                             "Phi-4 14B Q4                     | Local model",
                             "Others (Type custom spec)        | Custom model",
                         ];
-                        
+
                         let mut selected_opt = None;
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
                             if idx == 12 {
@@ -2295,7 +2295,7 @@ pub async fn run() -> Result<()> {
                                 };
                                 selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                             }
-                            
+
                             if let Some((m, p)) = selected_opt {
                                 if p == "local" {
                                     if let Err(e) = ensure_local_model_files(&m).await {
@@ -2307,7 +2307,7 @@ pub async fn run() -> Result<()> {
                                 config.brain.model = m.clone();
                                 config.brains = None;
                                 config.routing = None;
-                                
+
                                 let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
@@ -2315,10 +2315,10 @@ pub async fn run() -> Result<()> {
                                 if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                     let _ = std::fs::write(&config_path, config_json);
                                 }
-                                
+
                                 let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
                                 let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-                                
+
                                 println!("\n  {} Active Brain updated to: {} / {}\n", ui::green("✓"), p, m);
                             }
                         }
@@ -2343,7 +2343,7 @@ pub async fn run() -> Result<()> {
                                         if let Some(parent) = global_env_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
-                                        
+
                                         let mut lines = Vec::new();
                                         if global_env_path.exists() {
                                             if let Ok(content) = std::fs::read_to_string(&global_env_path) {
@@ -2378,7 +2378,7 @@ pub async fn run() -> Result<()> {
                             "/analyze mask      Column/Table Masking",
                             "ESC                Back",
                         ];
-                        
+
                         match ui::select_item("Database Analysis Settings (/analyze):", &analyze_options) {
                             Some(0) => {
                                 println!("\n  {} Enter Database URL (or press Enter to cancel):", ui::accent("›"));
@@ -2393,7 +2393,7 @@ pub async fn run() -> Result<()> {
                                         let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                                         k_cfg.db = Some(db_cfg);
                                         config.knowledge = Some(k_cfg);
-                                        
+
                                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
@@ -2420,7 +2420,7 @@ pub async fn run() -> Result<()> {
                                         let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                                         k_cfg.db = Some(db_cfg);
                                         config.knowledge = Some(k_cfg);
-                                        
+
                                         let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
@@ -2450,7 +2450,7 @@ pub async fn run() -> Result<()> {
                                             let columns: Vec<String> = cols_buf.split_whitespace().map(|s| s.to_string()).collect();
                                             if !columns.is_empty() {
                                                 config.security.masked_columns = columns.clone();
-                                                
+
                                                 let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                                 if let Some(parent) = config_path.parent() {
                                                     let _ = std::fs::create_dir_all(parent);
@@ -2473,7 +2473,7 @@ pub async fn run() -> Result<()> {
                                             let tables: Vec<String> = tbls_buf.split_whitespace().map(|s| s.to_string()).collect();
                                             if !tables.is_empty() {
                                                 config.security.blocked_tables = tables.clone();
-                                                
+
                                                 let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                                 if let Some(parent) = config_path.parent() {
                                                     let _ = std::fs::create_dir_all(parent);
@@ -2500,23 +2500,23 @@ pub async fn run() -> Result<()> {
                                 Some(uneven_core::domain::PentesterMode::Active) => "Active",
                                 _ => "Static",
                             };
-                            
+
                             let owasp_val = temp_pentester.static_config.as_ref()
                                 .and_then(|s| s.owasp)
                                 .unwrap_or(false);
-                            
+
                             let secrets_val = temp_pentester.static_config.as_ref()
                                 .and_then(|s| s.secrets)
                                 .unwrap_or(false);
-                            
+
                             let bruteforce_val = temp_pentester.bruteforce.as_ref()
                                 .and_then(|b| b.enabled)
                                 .unwrap_or(false);
-                            
+
                             let firewall_val = temp_pentester.firewall.as_ref()
                                 .and_then(|f| f.enabled)
                                 .unwrap_or(false);
-                            
+
                             let options = [
                                 format!("Mode: {} (Toggle Static/Active)", mode_str),
                                 format!("Static - OWASP: {} (Toggle)", owasp_val),
@@ -2526,9 +2526,9 @@ pub async fn run() -> Result<()> {
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Pentester Settings:", &opt_refs) {
                                 Some(0) => {
                                     temp_pentester.mode = match temp_pentester.mode {
@@ -2596,7 +2596,7 @@ pub async fn run() -> Result<()> {
                                 .unwrap_or_else(|| "None".to_string());
                             let w_autofix = temp_watch.auto_fix.unwrap_or(false);
                             let w_confirm = temp_watch.confirm_before_fix.unwrap_or(false);
-                            
+
                             let options = [
                                 format!("Terminal Command: {} (Click to change)", w_term),
                                 format!("Directories to Watch/Fix: {} (Click to change)", w_dirs),
@@ -2605,9 +2605,9 @@ pub async fn run() -> Result<()> {
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Auto-Fix / Watch Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter Watch Terminal command (or press Enter to cancel):", ui::accent("›"));
@@ -2652,7 +2652,7 @@ pub async fn run() -> Result<()> {
                                         dirs: temp_watch.dirs.clone(),
                                         ..Default::default()
                                     });
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2677,15 +2677,15 @@ pub async fn run() -> Result<()> {
                             let k_urls = temp_knowledge.urls.as_ref()
                                 .map(|u| u.join(", "))
                                 .unwrap_or_else(|| "None".to_string());
-                            
+
                             let options = [
                                 format!("Documentation URLs: {} (Click to change)", k_urls),
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("URL Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter documentation URLs separated by space (or press Enter to cancel):", ui::accent("›"));
@@ -2701,7 +2701,7 @@ pub async fn run() -> Result<()> {
                                 }
                                 Some(1) => {
                                     config.knowledge = Some(temp_knowledge.clone());
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2724,15 +2724,15 @@ pub async fn run() -> Result<()> {
                         let mut temp_skills = config.skills.clone();
                         loop {
                             let current_skills = temp_skills.as_deref().unwrap_or("None");
-                            
+
                             let options = [
                                 format!("Skills Path: {} (Click to change)", current_skills),
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Custom Skills Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
@@ -2748,7 +2748,7 @@ pub async fn run() -> Result<()> {
                                 }
                                 Some(1) => {
                                     config.skills = temp_skills;
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2771,15 +2771,15 @@ pub async fn run() -> Result<()> {
                         let mut temp_persona = config.persona.clone();
                         loop {
                             let current_persona = temp_persona.as_deref().unwrap_or("Default (Senior Engineer)");
-                            
+
                             let options = [
                                 format!("Agent Persona: {} (Click to change)", current_persona),
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Custom Agent Persona Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter your custom agent persona description (or press Enter to reset to default):", ui::accent("›"));
@@ -2797,7 +2797,7 @@ pub async fn run() -> Result<()> {
                                 }
                                 Some(1) => {
                                     config.persona = temp_persona;
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2824,9 +2824,9 @@ pub async fn run() -> Result<()> {
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Max Tokens Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter maximum output tokens (default: 2048):", ui::accent("›"));
@@ -2846,7 +2846,7 @@ pub async fn run() -> Result<()> {
                                 }
                                 Some(1) => {
                                     config.brain.max_tokens = temp_tokens;
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2869,15 +2869,15 @@ pub async fn run() -> Result<()> {
                         let mut temp_effort = config.brain.reasoning_effort.clone();
                         loop {
                             let current_effort = temp_effort.as_deref().unwrap_or("Default (None / Provider Managed)");
-                            
+
                             let options = [
                                 format!("Reasoning Effort: {} (Click to change)", current_effort),
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("Reasoning Effort Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter reasoning effort (low, medium, high, none, or custom tokens limit):", ui::accent("›"));
@@ -2895,7 +2895,7 @@ pub async fn run() -> Result<()> {
                                 }
                                 Some(1) => {
                                     config.brain.reasoning_effort = temp_effort;
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2918,15 +2918,15 @@ pub async fn run() -> Result<()> {
                         let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
                         loop {
                             let current_dir = temp_dir.as_deref().unwrap_or("None");
-                            
+
                             let options = [
                                 format!("External Project Path: {} (Click to change)", current_dir),
                                 "Apply and return to chat".to_string(),
                                 "Cancel and return to chat".to_string(),
                             ];
-                            
+
                             let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-                            
+
                             match ui::select_item("External Project Settings:", &opt_refs) {
                                 Some(0) => {
                                     println!("\n  {} Enter the path to your external project directory (or press Enter to cancel):", ui::accent("›"));
@@ -2951,7 +2951,7 @@ pub async fn run() -> Result<()> {
                                     let mut k_cfg = config.knowledge.clone().unwrap_or_default();
                                     k_cfg.external_project = temp_dir.clone();
                                     config.knowledge = Some(k_cfg);
-                                    
+
                                     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
@@ -2959,7 +2959,7 @@ pub async fn run() -> Result<()> {
                                     if let Ok(config_json) = serde_json::to_string_pretty(&config) {
                                         let _ = std::fs::write(&config_path, config_json);
                                     }
-                                    
+
                                     if let Some(ref resolved_str) = temp_dir {
                                         if let Some(files) = sync_external_project(resolved_str) {
                                             external_files_list = Some(files);
@@ -2971,7 +2971,7 @@ pub async fn run() -> Result<()> {
                                     } else {
                                         external_files_list = None;
                                     }
-                                    
+
                                     println!("\n  {} External project path saved and synced successfully!\n", ui::green("✓"));
                                     break;
                                 }
@@ -3908,7 +3908,7 @@ pub async fn run() -> Result<()> {
                                     truecolor(&cmd_to_run, 232, 237, 245)
                                 );
                                 std::io::stdout().flush().unwrap();
-                                
+
                                 let input_confirm = match tokio::task::spawn_blocking(|| {
                                     let mut buf = String::new();
                                     std::io::stdin().read_line(&mut buf).map(|_| buf)
@@ -3916,7 +3916,7 @@ pub async fn run() -> Result<()> {
                                     Ok(Ok(line)) => line.trim().to_lowercase(),
                                     _ => "a".to_string(),
                                 };
-                                
+
                                 if input_confirm == "y" || input_confirm == "yes" {
                                     break "y".to_string();
                                 } else if input_confirm == "n" || input_confirm == "no" {
@@ -3936,9 +3936,9 @@ pub async fn run() -> Result<()> {
                         if answer == "y" {
                             println!("\n{}", truecolor(&format!("  ↳ Executing: {}", cmd_to_run), 107, 122, 150));
                             println!("{}", truecolor("  ┌─ Output", 107, 122, 150));
-                            
+
                             let (success, output) = execute_terminal_command_streaming(&cmd_to_run).await;
-                            
+
                             println!("{}", truecolor("  └─ End of Output", 107, 122, 150));
                             let status_str = if success { "success" } else { "failure" };
                             println!("  ↳ Command finished with {}.", status_str);
@@ -3954,7 +3954,7 @@ pub async fn run() -> Result<()> {
                             0
                         } else if answer == "n" {
                             println!("\n  ↳ Command execution skipped by user.\n");
-                            
+
                             log_command_execution(&root, &config, &cmd_to_run, &message, "skipped");
 
                             let feedback = format!(
@@ -3987,7 +3987,7 @@ pub async fn run() -> Result<()> {
                             for (i, (task_desc, status)) in reports.iter().enumerate() {
                                 report_msg.push_str(&format!("Agent {} [Task: {}]:\n{}\n\n", i + 1, task_desc, status));
                             }
-                            
+
                             auto_prompt = Some(format!(
                                 "[System: All subagent tasks executed. Results are as follows. Please review them, make any adjustments if needed, and give a unified final explanation to the user:\n\n{}]",
                                 report_msg
@@ -4078,7 +4078,7 @@ fn log_command_execution(root: &std::path::Path, config: &UnevenConfig, cmd: &st
     if let Some(parent) = log_abs_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    
+
     if !log_abs_path.exists() {
         if let Ok(mut file) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log_abs_path) {
             let header = format!("# Uneven Log — {}\n\n", chrono::Utc::now().format("%Y-%m-%d"));
@@ -4176,14 +4176,14 @@ pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Op
     } else {
         root.join(p)
     };
-    
+
     let norm_path = super::askf::normalize_path(&abs_path);
     let config = loader::load_config(root).ok();
     let ext_project = config.as_ref()
         .and_then(|c| c.knowledge.as_ref())
         .and_then(|k| k.external_project.as_ref())
         .map(std::path::PathBuf::from);
-    
+
     let mut is_safe = norm_path.starts_with(super::askf::normalize_path(root));
     if !is_safe {
         if let Some(ref ext) = ext_project {
@@ -4192,7 +4192,7 @@ pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Op
             }
         }
     }
-    
+
     if !is_safe {
         return None;
     }
@@ -4257,33 +4257,33 @@ fn sync_external_project(ext_project_path: &str) -> Option<Vec<String>> {
         return None;
     }
     let canonical = ext_path.canonicalize().unwrap_or_else(|_| ext_path.to_path_buf());
-    
+
     // scan using ProjectScanner
     let scanner = ProjectScanner::new(&canonical);
     let mut files = scanner.scan(vec![".".to_string()]).unwrap_or_default();
     files.sort();
     files.dedup();
-    
+
     let cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&canonical);
     let _ = std::fs::create_dir_all(&cache_dir);
     let cache_path = cache_dir.join("file-list-cache.json");
     if let Ok(json_content) = serde_json::to_string(&files) {
         let _ = std::fs::write(&cache_path, json_content);
     }
-    
+
     Some(files)
 }
 
 fn match_model_string(s: &str) -> Result<(String, String), String> {
     let clean = s.to_lowercase().replace(' ', "-");
-    
+
     let known_providers = [
         "gemini", "gpt", "openai", "claude", "sonnet", "haiku", "opus", "deepseek", "mistral", "groq", "ollama", "llama", "qwen"
     ];
-    
+
     let has_known_keyword = known_providers.iter().any(|&k| clean.contains(k));
     let has_slash = clean.contains('/');
-    
+
     if !has_known_keyword && !has_slash {
         let mut suggestion = "";
         if clean.contains("hemini") || clean.contains("gemii") || clean.contains("gemin") {
@@ -4295,14 +4295,14 @@ fn match_model_string(s: &str) -> Result<(String, String), String> {
         } else if clean.contains("depseek") || clean.contains("deepsek") {
             suggestion = "deepseek";
         }
-        
+
         if !suggestion.is_empty() {
             return Err(format!("Unknown model provider in \"{}\". Did you mean \"{}\"?", s, suggestion));
         } else {
             return Err(format!("Unknown model provider in \"{}\". Please use a known provider (gemini, gpt, claude, deepseek, llama, qwen) or use the provider/model format (e.g. custom/model).", s));
         }
     }
-    
+
     if clean.contains("gemini") {
         if clean.contains("3.5") {
             Ok(("gemini-3.5-flash".to_string(), "gemini".to_string()))
@@ -4365,22 +4365,22 @@ fn parse_multi_brains(trimmed_args: &str) -> Result<Vec<(Option<String>, String,
     if words.is_empty() {
         return Ok(Vec::new());
     }
-    
+
     let command_keywords = vec![
         "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "review", "chat", "analyze", "zeroday"
     ];
     let provider_keywords = vec![
         "gemini", "gpt", "claude", "opus", "sonnet", "haiku", "deepseek", "mistral", "groq", "ollama", "llama", "qwen"
     ];
-    
+
     let has_command_keywords = words.iter().any(|w| command_keywords.contains(&w.to_lowercase().as_str()));
-    
+
     let mut results = Vec::new();
-    
+
     if has_command_keywords {
         let mut current_command = None;
         let mut current_model_tokens = Vec::new();
-        
+
         for word in words {
             let lower_word = word.to_lowercase();
             if command_keywords.contains(&lower_word.as_str()) {
@@ -4411,11 +4411,11 @@ fn parse_multi_brains(trimmed_args: &str) -> Result<Vec<(Option<String>, String,
         }
     } else {
         let mut current_model_tokens = Vec::new();
-        
+
         for word in words {
             let lower_word = word.to_lowercase();
             let starts_new_model = provider_keywords.iter().any(|pk| lower_word.contains(pk));
-            
+
             if starts_new_model && !current_model_tokens.is_empty() {
                 let model_str = current_model_tokens.join(" ");
                 let (m, p) = match_model_string(&model_str)?;
@@ -4424,14 +4424,14 @@ fn parse_multi_brains(trimmed_args: &str) -> Result<Vec<(Option<String>, String,
             }
             current_model_tokens.push(word.to_string());
         }
-        
+
         if !current_model_tokens.is_empty() {
             let model_str = current_model_tokens.join(" ");
             let (m, p) = match_model_string(&model_str)?;
             results.push((None, m, p));
         }
     }
-    
+
     Ok(results)
 }
 
@@ -4442,10 +4442,10 @@ fn allocate_brains(
     if parsed.is_empty() {
         return;
     }
-    
+
     let mut brains_list = Vec::new();
     let mut routing_map = std::collections::HashMap::new();
-    
+
     for (opt_cmd, m, p) in parsed.clone() {
         let brain_id = format!("{}-{}", p, m);
         let mut local_cfg = None;
@@ -4456,14 +4456,14 @@ fn allocate_brains(
             let cpu_cores = hw.as_ref().map(|h| h.cpu_cores).unwrap_or(4);
             let threads = std::cmp::max(2, if cpu_cores > 2 { cpu_cores - 1 } else { cpu_cores }) as u32;
             let gpu_layers = hw.as_ref().map(|h| h.gpu.gpu_layers).unwrap_or(0);
-            
+
             local_cfg = Some(uneven_core::domain::LocalBrainConfig {
                 threads: Some(threads),
                 gpu_layers: Some(gpu_layers),
                 unload_timeout: Some(10),
             });
         }
-        
+
         let brain_cfg = uneven_core::domain::BrainConfig {
             id: Some(brain_id.clone()),
             provider: p.clone(),
@@ -4474,16 +4474,16 @@ fn allocate_brains(
             local: local_cfg,
             reasoning_effort: None,
         };
-        
+
         if !brains_list.iter().any(|b: &uneven_core::domain::BrainConfig| b.id == brain_cfg.id) {
             brains_list.push(brain_cfg);
         }
-        
+
         if let Some(cmd) = opt_cmd {
             routing_map.insert(cmd, brain_id);
         }
     }
-    
+
     let no_explicit_commands = parsed.iter().all(|(opt_cmd, _, _)| opt_cmd.is_none());
     if no_explicit_commands && !brains_list.is_empty() {
         if brains_list.len() == 1 {
@@ -4501,16 +4501,16 @@ fn allocate_brains(
                     10
                 }
             };
-            
+
             let mut sorted_brains = brains_list.clone();
             sorted_brains.sort_by_key(|b| -score(b));
-            
+
             config.brain = sorted_brains[0].clone();
-            
+
             if sorted_brains.len() == 2 {
                 let best_id = sorted_brains[0].id.clone().unwrap_or_default();
                 let fast_id = sorted_brains[1].id.clone().unwrap_or_default();
-                
+
                 for cmd in &["askf", "watch", "autofix", "pentest", "review", "scan", "zeroday"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
@@ -4521,7 +4521,7 @@ fn allocate_brains(
                 let best_id = sorted_brains[0].id.clone().unwrap_or_default();
                 let mid_id = sorted_brains[1].id.clone().unwrap_or_default();
                 let fast_id = sorted_brains.last().unwrap().id.clone().unwrap_or_default();
-                
+
                 for cmd in &["askf", "watch", "autofix"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
@@ -4534,7 +4534,7 @@ fn allocate_brains(
             }
         }
     }
-    
+
     if !brains_list.is_empty() {
         config.brains = Some(brains_list);
         config.routing = Some(routing_map);
@@ -4760,10 +4760,10 @@ mod tests {
         let mut config = UnevenConfig::default();
         let parsed = parse_multi_brains("gemini 3.5 flash opus 4.6 gpt 5.5").unwrap();
         allocate_brains(parsed, &mut config);
-        
+
         let brains = config.brains.as_ref().unwrap();
         assert_eq!(brains.len(), 3);
-        
+
         assert_eq!(config.get_brain_for_command("watch").id.unwrap(), "claude-claude-opus-4");
         assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-5.5");
         assert_eq!(config.get_brain_for_command("explain").id.unwrap(), "gemini-gemini-3.5-flash");
@@ -4783,13 +4783,13 @@ mod tests {
         let mut config = UnevenConfig::default();
         let parsed = parse_multi_brains("llama qwen").unwrap();
         allocate_brains(parsed, &mut config);
-        
+
         let brains = config.brains.as_ref().unwrap();
         assert_eq!(brains.len(), 2);
         assert_eq!(brains[0].provider, "local");
         assert_eq!(brains[0].model, "llama-3.2-1b-q4");
         assert!(brains[0].local.is_some());
-        
+
         assert_eq!(brains[1].provider, "local");
         assert_eq!(brains[1].model, "qwen-2.5-1.5b-q8");
         assert!(brains[1].local.is_some());
@@ -4798,7 +4798,7 @@ mod tests {
     #[test]
     fn test_slash_analyze_parsing_logic() {
         let mut config = UnevenConfig::default();
-        
+
         // 1. db url
         let db_url = "postgres://localhost/test_db";
         let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
@@ -4806,9 +4806,9 @@ mod tests {
         let mut k_cfg = config.knowledge.clone().unwrap_or_default();
         k_cfg.db = Some(db_cfg);
         config.knowledge = Some(k_cfg);
-        
+
         assert_eq!(config.knowledge.as_ref().unwrap().db.as_ref().unwrap().url.as_ref().unwrap(), "postgres://localhost/test_db");
-        
+
         // 2. allowed tables
         let tables = vec!["users".to_string(), "orders".to_string()];
         let mut db_cfg = config.knowledge.as_ref().and_then(|k| k.db.clone()).unwrap_or_default();
@@ -4816,15 +4816,15 @@ mod tests {
         let mut k_cfg = config.knowledge.clone().unwrap_or_default();
         k_cfg.db = Some(db_cfg);
         config.knowledge = Some(k_cfg);
-        
+
         assert_eq!(config.knowledge.as_ref().unwrap().db.as_ref().unwrap().allowed_tables.as_ref().unwrap(), &vec!["users".to_string(), "orders".to_string()]);
-        
+
         // 3. mask columns and tables
         let m_tables = vec!["salary".to_string()];
         let m_columns = vec!["cpf".to_string(), "password".to_string()];
         config.security.blocked_tables = m_tables;
         config.security.masked_columns = m_columns;
-        
+
         assert_eq!(config.security.blocked_tables, vec!["salary".to_string()]);
         assert_eq!(config.security.masked_columns, vec!["cpf".to_string(), "password".to_string()]);
     }
@@ -4832,31 +4832,31 @@ mod tests {
     #[test]
     fn test_slash_pentest_parsing_logic() {
         let mut config = UnevenConfig::default();
-        
+
         let mut p_cfg = config.pentester.clone().unwrap_or_default();
         p_cfg.target = Some("http://localhost:3000".to_string());
         config.pentester = Some(p_cfg);
-        
+
         assert_eq!(config.pentester.as_ref().unwrap().target.as_ref().unwrap(), "http://localhost:3000");
-        
+
         let mut p_cfg = config.pentester.clone().unwrap_or_default();
         p_cfg.mode = Some(uneven_core::domain::PentesterMode::Active);
-        
+
         let mut s_cfg = p_cfg.static_config.clone().unwrap_or_default();
         s_cfg.owasp = Some(true);
         s_cfg.secrets = Some(false);
         p_cfg.static_config = Some(s_cfg);
-        
+
         let mut b_cfg = p_cfg.bruteforce.clone().unwrap_or_default();
         b_cfg.enabled = Some(true);
         p_cfg.bruteforce = Some(b_cfg);
-        
+
         let mut f_cfg = p_cfg.firewall.clone().unwrap_or_default();
         f_cfg.enabled = Some(false);
         p_cfg.firewall = Some(f_cfg);
-        
+
         config.pentester = Some(p_cfg);
-        
+
         let saved_p = config.pentester.as_ref().unwrap();
         assert_eq!(saved_p.mode, Some(uneven_core::domain::PentesterMode::Active));
         assert_eq!(saved_p.static_config.as_ref().unwrap().owasp, Some(true));
