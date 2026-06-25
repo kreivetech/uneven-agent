@@ -1,18 +1,18 @@
-use anyhow::Result;
 use crate::ui::truecolor;
+use anyhow::Result;
+use console::style;
+use indicatif::{ProgressBar, ProgressStyle};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use indicatif::{ProgressBar, ProgressStyle};
-use console::style;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use uneven_core::infrastructure::config::loader;
-use uneven_core::infrastructure::security::SafetyGuard;
 use uneven_core::infrastructure::knowledge::incremental_index::IncrementalIndex;
 use uneven_core::infrastructure::llm::{
-    InferParams, init as init_llm, infer_with_params_streaming,
+    infer_with_params_streaming, init as init_llm, InferParams,
 };
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use uneven_core::infrastructure::security::SafetyGuard;
 
 #[derive(Debug, Clone)]
 pub struct SearchReplacePatch {
@@ -33,7 +33,7 @@ pub struct ParsedFile {
 pub fn normalize_path(path: &Path) -> std::path::PathBuf {
     let components = path.components();
     let mut normalized = std::path::PathBuf::new();
-    
+
     for component in components {
         match component {
             std::path::Component::Prefix(..) => {
@@ -56,22 +56,22 @@ pub fn normalize_path(path: &Path) -> std::path::PathBuf {
 
 pub fn is_safe_path_internal(name: &str, root: &Path, external_dir: Option<&Path>) -> bool {
     let path = Path::new(name);
-    
+
     // Resolve relative and absolute paths
     let abs_target = if path.is_absolute() {
         path.to_path_buf()
     } else {
         root.join(path)
     };
-    
+
     let normalized = normalize_path(&abs_target);
     let norm_root = normalize_path(root);
-    
+
     // Check if descendant of project root
     if normalized.starts_with(&norm_root) {
         return true;
     }
-    
+
     // Check if descendant of external project root
     if let Some(ext) = external_dir {
         let norm_ext = normalize_path(ext);
@@ -79,7 +79,7 @@ pub fn is_safe_path_internal(name: &str, root: &Path, external_dir: Option<&Path
             return true;
         }
     }
-    
+
     false
 }
 
@@ -87,11 +87,12 @@ pub fn is_safe_filename(name: &str) -> bool {
     let clean_name = name.replace('\\', "/");
     let root = loader::find_project_root(None);
     let config = loader::load_config(&root).ok();
-    let ext_project = config.as_ref()
+    let ext_project = config
+        .as_ref()
         .and_then(|c| c.knowledge.as_ref())
         .and_then(|k| k.external_project.as_ref())
         .map(std::path::PathBuf::from);
-    
+
     is_safe_path_internal(&clean_name, &root, ext_project.as_deref())
 }
 
@@ -139,15 +140,16 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
 pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
     let pattern = format!(
-        r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?([^\s\]\[}}{{\"\',;<>\(\)]+)[\"\']?\s*[>\]}})]?\s*\n([\s\S]*?)END_(?:FILE_)?{}"#,
-        session_id, session_id
+        r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?{}"#,
+        escaped_id, escaped_id
     );
     let re = match regex::Regex::new(&pattern) {
         Ok(r) => r,
         Err(_) => return files,
     };
 
-    let patch_re = regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
+    let patch_re =
+        regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
     let fence_re = regex::Regex::new(r"(?s)```[\w]*\n(.*?)```").unwrap();
 
     for cap in re.captures_iter(response) {
@@ -179,7 +181,8 @@ pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> 
                     rename_to: Some(new_name),
                 });
             }
-        } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+        } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE")
+        {
             let mut patches = Vec::new();
             for pcap in patch_re.captures_iter(raw_content) {
                 patches.push(SearchReplacePatch {
@@ -218,15 +221,21 @@ pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> 
 
 pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
-    let patch_re = regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
+    let patch_re =
+        regex::Regex::new(r"(?s)<<<<<<< SEARCH\n(.*?)\n=======\n(.*?)\n>>>>>>> REPLACE").unwrap();
     let fence_re = regex::Regex::new(r"(?s)```[\w]*\n(.*?)```").unwrap();
 
     // Fallback for any FILE_<id>: <filename>\n([\s\S]*?)END_FILE_<id>
-    if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?[A-Z0-9]+"#) {
+    if let Ok(re) = regex::Regex::new(
+        r#"(?i)FILE_[a-zA-Z0-9_\-]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?[a-zA-Z0-9_\-]+"#,
+    ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
-                let raw_content = cap[2].trim();
+                let mut raw_content = cap[2].trim();
+                if raw_content.starts_with("PATCH") {
+                    raw_content = raw_content.strip_prefix("PATCH").unwrap().trim();
+                }
                 if raw_content == "DELETE" {
                     files.push(ParsedFile {
                         filename,
@@ -248,7 +257,9 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
                             rename_to: Some(new_name),
                         });
                     }
-                } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                } else if raw_content.contains("<<<<<<< SEARCH")
+                    && raw_content.contains(">>>>>>> REPLACE")
+                {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
                         patches.push(SearchReplacePatch {
@@ -289,7 +300,9 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     }
 
     // Fallback for regular FILE: <filename>\n([\s\S]*?)END_FILE
-    if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_FILE"#) {
+    if let Ok(re) = regex::Regex::new(
+        r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_FILE"#,
+    ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
@@ -315,7 +328,9 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
                             rename_to: Some(new_name),
                         });
                     }
-                } else if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                } else if raw_content.contains("<<<<<<< SEARCH")
+                    && raw_content.contains(">>>>>>> REPLACE")
+                {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
                         patches.push(SearchReplacePatch {
@@ -356,12 +371,15 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     }
 
     // Code block hints: ```lang\n// path/to/file.ext\n...\n```
-    if let Ok(re) = regex::Regex::new(r"```(?:\w+)?\n(?:(?://|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```") {
+    if let Ok(re) = regex::Regex::new(
+        r"```(?:\w+)?\n(?:(?://|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```",
+    ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
                 let raw_content = &cap[2];
-                if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE") {
+                if raw_content.contains("<<<<<<< SEARCH") && raw_content.contains(">>>>>>> REPLACE")
+                {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
                         patches.push(SearchReplacePatch {
@@ -410,12 +428,31 @@ fn backup_to_obsolete(root: &Path, file_path: &Path, relative_filename: &str) {
     let date_str = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
     let file_name_with_timestamp = if let Some(ext) = target_path.extension() {
         if let Some(name) = target_path.file_stem() {
-            format!("{}_{}.{}", name.to_string_lossy(), date_str, ext.to_string_lossy())
+            format!(
+                "{}_{}.{}",
+                name.to_string_lossy(),
+                date_str,
+                ext.to_string_lossy()
+            )
         } else {
-            format!("{}_{}", target_path.file_name().unwrap_or_default().to_string_lossy(), date_str)
+            format!(
+                "{}_{}",
+                target_path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy(),
+                date_str
+            )
         }
     } else {
-        format!("{}_{}", target_path.file_name().unwrap_or_default().to_string_lossy(), date_str)
+        format!(
+            "{}_{}",
+            target_path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy(),
+            date_str
+        )
     };
 
     let final_target_path = target_path.with_file_name(file_name_with_timestamp);
@@ -431,7 +468,16 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
     println!(
         "{} {}",
         truecolor("  › ", 168, 200, 255),
-        truecolor(&format!("Requested {} file modification{}...", files.len(), if files.len() > 1 { "s" } else { "" }), 107, 122, 150)
+        truecolor(
+            &format!(
+                "Requested {} file modification{}...",
+                files.len(),
+                if files.len() > 1 { "s" } else { "" }
+            ),
+            107,
+            122,
+            150
+        )
     );
     println!();
 
@@ -444,7 +490,8 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
         let norm_file_path = normalize_path(&file_path);
 
         let config = loader::load_config(root).ok();
-        let ext_project = config.as_ref()
+        let ext_project = config
+            .as_ref()
             .and_then(|c| c.knowledge.as_ref())
             .and_then(|k| k.external_project.as_ref())
             .map(std::path::PathBuf::from);
@@ -462,7 +509,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
             println!(
                 "{} {}",
                 truecolor("  ⚠ ", 255, 107, 53),
-                truecolor(&format!("Skipping unsafe path: {}", file.filename), 107, 122, 150)
+                truecolor(
+                    &format!("Skipping unsafe path: {}", file.filename),
+                    107,
+                    122,
+                    150
+                )
             );
             continue;
         }
@@ -476,7 +528,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                     println!(
                         "{} {}",
                         truecolor("  ⚠ ", 255, 107, 53),
-                        truecolor(&format!("Failed to delete {}: {}", file.filename, e), 107, 122, 150)
+                        truecolor(
+                            &format!("Failed to delete {}: {}", file.filename, e),
+                            107,
+                            122,
+                            150
+                        )
                     );
                 } else {
                     index.remove_file(file_path.to_str().unwrap_or(&file.filename));
@@ -491,7 +548,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 println!(
                     "{} {}",
                     truecolor("  ⚠ ", 255, 107, 53),
-                    truecolor(&format!("File {} does not exist to be deleted", file.filename), 107, 122, 150)
+                    truecolor(
+                        &format!("File {} does not exist to be deleted", file.filename),
+                        107,
+                        122,
+                        150
+                    )
                 );
             }
         } else if let Some(ref new_name) = file.rename_to {
@@ -499,7 +561,8 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
             let norm_new_path = normalize_path(&new_path);
 
             let config = loader::load_config(root).ok();
-            let ext_project = config.as_ref()
+            let ext_project = config
+                .as_ref()
                 .and_then(|c| c.knowledge.as_ref())
                 .and_then(|k| k.external_project.as_ref())
                 .map(std::path::PathBuf::from);
@@ -517,7 +580,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 println!(
                     "{} {}",
                     truecolor("  ⚠ ", 255, 107, 53),
-                    truecolor(&format!("Skipping unsafe rename target path: {}", new_name), 107, 122, 150)
+                    truecolor(
+                        &format!("Skipping unsafe rename target path: {}", new_name),
+                        107,
+                        122,
+                        150
+                    )
                 );
                 continue;
             }
@@ -529,13 +597,26 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                     println!(
                         "{} {}",
                         truecolor("  ⚠ ", 255, 107, 53),
-                        truecolor(&format!("Failed to rename {} to {}: {}", file.filename, new_name, e), 107, 122, 150)
+                        truecolor(
+                            &format!("Failed to rename {} to {}: {}", file.filename, new_name, e),
+                            107,
+                            122,
+                            150
+                        )
                     );
                 } else {
                     index.remove_file(file_path.to_str().unwrap_or(&file.filename));
-                    let hash = fs::read(&new_path).ok().map(|b| IncrementalIndex::hash_buffer(&b)).unwrap_or_default();
-                    index.mark_indexed_with_hash(new_path.to_str().unwrap_or(new_name), hash, fs::metadata(&new_path).map(|m| m.len()).unwrap_or(0), Vec::new());
-                    
+                    let hash = fs::read(&new_path)
+                        .ok()
+                        .map(|b| IncrementalIndex::hash_buffer(&b))
+                        .unwrap_or_default();
+                    index.mark_indexed_with_hash(
+                        new_path.to_str().unwrap_or(new_name),
+                        hash,
+                        fs::metadata(&new_path).map(|m| m.len()).unwrap_or(0),
+                        Vec::new(),
+                    );
+
                     println!(
                         "{} {} {} {}",
                         truecolor("  ✓ ", 0, 255, 140),
@@ -548,7 +629,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 println!(
                     "{} {}",
                     truecolor("  ⚠ ", 255, 107, 53),
-                    truecolor(&format!("File {} does not exist to be moved", file.filename), 107, 122, 150)
+                    truecolor(
+                        &format!("File {} does not exist to be moved", file.filename),
+                        107,
+                        122,
+                        150
+                    )
                 );
             }
         } else if file.is_patch {
@@ -556,7 +642,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 println!(
                     "{} {}",
                     truecolor("  ⚠ ", 255, 107, 53),
-                    truecolor(&format!("Cannot apply patch: File {} does not exist", file.filename), 107, 122, 150)
+                    truecolor(
+                        &format!("Cannot apply patch: File {} does not exist", file.filename),
+                        107,
+                        122,
+                        150
+                    )
                 );
                 continue;
             }
@@ -567,7 +658,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                     println!(
                         "{} {}",
                         truecolor("  ⚠ ", 255, 107, 53),
-                        truecolor(&format!("Failed to read {}: {}", file.filename, e), 107, 122, 150)
+                        truecolor(
+                            &format!("Failed to read {}: {}", file.filename, e),
+                            107,
+                            122,
+                            150
+                        )
                     );
                     continue;
                 }
@@ -581,13 +677,19 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                     let search_lf = patch.search.replace("\r\n", "\n");
                     let content_lf = current_content.replace("\r\n", "\n");
                     if content_lf.contains(&search_lf) {
-                        let replaced_lf = content_lf.replace(&search_lf, &patch.replace.replace("\r\n", "\n"));
+                        let replaced_lf =
+                            content_lf.replace(&search_lf, &patch.replace.replace("\r\n", "\n"));
                         current_content = replaced_lf;
                     } else {
                         println!(
                             "{} {}",
                             truecolor("  ⚠ ", 255, 107, 53),
-                            truecolor(&format!("Could not find search block in {}", file.filename), 107, 122, 150)
+                            truecolor(
+                                &format!("Could not find search block in {}", file.filename),
+                                107,
+                                122,
+                                150
+                            )
                         );
                         all_applied = false;
                         break;
@@ -597,10 +699,15 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
 
             if all_applied {
                 fs::write(&file_path, &current_content)?;
-                
+
                 let hash = IncrementalIndex::hash_buffer(current_content.as_bytes());
                 if let Some(path_str) = file_path.to_str() {
-                    index.mark_indexed_with_hash(path_str, hash, current_content.len() as u64, Vec::new());
+                    index.mark_indexed_with_hash(
+                        path_str,
+                        hash,
+                        current_content.len() as u64,
+                        Vec::new(),
+                    );
                 }
 
                 println!(
@@ -615,14 +722,19 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 print!(
                     "{} {}",
                     truecolor("  ? ", 255, 107, 53),
-                    truecolor(&format!("File {} exists. Overwrite? [y/n/a] ", file.filename), 107, 122, 150)
+                    truecolor(
+                        &format!("File {} exists. Overwrite? [y/n/a] ", file.filename),
+                        107,
+                        122,
+                        150
+                    )
                 );
                 std::io::stdout().flush()?;
-                
+
                 let mut choice = String::new();
                 std::io::stdin().read_line(&mut choice)?;
                 let choice = choice.trim().to_lowercase();
-                
+
                 if choice == "a" {
                     overwrite_all = true;
                 } else if choice != "y" {
@@ -651,7 +763,12 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
                 "{} {}{}",
                 truecolor("  ✓ ", 0, 255, 140),
                 truecolor(&file.filename, 232, 237, 245),
-                truecolor(&format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)), 107, 122, 150)
+                truecolor(
+                    &format!(" ({:.1} KB)", size_kb.parse::<f64>().unwrap_or(0.0)),
+                    107,
+                    122,
+                    150
+                )
             );
         }
     }
@@ -665,13 +782,14 @@ pub async fn run(
     provider_opt: Option<String>,
     model_opt: Option<String>,
 ) -> Result<()> {
-
-
-
     // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();
     if let Err(err) = safety.validate_intent(&task) {
-        println!("\n{} {}", crate::ui::truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
+        println!(
+            "\n{} {}",
+            crate::ui::truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53),
+            err
+        );
         return Ok(());
     }
 
@@ -689,8 +807,16 @@ pub async fn run(
     }
 
     // 3. Assemble Context
-    let context = super::context_assembler::ContextAssembler::assemble(&task, &config, &brain, &root, None, &[]).await
-        .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+    let context = super::context_assembler::ContextAssembler::assemble(
+        &task,
+        &config,
+        &brain,
+        &root,
+        None,
+        &[],
+    )
+    .await
+    .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
 
     // 4. Initialize LLM
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
@@ -714,7 +840,8 @@ pub async fn run(
     spinner.set_style(
         ProgressStyle::default_spinner()
             .tick_strings(&thinking_frames_ref)
-            .template("  ↳ {spinner}").unwrap(),
+            .template("  ↳ {spinner}")
+            .unwrap(),
     );
     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
@@ -729,7 +856,9 @@ pub async fn run(
         max_context: 4096,
         grammar: None,
         provider: Some(brain.provider.clone()),
-        system: Some(uneven_core::infrastructure::security::laws::get_context("askf")),
+        system: Some(uneven_core::infrastructure::security::laws::get_context(
+            "askf",
+        )),
         history: None,
     };
 
@@ -741,25 +870,69 @@ pub async fn run(
     let res = match infer_with_params_streaming(&prompt, &params, move |_token| {
         if first_token_clone.swap(false, Ordering::Relaxed) {
             let generating_frames = [
-                format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
-                format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
-                format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
-                format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
-                format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
-                format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
-                format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
-                format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
-                format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
-                format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
+                format!(
+                    "{} {}",
+                    style("⠋").cyan(),
+                    style("Generating files.  ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠙").cyan(),
+                    style("Generating files.. ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠹").cyan(),
+                    style("Generating files...").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠸").cyan(),
+                    style("Generating files.  ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠼").cyan(),
+                    style("Generating files.. ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠴").cyan(),
+                    style("Generating files...").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠦").cyan(),
+                    style("Generating files.  ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠧").cyan(),
+                    style("Generating files.. ").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠇").cyan(),
+                    style("Generating files...").dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠏").cyan(),
+                    style("Generating files.  ").dim()
+                ),
             ];
-            let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
+            let generating_frames_ref: Vec<&str> =
+                generating_frames.iter().map(|s| s.as_str()).collect();
             spinner_clone.set_style(
                 ProgressStyle::default_spinner()
                     .tick_strings(&generating_frames_ref)
-                    .template("  ↳ {spinner}").unwrap(),
+                    .template("  ↳ {spinner}")
+                    .unwrap(),
             );
         }
-    }).await {
+    })
+    .await
+    {
         Ok(r) => {
             spinner.finish_and_clear();
             r
@@ -770,7 +943,7 @@ pub async fn run(
         }
     };
     let elapsed = start_time.elapsed();
-    
+
     // Safety Response Censorship Check
     let sanitized_answer = safety.sanitize_response(&res.content);
     let censored = sanitized_answer != res.content;
@@ -784,7 +957,6 @@ pub async fn run(
     let has_files = !files.is_empty();
     write_parsed_files(&root, files)?;
     if has_files {
-
         // Strip FILE blocks and print summary
         let strip_pattern = format!(
             r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
@@ -794,18 +966,26 @@ pub async fn run(
         if let Ok(re) = regex::Regex::new(&strip_pattern) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
-        
+
         // Strip general FILE blocks too
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#) {
+        if let Ok(re) = regex::Regex::new(
+            r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#,
+        ) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
+        if let Ok(re) = regex::Regex::new(
+            r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?"#,
+        ) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
 
         let explanation = explanation.trim().to_string();
         if !explanation.is_empty() {
-            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
+            println!(
+                "{} {}",
+                truecolor("  › ", 168, 200, 255),
+                truecolor("Summary:", 107, 122, 150)
+            );
             for line in explanation.lines() {
                 println!("    {}", truecolor(line, 107, 122, 150));
             }
@@ -826,17 +1006,33 @@ pub async fn run(
             truecolor(
                 &format!(
                     "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                    res.tokens_used, format_duration(elapsed), cost, saved
+                    res.tokens_used,
+                    format_duration(elapsed),
+                    cost,
+                    saved
                 ),
-                107, 122, 150
+                107,
+                122,
+                150
             )
         );
         println!();
     } else {
-        println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
-        println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
+        println!(
+            "{}",
+            truecolor("  › The LLM did not declare any files.", 107, 122, 150)
+        );
+        println!(
+            "{}",
+            truecolor(
+                "  › Try: \"create a file called index.html with a login form\"",
+                107,
+                122,
+                150
+            )
+        );
         println!();
-        
+
         if censored {
             println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
         }
@@ -851,9 +1047,14 @@ pub async fn run(
             truecolor(
                 &format!(
                     "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                    res.tokens_used, format_duration(elapsed), cost, saved
+                    res.tokens_used,
+                    format_duration(elapsed),
+                    cost,
+                    saved
                 ),
-                107, 122, 150
+                107,
+                122,
+                150
             )
         );
         println!();
@@ -890,7 +1091,7 @@ mod tests {
         assert!(is_safe_filename("src/app.ts"));
         assert!(is_safe_filename("index.js"));
         assert!(is_safe_filename("Cargo.toml"));
-        
+
         // Unsafe files should be rejected
         assert!(!is_safe_filename("/etc/passwd"));
         assert!(!is_safe_filename("../outside.ts"));
@@ -902,19 +1103,39 @@ mod tests {
     fn test_is_safe_path_internal() {
         let root = Path::new("/home/user/project");
         let external = Path::new("/home/user/other");
-        
+
         // Files inside root
         assert!(is_safe_path_internal("src/main.rs", root, Some(external)));
-        assert!(is_safe_path_internal("/home/user/project/src/main.rs", root, Some(external)));
-        
+        assert!(is_safe_path_internal(
+            "/home/user/project/src/main.rs",
+            root,
+            Some(external)
+        ));
+
         // Files inside external project
-        assert!(is_safe_path_internal("../other/src/lib.rs", root, Some(external)));
-        assert!(is_safe_path_internal("/home/user/other/src/lib.rs", root, Some(external)));
-        
+        assert!(is_safe_path_internal(
+            "../other/src/lib.rs",
+            root,
+            Some(external)
+        ));
+        assert!(is_safe_path_internal(
+            "/home/user/other/src/lib.rs",
+            root,
+            Some(external)
+        ));
+
         // Unsafe files outside both roots
         assert!(!is_safe_path_internal("/etc/passwd", root, Some(external)));
-        assert!(!is_safe_path_internal("../outside/src/lib.rs", root, Some(external)));
-        assert!(!is_safe_path_internal("../../etc/passwd", root, Some(external)));
+        assert!(!is_safe_path_internal(
+            "../outside/src/lib.rs",
+            root,
+            Some(external)
+        ));
+        assert!(!is_safe_path_internal(
+            "../../etc/passwd",
+            root,
+            Some(external)
+        ));
     }
 
     #[test]
@@ -954,7 +1175,10 @@ mod tests {
         let parsed3 = parse_files(response3);
         assert_eq!(parsed3.len(), 1);
         assert_eq!(parsed3[0].filename, "src/utils.ts");
-        assert_eq!(parsed3[0].content.trim(), "export fn add(a: number, b: number) { return a + b; }");
+        assert_eq!(
+            parsed3[0].content.trim(),
+            "export fn add(a: number, b: number) { return a + b; }"
+        );
     }
 
     #[test]
@@ -1023,11 +1247,11 @@ mod tests {
         let mut entries = fs::read_dir(obsolete_src).unwrap();
         let entry = entries.next().unwrap().unwrap();
         let path = entry.path();
-        
+
         let filename = path.file_name().unwrap().to_string_lossy();
         assert!(filename.starts_with("main_"));
         assert!(filename.ends_with(".rs"));
-        
+
         let contents = fs::read_to_string(path).unwrap();
         assert_eq!(contents, "fn main() { println!(\"hello\"); }");
     }
@@ -1048,12 +1272,11 @@ mod tests {
         let mut entries = fs::read_dir(obsolete_dir).unwrap();
         let entry = entries.next().unwrap().unwrap();
         let path = entry.path();
-        
+
         let filename = path.file_name().unwrap().to_string_lossy();
         assert!(filename.starts_with("LICENSE_"));
-        
+
         let contents = fs::read_to_string(path).unwrap();
         assert_eq!(contents, "MIT License");
     }
 }
-
