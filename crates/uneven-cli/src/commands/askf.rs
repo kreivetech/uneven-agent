@@ -99,15 +99,18 @@ pub fn is_safe_filename(name: &str) -> bool {
 pub fn build_prompt(user_request: &str, session_id: &str) -> String {
     format!(
         "You are a coding assistant with file creation, editing, moving, and deletion capabilities.\n\n\
+         CRITICAL RULE: Every file block must be wrapped with a unique session ID tag.\n\
+         For this entire interaction, your unique session ID is: {}\n\
+         Always use this exact ID where you see 'a38426' in the examples below.\n\n\
          To create a NEW file, use this EXACT format:\n\n\
-         FILE_{}:\n\
+         FILE_a38426:\n\
          <filename>\n\
          ```<language>\n\
          <full file content here>\n\
          ```\n\
-         END_FILE_{}\n\n\
+         END_FILE_a38426\n\n\
          To edit an EXISTING file surgically, use SEARCH/REPLACE blocks. Do NOT output the whole file if you are only editing it. Use this format:\n\n\
-         FILE_{}:\n\
+         FILE_a38426:\n\
          <filename>\n\
          PATCH\n\
          <<<<<<< SEARCH\n\
@@ -115,17 +118,17 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
          =======\n\
          <replacement lines of code (can be empty to delete code)>\n\
          >>>>>>> REPLACE\n\
-         END_FILE_{}\n\n\
+         END_FILE_a38426\n\n\
          To DELETE a file, use this format:\n\n\
-         FILE_{}:\n\
+         FILE_a38426:\n\
          <filename>\n\
          DELETE\n\
-         END_FILE_{}\n\n\
+         END_FILE_a38426\n\n\
          To MOVE or RENAME a file, use this format:\n\n\
-         FILE_{}:\n\
+         FILE_a38426:\n\
          <filename>\n\
          RENAME: <new_filename>\n\
-         END_FILE_{}\n\n\
+         END_FILE_a38426\n\n\
          Rules:\n\
          - Use relative paths (e.g. index.html, src/server.ts)\n\
          - You can output multiple actions/files — repeat blocks as needed.\n\
@@ -133,14 +136,16 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
          - After all file blocks, add a short explanation of what was created, edited, moved, or deleted.\n\
          - If no file actions are needed, answer normally.\n\n\
          User request: {}",
-        session_id, session_id, session_id, session_id, session_id, session_id, session_id, session_id, user_request
+        session_id, user_request
     )
 }
 
 pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
+
+    let escaped_id = regex::escape(session_id);
     let pattern = format!(
-        r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?{}"#,
+        r#"(?i)FILE_{}:\s*\n([^\n]+)\n([\s\S]*?)END_(?:FILE_)?{}"#,
         escaped_id, escaped_id
     );
     let re = match regex::Regex::new(&pattern) {
@@ -227,7 +232,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
 
     // Fallback for any FILE_<id>: <filename>\n([\s\S]*?)END_FILE_<id>
     if let Ok(re) = regex::Regex::new(
-        r#"(?i)FILE_[a-zA-Z0-9_\-]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_(?:FILE_)?[a-zA-Z0-9_\-]+"#,
+        r#"(?i)FILE_[a-zA-Z0-9]{5,6}:\s*\n([^\n]+)\n([\s\S]*?)END_(?:FILE_)?[a-zA-Z0-9]{5,6}"#,
     ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
@@ -300,9 +305,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     }
 
     // Fallback for regular FILE: <filename>\n([\s\S]*?)END_FILE
-    if let Ok(re) = regex::Regex::new(
-        r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?([^\s\]\[\}\{\"\',;<>\(\)]+)[\"\']?\s*[>\]\}\)]?\s*\n([\s\S]*?)END_FILE"#,
-    ) {
+    if let Ok(re) = regex::Regex::new(r#"(?i)FILE:\s*\n([^\n]+)\n([\s\S]*?)END_FILE"#) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {
