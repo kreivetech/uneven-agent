@@ -36,6 +36,18 @@ pub struct LlmResponse {
     pub completion_tokens: usize,
     pub tokens_used: usize,
     pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining_requests: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining_tokens: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_requests: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_tokens: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_requests: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_tokens: Option<f64>,
 }
 
 /// Parameters for a top-level inference call.
@@ -162,6 +174,12 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
         completion_tokens: tokens_used,
         tokens_used: prompt_tokens + tokens_used,
         model,
+        remaining_requests: None,
+        remaining_tokens: None,
+        limit_requests: None,
+        limit_tokens: None,
+        reset_requests: None,
+        reset_tokens: None,
     })
 }
 
@@ -200,6 +218,12 @@ pub async fn infer_with_params(
             completion_tokens,
             tokens_used: prompt_tokens + completion_tokens,
             model: params.model.clone(),
+            remaining_requests: resp.remaining_requests,
+            remaining_tokens: resp.remaining_tokens,
+            limit_requests: resp.limit_requests,
+            limit_tokens: resp.limit_tokens,
+            reset_requests: resp.reset_requests,
+            reset_tokens: resp.reset_tokens,
         });
     }
 
@@ -242,6 +266,12 @@ pub async fn infer_with_params(
         completion_tokens: tokens_used,
         tokens_used: prompt_tokens + tokens_used,
         model: params.model.clone(),
+        remaining_requests: None,
+        remaining_tokens: None,
+        limit_requests: None,
+        limit_tokens: None,
+        reset_requests: None,
+        reset_tokens: None,
     })
 }
 
@@ -282,6 +312,12 @@ pub async fn infer_with_params_streaming(
             completion_tokens,
             tokens_used: prompt_tokens + completion_tokens,
             model: params.model.clone(),
+            remaining_requests: resp.remaining_requests,
+            remaining_tokens: resp.remaining_tokens,
+            limit_requests: resp.limit_requests,
+            limit_tokens: resp.limit_tokens,
+            reset_requests: resp.reset_requests,
+            reset_tokens: resp.reset_tokens,
         });
     }
 
@@ -322,6 +358,12 @@ pub async fn infer_with_params_streaming(
         completion_tokens: tokens_used,
         tokens_used: prompt_tokens + tokens_used,
         model: params.model.clone(),
+        remaining_requests: None,
+        remaining_tokens: None,
+        limit_requests: None,
+        limit_tokens: None,
+        reset_requests: None,
+        reset_tokens: None,
     })
 }
 

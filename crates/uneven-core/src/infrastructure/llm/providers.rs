@@ -98,6 +98,12 @@ pub struct ProviderResponse {
     pub content: String,
     pub prompt_tokens: Option<usize>,
     pub completion_tokens: Option<usize>,
+    pub remaining_requests: Option<usize>,
+    pub remaining_tokens: Option<usize>,
+    pub limit_requests: Option<usize>,
+    pub limit_tokens: Option<usize>,
+    pub reset_requests: Option<f64>,
+    pub reset_tokens: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +221,12 @@ pub async fn route_inference(
                 content: text,
                 prompt_tokens: None,
                 completion_tokens: None,
+                remaining_requests: None,
+                remaining_tokens: None,
+                limit_requests: None,
+                limit_tokens: None,
+                reset_requests: None,
+                reset_tokens: None,
             })
         }
         Provider::Gemini => {
@@ -244,6 +256,7 @@ pub async fn route_inference(
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let json: serde_json::Value = res.json().await.map_err(|e| {
                 UnevenError::LlmError(format!("Failed to parse Gemini response: {}", e))
             })?;
@@ -260,11 +273,16 @@ pub async fn route_inference(
             let completion_tokens = json["usageMetadata"]["candidatesTokenCount"]
                 .as_u64()
                 .map(|v| v as usize);
-
             Ok(ProviderResponse {
                 content: text.to_string(),
                 prompt_tokens,
                 completion_tokens,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
         Provider::Claude => {
@@ -300,6 +318,7 @@ pub async fn route_inference(
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let json: serde_json::Value = res.json().await.map_err(|e| {
                 UnevenError::LlmError(format!("Failed to parse Claude response: {}", e))
             })?;
@@ -310,11 +329,16 @@ pub async fn route_inference(
 
             let prompt_tokens = json["usage"]["input_tokens"].as_u64().map(|v| v as usize);
             let completion_tokens = json["usage"]["output_tokens"].as_u64().map(|v| v as usize);
-
             Ok(ProviderResponse {
                 content: text.to_string(),
                 prompt_tokens,
                 completion_tokens,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
         Provider::OpenAi => {
@@ -351,6 +375,7 @@ pub async fn route_inference(
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let resp: OpenAiResponse = res.json().await.map_err(|e| {
                 UnevenError::LlmError(format!("Failed to parse response JSON: {}", e))
             })?;
@@ -366,11 +391,16 @@ pub async fn route_inference(
 
             let prompt_tokens = resp.usage.as_ref().map(|u| u.prompt_tokens);
             let completion_tokens = resp.usage.as_ref().map(|u| u.completion_tokens);
-
             Ok(ProviderResponse {
                 content: text.clone(),
                 prompt_tokens,
                 completion_tokens,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
 
@@ -408,6 +438,7 @@ pub async fn route_inference(
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let resp: OpenAiResponse = res.json().await.map_err(|e| {
                 UnevenError::LlmError(format!("Failed to parse response JSON: {}", e))
             })?;
@@ -423,11 +454,16 @@ pub async fn route_inference(
 
             let prompt_tokens = resp.usage.as_ref().map(|u| u.prompt_tokens);
             let completion_tokens = resp.usage.as_ref().map(|u| u.completion_tokens);
-
             Ok(ProviderResponse {
                 content: text.clone(),
                 prompt_tokens,
                 completion_tokens,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
     }
@@ -464,6 +500,12 @@ where
                 content: text,
                 prompt_tokens: None,
                 completion_tokens: None,
+                remaining_requests: None,
+                remaining_tokens: None,
+                limit_requests: None,
+                limit_tokens: None,
+                reset_requests: None,
+                reset_tokens: None,
             })
         }
         Provider::Gemini => {
@@ -493,6 +535,7 @@ where
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let mut stream = res.bytes_stream();
             let mut buffer = String::new();
             let mut bracket_count = 0;
@@ -551,10 +594,17 @@ where
                     }
                 }
             }
+
             Ok(ProviderResponse {
                 content: full_response,
                 prompt_tokens: None,
                 completion_tokens: None,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
         Provider::Claude => {
@@ -590,6 +640,7 @@ where
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let mut stream = res.bytes_stream();
             let mut buffer = String::new();
             let mut full_response = String::new();
@@ -616,10 +667,17 @@ where
                     }
                 }
             }
+
             Ok(ProviderResponse {
                 content: full_response,
                 prompt_tokens: None,
                 completion_tokens: None,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
         openai_or_compat => {
@@ -656,6 +714,7 @@ where
                 )));
             }
 
+            let (rem_req, rem_tok, lim_req, lim_tok, rst_req, rst_tok) = extract_ratelimits(res.headers());
             let mut stream = res.bytes_stream();
             let mut buffer = String::new();
             let mut full_response = String::new();
@@ -687,10 +746,17 @@ where
                     }
                 }
             }
+
             Ok(ProviderResponse {
                 content: full_response,
                 prompt_tokens: None,
                 completion_tokens: None,
+                remaining_requests: rem_req,
+                remaining_tokens: rem_tok,
+                limit_requests: lim_req,
+                limit_tokens: lim_tok,
+                reset_requests: rst_req,
+                reset_tokens: rst_tok,
             })
         }
     }
@@ -783,6 +849,100 @@ fn build_gemini_request(
             thinking_config,
         },
     }
+}
+
+#[allow(clippy::type_complexity)]
+fn extract_ratelimits(
+    headers: &reqwest::header::HeaderMap,
+) -> (
+    Option<usize>,
+    Option<usize>,
+    Option<usize>,
+    Option<usize>,
+    Option<f64>,
+    Option<f64>,
+) {
+    let parse_header_usize = |name: &str| -> Option<usize> {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|s| s.parse::<usize>().ok())
+    };
+    let parse_header_f64 = |name: &str| -> Option<f64> {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|s| {
+                if s.ends_with("ms") {
+                    s.strip_suffix("ms").unwrap().parse::<f64>().ok().map(|ms| ms / 1000.0)
+                } else if s.ends_with('s') {
+                    s.strip_suffix('s').unwrap().parse::<f64>().ok()
+                } else if s.ends_with('m') {
+                    s.strip_suffix('m').unwrap().parse::<f64>().ok().map(|m| m * 60.0)
+                } else if s.ends_with('h') {
+                    s.strip_suffix('h').unwrap().parse::<f64>().ok().map(|h| h * 3600.0)
+                } else {
+                    s.parse::<f64>().ok()
+                }
+            })
+    };
+
+    let mut remaining_requests = parse_header_usize("x-ratelimit-remaining-requests");
+    let mut remaining_tokens = parse_header_usize("x-ratelimit-remaining-tokens");
+    let mut limit_requests = parse_header_usize("x-ratelimit-limit-requests");
+    let mut limit_tokens = parse_header_usize("x-ratelimit-limit-tokens");
+    let mut reset_requests = parse_header_f64("x-ratelimit-reset-requests");
+    let mut reset_tokens = parse_header_f64("x-ratelimit-reset-tokens");
+
+    if remaining_requests.is_none() {
+        remaining_requests = parse_header_usize("anthropic-ratelimit-requests-remaining");
+    }
+    if remaining_tokens.is_none() {
+        remaining_tokens = parse_header_usize("anthropic-ratelimit-input-tokens-remaining");
+    }
+    if limit_requests.is_none() {
+        limit_requests = parse_header_usize("anthropic-ratelimit-requests-limit");
+    }
+    if limit_tokens.is_none() {
+        limit_tokens = parse_header_usize("anthropic-ratelimit-input-tokens-limit");
+    }
+    if reset_requests.is_none() {
+        reset_requests = headers
+            .get("anthropic-ratelimit-requests-reset")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|s| {
+                if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
+                    let now = chrono::Utc::now();
+                    let diff = dt.with_timezone(&chrono::Utc).signed_duration_since(now);
+                    Some(diff.num_milliseconds() as f64 / 1000.0)
+                } else {
+                    s.parse::<f64>().ok()
+                }
+            });
+    }
+    if reset_tokens.is_none() {
+        reset_tokens = headers
+            .get("anthropic-ratelimit-input-tokens-reset")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|s| {
+                if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(s) {
+                    let now = chrono::Utc::now();
+                    let diff = dt.with_timezone(&chrono::Utc).signed_duration_since(now);
+                    Some(diff.num_milliseconds() as f64 / 1000.0)
+                } else {
+                    s.parse::<f64>().ok()
+                }
+            });
+    }
+
+    (
+        remaining_requests,
+        remaining_tokens,
+        limit_requests,
+        limit_tokens,
+        reset_requests,
+        reset_tokens,
+    )
 }
 
 fn build_claude_request(
