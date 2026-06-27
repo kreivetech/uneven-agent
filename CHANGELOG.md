@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **De-npmification & Pure Standalone Binary** — Cleaned up all documentation, including `README.md` and `llms.txt`, by purging references to npm global installation packages, node_modules dependencies, NAPI-RS node integration, and programmatic typescript configurations to reflect that Uneven Agent is strictly distributed as a standalone binary since v1.10.6.
 - **Standardized Command Prefix** — Replaced all deprecated `uneven-ai` command lines in instruction files with the standard `uneven` command prefix.
 - **Up-to-Date LLM Pricing Rates** — Calibrated the `COST_TABLE` to match current June 2026 pricing for OpenAI (GPT-5.5 / 5.4), Claude (4.8 / 4.6 / 3.7 / 3.5), Gemini (3.5 / 3.1 / 3 / 2.5), DeepSeek V4, and Groq (Llama 3.3 / 3.1 / Qwen3). Added smart local suffix filters to ensure local quantized models (-q4, -q8, phi) are always calculated as free ($0.00) instead of matching cloud provider pricing.
+- **Unified Session ID for Caching Stability** — Standardized `session_id` management inside `interactive.rs` and `multi_agents.rs` by generating a single session ID once at startup and reusing it throughout the session. This prevents generating unique UUIDs on every sequential prompt, keeping the system prompt and conversation prefix byte-identical to ensure high prompt cache hit rates on Claude.
+
 
 ### Fixed
 - **Terminal UI Corruption on Exit** — Deployed `restore_terminal_ui` across all interactive shell termination paths to reset terminal scroll bounds (`\x1b[r`) and wipe leftover bottom status bar artifacts, preventing CLI rendering leakage into the user's main shell.

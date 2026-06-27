@@ -925,6 +925,7 @@ pub async fn run() -> Result<()> {
 
     let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
     let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
+    let interactive_session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
 
@@ -3741,7 +3742,7 @@ pub async fn run() -> Result<()> {
                     None => "".to_string(),
                 };
                 if !task.is_empty() {
-                    let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
+                    let session_id = interactive_session_id.clone();
 
                     let mut files = askf::parse_files_with_id(&message, &session_id);
                     if files.is_empty() {

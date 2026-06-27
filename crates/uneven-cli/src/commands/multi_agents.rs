@@ -131,7 +131,6 @@ pub async fn run(
         save_cached_tasks(&root, &tasks_to_run[i..], session_id);
 
         let agent_id = format!("AGENT_{}", i + 1);
-        let session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
         let agent_label = format!("{} (Session ID: {})", agent_id, session_id);
         
         println!("\n{}", style(format!("  ► Executing Task {}/{}: {}", i + 1, tasks_to_run.len(), task_desc)).bold().magenta());
