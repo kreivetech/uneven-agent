@@ -575,6 +575,18 @@ pub(crate) fn get_project_files_map(config: &UnevenConfig, root: &std::path::Pat
     files.join("\n")
 }
 
+fn print_formatted_content(text: &str, formatter: &mut crate::ui::TerminalMarkdownFormatter) -> std::io::Result<()> {
+    let parts: Vec<&str> = text.split('\n').collect();
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            print!("\n  \x1b[38;2;232;237;245m");
+        }
+        let formatted = formatter.process_token(part);
+        print!("{}", formatted);
+    }
+    std::io::stdout().flush()
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_inference_streaming(
     prompt: &str,
@@ -723,25 +735,58 @@ async fn run_inference_streaming(
     let mut streaming_started = false;
     let mut formatter = crate::ui::TerminalMarkdownFormatter::new();
 
+    let mut buffer = String::new();
+    let mut buffering = false;
+
     while let Some(token) = rx.recv().await {
         if !streaming_started {
             spinner.finish_and_clear();
             println!("{}", truecolor("  ┌─ Response", 107, 122, 150));
             println!();
             print!("  \x1b[38;2;232;237;245m");
-            std::io::stdout().flush()?;
+            let _ = std::io::stdout().flush();
             streaming_started = true;
         }
-        let parts: Vec<&str> = token.split('\n').collect();
-        for (i, part) in parts.iter().enumerate() {
-            if i > 0 {
-                print!("\n  \x1b[38;2;232;237;245m");
-            }
-            let formatted = formatter.process_token(part);
-            print!("{}", formatted);
-        }
-        std::io::stdout().flush()?;
+
         full_response.push_str(&token);
+
+        for c in token.chars() {
+            if c == '[' {
+                if buffering {
+                    let _ = print_formatted_content(&buffer, &mut formatter);
+                    buffer.clear();
+                }
+                buffering = true;
+                buffer.push(c);
+            } else if buffering {
+                buffer.push(c);
+                let is_prefix_of_any = {
+                    let b_lower = buffer.to_lowercase();
+                    "[need_file".starts_with(&b_lower) ||
+                    "[web_search".starts_with(&b_lower) ||
+                    "[web_url".starts_with(&b_lower) ||
+                    b_lower.starts_with("[need_file") ||
+                    b_lower.starts_with("[web_search") ||
+                    b_lower.starts_with("[web_url")
+                };
+
+                if !is_prefix_of_any || buffer.len() > 200 {
+                    let _ = print_formatted_content(&buffer, &mut formatter);
+                    buffer.clear();
+                    buffering = false;
+                } else if c == ']' {
+                    buffer.clear();
+                    buffering = false;
+                }
+            } else {
+                let single_char_str = c.to_string();
+                let _ = print_formatted_content(&single_char_str, &mut formatter);
+            }
+        }
+    }
+
+    if buffering && !buffer.is_empty() {
+        let _ = print_formatted_content(&buffer, &mut formatter);
     }
 
     if streaming_started {
