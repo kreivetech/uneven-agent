@@ -972,6 +972,7 @@ pub async fn run() -> Result<()> {
             let _ = tokio::signal::ctrl_c().await;
             if !SUBPROCESS_RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
                 let total = total_session_tokens_ctrlc.load(std::sync::atomic::Ordering::Relaxed);
+                restore_terminal_ui();
                 if total > 0 {
                     println!("\n{}", truecolor(&format!("  [Total tokens used in this session: {}]", total), 107, 122, 150));
                 }
@@ -1086,6 +1087,10 @@ pub async fn run() -> Result<()> {
                 let _ = std::io::stdout().flush();
             }
 
+            // Force cursor to be shown and blinking before reading input
+            print!("\x1b[?25h\x1b[?12h");
+            let _ = std::io::stdout().flush();
+
             let prompt = format!(
                 "  {} {} {} ",
                 truecolor("uneven", 232, 237, 245),
@@ -1117,8 +1122,13 @@ pub async fn run() -> Result<()> {
                     line
                 }
                 Err("interrupted") => {
-                    println!("\n  Use exit or Ctrl+D to exit.");
-                    continue;
+                    restore_terminal_ui();
+                    let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
+                    if total > 0 {
+                        println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
+                    }
+                    println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
+                    std::process::exit(0);
                 }
                 _ => break,
             }
@@ -4068,6 +4078,7 @@ pub async fn run() -> Result<()> {
         }
     }
 
+    restore_terminal_ui();
     let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
     if total > 0 {
         println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
@@ -4078,6 +4089,21 @@ pub async fn run() -> Result<()> {
         let _ = std::io::stdout().flush();
     }
     std::process::exit(0);
+}
+
+fn restore_terminal_ui() {
+    let term = console::Term::stdout();
+    let (rows, _) = term.size();
+    if rows > 3 {
+        print!("\x1b[r");
+        print!("\x1b[{};1H\x1b[2K", rows);
+        if rows > 5 {
+            print!("\x1b[{};1H\x1b[2K", rows - 1);
+            print!("\x1b[{};1H\x1b[2K", rows - 2);
+        }
+        print!("\x1b[{};1H", rows - 3);
+        let _ = std::io::stdout().flush();
+    }
 }
 
 fn save_review_report(

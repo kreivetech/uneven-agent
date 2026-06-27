@@ -1,6 +1,5 @@
 # uneven-ai
 
-![npm version](https://img.shields.io/npm/v/uneven-ai)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![node](https://img.shields.io/node/v/uneven-ai)
 
@@ -62,7 +61,7 @@ Requirements vary depending on the **brain provider** you choose. The standalone
 
 | Item | Minimum | Notes |
 |---|---|---|
-| RAM | 512 MB (Uneven AI) | Ollama manages model memory separately |
+| RAM | 512 MB (Uneven Agent) | Ollama manages model memory separately |
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
 | OS | Linux, macOS, Windows 11 | |
 
@@ -74,28 +73,12 @@ Requirements vary depending on the **brain provider** you choose. The standalone
 | Disk | 200 MB (embeddings) | 2 GB+ (local model) |
 | OS | Linux, macOS, Windows 11 | Linux / macOS |
 
----
-
-> **Note on NPM Package Integration** — If integrating via `npm install uneven-ai` (using the NAPI-RS bindings), Node.js v18+ (with ESM support) is required. Otherwise, the standalone binary runs natively without Node.js.
-
----
-
 ## Installation
-
-### Standalone Binary (Recommended)
 
 Install the optimized native standalone binary directly with zero Node.js runtime dependencies required:
 
 ```bash
 curl -fsSL https://uneven.dev/install.sh | bash
-```
-
-### NPM Package
-
-Alternatively, integrate as a project dependency:
-
-```bash
-npm install uneven-ai
 ```
 
 ---
@@ -149,7 +132,7 @@ uneven ci
 
 ## Configuration
 
-Uneven AI runs **out-of-the-box with zero configuration files** required in your workspace root. 
+Uneven Agent runs **out-of-the-box with zero configuration files** required in your workspace root. 
 
 When you first launch `uneven`, a default configuration is generated and stored globally in the project's cache directory: `~/.uneven/bin/cache/<project-hash>/config.json`.
 
@@ -230,7 +213,7 @@ If you choose to edit the `config.json` file directly, here is the supported sch
 }
 ```
 
-In API mode Uneven AI stays well under 512 MB — only the local embeddings model is loaded for semantic search.
+In API mode Uneven Agent stays well under 512 MB — only the local embeddings model is loaded for semantic search.
 
 ---
 
@@ -250,7 +233,7 @@ uneven undo                    # Undo last applied fix
 uneven restore                 # Restore file from backup
 uneven reset                   # Clear cache and re-index
 uneven info                    # Show system info (GPU, version, model)
-uneven uninstall               # Uninstall Uneven AI and clean up all global files
+uneven uninstall               # Uninstall Uneven Agent and clean up all global files
 ```
 
 ### Watch & Fix
@@ -296,7 +279,7 @@ Interactive workflow:
 1. Connects and introspects real schema (read-only)
 2. Shows security policy (blocked columns + tables)
 3. Describe what you want in plain English
-4. Uneven AI generates SQL — you `[A]pprove`, `[E]dit`, or `[S]kip`
+4. Uneven Agent generates SQL — you `[A]pprove`, `[E]dit`, or `[S]kip`
 5. Query executes — sensitive data auto-redacted in results
 6. Export to Excel and/or HTML dashboard
 
@@ -439,7 +422,7 @@ const config: UnevenConfig = {
 }
 ```
 
-In `alertOnly` mode, Uneven AI is a monitoring agent — it detects issues but never modifies code.
+In `alertOnly` mode, Uneven Agent is a monitoring agent — it detects issues but never modifies code.
 
 ---
 
@@ -478,7 +461,7 @@ eval(atob('aGVsbG8gd29ybGQ='))
 
 ## Disclaimer
 
-Uneven AI uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, SQL queries, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
+Uneven Agent uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, SQL queries, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
 
 KR Riley Soluções is **not liable** for:
 
@@ -493,7 +476,7 @@ KR Riley Soluções is **not liable** for:
 
 ## License & Ownership
 
-Uneven AI is proprietary software. All intellectual property rights — including source code, design, and documentation — are owned exclusively by **KR Riley Soluções**.
+Uneven Agent is proprietary software. All intellectual property rights — including source code, design, and documentation — are owned exclusively by **KR Riley Soluções**.
 
 **Business Source License 1.1 (BSL)**
 
@@ -506,7 +489,7 @@ Read the full [LICENSE](./LICENSE) file.
 ## Learning & Documentation
 
 * Detailed architecture, internal subsystem workflows, and CLI command execution logic are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-* Want to master Uneven AI? Visit our official learning center for tutorials, guides, and best practices:
+* Want to master Uneven Agent? Visit our official learning center for tutorials, guides, and best practices:
 
 👉 **[uneven.dev/docs/learn](https://uneven.dev/docs/learn)**
 
@@ -520,7 +503,7 @@ Read the full [LICENSE](./LICENSE) file.
 
 **© 2026 KR Riley Soluções. All rights reserved.**
 
-Uneven AI is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil.
+Uneven Agent is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil.
 
 - 🌐 [uneven.dev](https://uneven.dev)
 - 📧 [contato@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)

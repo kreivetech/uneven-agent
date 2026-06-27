@@ -16,40 +16,25 @@
 ## Installation
 
 ```bash
-npm install -g uneven-ai
-uneven-ai init
+curl -fsSL https://uneven.dev/install.sh | bash
+uneven init
 ```
 
 ## Quick Start (CLI)
 
 ```bash
-uneven-ai init    # Setup and choose brain
-uneven-ai index   # Learn the codebase
-uneven-ai start   # Watch terminal and auto-fix
-uneven-ai ask     # Query the code in plain English
-uneven-ai scan    # Security scan
-uneven-ai pentest # Run vulnerability analysis
-uneven-ai ci      # Run CI pipeline
-```
-
-## Programmatic Usage
-
-```typescript
-import { Uneven } from 'uneven-ai'
-
-const ai = new Uneven({
-  brain: { provider: 'local' },
-  knowledge: { dirs: ['./src'] },
-  watch: { terminal: 'npm run dev', autoFix: true }
-})
-
-await ai.init()
-await ai.watch()
+uneven init    # Setup and choose brain
+uneven index   # Learn the codebase
+uneven start   # Watch terminal and auto-fix
+uneven ask     # Query the code in plain English
+uneven scan    # Security scan
+uneven pentest # Run vulnerability analysis
+uneven ci      # Run CI pipeline
 ```
 
 ## Data Privacy & Sovereignty
 
-Uneven AI was built for developers who demand absolute privacy.
+Uneven Agent was built for developers who demand absolute privacy.
 - No cloud dependencies (optional API providers available).
 - Zero telemetry or usage tracking.
 - Local-first vector storage.
@@ -57,7 +42,7 @@ Uneven AI was built for developers who demand absolute privacy.
 
 ## License & Ownership
 
-Uneven AI is proprietary software. All intellectual property rights are owned exclusively by **KR Riley Soluções**.
+Uneven Agent is proprietary software. All intellectual property rights are owned exclusively by **KR Riley Soluções**.
 
 Business Source License 1.1 (BSL)
 - Free for personal and non-commercial use.
@@ -67,7 +52,7 @@ Business Source License 1.1 (BSL)
 
 ## Disclaimer
 
-Uneven AI uses artificial intelligence models that may produce incorrect, incomplete, or misleading results. KR Riley Soluções is not liable for damages caused by AI-generated suggestions, data loss, system failures, or misuse of security features. Users are solely responsible for validating AI outputs before acting on them.
+Uneven Agent uses artificial intelligence models that may produce incorrect, incomplete, or misleading results. KR Riley Soluções is not liable for damages caused by AI-generated suggestions, data loss, system failures, or misuse of security features. Users are solely responsible for validating AI outputs before acting on them.
 
 ## Links
 

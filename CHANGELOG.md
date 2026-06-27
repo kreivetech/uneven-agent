@@ -5,7 +5,25 @@ All notable changes to Uneven AI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-06-27
+
+### Added
+- **Dynamic File Retrieval Prompting (`[NEED_FILE]`)** — Formally integrated the agentic file auto-recovery instructions into the system prompts (`ask.md` and `chat.md`), allowing the LLM to actively request missing files using the `[NEED_FILE: relative/path]` tag.
+- **Custom Habilities & Skills Documentation** — Created a comprehensive markdown guide under `docs/CUSTOM_SKILLS.md` outlining the folder structure, rules parsing (`AGENTS.md` and `rules.md`), and Custom Persona setup.
+- **Remote Shell Architecture Documentation** — Updated `docs/ARCHITECTURE.md` to document the HTTP/HTTPS custom server design, CORS whitelisting, Bearer secret brute-force locking, and route execution pipelines.
+
+### Changed
+- **De-npmification & Pure Standalone Binary** — Cleaned up all documentation, including `README.md` and `llms.txt`, by purging references to npm global installation packages, node_modules dependencies, NAPI-RS node integration, and programmatic typescript configurations to reflect that Uneven AI is strictly distributed as a standalone binary since v1.10.6.
+- **Standardized Command Prefix** — Replaced all deprecated `uneven-ai` command lines in instruction files with the standard `uneven` command prefix.
+
+### Fixed
+- **Terminal UI Corruption on Exit** — Deployed `restore_terminal_ui` across all interactive shell termination paths to reset terminal scroll bounds (`\x1b[r`) and wipe leftover bottom status bar artifacts, preventing CLI rendering leakage into the user's main shell.
+- **Raw-mode SIGINT Interruption** — Configured `interactive.rs` to intercept rustyline `ReadlineError::Interrupted` (`Ctrl + C`) in raw mode and trigger immediate safe UI restoration followed by clean process exits.
+- **Invisible Text Input Cursor** — Added explicit blinking and visibility escape sequences (`\x1b[?25h\x1b[?12h`) before rustyline reads to resolve invisible prompt cursor navigation issues in terminal interactive mode.
+- **Failing Fallback Askf Test** — Fixed `test_parse_files_fallback` in `askf.rs` by updating the file block matching regexes to accept filename markers on the same line.
+
 ## [2.0.0] - 2026-06-21 [STABLE]
+
 
 ### Added
 - **Configless Workspace Architecture** — Completely redesigned the boot flow to run out-of-the-box with zero workspace files. Generates configuration lazily in the global project cache directory.

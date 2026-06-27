@@ -108,7 +108,7 @@ pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> 
 
     let escaped_id = regex::escape(session_id);
     let pattern = format!(
-        r#"(?i)FILE_{}:\s*\n([^\n]+)\n([\s\S]*?)END_(?:FILE_)?{}"#,
+        r#"(?i)FILE_{}:\s*(?:\n)?([^\n]+)\n([\s\S]*?)END_(?:FILE_)?{}"#,
         escaped_id, escaped_id
     );
     let re = match regex::Regex::new(&pattern) {
@@ -195,7 +195,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
 
     // Fallback for any FILE_<id>: <filename>\n([\s\S]*?)END_FILE_<id>
     if let Ok(re) = regex::Regex::new(
-        r#"(?i)FILE_[a-zA-Z0-9]{5,6}:\s*\n([^\n]+)\n([\s\S]*?)END_(?:FILE_)?[a-zA-Z0-9]{5,6}"#,
+        r#"(?i)FILE_[a-zA-Z0-9]{5,6}:\s*(?:\n)?([^\n]+)\n([\s\S]*?)END_(?:FILE_)?[a-zA-Z0-9]{5,6}"#,
     ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
@@ -268,7 +268,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
     }
 
     // Fallback for regular FILE: <filename>\n([\s\S]*?)END_FILE
-    if let Ok(re) = regex::Regex::new(r#"(?i)FILE:\s*\n([^\n]+)\n([\s\S]*?)END_FILE"#) {
+    if let Ok(re) = regex::Regex::new(r#"(?i)FILE:\s*(?:\n)?([^\n]+)\n([\s\S]*?)END_FILE"#) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
             if is_safe_filename(&filename) {

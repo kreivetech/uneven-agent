@@ -1,12 +1,12 @@
-# How Uneven AI Works
+# How Uneven Agent Works
 
-This document describes the high-level design of Uneven AI — what it does, how its subsystems relate, and the privacy guarantees it provides. Internal implementation details are not disclosed.
+This document describes the high-level design of Uneven Agent — what it does, how its subsystems relate, and the privacy guarantees it provides. Internal implementation details are not disclosed.
 
 ---
 
 ## Overview
 
-Uneven AI is a local-first development agent. Every component that handles your code, your data, or your credentials operates on your machine. Nothing leaves your environment unless you explicitly configure a cloud brain.
+Uneven Agent is a local-first development agent. Every component that handles your code, your data, or your credentials operates on your machine. Nothing leaves your environment unless you explicitly configure a cloud brain.
 
 ---
 
@@ -40,6 +40,9 @@ Static analysis across your dependency tree and source files detects malicious p
 Running `uneven` with no arguments opens an interactive shell. You can issue any command through natural language in any language. The shell routes your input to the correct subsystem and responds conversationally.
 
 The shell is available on the **free tier**. Special commands like `review`, `ci`, and `pentest` require a Pro/Team license.
+
+### Remote Shell Server
+A lightweight, high-performance in-process HTTP/HTTPS server that exposes Uneven's capabilities to external integrations (like IDE extensions). It handles stateful chat sessions, configuration updates, and message routing.
 
 ---
 
@@ -108,6 +111,21 @@ When multi-agent mode is enabled (via `/agents`), complex programming directives
 * **Resumption Cache:** Subtask queues are serialized to disk (`multi_agent_tasks_<session-id>.json`) within the project's global cache directory. If a run is interrupted or fails due to token exhaustion, the remaining tasks are preserved, enabling seamless user-confirmed resumption on the next run.
 * **Non-Blocking Asynchronous Cancellation:** A background keyboard monitor listens asynchronously on standard input. If `stop`, `abort`, or `exit` is detected, the orchestrator breaks the task loops and terminates ongoing subagent inferences instantly, returning the terminal control back to the interactive prompt cleanly.
 
+### 11. Remote Shell Server (`uneven remote-shell`)
+Uneven spawns a native TCP server that manually parses HTTP/HTTPS requests to offer low-latency integration endpoints for IDE extensions:
+* **Custom HTTP Parser:** Implements a zero-dependency HTTP parsing loop directly on top of `tokio::net::TcpListener` supporting optional TLS wrappers (HTTPS).
+* **Endpoints:**
+  * `GET /health` — Returns status and version metadata.
+  * `GET /config` — Retrieves the current project configuration.
+  * `POST /config` — Updates specific parts of the configuration in-place.
+  * `POST /chat` — Manages stateful conversational chat turns tied to an `x-session-id`.
+  * `POST /message` — Processes stateless query classification and execution turns.
+  * `GET /` — Serves self-documenting guidance for active endpoints and authorization rules.
+* **Security & Hardening:**
+  * *Brute Force Detection:* A memory-based tracker locks client IPs for 5 minutes (`HTTP 423`) after successive failed Bearer secret validations.
+  * *CORS Origin Verification:* Enforces whitelisted origin hosts declared in the configuration.
+  * *Rate Limiting:* Restricts requests per minute on a per-session/IP basis, responding with `HTTP 429` on overload.
+
 ---
 
 ## Privacy Model
@@ -126,6 +144,6 @@ When multi-agent mode is enabled (via `/agents`), complex programming directives
 
 ## License
 
-Uneven AI is proprietary software. The source code is not open. See [LICENSE](../LICENSE) for terms.
+Uneven Agent is proprietary software. The source code is not open. See [LICENSE](../LICENSE) for terms.
 
 © 2026 KR Riley Soluções. All rights reserved.
