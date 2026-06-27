@@ -203,6 +203,13 @@ mod tests {
     }
 
     #[test]
+    fn test_sanitize_error_msg_knowledge_base() {
+        let raw = "[UE-04000001] Knowledge base error: Search index parsing failed: unexpected token on line 1";
+        let sanitized = sanitize_error_msg(raw);
+        assert_eq!(sanitized, "[UE-04000001] Knowledge base error.");
+    }
+
+    #[test]
     fn test_sanitize_error_msg_mask_unknown_category() {
         let raw = "[UE-99000001] Unknown runtime exception: thread panicked";
         let sanitized = sanitize_error_msg(raw);
