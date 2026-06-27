@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Uneven AI will be documented in this file.
+All notable changes to Uneven Agent will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -11,10 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dynamic File Retrieval Prompting (`[NEED_FILE]`)** — Formally integrated the agentic file auto-recovery instructions into the system prompts (`ask.md` and `chat.md`), allowing the LLM to actively request missing files using the `[NEED_FILE: relative/path]` tag.
 - **Custom Habilities & Skills Documentation** — Created a comprehensive markdown guide under `docs/CUSTOM_SKILLS.md` outlining the folder structure, rules parsing (`AGENTS.md` and `rules.md`), and Custom Persona setup.
 - **Remote Shell Architecture Documentation** — Updated `docs/ARCHITECTURE.md` to document the HTTP/HTTPS custom server design, CORS whitelisting, Bearer secret brute-force locking, and route execution pipelines.
+- **Slash Command `/stats` Integration** — Integrated `/stats` (and `/cost`) into the slash commands list inside the interactive prompt loop. Users can now type `/stats` or select it directly from the `/` menu to print real-time session, daily, and monthly token usage and costs.
+- **Financial Budget Limit & Direct Limit Command** — Converted the monthly budget tracking from an arbitrary token count to a USD dollar amount (`monthly_limit_usd`, default `$10.00`). Users can now dynamically adjust their budget via `/stats limit <value>` directly from the prompt loop.
 
 ### Changed
-- **De-npmification & Pure Standalone Binary** — Cleaned up all documentation, including `README.md` and `llms.txt`, by purging references to npm global installation packages, node_modules dependencies, NAPI-RS node integration, and programmatic typescript configurations to reflect that Uneven AI is strictly distributed as a standalone binary since v1.10.6.
+- **De-npmification & Pure Standalone Binary** — Cleaned up all documentation, including `README.md` and `llms.txt`, by purging references to npm global installation packages, node_modules dependencies, NAPI-RS node integration, and programmatic typescript configurations to reflect that Uneven Agent is strictly distributed as a standalone binary since v1.10.6.
 - **Standardized Command Prefix** — Replaced all deprecated `uneven-ai` command lines in instruction files with the standard `uneven` command prefix.
+- **Up-to-Date LLM Pricing Rates** — Calibrated the `COST_TABLE` to match current June 2026 pricing for OpenAI (GPT-5.5 / 5.4), Claude (4.8 / 4.6 / 3.7 / 3.5), Gemini (3.5 / 3.1 / 3 / 2.5), DeepSeek V4, and Groq (Llama 3.3 / 3.1 / Qwen3). Added smart local suffix filters to ensure local quantized models (-q4, -q8, phi) are always calculated as free ($0.00) instead of matching cloud provider pricing.
 
 ### Fixed
 - **Terminal UI Corruption on Exit** — Deployed `restore_terminal_ui` across all interactive shell termination paths to reset terminal scroll bounds (`\x1b[r`) and wipe leftover bottom status bar artifacts, preventing CLI rendering leakage into the user's main shell.

@@ -54,9 +54,9 @@ pub async fn run() -> Result<()> {
         }
     }
 
-    let limit = stats.monthly_limit;
-    let percent = if limit > 0 {
-        (month_tokens as f64 / limit as f64) * 100.0
+    let limit_usd = stats.monthly_limit_usd;
+    let percent = if limit_usd > 0.0 {
+        (month_cost / limit_usd) * 100.0
     } else {
         0.0
     };
@@ -93,14 +93,14 @@ pub async fn run() -> Result<()> {
     println!("    {} {} tokens ({})", ui::pad("Current Session:", 18), ui::bright(&format_num(session_tokens)), ui::green(&format!("${:.4}", session_cost)));
     println!("    {} {} tokens ({})", ui::pad("Today:", 18), ui::bright(&format_num(today_tokens)), ui::green(&format!("${:.4}", today_cost)));
     println!(
-        "    {} {} tokens / {} limit ({})",
+        "    {} ${:.4} / ${:.2} limit ({} tokens)",
         ui::pad("Current Month:", 18),
-        ui::bright(&format_num(month_tokens)),
-        format_num(limit),
-        ui::green(&format!("${:.4}", month_cost))
+        month_cost,
+        limit_usd,
+        format_num(month_tokens)
     );
     println!();
-    println!("    {} {} of monthly limit used", bar_colored, ui::accent(&format!("{:.1}%", percent)));
+    println!("    {} {} of monthly budget limit used", bar_colored, ui::accent(&format!("{:.1}%", percent)));
     println!();
     println!(
         "    You saved {} this month running local/efficient models compared to GPT-5.5!",

@@ -2248,6 +2248,24 @@ pub async fn run() -> Result<()> {
                     }
                 }
                 continue;
+            } else if slash_cmd == "/stats" || slash_cmd == "/cost" {
+                let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                if !payload.is_empty() {
+                    let mut stats = uneven_core::infrastructure::llm::pricing::load_stats(&root);
+                    let mut is_limit_update = false;
+                    let target_val = payload.strip_prefix("limit").unwrap_or(payload).trim();
+                    if let Ok(val) = target_val.parse::<f64>() {
+                        stats.monthly_limit_usd = val;
+                        let _ = uneven_core::infrastructure::llm::pricing::save_stats(&root, &stats);
+                        println!("\n  {} Monthly budget limit updated to ${:.2} USD!\n", ui::green("✓"), val);
+                        is_limit_update = true;
+                    }
+                    if is_limit_update {
+                        continue;
+                    }
+                }
+                let _ = super::stats::run().await;
+                continue;
             } else if slash_cmd == "/" {
                 let menu_options = [
                     "/models     AI Models",
@@ -2264,6 +2282,7 @@ pub async fn run() -> Result<()> {
                     "/effort     Reasoning Effort Settings",
                     "/dir        External Project Path",
                     "/agents     Multi-Agent Settings",
+                    "/stats      Token Usage Stats",
                     "ESC         Cancel / Exit",
                 ];
 
@@ -3048,10 +3067,13 @@ pub async fn run() -> Result<()> {
                             }
                         }
                     }
+                    Some(14) => {
+                        let _ = super::stats::run().await;
+                    }
                     _ => {}
                 }
             } else {
-                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents\n", style("✗").red());
+                println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents, /stats\n", style("✗").red());
             }
             continue;
         }

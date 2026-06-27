@@ -20,7 +20,13 @@ pub struct SessionStats {
     pub total_cost: f64,
     pub total_saved: f64,
     pub monthly_limit: usize,
+    #[serde(default = "default_limit_usd")]
+    pub monthly_limit_usd: f64,
     pub history: Vec<CallStat>,
+}
+
+fn default_limit_usd() -> f64 {
+    10.0
 }
 
 impl Default for SessionStats {
@@ -29,6 +35,7 @@ impl Default for SessionStats {
             total_cost: 0.0,
             total_saved: 0.0,
             monthly_limit: 1_000_000,
+            monthly_limit_usd: default_limit_usd(),
             history: Vec::new(),
         }
     }
@@ -51,12 +58,12 @@ pub const COST_TABLE: &[ModelCostRule] = &[
     ModelCostRule { provider: "gemini", model_prefix: "text-embedding-004", input_usd_per_1k: 0.000025, output_usd_per_1k: 0.0 },
 
     // OpenAI Models
-    ModelCostRule { provider: "openai", model_prefix: "gpt-5.5-pro", input_usd_per_1k: 0.030000, output_usd_per_1k: 0.090000 },
-    ModelCostRule { provider: "openai", model_prefix: "gpt-5.5", input_usd_per_1k: 0.005000, output_usd_per_1k: 0.015000 },
-    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4-pro", input_usd_per_1k: 0.030000, output_usd_per_1k: 0.090000 },
+    ModelCostRule { provider: "openai", model_prefix: "gpt-5.5-pro", input_usd_per_1k: 0.030000, output_usd_per_1k: 0.180000 },
+    ModelCostRule { provider: "openai", model_prefix: "gpt-5.5", input_usd_per_1k: 0.005000, output_usd_per_1k: 0.030000 },
+    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4-pro", input_usd_per_1k: 0.030000, output_usd_per_1k: 0.180000 },
     ModelCostRule { provider: "openai", model_prefix: "gpt-5.4-mini", input_usd_per_1k: 0.000750, output_usd_per_1k: 0.004500 },
-    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4-nano", input_usd_per_1k: 0.000200, output_usd_per_1k: 0.000800 },
-    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4", input_usd_per_1k: 0.002500, output_usd_per_1k: 0.010000 },
+    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4-nano", input_usd_per_1k: 0.000200, output_usd_per_1k: 0.001250 },
+    ModelCostRule { provider: "openai", model_prefix: "gpt-5.4", input_usd_per_1k: 0.002500, output_usd_per_1k: 0.015000 },
     ModelCostRule { provider: "openai", model_prefix: "gpt-4o-mini", input_usd_per_1k: 0.000150, output_usd_per_1k: 0.000600 },
     ModelCostRule { provider: "openai", model_prefix: "gpt-4o", input_usd_per_1k: 0.002500, output_usd_per_1k: 0.010000 },
     ModelCostRule { provider: "openai", model_prefix: "gpt-4.1-mini", input_usd_per_1k: 0.000400, output_usd_per_1k: 0.001600 },
@@ -69,28 +76,29 @@ pub const COST_TABLE: &[ModelCostRule] = &[
     ModelCostRule { provider: "openai", model_prefix: "*", input_usd_per_1k: 0.002500, output_usd_per_1k: 0.010000 },
 
     // Claude Models
-    ModelCostRule { provider: "claude", model_prefix: "claude-opus-4", input_usd_per_1k: 0.005000, output_usd_per_1k: 0.015000 },
-    ModelCostRule { provider: "claude", model_prefix: "claude-sonnet-4", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.009000 },
+    ModelCostRule { provider: "claude", model_prefix: "claude-opus-4", input_usd_per_1k: 0.005000, output_usd_per_1k: 0.025000 },
+    ModelCostRule { provider: "claude", model_prefix: "claude-sonnet-4", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.015000 },
     ModelCostRule { provider: "claude", model_prefix: "claude-haiku-4-5", input_usd_per_1k: 0.001000, output_usd_per_1k: 0.005000 },
     ModelCostRule { provider: "claude", model_prefix: "claude-haiku-4", input_usd_per_1k: 0.001000, output_usd_per_1k: 0.005000 },
-    ModelCostRule { provider: "claude", model_prefix: "claude-3-7-sonnet", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.009000 },
-    ModelCostRule { provider: "claude", model_prefix: "claude-3-5-sonnet", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.009000 },
+    ModelCostRule { provider: "claude", model_prefix: "claude-3-7-sonnet", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.015000 },
+    ModelCostRule { provider: "claude", model_prefix: "claude-3-5-sonnet", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.015000 },
     ModelCostRule { provider: "claude", model_prefix: "claude-3-5-haiku", input_usd_per_1k: 0.000800, output_usd_per_1k: 0.004000 },
     ModelCostRule { provider: "claude", model_prefix: "claude-3-opus", input_usd_per_1k: 0.015000, output_usd_per_1k: 0.075000 },
-    ModelCostRule { provider: "claude", model_prefix: "*", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.009000 },
+    ModelCostRule { provider: "claude", model_prefix: "*", input_usd_per_1k: 0.003000, output_usd_per_1k: 0.015000 },
 
     // Gemini Models
     ModelCostRule { provider: "gemini", model_prefix: "gemini-3.5-flash", input_usd_per_1k: 0.001500, output_usd_per_1k: 0.009000 },
-    ModelCostRule { provider: "gemini", model_prefix: "gemini-3.1-flash-lite", input_usd_per_1k: 0.000250, output_usd_per_1k: 0.000750 },
+    ModelCostRule { provider: "gemini", model_prefix: "gemini-3.1-flash-lite", input_usd_per_1k: 0.000250, output_usd_per_1k: 0.001500 },
     ModelCostRule { provider: "gemini", model_prefix: "gemini-3.1-flash", input_usd_per_1k: 0.000750, output_usd_per_1k: 0.003000 },
-    ModelCostRule { provider: "gemini", model_prefix: "gemini-3.1-pro", input_usd_per_1k: 0.002000, output_usd_per_1k: 0.008000 },
-    ModelCostRule { provider: "gemini", model_prefix: "gemini-3-flash", input_usd_per_1k: 0.000500, output_usd_per_1k: 0.002000 },
-    ModelCostRule { provider: "gemini", model_prefix: "gemini-2.5-flash-lite", input_usd_per_1k: 0.000100, output_usd_per_1k: 0.000300 },
-    ModelCostRule { provider: "gemini", model_prefix: "gemini-2.5-flash", input_usd_per_1k: 0.000300, output_usd_per_1k: 0.001200 },
+    ModelCostRule { provider: "gemini", model_prefix: "gemini-3.1-pro", input_usd_per_1k: 0.002000, output_usd_per_1k: 0.012000 },
+    ModelCostRule { provider: "gemini", model_prefix: "gemini-3-flash", input_usd_per_1k: 0.000500, output_usd_per_1k: 0.003000 },
+    ModelCostRule { provider: "gemini", model_prefix: "gemini-2.5-flash-lite", input_usd_per_1k: 0.000100, output_usd_per_1k: 0.000400 },
+    ModelCostRule { provider: "gemini", model_prefix: "gemini-2.5-flash", input_usd_per_1k: 0.000075, output_usd_per_1k: 0.000300 },
     ModelCostRule { provider: "gemini", model_prefix: "gemini-2.5-pro", input_usd_per_1k: 0.001250, output_usd_per_1k: 0.005000 },
     ModelCostRule { provider: "gemini", model_prefix: "*", input_usd_per_1k: 0.000300, output_usd_per_1k: 0.001200 },
 
     // DeepSeek Models
+    ModelCostRule { provider: "deepseek", model_prefix: "deepseek-v4-pro", input_usd_per_1k: 0.000435, output_usd_per_1k: 0.000870 },
     ModelCostRule { provider: "deepseek", model_prefix: "deepseek-v4-flash", input_usd_per_1k: 0.000140, output_usd_per_1k: 0.000280 },
     ModelCostRule { provider: "deepseek", model_prefix: "deepseek-chat", input_usd_per_1k: 0.000140, output_usd_per_1k: 0.000280 },
     ModelCostRule { provider: "deepseek", model_prefix: "deepseek-reasoner", input_usd_per_1k: 0.000550, output_usd_per_1k: 0.002190 },
@@ -103,6 +111,10 @@ pub const COST_TABLE: &[ModelCostRule] = &[
 
     // Groq Models
     ModelCostRule { provider: "groq", model_prefix: "llama-3.3-70b-versatile", input_usd_per_1k: 0.000590, output_usd_per_1k: 0.000790 },
+    ModelCostRule { provider: "groq", model_prefix: "llama-3.3-70b", input_usd_per_1k: 0.000590, output_usd_per_1k: 0.000790 },
+    ModelCostRule { provider: "groq", model_prefix: "llama-3.1-8b", input_usd_per_1k: 0.000050, output_usd_per_1k: 0.000080 },
+    ModelCostRule { provider: "groq", model_prefix: "llama-4-scout", input_usd_per_1k: 0.000110, output_usd_per_1k: 0.000340 },
+    ModelCostRule { provider: "groq", model_prefix: "qwen3-32b", input_usd_per_1k: 0.000290, output_usd_per_1k: 0.000590 },
     ModelCostRule { provider: "groq", model_prefix: "*", input_usd_per_1k: 0.000590, output_usd_per_1k: 0.000790 },
 
     // Local / Ollama (Free)
@@ -138,7 +150,9 @@ pub fn resolve_rate(provider: &str, model: &str) -> f64 {
 
 pub fn get_model_rates(model_id: &str) -> (f64, f64) {
     let model_lower = model_id.to_lowercase();
-    let provider = if model_lower.contains("gpt") || model_lower.starts_with("o1") || model_lower.starts_with("o3") || model_lower.starts_with("o4") || model_lower.contains("text-embedding-3") {
+    let provider = if model_lower == "local" || model_lower == "ollama" || model_lower.contains("-q4") || model_lower.contains("-q8") || model_lower.contains("q4_") || model_lower.contains("q8_") || model_lower.contains("phi") || model_lower.contains("qwen-2.5") {
+        "local"
+    } else if model_lower.contains("gpt") || model_lower.starts_with("o1") || model_lower.starts_with("o3") || model_lower.starts_with("o4") || model_lower.contains("text-embedding-3") {
         "openai"
     } else if model_lower.contains("claude") {
         "claude"
