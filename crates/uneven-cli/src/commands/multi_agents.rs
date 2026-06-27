@@ -162,7 +162,7 @@ pub async fn run(
         
         // 3. Build prompts and run inference
         let user_content = format!("{}\nUser request: {}", context, task_desc);
-        let prompt = crate::commands::askf::build_prompt(&user_content, &session_id);
+        let prompt = crate::commands::askf::build_prompt(&user_content, session_id);
         
         let params = InferParams {
             model: askf_brain.model.clone(),
@@ -250,7 +250,7 @@ pub async fn run(
             }
         };
         // Parse generated files
-                let mut files = crate::commands::askf::parse_files_with_id(&res.content, &session_id);
+                let mut files = crate::commands::askf::parse_files_with_id(&res.content, session_id);
                 if files.is_empty() {
                     files = crate::commands::askf::parse_files(&res.content);
                 }
