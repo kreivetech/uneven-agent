@@ -1034,6 +1034,9 @@ pub async fn run() -> Result<()> {
     let mut auto_prompt: Option<String> = None;
     let mut always_approve_commands = false;
 
+    let rl = rustyline::DefaultEditor::new()?;
+    let rl = Arc::new(std::sync::Mutex::new(rl));
+
     loop {
         if pending_index.swap(false, Ordering::Relaxed) {
             if let Ok(new_cfg) = loader::load_config(&root) {
@@ -1083,23 +1086,40 @@ pub async fn run() -> Result<()> {
                 let _ = std::io::stdout().flush();
             }
 
-            print!(
+            let prompt = format!(
                 "  {} {} {} ",
                 truecolor("uneven", 232, 237, 245),
                 truecolor(&format!("({})", project_name), 107, 122, 150),
                 truecolor("›", 168, 200, 255)
             );
-            std::io::stdout().flush()?;
 
-            match tokio::task::spawn_blocking(|| {
-                let mut buf = String::new();
-                match std::io::stdin().read_line(&mut buf) {
-                    Ok(0) => Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF")),
-                    Ok(_) => Ok(buf),
-                    Err(e) => Err(e),
-                }
+            let rl_clone = rl.clone();
+            let prompt_clone = prompt.clone();
+
+            let line_res = match tokio::task::spawn_blocking(move || {
+                let mut guard = rl_clone.lock().unwrap();
+                guard.readline(&prompt_clone)
             }).await {
-                Ok(Ok(line)) => line,
+                Ok(Ok(line)) => Ok(line),
+                Ok(Err(rustyline::error::ReadlineError::Interrupted)) => Err("interrupted"),
+                Ok(Err(rustyline::error::ReadlineError::Eof)) => Err("eof"),
+                _ => Err("error"),
+            };
+
+            match line_res {
+                Ok(line) => {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let mut guard = rl.lock().unwrap();
+                    let _ = guard.add_history_entry(trimmed);
+                    line
+                }
+                Err("interrupted") => {
+                    println!("\n  Use exit or Ctrl+D to exit.");
+                    continue;
+                }
                 _ => break,
             }
         };
@@ -3237,9 +3257,32 @@ pub async fn run() -> Result<()> {
                 files.dedup();
             }
 
+            let frames = [
+                format!("{} {}", style("⠋").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠙").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠹").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠸").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠼").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠴").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠦").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠧").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠇").cyan(), style("Classifying intent…").dim()),
+                format!("{} {}", style("⠏").cyan(), style("Classifying intent…").dim()),
+            ];
+            let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
+            let classify_spinner = ProgressBar::new_spinner();
+            classify_spinner.set_style(
+                ProgressStyle::default_spinner()
+                    .tick_strings(&frames_ref)
+                    .template("  ↳ {spinner}").unwrap(),
+            );
+            classify_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
             let files_map = files.join("\n");
             let start_classify = std::time::Instant::now();
             let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
+            
+            classify_spinner.finish_and_clear();
             elapsed_classify = start_classify.elapsed();
             classifier_tokens = tokens;
             total_session_tokens.fetch_add(tokens, std::sync::atomic::Ordering::Relaxed);
@@ -3258,8 +3301,7 @@ pub async fn run() -> Result<()> {
             }
             break;
         }
-        let has_files_in_message = (intent.action == ShellAction::Askf && !askf::parse_files(&message).is_empty())
-            || intent.action == ShellAction::RunCmd;
+        let has_files_in_message = intent.action == ShellAction::RunCmd;
         let is_none_action = intent.action == ShellAction::None;
 
         if !message.is_empty() && (is_none_action || has_files_in_message) {
@@ -3753,7 +3795,7 @@ pub async fn run() -> Result<()> {
                                 max_context: 4096,
                                 grammar: None,
                                 provider: Some(askf_brain.provider.clone()),
-                                system: Some(laws::get_context("askf")),
+                                system: Some(laws::get_context("askf").replace("{session_id}", &session_id)),
                                 history: None,
                             };
 

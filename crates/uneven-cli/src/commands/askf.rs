@@ -98,44 +98,7 @@ pub fn is_safe_filename(name: &str) -> bool {
 
 pub fn build_prompt(user_request: &str, session_id: &str) -> String {
     format!(
-        "You are a coding assistant with file creation, editing, moving, and deletion capabilities.\n\n\
-         CRITICAL RULE: Every file block must be wrapped with a unique session ID tag.\n\
-         For this entire interaction, your unique session ID is: {}\n\
-         Always use this exact ID where you see 'a38426' in the examples below.\n\n\
-         To create a NEW file, use this EXACT format:\n\n\
-         FILE_a38426:\n\
-         <filename>\n\
-         ```<language>\n\
-         <full file content here>\n\
-         ```\n\
-         END_FILE_a38426\n\n\
-         To edit an EXISTING file surgically, use SEARCH/REPLACE blocks. Do NOT output the whole file if you are only editing it. Use this format:\n\n\
-         FILE_a38426:\n\
-         <filename>\n\
-         PATCH\n\
-         <<<<<<< SEARCH\n\
-         <exact lines of code in the existing file that need to be replaced. Must match exactly, including leading spaces/tabs>\n\
-         =======\n\
-         <replacement lines of code (can be empty to delete code)>\n\
-         >>>>>>> REPLACE\n\
-         END_FILE_a38426\n\n\
-         To DELETE a file, use this format:\n\n\
-         FILE_a38426:\n\
-         <filename>\n\
-         DELETE\n\
-         END_FILE_a38426\n\n\
-         To MOVE or RENAME a file, use this format:\n\n\
-         FILE_a38426:\n\
-         <filename>\n\
-         RENAME: <new_filename>\n\
-         END_FILE_a38426\n\n\
-         Rules:\n\
-         - Use relative paths (e.g. index.html, src/server.ts)\n\
-         - You can output multiple actions/files — repeat blocks as needed.\n\
-         - Keep search blocks precise and unique so they can be matched without ambiguity.\n\
-         - After all file blocks, add a short explanation of what was created, edited, moved, or deleted.\n\
-         - If no file actions are needed, answer normally.\n\n\
-         User request: {}",
+        "Remember to strictly follow the FILE formatting rules and use the unique session ID: {}\n\nUser request: {}",
         session_id, user_request
     )
 }
@@ -375,7 +338,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
 
     // Code block hints: ```lang\n// path/to/file.ext\n...\n```
     if let Ok(re) = regex::Regex::new(
-        r"```(?:\w+)?\n(?:(?://|#|<!--)\s*([\w./\-]+\.[\w]+)\s*(?:-->)?\n)([\s\S]*?)```",
+        r"```(?:\w+)?\n(?:\s*(?://|#|<!--)\s*([a-zA-Z0-9_./\- ]+(?:\.[a-zA-Z0-9]+)?)\s*(?:-->)?\n)([\s\S]*?)```",
     ) {
         for cap in re.captures_iter(response) {
             let filename = cap[1].trim().to_string();
@@ -859,9 +822,10 @@ pub async fn run(
         max_context: 4096,
         grammar: None,
         provider: Some(brain.provider.clone()),
-        system: Some(uneven_core::infrastructure::security::laws::get_context(
-            "askf",
-        )),
+        system: Some(
+            uneven_core::infrastructure::security::laws::get_context("askf")
+                .replace("{session_id}", &session_id),
+        ),
         history: None,
     };
 
