@@ -44,6 +44,9 @@ The shell is available on the **free tier**. Special commands like `review`, `ci
 ### Remote Shell Server
 A lightweight, high-performance in-process HTTP/HTTPS server that exposes Uneven's capabilities to external integrations (like IDE extensions). It handles stateful chat sessions, configuration updates, and message routing.
 
+### Web Search & Scraping
+An autonomous, keyless web search and crawling engine utilizing DuckDuckGo Lite HTML scraping and Wikipedia search APIs. Web pages can be scraped on-demand using a regex-based HTML cleaner that transforms pages into markdown. Domain sitemaps are crawled in the background and cached locally to speed up subsequent resource lookups.
+
 ---
 
 ## Command Logic and Subsystem Execution
@@ -124,7 +127,13 @@ Uneven spawns a native TCP server that manually parses HTTP/HTTPS requests to of
 * **Security & Hardening:**
   * *Brute Force Detection:* A memory-based tracker locks client IPs for 5 minutes (`HTTP 423`) after successive failed Bearer secret validations.
   * *CORS Origin Verification:* Enforces whitelisted origin hosts declared in the configuration.
-  * *Rate Limiting:* Restricts requests per minute on a per-session/IP basis, responding with `HTTP 429` on overload.
+  * **Rate Limiting:** Restricts requests per minute on a per-session/IP basis, responding with `HTTP 429` on overload.
+
+### 12. Web Search & Sitemap Caching Engine
+* **Keyless Search Execution:** When the LLM requests a search (via `[WEB_SEARCH: query]`), the Rust engine queries DuckDuckGo Lite (via clean scraping of `html.duckduckgo.com`) and Wikipedia (via open API), merging the top results (titles, snippets, URLs) and formatting them into standard markdown injects.
+* **Asynchronous Sitemap Crawling:** For top search results or scraped pages, the engine spawns background tasks to resolve the domain's sitemap. It queries the `/robots.txt` file for sitemap paths, falling back to `/sitemap.xml`, `/sitemap.txt`, and `/sitemap_index.xml`.
+* **Local Sitemap Caching:** Sitemap URLs are extracted using regex and cached in JSON format in the global cache directory: `global_bin_dir/cache/{project_hash}/web-sitemaps/{domain}.json`. This protects project directories from write pollutions.
+* **Sitemap Semantic Injection:** Subsequent web searches scan this cache folder for matching keywords, injecting relevant cached URLs to guide the agent in locating documentation structure.
 
 ---
 

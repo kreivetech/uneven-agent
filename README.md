@@ -18,6 +18,7 @@
 - **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
 - **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
 - **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral, allowing easy integration into custom white-labeled developer copilots.
+- **🔍 Keyless Web Search & Sitemap Caching** — Enables the agent to query DuckDuckGo and Wikipedia on-demand for coding documentation or API help, while automatically crawling and caching domain sitemaps in the background to build a local map of documentation URLs.
 - **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
 
 ---

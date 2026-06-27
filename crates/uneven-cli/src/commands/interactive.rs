@@ -3689,7 +3689,10 @@ pub async fn run() -> Result<()> {
                                     }
 
                                     let requested_files = parse_all_need_file_tags(&answer);
-                                    if requested_files.is_empty() {
+                                    let requested_searches = parse_all_web_search_tags(&answer);
+                                    let requested_urls = parse_all_web_url_tags(&answer);
+
+                                    if requested_files.is_empty() && requested_searches.is_empty() && requested_urls.is_empty() {
                                         history.push(BrainTurn { role: "assistant".to_string(), content: answer });
                                         if history.len() > history_limit {
                                             history.drain(0..history.len() - history_limit);
@@ -3699,8 +3702,10 @@ pub async fn run() -> Result<()> {
                                     }
 
                                     let new_files: std::collections::HashSet<String> = requested_files.difference(&loaded_files).cloned().collect();
+                                    let new_searches: std::collections::HashSet<String> = requested_searches.difference(&loaded_files).cloned().collect();
+                                    let new_urls: std::collections::HashSet<String> = requested_urls.difference(&loaded_files).cloned().collect();
 
-                                    if new_files.is_empty() {
+                                    if new_files.is_empty() && new_searches.is_empty() && new_urls.is_empty() {
                                         // Loop detected: model only requested files it already had
                                         clear_last_response_block(&answer);
                                         force_answer = true;
@@ -3717,6 +3722,20 @@ pub async fn run() -> Result<()> {
                                         if let Some(formatted) = load_and_format_file(&root, path) {
                                             file_content_cache.insert(path.clone(), formatted);
                                             loaded_files.insert(path.clone());
+                                        }
+                                    }
+                                    for query in &new_searches {
+                                        println!("  ↳ 🔍 Searching the web for: \"{}\"...", query);
+                                        if let Some(formatted) = run_and_format_web_search(query, &root).await {
+                                            file_content_cache.insert(format!("web_search_{}", query), formatted);
+                                            loaded_files.insert(query.clone());
+                                        }
+                                    }
+                                    for url in &new_urls {
+                                        println!("  ↳ 🌐 Scraping website content: {}...", url);
+                                        if let Some(formatted) = load_and_format_web_page(url).await {
+                                            file_content_cache.insert(format!("web_url_{}", url), formatted);
+                                            loaded_files.insert(url.clone());
                                         }
                                     }
                                     println!();
@@ -4681,6 +4700,149 @@ async fn ensure_local_model_files(model: &str) -> Result<(), String> {
     }
 }
 
+pub(crate) fn parse_all_web_search_tags(text: &str) -> std::collections::HashSet<String> {
+    let mut queries = std::collections::HashSet::new();
+    if let Ok(re) = regex::Regex::new(r#"(?i)\[WEB_SEARCH:\s*([^\]]+)\]"#) {
+        for cap in re.captures_iter(text) {
+            if let Some(m) = cap.get(1) {
+                let q = m.as_str().trim().to_string();
+                if !q.is_empty() {
+                    queries.insert(q);
+                }
+            }
+        }
+    }
+    if let Ok(re) = regex::Regex::new(r#"(?i)WEB_SEARCH:\s*["']([^"']+)["']"#) {
+        for cap in re.captures_iter(text) {
+            if let Some(m) = cap.get(1) {
+                let q = m.as_str().trim().to_string();
+                if !q.is_empty() {
+                    queries.insert(q);
+                }
+            }
+        }
+    }
+    queries
+}
+
+pub(crate) fn parse_all_web_url_tags(text: &str) -> std::collections::HashSet<String> {
+    let mut urls = std::collections::HashSet::new();
+    if let Ok(re) = regex::Regex::new(r#"(?i)\[WEB_URL:\s*([^\]]+)\]"#) {
+        for cap in re.captures_iter(text) {
+            if let Some(m) = cap.get(1) {
+                let u = m.as_str().trim().to_string();
+                if !u.is_empty() {
+                    urls.insert(u);
+                }
+            }
+        }
+    }
+    if let Ok(re) = regex::Regex::new(r#"(?i)WEB_URL:\s*["']?([^\s\]}'"']+)["']?"#) {
+        for cap in re.captures_iter(text) {
+            if let Some(m) = cap.get(1) {
+                let u = m.as_str().trim().to_string();
+                if !u.is_empty() {
+                    urls.insert(u);
+                }
+            }
+        }
+    }
+    urls
+}
+
+pub(crate) async fn load_and_format_web_page(url: &str) -> Option<String> {
+    let scraper = uneven_core::infrastructure::knowledge::web_loader::WebScraper::new();
+    if let Ok(doc) = scraper.fetch_url(url).await {
+        let mut formatted = String::new();
+        formatted.push_str(&format!("\n### WEBSITE CONTENT FROM URL: {}\n", url));
+        formatted.push_str(&format!("Title: {}\n\n", doc.title));
+        formatted.push_str(&doc.content);
+        formatted.push_str("\n\n");
+        Some(formatted)
+    } else {
+        None
+    }
+}
+
+pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::path::Path) -> Option<String> {
+    let scraper = uneven_core::infrastructure::knowledge::web_loader::WebScraper::new();
+    let mut search_res = Vec::new();
+    if let Ok(results) = scraper.search_web(query, project_root).await {
+        search_res.extend(results);
+    }
+    if let Ok(results) = scraper.search_wikipedia(query).await {
+        search_res.extend(results);
+    }
+    if search_res.is_empty() {
+        return None;
+    }
+    let mut formatted = String::new();
+    formatted.push_str(&format!("\n### SEARCH RESULTS FOR QUERY: \"{}\"\n\n", query));
+    for (i, res) in search_res.iter().enumerate() {
+        formatted.push_str(&format!("{}. {}\n", i + 1, res.title));
+        formatted.push_str(&format!("   URL: {}\n", res.url));
+        formatted.push_str(&format!("   Snippet: {}\n\n", res.snippet));
+    }
+    
+    // Scan local sitemaps cache directory
+    let sitemaps_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(project_root).join("web-sitemaps");
+    if sitemaps_dir.exists() {
+        if let Ok(entries) = std::fs::read_dir(&sitemaps_dir) {
+            let mut sitemap_hints = Vec::new();
+            for entry in entries.filter_map(Result::ok) {
+                if let Ok(content) = std::fs::read_to_string(entry.path()) {
+                    if let Ok(cached) = serde_json::from_str::<uneven_core::infrastructure::knowledge::web_loader::CachedSitemap>(&content) {
+                        let query_words: Vec<&str> = query.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).collect();
+                        let mut matches = false;
+                        for word in &query_words {
+                            if cached.domain.to_lowercase().contains(&word.to_lowercase()) {
+                                matches = true;
+                                break;
+                            }
+                            for u in cached.urls.iter().take(50) {
+                                if u.to_lowercase().contains(&word.to_lowercase()) {
+                                    matches = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if matches {
+                            sitemap_hints.push(cached);
+                        }
+                    }
+                }
+            }
+            if !sitemap_hints.is_empty() {
+                formatted.push_str("### KNOWN CACHED PAGES (SITEMAPS) FOR DOMAINS MATCHING QUERY:\n");
+                for hint in sitemap_hints {
+                    formatted.push_str(&format!("* Domain: {} (Sitemap URLs cached: {})\n", hint.domain, hint.urls.len()));
+                    let query_words: Vec<&str> = query.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).collect();
+                    let mut shown = 0;
+                    for url in &hint.urls {
+                        let mut url_match = false;
+                        for word in &query_words {
+                            if url.to_lowercase().contains(&word.to_lowercase()) {
+                                url_match = true;
+                                break;
+                            }
+                        }
+                        if url_match {
+                            formatted.push_str(&format!("  - {}\n", url));
+                            shown += 1;
+                            if shown >= 5 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                formatted.push('\n');
+            }
+        }
+    }
+    
+    Some(formatted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4819,6 +4981,26 @@ mod tests {
         assert!(tags.contains("src/models.py"));
         assert!(tags.contains("src/views.py"));
         assert_eq!(tags.len(), 12);
+    }
+
+    #[test]
+    fn test_parse_all_web_search_and_url_tags() {
+        let text = r#"
+            Please search Google for [WEB_SEARCH: actix-web 4.5 routing examples]
+            Also try WEB_SEARCH: "rust tokio tutorial" and WEB_SEARCH: 'uneven agent'
+            And check the documentation at [WEB_URL: https://actix.rs/docs/routing/]
+            Also WEB_URL: https://github.com/uneven-agent/uneven
+        "#;
+        let searches = parse_all_web_search_tags(text);
+        assert!(searches.contains("actix-web 4.5 routing examples"));
+        assert!(searches.contains("rust tokio tutorial"));
+        assert!(searches.contains("uneven agent"));
+        assert_eq!(searches.len(), 3);
+
+        let urls = parse_all_web_url_tags(text);
+        assert!(urls.contains("https://actix.rs/docs/routing/"));
+        assert!(urls.contains("https://github.com/uneven-agent/uneven"));
+        assert_eq!(urls.len(), 2);
     }
 
     #[test]

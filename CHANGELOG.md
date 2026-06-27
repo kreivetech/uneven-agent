@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remote Shell Architecture Documentation** — Updated `docs/ARCHITECTURE.md` to document the HTTP/HTTPS custom server design, CORS whitelisting, Bearer secret brute-force locking, and route execution pipelines.
 - **Slash Command `/stats` Integration** — Integrated `/stats` (and `/cost`) into the slash commands list inside the interactive prompt loop. Users can now type `/stats` or select it directly from the `/` menu to print real-time session, daily, and monthly token usage and costs.
 - **Financial Budget Limit & Direct Limit Command** — Converted the monthly budget tracking from an arbitrary token count to a USD dollar amount (`monthly_limit_usd`, default `$10.00`). Users can now dynamically adjust their budget via `/stats limit <value>` directly from the prompt loop.
+- **Keyless Web Search & Sitemap Caching** — Implemented an autonomous web search and scraping engine inside the interactive shell (`interactive.rs`) and shell engine (`shell_engine.rs`) utilizing DuckDuckGo and Wikipedia APIs. Added background domain sitemap discovery (`sitemap.xml`/`sitemap.txt`) caching sitemaps locally to the project's global cache directory. When executing searches, the agent automatically scans the sitemaps index to prioritize matching cached URLs.
+
 
 ### Changed
 - **De-npmification & Pure Standalone Binary** — Cleaned up all documentation, including `README.md` and `llms.txt`, by purging references to npm global installation packages, node_modules dependencies, NAPI-RS node integration, and programmatic typescript configurations to reflect that Uneven Agent is strictly distributed as a standalone binary since v1.10.6.

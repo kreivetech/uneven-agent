@@ -301,7 +301,10 @@ pub async fn handle_chat_message(
 
         // Parse tags
         let requested_files = super::interactive::parse_all_need_file_tags(&response.content);
-        if requested_files.is_empty() {
+        let requested_searches = super::interactive::parse_all_web_search_tags(&response.content);
+        let requested_urls = super::interactive::parse_all_web_url_tags(&response.content);
+
+        if requested_files.is_empty() && requested_searches.is_empty() && requested_urls.is_empty() {
             final_raw_response_content = response.content.clone();
             history = iter_history;
             if brain.provider == "local" {
@@ -311,19 +314,33 @@ pub async fn handle_chat_message(
         }
 
         let new_files: std::collections::HashSet<String> = requested_files.difference(&loaded_files).cloned().collect();
+        let new_searches: std::collections::HashSet<String> = requested_searches.difference(&loaded_files).cloned().collect();
+        let new_urls: std::collections::HashSet<String> = requested_urls.difference(&loaded_files).cloned().collect();
 
-        if new_files.is_empty() {
+        if new_files.is_empty() && new_searches.is_empty() && new_urls.is_empty() {
             // Loop detected
             force_answer = true;
             attempts = 1;
             continue;
         }
 
-        // Load new files
+        // Load new resources
         for path in &new_files {
             if let Some(formatted) = super::interactive::load_and_format_file(&root, path) {
                 file_content_cache.insert(path.clone(), formatted);
                 loaded_files.insert(path.clone());
+            }
+        }
+        for query in &new_searches {
+            if let Some(formatted) = super::interactive::run_and_format_web_search(query, &root).await {
+                file_content_cache.insert(format!("web_search_{}", query), formatted);
+                loaded_files.insert(query.clone());
+            }
+        }
+        for url in &new_urls {
+            if let Some(formatted) = super::interactive::load_and_format_web_page(url).await {
+                file_content_cache.insert(format!("web_url_{}", url), formatted);
+                loaded_files.insert(url.clone());
             }
         }
 

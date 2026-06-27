@@ -17,6 +17,7 @@ pub struct WebDocument {
     pub metadata: HashMap<String, String>,
 }
 
+#[derive(Clone)]
 pub struct WebScraper {
     client: Client,
     user_agent: String,
@@ -257,6 +258,225 @@ fn extract_content(html: &str, content_type: &str) -> String {
         text[..50000].to_string()
     } else {
         text
+    }
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct SearchResult {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct CachedSitemap {
+    pub domain: String,
+    pub urls: Vec<String>,
+    pub fetched_at: String,
+}
+
+pub fn get_sitemap_cache_path(project_root: &std::path::Path, domain: &str) -> std::path::PathBuf {
+    let clean_domain = domain.replace(|c: char| !c.is_alphanumeric(), "_");
+    crate::infrastructure::utils::paths::project_cache_dir(project_root)
+        .join("web-sitemaps")
+        .join(format!("{}.json", clean_domain))
+}
+
+fn urlencode(s: &str) -> String {
+    let mut encoded = String::new();
+    for b in s.bytes() {
+        match b {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(b as char);
+            }
+            _ => {
+                encoded.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    encoded
+}
+
+fn parse_sitemap_xml(xml: &str) -> Vec<String> {
+    static RE_LOC: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)<loc>\s*([^\s<]+)\s*</loc>"#).unwrap());
+    RE_LOC.captures_iter(xml)
+        .filter_map(|caps| caps.get(1).map(|m| m.as_str().trim().to_string()))
+        .collect()
+}
+
+fn parse_sitemap_txt(txt: &str) -> Vec<String> {
+    txt.lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| line.starts_with("http://") || line.starts_with("https://"))
+        .collect()
+}
+
+impl WebScraper {
+    pub async fn fetch_sitemap_for_domain(&self, domain_url: &str) -> Vec<String> {
+        // 1. Fetch robots.txt to find sitemap declaration
+        let robots_url = format!("{}/robots.txt", domain_url);
+        if let Ok(resp) = self.client.get(&robots_url).send().await {
+            if resp.status().is_success() {
+                if let Ok(txt) = resp.text().await {
+                    static RE_SITEMAP: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)^sitemap:\s*([^\s]+)"#).unwrap());
+                    for line in txt.lines() {
+                        if let Some(caps) = RE_SITEMAP.captures(line.trim()) {
+                            let sitemap_url = caps.get(1).unwrap().as_str();
+                            if let Some(urls) = self.download_sitemap(sitemap_url).await {
+                                if !urls.is_empty() {
+                                    return urls;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 2. Fallbacks
+        for path in &["/sitemap.xml", "/sitemap.txt", "/sitemap_index.xml"] {
+            let sitemap_url = format!("{}{}", domain_url, path);
+            if let Some(urls) = self.download_sitemap(&sitemap_url).await {
+                if !urls.is_empty() {
+                    return urls;
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    async fn download_sitemap(&self, url: &str) -> Option<Vec<String>> {
+        if let Ok(resp) = self.client.get(url).send().await {
+            if resp.status().is_success() {
+                if let Ok(content) = resp.text().await {
+                    let urls = if url.ends_with(".txt") {
+                        parse_sitemap_txt(&content)
+                    } else {
+                        parse_sitemap_xml(&content)
+                    };
+                    if !urls.is_empty() {
+                        return Some(urls);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub async fn search_web(&self, query: &str, project_root: &std::path::Path) -> Result<Vec<SearchResult>, UnevenError> {
+        let url = format!("https://html.duckduckgo.com/html/?q={}", urlencode(query));
+        let response = self.client.get(&url)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36")
+            .send()
+            .await
+            .map_err(|e| UnevenError::KnowledgeError(format!("Search request failed: {e}")))?;
+            
+        let html = response.text()
+            .await
+            .map_err(|e| UnevenError::KnowledgeError(format!("Failed to read search response body: {e}")))?;
+            
+        let mut results = Vec::new();
+        static RE_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)</a>"#).unwrap());
+        static RE_SNIPPET: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)</a>"#).unwrap());
+        static RE_TAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r#"<[^>]+>"#).unwrap());
+
+        let links: Vec<(String, String)> = RE_LINK.captures_iter(&html)
+            .map(|caps| (caps.get(1).unwrap().as_str().to_string(), caps.get(2).unwrap().as_str().to_string()))
+            .collect();
+            
+        let snippets: Vec<String> = RE_SNIPPET.captures_iter(&html)
+            .map(|caps| caps.get(1).unwrap().as_str().to_string())
+            .collect();
+            
+        for (idx, (href, title_html)) in links.iter().take(5).enumerate() {
+            let mut title = RE_TAGS.replace_all(title_html, "").into_owned();
+            title = title.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").trim().to_string();
+            
+            let raw_snippet = snippets.get(idx).cloned().unwrap_or_default();
+            let mut snippet = RE_TAGS.replace_all(&raw_snippet, "").into_owned();
+            snippet = snippet.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").trim().to_string();
+            
+            let mut resolved_url = href.clone();
+            if resolved_url.contains("uddg=") {
+                if let Ok(parsed_url) = reqwest::Url::parse(&format!("https://ddg.gg{}", resolved_url)) {
+                    if let Some((_, val)) = parsed_url.query_pairs().find(|(key, _)| key == "uddg") {
+                        resolved_url = val.into_owned();
+                    }
+                }
+            }
+            
+            results.push(SearchResult {
+                title,
+                url: resolved_url,
+                snippet,
+            });
+        }
+        
+        // Trigger background sitemap caching for top search results
+        for res in &results {
+            if let Ok(parsed_url) = reqwest::Url::parse(&res.url) {
+                if let Some(host) = parsed_url.host_str() {
+                    let scheme = parsed_url.scheme();
+                    let domain = format!("{}://{}", scheme, host);
+                    let self_clone = self.clone();
+                    let project_root_clone = project_root.to_path_buf();
+                    let host_str = host.to_string();
+                    tokio::spawn(async move {
+                        let cache_path = get_sitemap_cache_path(&project_root_clone, &host_str);
+                        if !cache_path.exists() {
+                            let urls = self_clone.fetch_sitemap_for_domain(&domain).await;
+                            if !urls.is_empty() {
+                                let cached = CachedSitemap {
+                                    domain: host_str,
+                                    urls,
+                                    fetched_at: chrono::Utc::now().to_rfc3339(),
+                                };
+                                if let Some(parent) = cache_path.parent() {
+                                    let _ = std::fs::create_dir_all(parent);
+                                }
+                                if let Ok(json) = serde_json::to_string_pretty(&cached) {
+                                    let _ = std::fs::write(&cache_path, json);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        
+        Ok(results)
+    }
+
+    pub async fn search_wikipedia(&self, query: &str) -> Result<Vec<SearchResult>, UnevenError> {
+        let url = format!("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={}&utf8=&format=json", urlencode(query));
+        let response = self.client.get(&url)
+            .header("User-Agent", &self.user_agent)
+            .send()
+            .await
+            .map_err(|e| UnevenError::KnowledgeError(format!("Wikipedia request failed: {e}")))?;
+            
+        let body = response.text()
+            .await
+            .map_err(|e| UnevenError::KnowledgeError(format!("Failed to read Wikipedia response body: {e}")))?;
+            
+        let mut results = Vec::new();
+        static RE_TAGS: Lazy<Regex> = Lazy::new(|| Regex::new(r#"<[^>]+>"#).unwrap());
+        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(items) = json["query"]["search"].as_array() {
+                for item in items.iter().take(3) {
+                    let title = item["title"].as_str().unwrap_or("").to_string();
+                    let raw_snippet = item["snippet"].as_str().unwrap_or("").to_string();
+                    let snippet = RE_TAGS.replace_all(&raw_snippet, "").into_owned();
+                    let pageid = item["pageid"].as_u64().unwrap_or(0);
+                    let url = format!("https://en.wikipedia.org/?curid={}", pageid);
+                    results.push(SearchResult {
+                        title,
+                        url,
+                        snippet,
+                    });
+                }
+            }
+        }
+        Ok(results)
     }
 }
 
