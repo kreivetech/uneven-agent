@@ -5,6 +5,16 @@ All notable changes to Uneven Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-06-28
+
+### Changed
+- **Interactive UI Startup Optimization** — Reorganized the interactive prompt boot sequence to pre-load the welcome banner, the bottom status bar, and the initial prompt before initializing the LLM, making the CLI startup feel instantaneous and visual.
+- **Conditional LLM Loader & Cursor Hiding** — Implemented conditional cursor blocking and status bar feedback during local model loading. For cloud providers, the initialization runs instantly without blocking or hiding the cursor.
+- **Lazy Local Embedding Loading** — Deployed conditional BERT embeddings initialization inside the core `init_llm` loader to only trigger when using local models (`provider == "local"`), eliminating unnecessary RAM usage and tensor loading during cloud-only sessions.
+
+### Fixed
+- **Duplicate Prompt Rendering** — Configured the interactive shell loop to clear the prompt line using ANSI escape sequences (`\r\x1b[2K`) exactly before calling `readline`, preventing duplicated or overlapping prompt displays during redraws.
+
 ## [2.0.1] - 2026-06-27
 
 ### Added
