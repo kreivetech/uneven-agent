@@ -529,6 +529,27 @@ pub async fn classify(
     config: &UnevenConfig,
     external_files: Option<&[String]>,
 ) -> (ClassifiedIntent, String, usize) {
+    let frames = [
+        format!("{} {}", style("⠋").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠙").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠹").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠸").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠼").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠴").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠦").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠧").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠇").cyan(), style("Classifying intent…").dim()),
+        format!("{} {}", style("⠏").cyan(), style("Classifying intent…").dim()),
+    ];
+    let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
+    let classify_spinner = ProgressBar::new_spinner();
+    classify_spinner.set_style(
+        ProgressStyle::default_spinner()
+            .tick_strings(&frames_ref)
+            .template("  ↳ {spinner}").unwrap(),
+    );
+    classify_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
     let quick = classify_intent(input);
     let is_utility = matches!(
         quick.action,
@@ -542,15 +563,18 @@ pub async fn classify(
     );
 
     if quick.confidence == "high" && is_utility {
+        classify_spinner.finish_and_clear();
         return (quick, String::new(), 0);
     }
 
     if config.brain.provider != "local" && !config.brain.provider.is_empty() {
         if let Some((intent, message, tokens)) = classify_with_brain(input, history, files_map, config, external_files).await {
+            classify_spinner.finish_and_clear();
             return (intent, message, tokens);
         }
     }
 
+    classify_spinner.finish_and_clear();
     (quick, String::new(), 0)
 }
 
@@ -974,18 +998,23 @@ pub async fn run() -> Result<()> {
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
 
-    let spinner = ProgressBar::new_spinner();
-    spinner.set_style(
-        ProgressStyle::default_spinner()
-            .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-            .template("{spinner:.cyan} {msg}").unwrap_or_else(|_| ProgressStyle::default_spinner()),
-    );
-    spinner.set_message("Loading Uneven AI...");
-    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+    let is_local = config.brain.provider == "local";
+    if is_local {
+        let spinner = ProgressBar::new_spinner();
+        spinner.set_style(
+            ProgressStyle::default_spinner()
+                .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+                .template("{spinner:.cyan} {msg}").unwrap_or_else(|_| ProgressStyle::default_spinner()),
+        );
+        spinner.set_message("Loading local Uneven Agent model (tensors)...");
+        spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
-    let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+        let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
 
-    spinner.finish_and_clear();
+        spinner.finish_and_clear();
+    } else {
+        let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+    }
 
     let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
@@ -3335,32 +3364,10 @@ pub async fn run() -> Result<()> {
                 files.dedup();
             }
 
-            let frames = [
-                format!("{} {}", style("⠋").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠙").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠹").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠸").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠼").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠴").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠦").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠧").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠇").cyan(), style("Classifying intent…").dim()),
-                format!("{} {}", style("⠏").cyan(), style("Classifying intent…").dim()),
-            ];
-            let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
-            let classify_spinner = ProgressBar::new_spinner();
-            classify_spinner.set_style(
-                ProgressStyle::default_spinner()
-                    .tick_strings(&frames_ref)
-                    .template("  ↳ {spinner}").unwrap(),
-            );
-            classify_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
             let files_map = files.join("\n");
             let start_classify = std::time::Instant::now();
             let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
-            
-            classify_spinner.finish_and_clear();
+
             elapsed_classify = start_classify.elapsed();
             classifier_tokens = tokens;
             total_session_tokens.fetch_add(tokens, std::sync::atomic::Ordering::Relaxed);
@@ -4828,7 +4835,7 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
         formatted.push_str(&format!("   URL: {}\n", res.url));
         formatted.push_str(&format!("   Snippet: {}\n\n", res.snippet));
     }
-    
+
     // Scan local sitemaps cache directory
     let sitemaps_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(project_root).join("web-sitemaps");
     if sitemaps_dir.exists() {
@@ -4884,7 +4891,7 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
             }
         }
     }
-    
+
     Some(formatted)
 }
 

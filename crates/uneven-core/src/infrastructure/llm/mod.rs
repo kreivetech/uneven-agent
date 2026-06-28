@@ -70,10 +70,9 @@ pub struct InferParams {
 
 /// Initialize LLM module.
 ///
-/// Always initializes the embedding model (small, always needed for semantic
-/// search). Only loads the local model when `provider == "local"`.
-/// For API providers (claude, openai, gemini, ollama) the local model is
-/// never loaded, keeping RAM usage below 512 MB.
+/// Only initializes the embedding model and the main local model when `provider == "local"`.
+/// For API providers (claude, openai, gemini, ollama) local models (including BERT embeddings)
+/// are never loaded, keeping RAM usage extremely low.
 pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
     let mut n = threads.max(1);
     let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
@@ -98,9 +97,8 @@ pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), Uneve
 
     tracing::info!("Initializing LLM module (provider={}, model={}, threads={})", provider, model, n);
 
-    embeddings::init_embeddings().await?;
-
     if provider == "local" {
+        embeddings::init_embeddings().await?;
         match inference::load_model(model, n).await {
             Ok(()) => tracing::info!("LLM: local model '{}' loaded", model),
             Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
