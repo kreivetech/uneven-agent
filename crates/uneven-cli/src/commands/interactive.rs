@@ -997,24 +997,9 @@ pub async fn run() -> Result<()> {
     let interactive_session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-
-    let is_local = config.brain.provider == "local";
-    if is_local {
-        let spinner = ProgressBar::new_spinner();
-        spinner.set_style(
-            ProgressStyle::default_spinner()
-                .tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
-                .template("{spinner:.cyan} {msg}").unwrap_or_else(|_| ProgressStyle::default_spinner()),
-        );
-        spinner.set_message("Loading local Uneven Agent model (tensors)...");
-        spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
-        let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-
-        spinner.finish_and_clear();
-    } else {
-        let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
-    }
+    let project_name = root.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("project");
 
     let version = env!("CARGO_PKG_VERSION");
     let active_brain = format!("{} / {}", config.brain.provider, config.brain.model);
@@ -1039,6 +1024,65 @@ pub async fn run() -> Result<()> {
         println!();
     }
 
+    let is_local = config.brain.provider == "local";
+    let term = console::Term::stdout();
+    let (rows, cols) = term.size();
+
+    // Render initial status bar and prompt
+    if rows > 5 {
+        print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 3, rows);
+        let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
+        let right_text = if is_local {
+            format!("Brain: {}/{} (Loading...)  ", config.brain.provider, config.brain.model)
+        } else {
+            format!("Brain: {}/{}  ", config.brain.provider, config.brain.model)
+        };
+        let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
+        let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
+        let styled_bar = truecolor(&bar, 170, 180, 195);
+        let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
+        print!("{}", bar_bg);
+
+        print!("\x1b[{};1H\x1b[2K", rows - 1);
+        print!("\x1b[{};1H\x1b[2K", rows - 2);
+
+        // Draw initial prompt
+        print!("\x1b[{};1H\x1b[2K", rows - 3);
+        let prompt = format!(
+            "  {} {} {} ",
+            truecolor("uneven", 232, 237, 245),
+            truecolor(&format!("({})", project_name), 107, 122, 150),
+            truecolor("›", 168, 200, 255)
+        );
+        print!("{}", prompt);
+        let _ = std::io::stdout().flush();
+    }
+
+    // Hide cursor if local
+    if is_local {
+        print!("\x1b[?25l");
+        let _ = std::io::stdout().flush();
+    }
+
+    let _ = init_llm(&config.brain.provider, &config.brain.model, threads).await;
+
+    // Restore cursor and status bar if local
+    if is_local {
+        print!("\x1b[?25h");
+        if rows > 5 {
+            print!("\x1b[{};1H\x1b[2K", rows);
+            let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
+            let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
+            let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
+            let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
+            let styled_bar = truecolor(&bar, 170, 180, 195);
+            let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
+            print!("{}", bar_bg);
+            print!("\x1b[{};1H", rows - 3);
+            let _ = std::io::stdout().flush();
+        }
+    }
+
     let total_session_tokens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let total_session_tokens_ctrlc = total_session_tokens.clone();
 
@@ -1061,9 +1105,7 @@ pub async fn run() -> Result<()> {
         }
     });
 
-    let project_name = root.file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("project");
+
 
 
     let pending_index = Arc::new(AtomicBool::new(false));
@@ -1162,8 +1204,8 @@ pub async fn run() -> Result<()> {
                 let _ = std::io::stdout().flush();
             }
 
-            // Force cursor to be shown and blinking before reading input
-            print!("\x1b[?25h\x1b[?12h");
+            // Force cursor to be shown and blinking before reading input, and clear prompt line
+            print!("\x1b[?25h\x1b[?12h\r\x1b[2K");
             let _ = std::io::stdout().flush();
 
             let prompt = format!(
