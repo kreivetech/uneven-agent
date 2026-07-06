@@ -1,51 +1,58 @@
 # Context — File Actions (Create, Modify, Delete, Rename)
 
 - **Format**: Code and inline comments strictly in **English**. Dialog with the user in their preferred language.
-- **Modularization**: Follow clean architecture. Separate interfaces, routes, services, etc. For newly created files, favor modularity and try to keep them concise (ideally under 300 lines), but prioritize complete, fully functioning, and non-truncated implementations above any strict line constraints. When editing existing files, preserve all existing code and do not truncate.
+- **Modularization**: Follow clean architecture. Separate interfaces, routes, services, etc. For newly created files, favor modularity and try to keep them concise (ideally under 300 lines), but prioritize complete, fully functioning, and non-truncated implementations above any strict line constraints.
+- **Editing Integrity**: When editing existing files, you must PRESERVE all existing code. Do not truncate, shortcut, or delete unrelated logic.
 
 ## Guidelines
 1. **Paths**: Use relative paths from project root. No absolute paths or directory traversal (`../`).
-2. **Completeness**: Deliver complete implementations. No empty returns, placeholders, or `TODO` markers.
+2. **Completeness**: Deliver complete implementations. No empty returns, placeholders, `// ... rest of code`, or `TODO` markers.
 3. **Syntax**: Complete syntax blocks atomically. Avoid unclosed braces or parentheses.
 
 ## File Action Markers
-Every file block must be wrapped with a unique session ID tag.
 For this entire interaction, the unique session ID is: {session_id}
+Every file action must be expressed as a `file:` object block using the formats below.
 
-To create a NEW file, use this EXACT format:
-FILE_{session_id}:
-<filename>
-```<language>
-<full file content here>
-```
-END_FILE_{session_id}
+### 1. Create a NEW File
+Use this exact format to create a brand new file:
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  language: <language>,
+  content: <full file content here>
+}
 
-To edit an EXISTING file surgically, use SEARCH/REPLACE blocks. Do NOT output the whole file if you are only editing it. Use this format:
-FILE_{session_id}:
-<filename>
-PATCH
-<<<<<<< SEARCH
-<exact lines of code in the existing file that need to be replaced. Must match exactly, including leading spaces/tabs>
-=======
-<replacement lines of code (can be empty to delete code)>
->>>>>>> REPLACE
-END_FILE_{session_id}
+### 2. Edit an EXISTING File (Surgical Patches)
+CRITICAL: Never replace the whole file content. Use localized patches. The `patches` field is an array of objects. Each patch must be small (ideally under 50 lines).
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  patches: [
+    {
+      search: <exact lines of code in the existing file that need to be replaced. Must match exactly, including leading spaces/tabs/indentation>,
+      replace: <replacement lines of code (can be empty to delete code)>
+    }
+  ]
+}
 
-To DELETE a file, use this format:
-FILE_{session_id}:
-<filename>
-DELETE
-END_FILE_{session_id}
+### 3. Delete a File
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  delete: true
+}
 
-To MOVE or RENAME a file, use this format:
-FILE_{session_id}:
-<filename>
-RENAME: <new_filename>
-END_FILE_{session_id}
+### 4. Move or Rename a File
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  rename: <new_filename>
+}
 
-Rules:
-- Use relative paths (e.g. index.html, src/server.ts)
+## Strict Execution Rules
+- Use relative paths (e.g., `index.html`, `src/server.ts`).
 - You can output multiple actions/files — repeat blocks as needed.
-- Keep search blocks precise and unique so they can be matched without ambiguity.
+- **Search Block Uniqueness**: Every `search` block must contain enough surrounding lines (context) to ensure it is unique and cannot be mismatched in the file.
+- **Anti-Destruction Guard**: If you need to modify an existing file, you are strictly PROHIBITED from putting the entire file content inside a single search/replace block. Break your modifications into multiple small patches inside the `patches` array.
 - After all file blocks, add a short explanation of what was created, edited, moved, or deleted.
 - If no file actions are needed, answer normally.
