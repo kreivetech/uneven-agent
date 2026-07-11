@@ -391,7 +391,8 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
     while let Some(pos) = response[search_start..].find(marker) {
         let abs_pos = search_start + pos;
         let brace_start = abs_pos + marker.len() - 1; // position of the opening '{'
-                                                      // Find matching closing brace using depth counting
+        
+        // Find matching closing brace using depth counting
         let mut depth = 1;
         let mut end_pos = None;
         let bytes = response.as_bytes();
@@ -406,6 +407,7 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
                         break;
                     }
                 }
+                _ => {}
             }
             i += 1;
         }
@@ -469,10 +471,34 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
             continue;
         }
 
-        // Check for patch (nested object with search/replace)
+        // Check for patches (nested array of objects with search/replace)
+        if let Some(patches_array_content) = extract_array_block(block_inner, "patches") {
+            let brace_blocks = extract_brace_blocks(&patches_array_content);
+            let mut patches = Vec::new();
+            for block in brace_blocks {
+                let search = extract_multiline_field(&block, "search").unwrap_or_default();
+                let replace = extract_multiline_field(&block, "replace").unwrap_or_default();
+                if !search.is_empty() {
+                    patches.push(SearchReplacePatch { search, replace });
+                }
+            }
+            if !patches.is_empty() {
+                files.push(ParsedFile {
+                    filename,
+                    content: String::new(),
+                    patches,
+                    is_patch: true,
+                    delete: false,
+                    rename_to: None,
+                });
+            }
+            continue;
+        }
+
+        // Check for legacy single patch (for compatibility and robust fallback)
         if let Some(patch_block) = extract_nested_block(block_inner, "patch") {
-            let search = extract_field(&patch_block, "search").unwrap_or_default();
-            let replace = extract_field(&patch_block, "replace").unwrap_or_default();
+            let search = extract_multiline_field(&patch_block, "search").unwrap_or_default();
+            let replace = extract_multiline_field(&patch_block, "replace").unwrap_or_default();
             if !search.is_empty() {
                 files.push(ParsedFile {
                     filename,
@@ -510,12 +536,16 @@ fn extract_field(block: &str, key: &str) -> Option<String> {
         if let Some(rest) = trimmed.strip_prefix(key) {
             let rest = rest.trim_start();
             if let Some(value_part) = rest.strip_prefix(':') {
-                let val = value_part.trim();
-                // Remove surrounding quotes if present
-                let val = val.strip_prefix('"').unwrap_or(val);
-                let val = val.strip_suffix('"').unwrap_or(val);
-                let val = val.strip_suffix(',').unwrap_or(val);
-                let val = val.trim();
+                let mut val = value_part.trim();
+                // Strip trailing comma first
+                val = val.strip_suffix(',').unwrap_or(val).trim();
+                // Strip double quotes
+                val = val.strip_prefix('"').unwrap_or(val);
+                val = val.strip_suffix('"').unwrap_or(val);
+                // Strip single quotes
+                val = val.strip_prefix('\'').unwrap_or(val);
+                val = val.strip_suffix('\'').unwrap_or(val);
+                val = val.trim();
                 if !val.is_empty() {
                     return Some(val.to_string());
                 }
@@ -552,8 +582,66 @@ fn extract_nested_block(block: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Extract content inside an array: `key: [ ... ]` — returns the inner content
+fn extract_array_block(block: &str, key: &str) -> Option<String> {
+    let pattern = format!("{}:", key);
+    let pos = block.find(&pattern)?;
+    let after_key = &block[pos + pattern.len()..];
+    let bracket_pos = after_key.find('[')?;
+    let bracket_start = pos + pattern.len() + bracket_pos;
+
+    let mut depth = 1;
+    let bytes = block.as_bytes();
+    let mut i = bracket_start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(block[bracket_start + 1..i].to_string());
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Extract all curly-brace blocks `{ ... }` at depth 1 inside a string
+fn extract_brace_blocks(content: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let bytes = content.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'{' {
+            let start = i;
+            let mut depth = 1;
+            i += 1;
+            while i < bytes.len() {
+                match bytes[i] {
+                    b'{' => depth += 1,
+                    b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            blocks.push(content[start + 1..i].to_string());
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        i += 1;
+    }
+    blocks
+}
+
 /// Extract a multiline field value — content that may span multiple lines.
-/// Handles both inline `content: <text>` and code-fenced content.
+/// Handles both inline `content: <text>` and code-fenced content,
+/// stopping if it encounters a new field definition.
 fn extract_multiline_field(block: &str, key: &str) -> Option<String> {
     let pattern = format!("{}:", key);
     let pos = block.find(&pattern)?;
@@ -570,11 +658,38 @@ fn extract_multiline_field(block: &str, key: &str) -> Option<String> {
         return Some(content.to_string());
     }
 
-    // Otherwise take everything until the end of the block as content
-    // (trim trailing commas, whitespace)
-    let content = after_key.trim().trim_end_matches(',').trim();
+    // Otherwise, collect lines until we see another field definition.
+    let mut value_lines = Vec::new();
+    let fields = [
+        "session_id", "filename", "language", "content", "delete", 
+        "rename", "patch", "patches", "search", "replace"
+    ];
+
+    for line in after_key.lines() {
+        let trimmed = line.trim();
+        let mut is_new_field = false;
+        for f in &fields {
+            let f_pattern = format!("{}:", f);
+            if trimmed.starts_with(&f_pattern) {
+                is_new_field = true;
+                break;
+            }
+        }
+        if is_new_field {
+            break;
+        }
+        value_lines.push(line);
+    }
+
+    // Join the lines and trim trailing comma/whitespace
+    let joined = value_lines.join("\n");
+    let content = joined.trim().trim_end_matches(',').trim();
     if !content.is_empty() {
-        Some(content.to_string())
+        let mut final_content = content;
+        if final_content.starts_with('"') && final_content.ends_with('"') {
+            final_content = &final_content[1..final_content.len() - 1];
+        }
+        Some(final_content.to_string())
     } else {
         None
     }
@@ -1128,6 +1243,7 @@ pub async fn run(
     let has_files = !files.is_empty();
     write_parsed_files(&root, files)?;
     if has_files {
+        let mut explanation = answer.clone();
         // Strip new object-format file blocks
         {
             let marker = "file: {";
@@ -1171,7 +1287,6 @@ pub async fn run(
             r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
             session_id, session_id
         );
-        let mut explanation = answer.clone();
         if let Ok(re) = regex::Regex::new(&strip_pattern) {
             explanation = re.replace_all(&explanation, "").to_string();
         }
@@ -1297,22 +1412,42 @@ mod tests {
 
     #[test]
     fn test_parse_file_objects_create() {
-        let response = r#"Here is the file:
-        file: {
-            session_id: ABC123,
-            filename: src/index.js,
-            language: javascript,
-            content: ```javascript
-            console.log('hello');
-            const x = 42;
-        }
-        Done."#;
+        let response = "Here is the file:\n\n\
+                        file: {\n\
+                          session_id: ABC123,\n\
+                          filename: src/index.js,\n\
+                          language: javascript,\n\
+                          content: ```javascript\n\
+console.log('hello');\n\
+const x = 42;\n\
+```\n\
+                        }\n\n\
+                        Done.";
         let parsed = parse_file_objects(response, "ABC123");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].filename, "src/index.js");
         assert!(parsed[0].content.contains("console.log('hello');"));
         assert!(!parsed[0].is_patch);
         assert!(!parsed[0].delete);
+    }
+
+    #[test]
+    fn test_parse_file_objects_patches() {
+        let response = r#"file: {
+        session_id: XYZ789,
+        filename: src/main.rs,
+        patches: [
+          {
+            search: old_code();,
+            replace: new_code();
+          }
+        ]
+        }"#;
+        let parsed = parse_file_objects(response, "XYZ789");
+        assert_eq!(parsed.len(), 1);
+        assert!(parsed[0].is_patch);
+        assert_eq!(parsed[0].patches[0].search, "old_code();");
+        assert_eq!(parsed[0].patches[0].replace, "new_code();");
     }
 
     #[test]
@@ -1365,6 +1500,34 @@ mod tests {
         }"#;
         let parsed = parse_file_objects(response, "ABC123");
         assert_eq!(parsed.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_file_objects_multiple_actions() {
+        let response = "Some explanation.\n\n\
+                        file: {\n\
+                          session_id: \"ABC123\",\n\
+                          filename: 'src/first.js',\n\
+                          language: \"javascript\",\n\
+                          content: ```javascript\n\
+console.log('first');\n\
+```\n\
+                        }\n\n\
+                        And here is the second file:\n\n\
+                        file: {\n\
+                          session_id: 'ABC123',\n\
+                          filename: \"src/second.js\",\n\
+                          delete: true,\n\
+                        }\n";
+        let parsed = parse_file_objects(response, "ABC123");
+        assert_eq!(parsed.len(), 2);
+        
+        assert_eq!(parsed[0].filename, "src/first.js");
+        assert!(parsed[0].content.contains("console.log('first');"));
+        assert!(!parsed[0].delete);
+        
+        assert_eq!(parsed[1].filename, "src/second.js");
+        assert!(parsed[1].delete);
     }
 
     #[test]
