@@ -15,16 +15,26 @@ use uneven_core::infrastructure::llm::{
 use uneven_core::infrastructure::security::SafetyGuard;
 
 #[derive(Debug, Clone)]
-pub struct SearchReplacePatch {
-    pub search: String,
-    pub replace: String,
+pub enum PatchType {
+    SearchReplace {
+        search: String,
+        replace: String,
+    },
+    InsertBefore {
+        anchor_before: String,
+        insert_before: String,
+    },
+    InsertAfter {
+        anchor_after: String,
+        insert_after: String,
+    },
 }
 
 #[derive(Debug, Clone)]
 pub struct ParsedFile {
     pub filename: String,
     pub content: String,
-    pub patches: Vec<SearchReplacePatch>,
+    pub patches: Vec<PatchType>, // Alterado de Vec<SearchReplacePatch> para Vec<PatchType>
     pub is_patch: bool,
     pub delete: bool,
     pub rename_to: Option<String>,
@@ -154,7 +164,7 @@ pub fn parse_files_with_id(response: &str, session_id: &str) -> Vec<ParsedFile> 
         {
             let mut patches = Vec::new();
             for pcap in patch_re.captures_iter(raw_content) {
-                patches.push(SearchReplacePatch {
+                patches.push(PatchType::SearchReplace {
                     search: pcap[1].to_string(),
                     replace: pcap[2].to_string(),
                 });
@@ -231,7 +241,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
                 {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
-                        patches.push(SearchReplacePatch {
+                        patches.push(PatchType::SearchReplace {
                             search: pcap[1].to_string(),
                             replace: pcap[2].to_string(),
                         });
@@ -300,7 +310,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
                 {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
-                        patches.push(SearchReplacePatch {
+                        patches.push(PatchType::SearchReplace {
                             search: pcap[1].to_string(),
                             replace: pcap[2].to_string(),
                         });
@@ -349,7 +359,7 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
                 {
                     let mut patches = Vec::new();
                     for pcap in patch_re.captures_iter(raw_content) {
-                        patches.push(SearchReplacePatch {
+                        patches.push(PatchType::SearchReplace {
                             search: pcap[1].to_string(),
                             replace: pcap[2].to_string(),
                         });
@@ -384,55 +394,18 @@ pub fn parse_files(response: &str) -> Vec<ParsedFile> {
 pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
     let mut files = Vec::new();
 
-    // Match each `file: {` ... `}` block
-    // We use a brace-depth counter to find the matching closing brace
-    let marker = "file: {";
-    let mut search_start = 0;
-    while let Some(pos) = response[search_start..].find(marker) {
-        let abs_pos = search_start + pos;
-        let brace_start = abs_pos + marker.len() - 1; // position of the opening '{'
-        
-        // Find matching closing brace using depth counting
-        let mut depth = 1;
-        let mut end_pos = None;
-        let bytes = response.as_bytes();
-        let mut i = brace_start + 1;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end_pos = Some(i);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-            i += 1;
-        }
+    // Extract the main file: { ... } container blocks first using the balanced brace strategy
+    let main_blocks = extract_brace_blocks(response);
 
-        let end = match end_pos {
-            Some(e) => e,
-            None => {
-                search_start = abs_pos + marker.len();
-                continue;
-            }
-        };
-
-        let block_inner = &response[brace_start + 1..end];
-        search_start = end + 1;
-
+    for main_block in main_blocks {
         // Extract session_id field and validate
-        let obj_session = extract_field(block_inner, "session_id");
-        if let Some(ref sid) = obj_session {
-            if sid != session_id {
-                continue;
-            }
+        let obj_session = extract_field(&main_block, "session_id").unwrap_or_default();
+        if !obj_session.is_empty() && obj_session != session_id {
+            continue;
         }
 
         // Extract filename (required)
-        let filename = match extract_field(block_inner, "filename") {
+        let filename = match extract_field(&main_block, "filename") {
             Some(f) => f,
             None => continue,
         };
@@ -442,7 +415,7 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
         }
 
         // Check for delete
-        if let Some(del_val) = extract_field(block_inner, "delete") {
+        if let Some(del_val) = extract_field(&main_block, "delete") {
             if del_val == "true" {
                 files.push(ParsedFile {
                     filename,
@@ -457,7 +430,7 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
         }
 
         // Check for rename
-        if let Some(new_name) = extract_field(block_inner, "rename") {
+        if let Some(new_name) = extract_field(&main_block, "rename") {
             if is_safe_filename(&new_name) {
                 files.push(ParsedFile {
                     filename,
@@ -471,22 +444,48 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
             continue;
         }
 
-        // Check for patches (nested array of objects with search/replace)
-        if let Some(patches_array_content) = extract_array_block(block_inner, "patches") {
-            let brace_blocks = extract_brace_blocks(&patches_array_content);
-            let mut patches = Vec::new();
-            for block in brace_blocks {
-                let search = extract_multiline_field(&block, "search").unwrap_or_default();
-                let replace = extract_multiline_field(&block, "replace").unwrap_or_default();
+        // Check for patches (nested array of objects supporting multiple modification types)
+        if let Some(patches_array_content) = extract_array_block(&main_block, "patches") {
+            // ONLY extract inner brace blocks from the isolated patches array content context
+            let patch_objects = extract_brace_blocks(&patches_array_content);
+            let mut patches_vec = Vec::new();
+
+            for patch_block in patch_objects {
+                // Check if it is a patch of Insert Before
+                let anchor_before = extract_multiline_field(&patch_block, "anchor_before");
+                let insert_before = extract_multiline_field(&patch_block, "insert_before");
+                if let (Some(anchor), Some(content)) = (anchor_before, insert_before) {
+                    patches_vec.push(PatchType::InsertBefore {
+                        anchor_before: anchor,
+                        insert_before: content,
+                    });
+                    continue;
+                }
+
+                // Check if it is a patch of Insert After
+                let anchor_after = extract_multiline_field(&patch_block, "anchor_after");
+                let insert_after = extract_multiline_field(&patch_block, "insert_after");
+                if let (Some(anchor), Some(content)) = (anchor_after, insert_after) {
+                    patches_vec.push(PatchType::InsertAfter {
+                        anchor_after: anchor,
+                        insert_after: content,
+                    });
+                    continue;
+                }
+
+                // Fallback for Traditional Search and Replace
+                let search = extract_multiline_field(&patch_block, "search").unwrap_or_default();
+                let replace = extract_multiline_field(&patch_block, "replace").unwrap_or_default();
                 if !search.is_empty() {
-                    patches.push(SearchReplacePatch { search, replace });
+                    patches_vec.push(PatchType::SearchReplace { search, replace });
                 }
             }
-            if !patches.is_empty() {
+
+            if !patches_vec.is_empty() {
                 files.push(ParsedFile {
                     filename,
                     content: String::new(),
-                    patches,
+                    patches: patches_vec,
                     is_patch: true,
                     delete: false,
                     rename_to: None,
@@ -495,15 +494,15 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
             continue;
         }
 
-        // Check for legacy single patch (for compatibility and robust fallback)
-        if let Some(patch_block) = extract_nested_block(block_inner, "patch") {
+        // Check for legacy single patch
+        if let Some(patch_block) = extract_nested_block(&main_block, "patch") {
             let search = extract_multiline_field(&patch_block, "search").unwrap_or_default();
             let replace = extract_multiline_field(&patch_block, "replace").unwrap_or_default();
             if !search.is_empty() {
                 files.push(ParsedFile {
                     filename,
                     content: String::new(),
-                    patches: vec![SearchReplacePatch { search, replace }],
+                    patches: vec![PatchType::SearchReplace { search, replace }],
                     is_patch: true,
                     delete: false,
                     rename_to: None,
@@ -512,8 +511,8 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
             continue;
         }
 
-        // Otherwise it's a create — extract content
-        if let Some(content) = extract_multiline_field(block_inner, "content") {
+        // Otherwise it's a file create — extract content
+        if let Some(content) = extract_multiline_field(&main_block, "content") {
             files.push(ParsedFile {
                 filename,
                 content,
@@ -528,7 +527,7 @@ pub fn parse_file_objects(response: &str, session_id: &str) -> Vec<ParsedFile> {
     files
 }
 
-/// Extract a simple single-line field value: `key: value` or `key: "value"`
+/// Extract a simple single-line field value: `key: value`, `key: "value"` or `key: `value``
 fn extract_field(block: &str, key: &str) -> Option<String> {
     for line in block.lines() {
         let trimmed = line.trim();
@@ -545,6 +544,10 @@ fn extract_field(block: &str, key: &str) -> Option<String> {
                 // Strip single quotes
                 val = val.strip_prefix('\'').unwrap_or(val);
                 val = val.strip_suffix('\'').unwrap_or(val);
+                // NEW: Strip backticks if the AI used them here
+                val = val.strip_prefix('`').unwrap_or(val);
+                val = val.strip_suffix('`').unwrap_or(val);
+
                 val = val.trim();
                 if !val.is_empty() {
                     return Some(val.to_string());
@@ -568,6 +571,13 @@ fn extract_nested_block(block: &str, key: &str) -> Option<String> {
     let mut i = brace_start + 1;
     while i < bytes.len() {
         match bytes[i] {
+            b'`' => {
+                // Skip everything inside backticks (quoted field values)
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'`' {
+                    i += 1;
+                }
+            }
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
@@ -582,7 +592,7 @@ fn extract_nested_block(block: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Extract content inside an array: `key: [ ... ]` — returns the inner content
+/// Extracts content inside an array: `key: [ ... ]` — returns the inner content string
 fn extract_array_block(block: &str, key: &str) -> Option<String> {
     let pattern = format!("{}:", key);
     let pos = block.find(&pattern)?;
@@ -595,6 +605,13 @@ fn extract_array_block(block: &str, key: &str) -> Option<String> {
     let mut i = bracket_start + 1;
     while i < bytes.len() {
         match bytes[i] {
+            b'`' => {
+                // Skip everything inside backticks (quoted field values)
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'`' {
+                    i += 1;
+                }
+            }
             b'[' => depth += 1,
             b']' => {
                 depth -= 1;
@@ -609,11 +626,13 @@ fn extract_array_block(block: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Extract all curly-brace blocks `{ ... }` at depth 1 inside a string
+/// Extracts each individual patch block object by balancing curly braces `{}`.
+/// This completely unties the extraction from strict line-by-line start markers.
 fn extract_brace_blocks(content: &str) -> Vec<String> {
     let mut blocks = Vec::new();
     let bytes = content.as_bytes();
     let mut i = 0;
+
     while i < bytes.len() {
         if bytes[i] == b'{' {
             let start = i;
@@ -621,10 +640,18 @@ fn extract_brace_blocks(content: &str) -> Vec<String> {
             i += 1;
             while i < bytes.len() {
                 match bytes[i] {
+                    b'`' => {
+                        // Skip everything inside backticks (quoted field values)
+                        i += 1;
+                        while i < bytes.len() && bytes[i] != b'`' {
+                            i += 1;
+                        }
+                    }
                     b'{' => depth += 1,
                     b'}' => {
                         depth -= 1;
                         if depth == 0 {
+                            // Extracted the complete raw block safely between { and }
                             blocks.push(content[start + 1..i].to_string());
                             break;
                         }
@@ -636,33 +663,50 @@ fn extract_brace_blocks(content: &str) -> Vec<String> {
         }
         i += 1;
     }
+
     blocks
 }
 
-/// Extract a multiline field value — content that may span multiple lines.
-/// Handles both inline `content: <text>` and code-fenced content,
-/// stopping if it encounters a new field definition.
+/// Extract a multiline field value that is strictly enclosed within single backticks (`...`).
 fn extract_multiline_field(block: &str, key: &str) -> Option<String> {
     let pattern = format!("{}:", key);
     let pos = block.find(&pattern)?;
     let after_key = &block[pos + pattern.len()..];
-    let after_key = after_key.trim_start();
 
-    // Check if content is in a code fence
-    if after_key.starts_with("```") {
-        // Find the closing fence
-        let first_newline = after_key.find('\n')?;
-        let content_start = first_newline + 1;
-        let closing = after_key[content_start..].find("\n```")?;
-        let content = &after_key[content_start..content_start + closing];
-        return Some(content.to_string());
+    // Aggressively trim leading/trailing whitespace and newlines to expose the backtick
+    let mut after_key = after_key.trim();
+
+    // Remove raw external quotes if the LLM mistakenly wrapped the backticks inside them
+    if after_key.starts_with('"') || after_key.starts_with('\'') {
+        after_key = after_key[1..after_key.len() - 1].trim();
     }
 
-    // Otherwise, collect lines until we see another field definition.
+    // Look for the starting backtick using the safer, idiomatic strip_prefix method
+    if let Some(stripped) = after_key.strip_prefix('`') {
+        // Find the matching closing backtick in the remaining string sequence
+        if let Some(closing_pos) = stripped.find('`') {
+            let content = &stripped[..closing_pos];
+            return Some(content.to_string());
+        }
+    }
+
+    // Fallback for fields not enclosed in backticks (legacy single-line support)
     let mut value_lines = Vec::new();
     let fields = [
-        "session_id", "filename", "language", "content", "delete", 
-        "rename", "patch", "patches", "search", "replace"
+        "session_id",
+        "filename",
+        "language",
+        "content",
+        "delete",
+        "rename",
+        "patch",
+        "patches",
+        "search",
+        "replace",
+        "anchor_before",
+        "insert_before",
+        "anchor_after",
+        "insert_after",
     ];
 
     for line in after_key.lines() {
@@ -681,7 +725,7 @@ fn extract_multiline_field(block: &str, key: &str) -> Option<String> {
         value_lines.push(line);
     }
 
-    // Join the lines and trim trailing comma/whitespace
+    // Join extracted lines and remove any trailing structural comma or whitespace
     let joined = value_lines.join("\n");
     let content = joined.trim().trim_end_matches(',').trim();
     if !content.is_empty() {
@@ -952,34 +996,100 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
             };
 
             let mut all_applied = true;
-            for patch in &file.patches {
-                if current_content.contains(&patch.search) {
-                    current_content = current_content.replace(&patch.search, &patch.replace);
-                } else {
-                    let search_lf = patch.search.replace("\r\n", "\n");
-                    let content_lf = current_content.replace("\r\n", "\n");
-                    if content_lf.contains(&search_lf) {
-                        let replaced_lf =
-                            content_lf.replace(&search_lf, &patch.replace.replace("\r\n", "\n"));
-                        current_content = replaced_lf;
-                    } else {
-                        println!(
-                            "{} {}",
-                            truecolor("  ⚠ ", 255, 107, 53),
-                            truecolor(
-                                &format!("Could not find search block in {}", file.filename),
-                                107,
-                                122,
-                                150
-                            )
-                        );
-                        all_applied = false;
-                        break;
+            for patch_type in &file.patches {
+                match patch_type {
+                    PatchType::SearchReplace { search, replace } => {
+                        if current_content.contains(search) {
+                            current_content = current_content.replace(search, replace);
+                        } else {
+                            let search_lf = search.replace("\r\n", "\n");
+                            let content_lf = current_content.replace("\r\n", "\n");
+                            if content_lf.contains(&search_lf) {
+                                current_content =
+                                    content_lf.replace(&search_lf, &replace.replace("\r\n", "\n"));
+                            } else {
+                                println!(
+                                    "{} Could not find search block in {}",
+                                    truecolor("  ⚠ ", 255, 107, 53),
+                                    file.filename
+                                );
+                                all_applied = false;
+                                break;
+                            }
+                        }
+                    }
+                    PatchType::InsertBefore {
+                        anchor_before,
+                        insert_before,
+                    } => {
+                        if current_content.contains(anchor_before) {
+                            current_content = current_content.replace(
+                                anchor_before,
+                                &format!("{}{}", insert_before, anchor_before),
+                            );
+                        } else {
+                            let anchor_lf = anchor_before.replace("\r\n", "\n");
+                            let current_lf = current_content.replace("\r\n", "\n");
+                            if current_lf.contains(&anchor_lf) {
+                                current_content = current_lf.replace(
+                                    &anchor_lf,
+                                    &format!(
+                                        "{}{}",
+                                        insert_before.replace("\r\n", "\n"),
+                                        anchor_lf
+                                    ),
+                                );
+                            } else {
+                                println!(
+                                    "{} Could not find anchor_before in {}",
+                                    truecolor("  ⚠ ", 255, 107, 53),
+                                    file.filename
+                                );
+                                all_applied = false;
+                                break;
+                            }
+                        }
+                    }
+                    PatchType::InsertAfter {
+                        anchor_after,
+                        insert_after,
+                    } => {
+                        if current_content.contains(anchor_after) {
+                            current_content = current_content.replace(
+                                anchor_after,
+                                &format!("{}{}", anchor_after, insert_after),
+                            );
+                        } else {
+                            let anchor_lf = anchor_after.replace("\r\n", "\n");
+                            let current_lf = current_content.replace("\r\n", "\n");
+                            if current_lf.contains(&anchor_lf) {
+                                current_content = current_lf.replace(
+                                    &anchor_lf,
+                                    &format!("{}{}", anchor_lf, insert_after.replace("\r\n", "\n")),
+                                );
+                            } else {
+                                println!(
+                                    "{} Could not find anchor_after in {}",
+                                    truecolor("  ⚠ ", 255, 107, 53),
+                                    file.filename
+                                );
+                                all_applied = false;
+                                break;
+                            }
+                        }
                     }
                 }
             }
 
             if all_applied {
+                if let Ok(re_file_newlines) = regex::Regex::new(r"\n{3,}") {
+                    current_content = re_file_newlines
+                        .replace_all(&current_content, "\n\n")
+                        .to_string();
+                }
+
+                current_content = current_content.trim_start_matches('\n').to_string();
+
                 fs::write(&file_path, &current_content)?;
 
                 let hash = IncrementalIndex::hash_buffer(current_content.as_bytes());
@@ -1244,7 +1354,7 @@ pub async fn run(
     write_parsed_files(&root, files)?;
     if has_files {
         let mut explanation = answer.clone();
-        // Strip new object-format file blocks
+        // Strip new object-format file blocks safely using backtick protection
         {
             let marker = "file: {";
             let mut stripped = String::new();
@@ -1259,6 +1369,12 @@ pub async fn run(
                 let mut found_end = None;
                 while i < bytes.len() {
                     match bytes[i] {
+                        b'`' => {
+                            i += 1;
+                            while i < bytes.len() && bytes[i] != b'`' {
+                                i += 1;
+                            }
+                        }
                         b'{' => depth += 1,
                         b'}' => {
                             depth -= 1;
@@ -1282,7 +1398,13 @@ pub async fn run(
             stripped.push_str(&explanation[last_end..]);
             explanation = stripped;
         }
-        // Strip FILE blocks and print summary
+
+        // Collapse multi-line empty spacing
+        if let Ok(re_newlines) = regex::Regex::new(r"\n{3,}") {
+            explanation = re_newlines.replace_all(&explanation, "\n\n").to_string();
+        }
+
+        // Strip legacy FILE blocks from the text sequence
         let strip_pattern = format!(
             r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
             session_id, session_id
@@ -1291,7 +1413,6 @@ pub async fn run(
             explanation = re.replace_all(&explanation, "").to_string();
         }
 
-        // Strip general FILE blocks too
         if let Ok(re) = regex::Regex::new(
             r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#,
         ) {
@@ -1304,14 +1425,45 @@ pub async fn run(
         }
 
         let explanation = explanation.trim().to_string();
-        if !explanation.is_empty() {
-            println!(
-                "{} {}",
-                truecolor("  › ", 168, 200, 255),
-                truecolor("Summary:", 107, 122, 150)
-            );
-            for line in explanation.lines() {
-                println!("    {}", truecolor(line, 107, 122, 150));
+
+        // 2. Render UI Outputs based on the action result
+        if has_files {
+            if !explanation.is_empty() {
+                println!(
+                    "{} {}",
+                    truecolor("  › ", 168, 200, 255),
+                    truecolor("Summary:", 107, 122, 150)
+                );
+                for line in explanation.lines() {
+                    println!("    {}", truecolor(line, 107, 122, 150));
+                }
+                println!();
+            }
+        } else {
+            // If no files were altered, render the LLM message description if available
+            if !explanation.is_empty() {
+                println!(
+                    "{} {}",
+                    truecolor("  › ", 168, 200, 255),
+                    truecolor("Response:", 107, 122, 150)
+                );
+                for line in explanation.lines() {
+                    println!("    {}", truecolor(line, 107, 122, 150));
+                }
+            } else {
+                println!(
+                    "{}",
+                    truecolor("  › The LLM did not declare any files.", 107, 122, 150)
+                );
+                println!(
+                    "{}",
+                    truecolor(
+                        "  › Try: \"create a file called index.html with a login form\"",
+                        107,
+                        122,
+                        150
+                    )
+                );
             }
             println!();
         }
@@ -1412,17 +1564,17 @@ mod tests {
 
     #[test]
     fn test_parse_file_objects_create() {
-        let response = "Here is the file:\n\n\
-                        file: {\n\
-                          session_id: ABC123,\n\
-                          filename: src/index.js,\n\
-                          language: javascript,\n\
-                          content: ```javascript\n\
-console.log('hello');\n\
-const x = 42;\n\
-```\n\
-                        }\n\n\
-                        Done.";
+        let response = r#"Here is the file:
+
+file: {
+session_id: ABC123,
+filename: src/index.js,
+language: javascript,
+content: `console.log('hello');
+const x = 42;`
+}
+
+Done."#;
         let parsed = parse_file_objects(response, "ABC123");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].filename, "src/index.js");
@@ -1446,8 +1598,13 @@ const x = 42;\n\
         let parsed = parse_file_objects(response, "XYZ789");
         assert_eq!(parsed.len(), 1);
         assert!(parsed[0].is_patch);
-        assert_eq!(parsed[0].patches[0].search, "old_code();");
-        assert_eq!(parsed[0].patches[0].replace, "new_code();");
+
+        if let PatchType::SearchReplace { search, replace } = &parsed[0].patches[0] {
+            assert_eq!(search, "old_code();");
+            assert_eq!(replace, "new_code();");
+        } else {
+            panic!("Expected PatchType::SearchReplace");
+        }
     }
 
     #[test]
@@ -1463,8 +1620,69 @@ const x = 42;\n\
         let parsed = parse_file_objects(response, "XYZ789");
         assert_eq!(parsed.len(), 1);
         assert!(parsed[0].is_patch);
-        assert_eq!(parsed[0].patches[0].search, "old_code();");
-        assert_eq!(parsed[0].patches[0].replace, "new_code();");
+
+        if let PatchType::SearchReplace { search, replace } = &parsed[0].patches[0] {
+            assert_eq!(search, "old_code();");
+            assert_eq!(replace, "new_code();");
+        } else {
+            panic!("Expected PatchType::SearchReplace");
+        }
+    }
+
+    #[test]
+    fn test_parse_file_objects_insert_before() {
+        let response = r#"file: {
+        session_id: INS123,
+        filename: src/main.rs,
+        patches: [
+            {
+            anchor_before: fn main() { },
+            insert_before: // Initialize config
+            }
+        ]
+        }"#;
+        let parsed = parse_file_objects(response, "INS123");
+        assert_eq!(parsed.len(), 1);
+        assert!(parsed[0].is_patch);
+
+        if let PatchType::InsertBefore {
+            anchor_before,
+            insert_before,
+        } = &parsed[0].patches[0]
+        {
+            assert_eq!(anchor_before.trim(), "fn main() { }");
+            assert_eq!(insert_before.trim(), "// Initialize config");
+        } else {
+            panic!("Expected PatchType::InsertBefore");
+        }
+    }
+
+    #[test]
+    fn test_parse_file_objects_insert_after() {
+        let response = r#"file: {
+        session_id: INS123,
+        filename: src/main.rs,
+        patches: [
+            {
+            anchor_after: fn main() { },
+            insert_after: println!("Hello!");
+            }
+        ]
+        }"#;
+        let parsed = parse_file_objects(response, "INS123");
+        assert_eq!(parsed.len(), 1);
+        assert!(parsed[0].is_patch);
+
+        if let PatchType::InsertAfter {
+            anchor_after,
+            insert_after,
+        } = &parsed[0].patches[0]
+        {
+            assert_eq!(anchor_after.trim(), "fn main() { }");
+            assert_eq!(insert_after.trim(), "println!(\"Hello!\");");
+        } else {
+            panic!("Expected PatchType::InsertAfter");
+        }
     }
 
     #[test]
@@ -1503,29 +1721,86 @@ const x = 42;\n\
     }
 
     #[test]
+    fn test_parse_file_objects_braces_inside_backticks() {
+        let response = r#"file: {
+session_id: `80D5DF`,
+filename: `TESTE.js`,
+patches: [
+{
+    anchor_before: `function add(a, b) {`,
+    insert_before: `/**
+* Adds two numbers.
+* @param {number} a
+* @param {number} b
+* @returns {number}
+*/`
+},
+{
+    anchor_before: `function multiply(a, b) {`,
+    insert_before: `/**
+* Multiplies two numbers.
+* @param {number} a
+* @param {number} b
+* @returns {number}
+*/`
+}
+]
+}"#;
+        let parsed = parse_file_objects(response, "80D5DF");
+        assert_eq!(parsed.len(), 1, "Should parse exactly one file block");
+        assert!(parsed[0].is_patch);
+        assert_eq!(parsed[0].filename, "TESTE.js");
+        assert_eq!(parsed[0].patches.len(), 2, "Should parse two patches");
+
+        if let PatchType::InsertBefore {
+            anchor_before,
+            insert_before,
+        } = &parsed[0].patches[0]
+        {
+            assert!(anchor_before.contains("function add(a, b) {"));
+            assert!(insert_before.contains("Adds two numbers"));
+        } else {
+            panic!("Expected PatchType::InsertBefore for patch 0");
+        }
+
+        if let PatchType::InsertBefore {
+            anchor_before,
+            insert_before,
+        } = &parsed[0].patches[1]
+        {
+            assert!(anchor_before.contains("function multiply(a, b) {"));
+            assert!(insert_before.contains("Multiplies two numbers"));
+        } else {
+            panic!("Expected PatchType::InsertBefore for patch 1");
+        }
+    }
+
+    #[test]
     fn test_parse_file_objects_multiple_actions() {
-        let response = "Some explanation.\n\n\
-                        file: {\n\
-                          session_id: \"ABC123\",\n\
-                          filename: 'src/first.js',\n\
-                          language: \"javascript\",\n\
-                          content: ```javascript\n\
-console.log('first');\n\
-```\n\
-                        }\n\n\
-                        And here is the second file:\n\n\
-                        file: {\n\
-                          session_id: 'ABC123',\n\
-                          filename: \"src/second.js\",\n\
-                          delete: true,\n\
-                        }\n";
+        let response = r#"Some explanation.
+
+file: {
+session_id: "ABC123",
+filename: 'src/first.js',
+language: "javascript",
+content: `console.log('first');`
+}
+
+And here is the second file:
+
+file: {
+session_id: 'ABC123',
+filename: "src/second.js",
+delete: true,
+}
+"#;
         let parsed = parse_file_objects(response, "ABC123");
         assert_eq!(parsed.len(), 2);
-        
+
         assert_eq!(parsed[0].filename, "src/first.js");
         assert!(parsed[0].content.contains("console.log('first');"));
         assert!(!parsed[0].delete);
-        
+
         assert_eq!(parsed[1].filename, "src/second.js");
         assert!(parsed[1].delete);
     }
@@ -1536,7 +1811,6 @@ console.log('first');\n\
         assert!(is_safe_filename("index.js"));
         assert!(is_safe_filename("Cargo.toml"));
 
-        // Unsafe files should be rejected
         assert!(!is_safe_filename("/etc/passwd"));
         assert!(!is_safe_filename("../outside.ts"));
         assert!(!is_safe_filename("src/../../outside.ts"));
@@ -1548,7 +1822,6 @@ console.log('first');\n\
         let root = Path::new("/home/user/project");
         let external = Path::new("/home/user/other");
 
-        // Files inside root
         assert!(is_safe_path_internal("src/main.rs", root, Some(external)));
         assert!(is_safe_path_internal(
             "/home/user/project/src/main.rs",
@@ -1556,7 +1829,6 @@ console.log('first');\n\
             Some(external)
         ));
 
-        // Files inside external project
         assert!(is_safe_path_internal(
             "../other/src/lib.rs",
             root,
@@ -1568,7 +1840,6 @@ console.log('first');\n\
             Some(external)
         ));
 
-        // Unsafe files outside both roots
         assert!(!is_safe_path_internal("/etc/passwd", root, Some(external)));
         assert!(!is_safe_path_internal(
             "../outside/src/lib.rs",
@@ -1600,21 +1871,18 @@ console.log('first');\n\
 
     #[test]
     fn test_parse_files_fallback() {
-        // Fallback format 1: FILE: <name>\n```...\n```\nEND_FILE
         let response1 = "FILE: index.html\n```html\n<h1>Hello</h1>\n```\nEND_FILE";
         let parsed1 = parse_files(response1);
         assert_eq!(parsed1.len(), 1);
         assert_eq!(parsed1[0].filename, "index.html");
         assert_eq!(parsed1[0].content.trim(), "<h1>Hello</h1>");
 
-        // Fallback format 2: FILE: <name>\n...\nEND_FILE
         let response2 = "FILE: style.css\nbody { color: red; }\nEND_FILE";
         let parsed2 = parse_files(response2);
         assert_eq!(parsed2.len(), 1);
         assert_eq!(parsed2[0].filename, "style.css");
         assert_eq!(parsed2[0].content.trim(), "body { color: red; }");
 
-        // Fallback format 3: ```lang\n// path/to/file.ext\n...\n```
         let response3 = "```typescript\n// src/utils.ts\nexport fn add(a: number, b: number) { return a + b; }\n```";
         let parsed3 = parse_files(response3);
         assert_eq!(parsed3.len(), 1);
@@ -1643,8 +1911,13 @@ console.log('first');\n\
         assert_eq!(parsed[0].filename, "src/index.js");
         assert!(parsed[0].is_patch);
         assert_eq!(parsed[0].patches.len(), 1);
-        assert_eq!(parsed[0].patches[0].search.trim(), "old_code();");
-        assert_eq!(parsed[0].patches[0].replace.trim(), "new_code();");
+
+        if let PatchType::SearchReplace { search, replace } = &parsed[0].patches[0] {
+            assert_eq!(search.trim(), "old_code();");
+            assert_eq!(replace.trim(), "new_code();");
+        } else {
+            panic!("Expected PatchType::SearchReplace");
+        }
     }
 
     #[test]
@@ -1673,21 +1946,17 @@ console.log('first');\n\
         let temp_dir = tempfile::tempdir().unwrap();
         let root = temp_dir.path();
 
-        // Create a fake project structure
         let src_dir = root.join("src");
         fs::create_dir_all(&src_dir).unwrap();
 
         let file_path = src_dir.join("main.rs");
         fs::write(&file_path, "fn main() { println!(\"hello\"); }").unwrap();
 
-        // Call the backup function
         backup_to_obsolete(root, &file_path, "src/main.rs");
 
-        // Verify the file was backed up in .uneven/obsolete/src/
         let obsolete_src = root.join(".uneven").join("obsolete").join("src");
         assert!(obsolete_src.exists());
 
-        // Find the backed up file
         let mut entries = fs::read_dir(obsolete_src).unwrap();
         let entry = entries.next().unwrap().unwrap();
         let path = entry.path();

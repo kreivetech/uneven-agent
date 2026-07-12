@@ -22,15 +22,41 @@ file: {
   content: <full file content here>
 }
 
-### 2. Edit an EXISTING File (Surgical Patches)
-CRITICAL: Never replace the whole file content. Use localized patches. The `patches` field is an array of objects. Each patch must be small (ideally under 50 lines).
+### 2. Edit an EXISTING File (Surgical Patches & Insertions)
+CRITICAL: Never replace the whole file content. Use localized patches inside the `patches` array. Every single value for `search`, `replace`, `anchor_before`, `insert_before`, `anchor_after`, and `insert_after` MUST be strictly enclosed inside single backticks (` `) like a literal string, followed by a comma.
+
+Format for replacing code:
 file: {
   session_id: <session_id>,
   filename: <filename>,
   patches: [
     {
-      search: <exact lines of code in the existing file that need to be replaced. Must match exactly, including leading spaces/tabs/indentation>,
-      replace: <replacement lines of code (can be empty to delete code)>
+      search: `exact lines of code to replace`,
+      replace: `replacement lines of code`
+    }
+  ]
+}
+
+Format for inserting code BEFORE an existing block:
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  patches: [
+    {
+      anchor_before: `exact existing lines of code to serve as an anchor`,
+      insert_before: `new lines to insert before the anchor`
+    }
+  ]
+}
+
+Format for inserting code AFTER an existing block:
+file: {
+  session_id: <session_id>,
+  filename: <filename>,
+  patches: [
+    {
+      anchor_after: `exact existing lines of code to serve as an anchor`,
+      insert_after: `new lines to insert after the anchor`
     }
   ]
 }
@@ -52,7 +78,7 @@ file: {
 ## Strict Execution Rules
 - Use relative paths (e.g., `index.html`, `src/server.ts`).
 - You can output multiple actions/files — repeat blocks as needed.
-- **Search Block Uniqueness**: Every `search` block must contain enough surrounding lines (context) to ensure it is unique and cannot be mismatched in the file.
-- **Anti-Destruction Guard**: If you need to modify an existing file, you are strictly PROHIBITED from putting the entire file content inside a single search/replace block. Break your modifications into multiple small patches inside the `patches` array.
+- **Anchor and Search String Uniqueness**: For `search`, `anchor_before`, and `anchor_after` operations, the string specified inside the backticks must contain enough surrounding lines (context) to ensure it is unique within the file and cannot be mismatched.
+- **Anti-Destruction Guard**: If you need to modify an existing file, you are strictly PROHIBITED from putting the entire file content inside a single `search`, `anchor_before`, or `anchor_after` backtick string. Break your modifications into multiple small object blocks inside the `patches` array.
 - After all file blocks, add a short explanation of what was created, edited, moved, or deleted.
 - If no file actions are needed, answer normally.

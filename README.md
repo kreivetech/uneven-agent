@@ -331,31 +331,6 @@ Pipeline steps: type check → malware scan → test suite. Exit code 0 = pass.
 
 ---
 
-## Programmatic API
-
-```typescript
-import { Uneven } from 'uneven-ai'
-
-const ai = new Uneven({
-  brain: { provider: 'local' },  // model set by 'uneven init'
-  knowledge: { dirs: ['./src'] },
-  watch: { terminal: 'npm run dev', autoFix: true },
-})
-
-await ai.init()
-await ai.index()
-await ai.watch()
-
-ai.on('error-detected', (event) => console.log('Error:', event.data))
-ai.on('fix-applied', (event) => console.log('Fixed:', event.data))
-ai.on('pentest-finding', (event) => console.log('Security:', event.data))
-ai.on('indexed', (event) => console.log('Indexed:', event.data))
-
-await ai.stop()
-```
-
----
-
 ## Supported Languages
 
 | Language | Error Parsing | Auto-Fix |
@@ -464,7 +439,7 @@ eval(atob('aGVsbG8gd29ybGQ='))
 
 Uneven Agent uses artificial intelligence models that **may produce incorrect, incomplete, or misleading results**. AI-generated outputs — including code fixes, security findings, SQL queries, and diagnoses — must be reviewed by a qualified professional before being applied to any production system.
 
-KR Riley Soluções is **not liable** for:
+Kreive Tech is **not liable** for:
 
 - Damages caused by incorrect or incomplete AI-generated suggestions
 - Data loss, system failures, or security incidents resulting from automated fixes
@@ -477,7 +452,7 @@ KR Riley Soluções is **not liable** for:
 
 ## License & Ownership
 
-Uneven Agent is proprietary software. All intellectual property rights — including source code, design, and documentation — are owned exclusively by **KR Riley Soluções**.
+Uneven Agent is proprietary software. All intellectual property rights — including source code, design, and documentation — are owned exclusively by **Kreive Tech**.
 
 **Business Source License 1.1 (BSL)**
 
@@ -498,16 +473,16 @@ Read the full [LICENSE](./LICENSE) file.
 
 ## Support
 
-- 📧 [Email support](mailto:contato@rileysolucoes.com.br)
+- 📧 [Email support](mailto:contact@kreive.com.br)
 
 ---
 
-**© 2026 KR Riley Soluções. All rights reserved.**
+**© 2026 Kreive Tech. All rights reserved.**
 
-Uneven Agent is developed and owned by **KR Riley Soluções** — a software engineering consultancy in Brazil.
+Uneven Agent is developed and owned by **Kreive Tech** — a software engineering consultancy in Brazil.
 
 - 🌐 [uneven.dev](https://uneven.dev)
-- 📧 [contato@rileysolucoes.com.br](mailto:contato@rileysolucoes.com.br)
+- 📧 [contact@kreive.com.br](mailto:contact@kreive.com.br)
 - 🐙 [GitHub](https://github.com/kreivesler)
 
 ---
