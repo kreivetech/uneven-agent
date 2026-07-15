@@ -1,13 +1,11 @@
-# uneven-ai
+# uneven agent
 
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
-![node](https://img.shields.io/node/v/uneven-ai)
 
-> **Autonomous local development agent.**
 >
 > Runs on your machine. Meets **Snatchy**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
 >
-> Use your own API key or run 100% offline with **Snatchy**. No telemetry. No cloud lock-in.
+> Use your own API key or run 100% offline.
 
 ---
 
@@ -75,8 +73,6 @@ Requirements vary depending on the **brain provider** you choose. The standalone
 | OS | Linux, macOS, Windows 11 | Linux / macOS |
 
 ## Installation
-
-Install the optimized native standalone binary directly with zero Node.js runtime dependencies required:
 
 ```bash
 curl -fsSL https://uneven.dev/install.sh | bash

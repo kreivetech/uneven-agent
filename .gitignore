@@ -1,16 +1,9 @@
-# Node.js
-node_modules/
-dist/
-*.tgz
-package-lock.json.bak
-npm-debug.log*
-
 # Rust
 target/
 Cargo.lock.bak
 *.node
 
-# Uneven AI
+# Uneven Agent
 .uneven/
 .uneven/
 uneven/
@@ -20,7 +13,10 @@ uneven/
 # OS
 .DS_Store
 Thumbs.db
+
+# Agents
 .claude
+.antigravitycli
 
 # Misc
 # .github/
@@ -33,8 +29,6 @@ releases/
 smoke-sandbox/
 cloud-tests/
 uneven-reports/
-uneven-ai
-uneven-ai.exe
 AI_DIAGNOSTIC_PLAN.md
 UNEVEN_FOR_LLM_AGENTS.md
 UNEVEN_LLMS_TXT_ADDENDUM.md
@@ -48,14 +42,8 @@ lock_test_output.txt
 test_output.txt
 
 # Internal Logic Documentation
-autofix_native_improvements.md
-UNEVEN_LOGIC.md
-DISTRIBUTION_MIGRATION_PLAN.md
-implementation_plan.md
-IMPLEMENTATION_PLAN_COSTS.md
 cloudflare-worker.js
 cloudflare-worker.ts
-.antigravitycli
 models/
 
 # Legacy / Obsolete files

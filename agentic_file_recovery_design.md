@@ -159,5 +159,3 @@ To balance context retention and inference performance, the history manager prun
 ### 4.2 Generic Branding Policy (White-Labeling)
 To support private enterprise deployments (e.g., in-house corporate developer copilots), all internal system prompts and laws under `uneven-contexts/internal/` are strictly **generic and brand-neutral**:
 * **Neutral Persona:** The assistant is described broadly as a senior software engineer or senior database/security specialist.
-* **No Vendor Attribution:** Hardcoded references to proprietary product names, company names, or external pricing plans are removed from system instructions, ensuring the binary can be easily integrated into white-labeled corporate environments.
-
