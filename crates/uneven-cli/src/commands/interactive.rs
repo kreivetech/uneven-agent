@@ -3932,6 +3932,59 @@ pub async fn run() -> Result<()> {
                             println!("{}", style(format!("  Failed to initialize LLM: {}", sanitized)).red());
                             1
                         } else {
+
+                            // Clone the history excluding the last user turn (which is the current prompt),
+                            // mirroring the same pattern used by run_inference_streaming for other intents.
+                            let past_history = {
+                                let mut turns = history.clone();
+                                if let Some(last) = turns.last() {
+                                    if last.role == "user" {
+                                        turns.pop();
+                                    }
+                                }
+                                turns
+                            };
+
+                            let api_history = if past_history.is_empty() {
+                                None
+                            } else {
+                                Some(
+                                    past_history
+                                        .iter()
+                                        .map(|turn| (turn.role.clone(), turn.content.clone()))
+                                        .collect::<Vec<(String, String)>>(),
+                                )
+                            };
+
+                            // For local models, history and system instructions aren't sent as separate
+                            // API fields — they need to be folded into the prompt text via the model's
+                            // chat template, mirroring what run_inference_streaming does for other intents.
+                            let chat_template = detect_template(&askf_brain.model);
+
+                            let (prompt, system_param, final_history) = if askf_brain.provider == "local" {
+                                let system_instructions = laws::get_context("askf").replace("{session_id}", &session_id);
+                                let chat_history: Vec<ChatTurn> = past_history
+                                    .iter()
+                                    .map(|turn| ChatTurn {
+                                        role: turn.role.clone(),
+                                        content: turn.content.clone(),
+                                    })
+                                    .collect();
+
+                                let templated_prompt = apply_template(&chat_template, &system_instructions, &chat_history, &prompt);
+
+                                // Both are already embedded in templated_prompt now, so clear them
+                                // to avoid sending the same context twice.
+                                (templated_prompt, None, None)
+                            } else {
+                                (
+                                    prompt,
+                                    Some(laws::get_context("askf").replace("{session_id}", &session_id)),
+                                    api_history,
+                                )
+                            };
+
+
                             let params = InferParams {
                                 model: askf_brain.model.clone(),
                                 threads,
@@ -3941,8 +3994,8 @@ pub async fn run() -> Result<()> {
                                 max_context: 4096,
                                 grammar: None,
                                 provider: Some(askf_brain.provider.clone()),
-                                system: Some(laws::get_context("askf").replace("{session_id}", &session_id)),
-                                history: None,
+                                system: system_param,
+                                history: final_history,
                             };
 
                             let start_time = std::time::Instant::now();
