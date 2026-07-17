@@ -809,6 +809,7 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
 
     let mut overwrite_all = false;
     let mut index = IncrementalIndex::new(root);
+    let re_file_newlines = regex::Regex::new(r"\n{3,}").ok();
 
     for file in files {
         let safe_filename = file.filename.replace('\\', "/");
@@ -1082,10 +1083,8 @@ pub fn write_parsed_files(root: &std::path::Path, files: Vec<ParsedFile>) -> Res
             }
 
             if all_applied {
-                if let Ok(re_file_newlines) = regex::Regex::new(r"\n{3,}") {
-                    current_content = re_file_newlines
-                        .replace_all(&current_content, "\n\n")
-                        .to_string();
+                if let Some(re) = &re_file_newlines {
+                    current_content = re.replace_all(&current_content, "\n\n").to_string();
                 }
 
                 current_content = current_content.trim_start_matches('\n').to_string();
