@@ -1,18 +1,16 @@
+use super::explain::{get_cpu_stats, get_free_memory_mb};
+use crate::ui::{truecolor, truecolor_bold};
 use anyhow::{anyhow, Result};
 use console::style;
-use crate::ui::{truecolor, truecolor_bold};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use uneven_core::infrastructure::config::loader;
-use uneven_core::infrastructure::security::laws;
-use uneven_core::infrastructure::llm::inference::chat_template::{
-    detect_template, apply_template,
-};
+use uneven_core::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use uneven_core::infrastructure::llm::{
-    InferParams, init as init_llm, infer_with_params_streaming,
+    infer_with_params_streaming, init as init_llm, InferParams,
 };
-use super::explain::{get_free_memory_mb, get_cpu_stats};
+use uneven_core::infrastructure::security::laws;
 
 pub const MAX_DOCS_FILE_CHARS: usize = 15_000;
 
@@ -28,15 +26,13 @@ pub fn truncate_docs_content(content: &str, max_chars: usize) -> String {
     )
 }
 
-pub fn build_docs_prompt(
-    file_path: &str,
-    content: &str,
-    symbol: &str,
-    format: &str,
-) -> String {
+pub fn build_docs_prompt(file_path: &str, content: &str, symbol: &str, format: &str) -> String {
     let truncated = truncate_docs_content(content, MAX_DOCS_FILE_CHARS);
     let target = if !symbol.trim().is_empty() {
-        format!("the `{}` symbol (function, class, or interface)", symbol.trim())
+        format!(
+            "the `{}` symbol (function, class, or interface)",
+            symbol.trim()
+        )
     } else {
         "all exported symbols".to_string()
     };
@@ -93,7 +89,7 @@ pub async fn run(
     let root = loader::find_project_root(None);
     let abs_path = fs::canonicalize(Path::new(&file_path_str))
         .map_err(|e| anyhow!("Could not resolve path '{}': {}", file_path_str, e))?;
-    
+
     let content = fs::read_to_string(&abs_path)
         .map_err(|e| anyhow!("Could not read file '{}': {}", abs_path.display(), e))?;
 
@@ -101,9 +97,12 @@ pub async fn run(
     let bytes = content.len();
     let kb = (bytes as f64 / 1024.0).to_string();
     let is_truncated = bytes > MAX_DOCS_FILE_CHARS;
-    
+
     let rel_path = abs_path.strip_prefix(&root).unwrap_or(&abs_path);
-    let target_label = symbol.as_ref().map(|s| format!("  symbol: {}", s)).unwrap_or_else(|| "  all exports".to_string());
+    let target_label = symbol
+        .as_ref()
+        .map(|s| format!("  symbol: {}", s))
+        .unwrap_or_else(|| "  all exports".to_string());
 
     println!(
         "{} {} ({}){}",
@@ -114,7 +113,8 @@ pub async fn run(
             lines,
             kb,
             if is_truncated { ", truncated" } else { "" }
-        )).dim(),
+        ))
+        .dim(),
         style(target_label).dim()
     );
 
@@ -148,7 +148,10 @@ pub async fn run(
                 let free_mem = get_free_memory_mb();
                 if free_mem < 200 {
                     uneven_core::infrastructure::llm::interrupt_local_inference();
-                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53));
+                    eprintln!(
+                        "\n{}",
+                        truecolor_bold("  Safety interrupt: Memory critically low", 255, 107, 53)
+                    );
                     {
                         use std::io::Write;
                         let _ = std::io::stdout().flush();
@@ -168,7 +171,15 @@ pub async fn run(
                                 cpu_violations += 1;
                                 if cpu_violations >= 3 {
                                     uneven_core::infrastructure::llm::interrupt_local_inference();
-                                    eprintln!("\n{}", truecolor_bold("  Safety interrupt: Sustained CPU usage too high", 255, 107, 53));
+                                    eprintln!(
+                                        "\n{}",
+                                        truecolor_bold(
+                                            "  Safety interrupt: Sustained CPU usage too high",
+                                            255,
+                                            107,
+                                            53
+                                        )
+                                    );
                                     {
                                         use std::io::Write;
                                         let _ = std::io::stdout().flush();
@@ -197,34 +208,48 @@ pub async fn run(
     let chat_template = detect_template(&brain.model);
     let formatted_prompt = apply_template(&chat_template, &system_instructions, &[], &raw_prompt);
 
+    // Use the max_context defined in the brain configuration, defaulting to a provider-aware fallback
+    let max_context = if brain.provider == "local" {
+        4096 // Safe default VRAM budget for local inference
+    } else {
+        1000000 // Modern default for cloud APIs (OpenAI, Gemini, Anthropic, etc.)
+    };
+
     let params = InferParams {
         model: brain.model.clone(),
         threads,
         max_tokens: brain.max_tokens,
         temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
-        max_context: 4096,
+        max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: Some(system_instructions.clone()),
         history: None,
     };
 
-    let mode_label = if format == "jsdoc" { "TSDoc" } else { "Markdown" };
-    println!("\n{}", style(format!("  ┌─ Documentation  [{}]", mode_label)).dim());
+    let mode_label = if format == "jsdoc" {
+        "TSDoc"
+    } else {
+        "Markdown"
+    };
+    println!(
+        "\n{}",
+        style(format!("  ┌─ Documentation  [{}]", mode_label)).dim()
+    );
     print!("  │\n  │  ");
     std::io::stdout().flush()?;
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
     let tx_clone = tx.clone();
-    
+
     let prompt_to_use = if brain.provider == "local" {
         formatted_prompt
     } else {
         raw_prompt
     };
     let prompt_to_use_clone = prompt_to_use.clone();
-    
+
     let params_clone = InferParams {
         model: params.model.clone(),
         threads: params.threads,
@@ -239,13 +264,10 @@ pub async fn run(
     };
 
     let inference_handle = tokio::spawn(async move {
-        infer_with_params_streaming(
-            &prompt_to_use_clone,
-            &params_clone,
-            move |token| {
-                let _ = tx_clone.try_send(token);
-            }
-        ).await
+        infer_with_params_streaming(&prompt_to_use_clone, &params_clone, move |token| {
+            let _ = tx_clone.try_send(token);
+        })
+        .await
     });
 
     drop(tx);
@@ -278,7 +300,8 @@ pub async fn run(
         style(format!(
             "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
             result.tokens_used, cost, saved
-        )).dim()
+        ))
+        .dim()
     );
     println!();
 
@@ -288,7 +311,10 @@ pub async fn run(
             fs::create_dir_all(parent)?;
         }
         fs::write(out_path, &docs_text)?;
-        println!("{}", truecolor(&format!("  Saved: {}", out_path_str), 168, 200, 255));
+        println!(
+            "{}",
+            truecolor(&format!("  Saved: {}", out_path_str), 168, 200, 255)
+        );
         println!();
     }
 

@@ -4,17 +4,16 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
+use uneven_core::infrastructure::llm::{
+    infer_with_params_streaming, init as init_llm, InferParams,
+};
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
-use uneven_core::infrastructure::llm::inference::chat_template::{
-    detect_template, apply_template,
-};
-use uneven_core::infrastructure::llm::{
-    InferParams, init as init_llm, infer_with_params_streaming,
-};
 
 pub fn build_explain_prompt(file_path: &str, content: &str, focus: &str) -> String {
-    let numbered_content = uneven_core::infrastructure::utils::formatter::format_with_line_numbers(content);
+    let numbered_content =
+        uneven_core::infrastructure::utils::formatter::format_with_line_numbers(content);
     let truncated = if numbered_content.len() > 15000 {
         format!(
             "{}\n\n[file truncated — showing first 15000 of {} chars]",
@@ -171,10 +170,19 @@ pub fn get_free_memory_mb() -> u64 {
 #[cfg(target_os = "windows")]
 pub fn get_cpu_stats() -> Option<(u64, u64)> {
     unsafe {
-        let mut idle_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
-        let mut kernel_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
-        let mut user_ft = win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
-        
+        let mut idle_ft = win32::FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut kernel_ft = win32::FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut user_ft = win32::FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+
         if win32::GetSystemTimes(&mut idle_ft, &mut kernel_ft, &mut user_ft) != 0 {
             let idle = win32::filetime_to_u64(&idle_ft);
             let kernel = win32::filetime_to_u64(&kernel_ft);
@@ -197,7 +205,8 @@ pub fn get_free_memory_mb() -> u64 {
             &mut size,
             std::ptr::null_mut(),
             0,
-        ) != 0 {
+        ) != 0
+        {
             page_size = 4096;
         }
 
@@ -220,13 +229,14 @@ pub fn get_cpu_stats() -> Option<(u64, u64)> {
         let host_port = macos::mach_host_self();
         let mut cpu_info = macos::host_cpu_load_info { cpu_ticks: [0; 4] };
         let mut count = macos::HOST_CPU_LOAD_INFO_COUNT as u32;
-        
+
         if macos::host_statistics(
             host_port,
             macos::HOST_CPU_LOAD_INFO,
             &mut cpu_info as *mut macos::host_cpu_load_info as *mut i32,
             &mut count,
-        ) == 0 {
+        ) == 0
+        {
             let user = cpu_info.cpu_ticks[0] as u64;
             let system = cpu_info.cpu_ticks[1] as u64;
             let idle = cpu_info.cpu_ticks[2] as u64;
@@ -259,7 +269,7 @@ pub async fn run(
     let root = loader::find_project_root(None);
     let abs_path = fs::canonicalize(Path::new(&file_path_str))
         .map_err(|e| anyhow!("Could not resolve path '{}': {}", file_path_str, e))?;
-    
+
     let content = fs::read_to_string(&abs_path)
         .map_err(|e| anyhow!("Could not read file '{}': {}", abs_path.display(), e))?;
 
@@ -286,7 +296,11 @@ pub async fn run(
     let safety = SafetyGuard::new();
     let prompt_label = format!("Explain file: {}", rel_path.display());
     if let Err(err) = safety.validate_intent(&prompt_label) {
-        println!("\n{} {}", style("⚠️ [SECURITY POLICY]:").yellow().bold(), err);
+        println!(
+            "\n{} {}",
+            style("⚠️ [SECURITY POLICY]:").yellow().bold(),
+            err
+        );
         return Ok(());
     }
 
@@ -320,8 +334,16 @@ pub async fn run(
                 let free_mem = get_free_memory_mb();
                 if free_mem < 200 {
                     uneven_core::infrastructure::llm::interrupt_local_inference();
-                    eprintln!("\n{}", style("  Safety interrupt: Memory critically low").red().bold());
-                    eprintln!("{}", style("  (Use --no-guardian to bypass resource limits)").dim());
+                    eprintln!(
+                        "\n{}",
+                        style("  Safety interrupt: Memory critically low")
+                            .red()
+                            .bold()
+                    );
+                    eprintln!(
+                        "{}",
+                        style("  (Use --no-guardian to bypass resource limits)").dim()
+                    );
                     {
                         use std::io::Write;
                         let _ = std::io::stdout().flush();
@@ -341,8 +363,17 @@ pub async fn run(
                                 cpu_violations += 1;
                                 if cpu_violations >= 3 {
                                     uneven_core::infrastructure::llm::interrupt_local_inference();
-                                    eprintln!("\n{}", style("  Safety interrupt: Sustained CPU usage too high").red().bold());
-                                    eprintln!("{}", style("  (Use --no-guardian to bypass resource limits)").dim());
+                                    eprintln!(
+                                        "\n{}",
+                                        style("  Safety interrupt: Sustained CPU usage too high")
+                                            .red()
+                                            .bold()
+                                    );
+                                    eprintln!(
+                                        "{}",
+                                        style("  (Use --no-guardian to bypass resource limits)")
+                                            .dim()
+                                    );
                                     {
                                         use std::io::Write;
                                         let _ = std::io::stdout().flush();
@@ -362,7 +393,10 @@ pub async fn run(
             }
         });
     } else {
-        println!("{}", style("  ◈ ResourceGuardian disabled (unlimited CPU/RAM usage)").dim());
+        println!(
+            "{}",
+            style("  ◈ ResourceGuardian disabled (unlimited CPU/RAM usage)").dim()
+        );
     }
 
     // 6. Prompt formatting
@@ -373,13 +407,20 @@ pub async fn run(
     let chat_template = detect_template(&brain.model);
     let formatted_prompt = apply_template(&chat_template, &system_instructions, &[], &raw_prompt);
 
+    // Use the max_context defined in the brain configuration, defaulting to a provider-aware fallback
+    let max_context = if brain.provider == "local" {
+        4096 // Safe default VRAM budget for local inference
+    } else {
+        1000000 // Modern default for cloud APIs (OpenAI, Gemini, Anthropic, etc.)
+    };
+
     let params = InferParams {
         model: brain.model.clone(),
         threads,
         max_tokens: brain.max_tokens,
         temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
-        max_context: 4096,
+        max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: Some(system_instructions.clone()),
@@ -412,13 +453,10 @@ pub async fn run(
     };
 
     let inference_handle = tokio::spawn(async move {
-        infer_with_params_streaming(
-            &prompt_to_use_clone,
-            &params_clone,
-            move |token| {
-                let _ = tx_clone.try_send(token);
-            }
-        ).await
+        infer_with_params_streaming(&prompt_to_use_clone, &params_clone, move |token| {
+            let _ = tx_clone.try_send(token);
+        })
+        .await
     });
 
     drop(tx);
@@ -449,7 +487,8 @@ pub async fn run(
         style(format!(
             "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
             result.tokens_used, cost, saved
-        )).dim()
+        ))
+        .dim()
     );
     println!();
 

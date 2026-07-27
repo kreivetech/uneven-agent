@@ -1,9 +1,9 @@
-use clap::{Parser, Subcommand};
 use anyhow::Result;
+use clap::{Parser, Subcommand};
 
 mod commands;
-mod ui;
 mod errors;
+mod ui;
 
 #[derive(Parser)]
 #[command(name = "uneven")]
@@ -459,7 +459,9 @@ async fn main() -> Result<()> {
 
     // Automatically ensure workspace setup and embedding models are initialized
     let first_run_root = uneven_core::infrastructure::config::loader::find_project_root(None);
-    let first_run_config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&first_run_root).join("config.json");
+    let first_run_config_path =
+        uneven_core::infrastructure::utils::paths::project_cache_dir(&first_run_root)
+            .join("config.json");
     if !first_run_config_path.exists() {
         std::env::set_var("UNEVEN_FIRST_RUN", "true");
     }
@@ -480,32 +482,72 @@ async fn main() -> Result<()> {
         Some(Commands::Init) => commands::init::run().await,
         Some(Commands::Info) => commands::info::run().await,
         Some(Commands::Start) => commands::start::run().await,
-        Some(Commands::Watch { commands, ignore, provider, model }) => {
-            commands::watch::run(commands, ignore, provider, model).await
-        }
-        Some(Commands::Index { dir, full, dry_run, skip_large, max_file_size, yes }) => {
-            commands::index::run(dir, full, dry_run, skip_large, max_file_size, yes).await
-        }
-        Some(Commands::Chat { provider, model }) => {
-            commands::chat::run(provider, model).await
-        }
-        Some(Commands::Ask { question, provider, model }) => {
-            commands::ask::run(question, provider, model).await
-        }
-        Some(Commands::Docs { file, symbol, format, out, provider, model }) => {
-            commands::docs::run(file, symbol, format, out, provider, model).await
-        }
-        Some(Commands::Explain { file, focus, provider, model, no_guardian }) => {
-            commands::explain::run(file, focus, provider, model, no_guardian).await
-        }
-        Some(Commands::Autofix { off, provider, model }) => {
-            commands::autofix::run(off, provider, model).await
-        }
-        Some(Commands::Askf { task, provider, model }) => {
-            commands::askf::run(task, provider, model).await
-        }
-        Some(Commands::Analyze { db, prompt, report, theme, package_exe, clear_cache, provider, model }) => {
-            commands::analyze::run(db, prompt, report, theme, package_exe, clear_cache, provider, model).await
+        Some(Commands::Watch {
+            commands,
+            ignore,
+            provider,
+            model,
+        }) => commands::watch::run(commands, ignore, provider, model).await,
+        Some(Commands::Index {
+            dir,
+            full,
+            dry_run,
+            skip_large,
+            max_file_size,
+            yes,
+        }) => commands::index::run(dir, full, dry_run, skip_large, max_file_size, yes).await,
+        Some(Commands::Chat { provider, model }) => commands::chat::run(provider, model).await,
+        Some(Commands::Ask {
+            question,
+            provider,
+            model,
+        }) => commands::ask::run(question, provider, model).await,
+        Some(Commands::Docs {
+            file,
+            symbol,
+            format,
+            out,
+            provider,
+            model,
+        }) => commands::docs::run(file, symbol, format, out, provider, model).await,
+        Some(Commands::Explain {
+            file,
+            focus,
+            provider,
+            model,
+            no_guardian,
+        }) => commands::explain::run(file, focus, provider, model, no_guardian).await,
+        Some(Commands::Autofix {
+            off,
+            provider,
+            model,
+        }) => commands::autofix::run(off, provider, model).await,
+        Some(Commands::Askf {
+            task,
+            provider,
+            model,
+        }) => commands::askf::run(task, provider, model, None).await,
+        Some(Commands::Analyze {
+            db,
+            prompt,
+            report,
+            theme,
+            package_exe,
+            clear_cache,
+            provider,
+            model,
+        }) => {
+            commands::analyze::run(
+                db,
+                prompt,
+                report,
+                theme,
+                package_exe,
+                clear_cache,
+                provider,
+                model,
+            )
+            .await
         }
         Some(Commands::Review {
             from,
@@ -519,70 +561,57 @@ async fn main() -> Result<()> {
             paths,
         }) => {
             commands::review::run(
-                from,
-                commit,
-                staged,
-                report,
-                context,
-                provider,
-                model,
-                base,
-                paths,
+                from, commit, staged, report, context, provider, model, base, paths,
             )
             .await
         }
-        Some(Commands::Pentest { mode, report, declare_scope, provider, model }) => {
-            commands::pentest::run(mode, report, declare_scope, provider, model).await
+        Some(Commands::Pentest {
+            mode,
+            report,
+            declare_scope,
+            provider,
+            model,
+        }) => commands::pentest::run(mode, report, declare_scope, provider, model).await,
+        Some(Commands::Zeroday { dir, report }) => commands::zeroday::run(dir, report).await,
+        Some(Commands::Scan { dir, report, json }) => commands::scan::run(dir, report, json).await,
+        Some(Commands::Test { file }) => commands::test::run(file).await,
+        Some(Commands::Undo { commit, list }) => commands::undo::run(commit, list).await,
+        Some(Commands::Restore { file, id, list }) => commands::restore::run(file, id, list).await,
+        Some(Commands::Diff {
+            apply,
+            reject,
+            clear,
+        }) => commands::diff::run(apply, reject, clear).await,
+        Some(Commands::Ci {
+            dir,
+            skip_security,
+            skip_tests,
+            strict_security,
+            output,
+            github,
+        }) => {
+            commands::ci::run(
+                dir,
+                skip_security,
+                skip_tests,
+                strict_security,
+                output,
+                github,
+            )
+            .await
         }
-        Some(Commands::Zeroday { dir, report }) => {
-            commands::zeroday::run(dir, report).await
-        }
-        Some(Commands::Scan { dir, report, json }) => {
-            commands::scan::run(dir, report, json).await
-        }
-        Some(Commands::Test { file }) => {
-            commands::test::run(file).await
-        }
-        Some(Commands::Undo { commit, list }) => {
-            commands::undo::run(commit, list).await
-        }
-        Some(Commands::Restore { file, id, list }) => {
-            commands::restore::run(file, id, list).await
-        }
-        Some(Commands::Diff { apply, reject, clear }) => {
-            commands::diff::run(apply, reject, clear).await
-        }
-        Some(Commands::Ci { dir, skip_security, skip_tests, strict_security, output, github }) => {
-            commands::ci::run(dir, skip_security, skip_tests, strict_security, output, github).await
-        }
-        Some(Commands::RemoteShell) => {
-            commands::remote_shell::run().await
-        }
-        Some(Commands::Log) => {
-            commands::log::run().await
-        }
-        Some(Commands::Reset) => {
-            commands::reset::run().await
-        }
-        Some(Commands::License { subcmd }) => {
-            match subcmd {
-                LicenseCommands::Activate { key } => commands::license::run_activate(key).await,
-                LicenseCommands::Status => commands::license::run_status().await,
-                LicenseCommands::Deactivate => commands::license::run_deactivate().await,
-            }
-        }
-        Some(Commands::Update) => {
-            commands::update::run().await
-        }
-        Some(Commands::Stats) => {
-            commands::stats::run().await
-        }
-        Some(Commands::Uninstall { yes }) => {
-            commands::uninstall::run(yes).await
-        }
-        None => {
-            commands::interactive::run().await
-        }
+        Some(Commands::RemoteShell) => commands::remote_shell::run().await,
+        Some(Commands::Log) => commands::log::run().await,
+        Some(Commands::Reset) => commands::reset::run().await,
+        Some(Commands::License { subcmd }) => match subcmd {
+            LicenseCommands::Activate { key } => commands::license::run_activate(key).await,
+            LicenseCommands::Status => commands::license::run_status().await,
+            LicenseCommands::Deactivate => commands::license::run_deactivate().await,
+        },
+        Some(Commands::Update) => commands::update::run().await,
+        Some(Commands::Stats) => commands::stats::run().await,
+        Some(Commands::Uninstall { yes }) => commands::uninstall::run(yes).await,
+        None => commands::interactive::run().await,
     };
 
     if let Err(err) = result {
