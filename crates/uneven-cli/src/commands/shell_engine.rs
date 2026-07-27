@@ -149,7 +149,7 @@ pub async fn handle_chat_message(
     sessions: ChatSessions,
 ) -> Result<String> {
     let root = loader::find_project_root(None);
-    
+
     let trimmed = user_message.trim();
     if trimmed.starts_with('/') {
         let reply = handle_slash_command(trimmed, config, &root)?;
@@ -357,14 +357,14 @@ pub async fn handle_chat_message(
                 for (i, (task_desc, status)) in reports.iter().enumerate() {
                     report_msg.push_str(&format!("Agent {} [Task: {}]:\n{}\n\n", i + 1, task_desc, status));
                 }
-                
+
                 let feedback = format!(
                     "[System: All subagent tasks executed. Results are as follows. Please review them, make any adjustments if needed, and give a unified final explanation to the user:\n\n{}]",
                     report_msg
                 );
-                
+
                 history.push(("user".to_string(), feedback.clone()));
-                
+
                 let params = InferParams {
                     model: brain.model.clone(),
                     threads,
@@ -377,7 +377,7 @@ pub async fn handle_chat_message(
                     system: Some(system_instructions.clone()),
                     history: Some(history.clone()),
                 };
-                
+
                 let final_prompt = if brain.provider == "local" {
                     let local_turns = history.iter().map(|turn| {
                         uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
@@ -395,7 +395,7 @@ pub async fn handle_chat_message(
                 } else {
                     feedback.clone()
                 };
-                
+
                 if let Ok(new_res) = infer_with_params(&final_prompt, &params).await {
                     final_raw_response_content = new_res.content;
                 }
@@ -403,79 +403,20 @@ pub async fn handle_chat_message(
         }
     }
 
-    let mut clean_response = final_raw_response_content.clone();
+    let clean_response = final_raw_response_content.clone();
 
-    // Check if the response contains any files generated using the FILE_SESSIONID format
-    // Try to parse files using any alphanumeric 6-character session ID or generic formats
-    let mut files = Vec::new();
-    if let Ok(re_session) = regex::Regex::new(r"(?i)FILE_([a-zA-Z0-9]{6})") {
-        if let Some(cap) = re_session.captures(&final_raw_response_content) {
-            let session_id = cap[1].to_string();
-            files = super::askf::parse_files_with_id(&final_raw_response_content, &session_id);
-            if files.is_empty() {
-                // Try to parse using a regex that allows END_SESSIONID
-                let pattern = format!(
-                    r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?([^\s\]\[}}{{\"\',;<>\(\)]+)[\"\']?\s*[>\]}})]?\s*\n\s*```[\w]*\n([\s\S]*?)```\s*END_(?:FILE_)?{}"#,
-                    session_id, session_id
-                );
-                if let Ok(re) = regex::Regex::new(&pattern) {
-                    for cap in re.captures_iter(&final_raw_response_content) {
-                        let filename = cap[1].trim().to_string();
-                        let content = cap[2].to_string();
-                        if super::askf::is_safe_filename(&filename) {
-                            files.push(super::askf::ParsedFile {
-                                filename,
-                                content,
-                                patches: Vec::new(),
-                                is_patch: false,
-                                delete: false,
-                                rename_to: None,
-                            });
-                        }
-                    }
-                }
-            }
+    // Check if the response contains any files generated using the new JSON schema
+    if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id) {
+        if !file_obj.patch.is_empty() {
+            super::askf::file_action(&root, &file_obj);
         }
-    }
-
-    if files.is_empty() {
-        files = super::askf::parse_files(&final_raw_response_content);
-    }
-
-    if !files.is_empty() {
-        let _ = super::askf::write_parsed_files(&root, files);
-
-        // Strip FILE_SESSIONID blocks
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[a-zA-Z0-9]{6}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[a-zA-Z0-9]{6}\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        // Strip generic FILE: blocks
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n```[\s\S]*?```\s*END_FILE\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n[\s\S]*?END_FILE\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*PATCH\n[\s\S]*?END_(?:FILE_)?[A-Z0-9]+\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*DELETE\n\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        if let Ok(re) = regex::Regex::new(r#"(?i)FILE_[A-Z0-9]+[\"\']?\s*[:=]?\s*[\"\']?[<\[\{\(]?[^\s\]\[\}\{\"\',;<>\(\)]+[\"\']?\s*[>\]\}\)]?\s*\n\s*RENAME:\s*\S+\n\s*END_(?:FILE_)?[A-Z0-9]+\n?"#) {
-            clean_response = re.replace_all(&clean_response, "").to_string();
-        }
-        clean_response = clean_response.trim().to_string();
     }
 
     // Save updated history
     {
         let mut map = sessions.lock().unwrap();
         let session_history = map.entry(session_id.to_string()).or_default();
-        
+
         *session_history = history;
         session_history.push(("assistant".to_string(), final_raw_response_content.clone()));
 
@@ -509,7 +450,7 @@ mod tests {
 
         let reply = handle_slash_command("/person reset", &loaded, dir.path()).unwrap();
         assert!(reply.contains("persona reset to default"));
-        
+
         let loaded_reset = loader::load_config(dir.path()).unwrap();
         assert!(loaded_reset.persona.is_none());
     }

@@ -492,31 +492,34 @@ async fn classify_with_brain(
         }
     }
 
-    for turn in history {
-        if turn.role == "user" {
-            prompt_lines.push(format!("User: {}", turn.content));
-        } else {
-            prompt_lines.push(format!("Assistant (JSON): {}", turn.content));
-        }
-    }
-    prompt_lines.push(format!("User: {}", input));
-    let prompt = prompt_lines.join("\n");
+    // Add current input to prompt
+    prompt_lines.push(input.to_string());
+    let final_prompt = prompt_lines.join("\n");
+    // Convert history to API format
+    let api_history: Vec<(String, String)> = history.iter()
+        .map(|turn| (turn.role.clone(), turn.content.clone())).collect();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    let max_context = if config.brain.provider == "local" {
+        8000
+    } else {
+        1000000
+    };
     let params = InferParams {
         model: config.brain.model.clone(),
         threads,
         max_tokens: config.brain.max_tokens,
         temperature: 0.1,
         repeat_penalty: 1.1,
-        max_context: 5000, // Classifier context limit increased to 5000 tokens
+        max_context,
         grammar: None,
         provider: Some(config.brain.provider.clone()),
         system: Some(system_instructions),
-        history: None,
+        history: if api_history.is_empty() { None } else { Some(api_history) },
     };
 
-    let res = uneven_core::infrastructure::llm::infer_with_params(&prompt, &params).await.ok()?;
+    // Call LLM API
+    let res = uneven_core::infrastructure::llm::infer_with_params(&final_prompt, &params).await.ok()?;
     let parsed = extract_json(&res.content)?;
     let intent = json_to_intent(&parsed);
     Some((intent, parsed.message, res.tokens_used))
@@ -993,7 +996,6 @@ pub async fn run() -> Result<()> {
     }
 
     let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
-    let static_strip_re = regex::Regex::new(r"(?i)FILE:\s*\S+\n```[\s\S]*?```\s*END_FILE\n?").ok();
     let interactive_session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
@@ -3854,266 +3856,241 @@ pub async fn run() -> Result<()> {
                     Some(t) => t,
                     None => "".to_string(),
                 };
+
                 if !task.is_empty() {
                     let session_id = interactive_session_id.clone();
 
-                    let mut files = askf::parse_files_with_id(&message, &session_id);
-                    if files.is_empty() {
-                        files = askf::parse_files(&message);
-                    }
+                    // 1. If the previous message already contains a JSON response from Askf, tries to process it
+                    if let Some(file_obj) = askf::file_object(&message, &session_id) {
+                        if !file_obj.patch.is_empty() {
+                            askf::file_action(&root, &file_obj);
 
-                    let has_files = !files.is_empty();
-                    if has_files {
-                        let _ = askf::write_parsed_files(&root, files);
-                    }
-                    if has_files {
-
-                        let strip_pattern = format!(
-                            r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
-                            session_id, session_id
-                        );
-                        let mut explanation = message.clone();
-                        if let Ok(re) = regex::Regex::new(&strip_pattern) {
-                            explanation = re.replace_all(&explanation, "").to_string();
-                        }
-                        if let Some(ref re) = static_strip_re {
-                            explanation = re.replace_all(&explanation, "").to_string();
-                        }
-
-                        let explanation = explanation.trim().to_string();
-                        if !explanation.is_empty() {
-                            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
-                            for line in explanation.lines() {
-                                println!("    {}", truecolor(line, 107, 122, 150));
+                            history.push(BrainTurn {
+                                role: "assistant".to_string(),
+                                content: message.clone(),
+                            });
+                            if history.len() > history_limit {
+                                history.drain(0..history.len() - history_limit);
                             }
-                            println!();
+
+                            return Ok(());
                         }
+                    }
 
-                        println!("{}", truecolor(&format!("  [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
-                        println!();
+                    // 2. If no file is found in the message, executes the inference with the LLM
+                    let frames = [
+                        format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
+                        format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
+                        format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
+                        format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
+                        format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
+                        format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
+                        format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
+                        format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
+                        format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
+                        format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
+                    ];
+                    let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
 
-                        history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
-                        if history.len() > history_limit {
-                            history.drain(0..history.len() - history_limit);
-                        }
+                    let spinner = ProgressBar::new_spinner();
+                    spinner.set_style(
+                        ProgressStyle::default_spinner()
+                            .tick_strings(&frames_ref)
+                            .template("  ↳ {spinner}")
+                            .unwrap(),
+                    );
+                    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
-                        0
-                    } else {
-                        let frames = [
-                            format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
-                            format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
-                            format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
-                            format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
-                            format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
-                            format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
-                            format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
-                            format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
-                            format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
-                            format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
-                        ];
-                        let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
+                    let prompt = askf::build_prompt(&task, &session_id);
+                    let askf_brain = config.get_brain_for_command("askf");
+                    let threads = askf_brain
+                        .local
+                        .as_ref()
+                        .and_then(|l| l.threads)
+                        .unwrap_or(4);
+                    let llm_init_res =
+                        init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
 
-                        let spinner = ProgressBar::new_spinner();
-                        spinner.set_style(
-                            ProgressStyle::default_spinner()
-                                .tick_strings(&frames_ref)
-                                .template("  ↳ {spinner}").unwrap(),
+                    if let Err(e) = llm_init_res {
+                        spinner.finish_and_clear();
+                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                        println!(
+                            "{}",
+                            style(format!("  Failed to initialize LLM: {}", sanitized)).red()
                         );
-                        spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
-                        let prompt = askf::build_prompt(&task, &session_id);
-                        let askf_brain = config.get_brain_for_command("askf");
-                        let threads = askf_brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-                        let llm_init_res = init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
-
-                        if let Err(e) = llm_init_res {
-                            spinner.finish_and_clear();
-                            let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
-                            println!("{}", style(format!("  Failed to initialize LLM: {}", sanitized)).red());
-                            1
-                        } else {
-
-                            // Clone the history excluding the last user turn (which is the current prompt),
-                            // mirroring the same pattern used by run_inference_streaming for other intents.
-                            let past_history = {
-                                let mut turns = history.clone();
-                                if let Some(last) = turns.last() {
-                                    if last.role == "user" {
-                                        turns.pop();
-                                    }
+                        1
+                    } else {
+                        let past_history = {
+                            let mut turns = history.clone();
+                            if let Some(last) = turns.last() {
+                                if last.role == "user" {
+                                    turns.pop();
                                 }
-                                turns
-                            };
+                            }
+                            turns
+                        };
 
-                            let api_history = if past_history.is_empty() {
-                                None
-                            } else {
-                                Some(
-                                    past_history
-                                        .iter()
-                                        .map(|turn| (turn.role.clone(), turn.content.clone()))
-                                        .collect::<Vec<(String, String)>>(),
-                                )
-                            };
-
-                            // For local models, history and system instructions aren't sent as separate
-                            // API fields — they need to be folded into the prompt text via the model's
-                            // chat template, mirroring what run_inference_streaming does for other intents.
-                            let chat_template = detect_template(&askf_brain.model);
-
-                            let (prompt, system_param, final_history) = if askf_brain.provider == "local" {
-                                let system_instructions = laws::get_context("askf").replace("{session_id}", &session_id);
-                                let chat_history: Vec<ChatTurn> = past_history
+                        let api_history = if past_history.is_empty() {
+                            None
+                        } else {
+                            Some(
+                                past_history
                                     .iter()
-                                    .map(|turn| ChatTurn {
-                                        role: turn.role.clone(),
-                                        content: turn.content.clone(),
-                                    })
-                                    .collect();
+                                    .map(|turn| (turn.role.clone(), turn.content.clone()))
+                                    .collect::<Vec<(String, String)>>(),
+                            )
+                        };
 
-                                let templated_prompt = apply_template(&chat_template, &system_instructions, &chat_history, &prompt);
+                        let chat_template = detect_template(&askf_brain.model);
 
-                                // Both are already embedded in templated_prompt now, so clear them
-                                // to avoid sending the same context twice.
-                                (templated_prompt, None, None)
-                            } else {
-                                (
-                                    prompt,
-                                    Some(laws::get_context("askf").replace("{session_id}", &session_id)),
-                                    api_history,
-                                )
-                            };
+                        let (prompt, system_param, final_history) = if askf_brain.provider == "local" {
+                            let system_instructions =
+                                laws::get_context("askf").replace("{session_id}", &session_id);
+                            let chat_history: Vec<ChatTurn> = past_history
+                                .iter()
+                                .map(|turn| ChatTurn {
+                                    role: turn.role.clone(),
+                                    content: turn.content.clone(),
+                                })
+                                .collect();
 
+                            let templated_prompt = apply_template(
+                                &chat_template,
+                                &system_instructions,
+                                &chat_history,
+                                &prompt,
+                            );
 
-                            let params = InferParams {
-                                model: askf_brain.model.clone(),
-                                threads,
-                                max_tokens: askf_brain.max_tokens,
-                                temperature: askf_brain.temperature as f64,
-                                repeat_penalty: 1.1,
-                                max_context: 4096,
-                                grammar: None,
-                                provider: Some(askf_brain.provider.clone()),
-                                system: system_param,
-                                history: final_history,
-                            };
+                            (templated_prompt, None, None)
+                        } else {
+                            (
+                                prompt,
+                                Some(laws::get_context("askf").replace("{session_id}", &session_id)),
+                                api_history,
+                            )
+                        };
 
-                            let start_time = std::time::Instant::now();
-                            let spinner_clone = spinner.clone();
-                            let first_token = Arc::new(AtomicBool::new(true));
-                            let first_token_clone = first_token.clone();
+                        let params = InferParams {
+                            model: askf_brain.model.clone(),
+                            threads,
+                            max_tokens: askf_brain.max_tokens,
+                            temperature: askf_brain.temperature as f64,
+                            repeat_penalty: 1.1,
+                            max_context: 4096,
+                            grammar: None,
+                            provider: Some(askf_brain.provider.clone()),
+                            system: system_param,
+                            history: final_history,
+                        };
 
-                            let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
-                                 if first_token_clone.swap(false, Ordering::Relaxed) {
-                                     let generating_frames = [
-                                         format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
-                                         format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
-                                         format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
-                                         format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
-                                         format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
-                                         format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
-                                         format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
-                                         format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
-                                         format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
-                                         format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
-                                     ];
-                                     let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
-                                     spinner_clone.set_style(
-                                         ProgressStyle::default_spinner()
-                                             .tick_strings(&generating_frames_ref)
-                                             .template("  ↳ {spinner}").unwrap(),
-                                     );
-                                 }
-                             }).await;
-                            let elapsed = start_time.elapsed() + elapsed_classify;
-                            spinner.finish_and_clear();
-                            match infer_res {
-                                Ok(res) => {
-                                    total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
-                                    let answer = res.content;
-                                    history.push(BrainTurn { role: "assistant".to_string(), content: answer.clone() });
-                                    if history.len() > history_limit {
-                                        history.drain(0..history.len() - history_limit);
-                                    }
+                        let start_time = std::time::Instant::now();
+                        let spinner_clone = spinner.clone();
+                        let first_token = Arc::new(AtomicBool::new(true));
+                        let first_token_clone = first_token.clone();
 
-                                    let mut files = askf::parse_files_with_id(&answer, &session_id);
-                                    if files.is_empty() {
-                                        files = askf::parse_files(&answer);
-                                    }
+                        let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
+                            if first_token_clone.swap(false, Ordering::Relaxed) {
+                                let generating_frames = [
+                                    format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
+                                    format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
+                                    format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
+                                    format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
+                                    format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
+                                    format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
+                                    format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
+                                    format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
+                                    format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
+                                    format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
+                                ];
+                                let generating_frames_ref: Vec<&str> =
+                                    generating_frames.iter().map(|s| s.as_str()).collect();
+                                spinner_clone.set_style(
+                                    ProgressStyle::default_spinner()
+                                        .tick_strings(&generating_frames_ref)
+                                        .template("  ↳ {spinner}")
+                                        .unwrap(),
+                                );
+                            }
+                        })
+                        .await;
 
-                                    let has_files = !files.is_empty();
-                                    if has_files {
-                                        let _ = askf::write_parsed_files(&root, files);
-                                    }
-                                    if has_files {
+                        let elapsed = start_time.elapsed() + elapsed_classify;
+                        spinner.finish_and_clear();
 
-                                        let strip_pattern = format!(
-                                            r#"(?i)FILE_{}[\"\']?\s*[:=]?\s*[\"\']?[<\[\{{\(]?[^\s\]\[}}{{\"\',;<>\(\)]+[\"\']?\s*[>\]}})]?\s*\n\s*```[\s\S]*?```\s*END_(?:FILE_)?{}\n?"#,
-                                            session_id, session_id
-                                        );
-                                        let mut explanation = answer.clone();
-                                        if let Ok(re) = regex::Regex::new(&strip_pattern) {
-                                            explanation = re.replace_all(&explanation, "").to_string();
-                                        }
-                                        if let Some(ref re) = static_strip_re {
-                                            explanation = re.replace_all(&explanation, "").to_string();
-                                        }
+                        match infer_res {
+                            Ok(res) => {
+                                total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
+                                let answer = res.content;
+                                history.push(BrainTurn {
+                                    role: "assistant".to_string(),
+                                    content: answer.clone(),
+                                });
+                                if history.len() > history_limit {
+                                    history.drain(0..history.len() - history_limit);
+                                }
 
-                                        let explanation = explanation.trim().to_string();
-                                        if !explanation.is_empty() {
-                                            println!("{} {}", truecolor("  › ", 168, 200, 255), truecolor("Summary:", 107, 122, 150));
-                                            for line in explanation.lines() {
-                                                println!("    {}", truecolor(line, 107, 122, 150));
-                                            }
-                                            println!();
-                                        }
-
-                                        let total_tokens = res.tokens_used + classifier_tokens;
-                                        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
-                                            &res.model,
-                                            res.prompt_tokens,
-                                            res.completion_tokens,
-                                        );
+                                // 3. Apply the patches generated if the response is a `FileObject`
+                                if let Some(file_obj) = askf::file_object(&answer, &session_id) {
+                                    if !file_obj.patch.is_empty() {
                                         println!(
-                                            "{}",
-                                            truecolor(
-                                                &format!(
-                                                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                                                    total_tokens, format_duration(elapsed), cost, saved
-                                                ),
-                                                107, 122, 150
-                                            )
+                                            "{} {}",
+                                            truecolor("  › ", 168, 200, 255),
+                                            truecolor("Applying file actions:", 107, 122, 150)
                                         );
+                                        askf::file_action(&root, &file_obj);
                                         println!();
                                     } else {
-                                        println!("{}", truecolor("  › The LLM did not declare any files.", 107, 122, 150));
-                                        println!("{}", truecolor("  › Try: \"create a file called index.html with a login form\"", 107, 122, 150));
-                                        println!();
-                                        let total_tokens = res.tokens_used + classifier_tokens;
-                                        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
-                                            &res.model,
-                                            res.prompt_tokens,
-                                            res.completion_tokens,
-                                        );
                                         println!(
                                             "{}",
                                             truecolor(
-                                                &format!(
-                                                    "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                                                    total_tokens, format_duration(elapsed), cost, saved
-                                                ),
+                                                "  › The LLM returned an empty patch set.",
                                                 107, 122, 150
                                             )
                                         );
-                                        println!();
                                     }
-                                    0
+                                } else {
+                                    println!(
+                                        "{}",
+                                        truecolor(
+                                            "  › The LLM did not declare any valid JSON file actions.",
+                                            107, 122, 150
+                                        )
+                                    );
+                                    println!();
                                 }
-                                Err(e) => {
-                                    let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
-                                    println!("{}", style(format!("  Failed to run task: {}", sanitized)).red());
-                                    1
-                                }
+
+                                let total_tokens = res.tokens_used + classifier_tokens;
+                                let (cost, saved) =
+                                    uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
+                                        &res.model,
+                                        res.prompt_tokens,
+                                        res.completion_tokens,
+                                    );
+                                println!(
+                                    "{}",
+                                    truecolor(
+                                        &format!(
+                                            "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
+                                            total_tokens,
+                                            format_duration(elapsed),
+                                            cost,
+                                            saved
+                                        ),
+                                        107,
+                                        122,
+                                        150
+                                    )
+                                );
+                                println!();
+                                0
+                            }
+                            Err(e) => {
+                                let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                                println!(
+                                    "{}",
+                                    style(format!("  Failed to run task: {}", sanitized)).red()
+                                );
+                                1
                             }
                         }
                     }
