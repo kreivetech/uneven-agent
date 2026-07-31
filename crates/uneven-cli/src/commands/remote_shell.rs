@@ -1,16 +1,16 @@
 use anyhow::Result;
 use console::style;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use serde::{Deserialize, Serialize};
 
-use uneven_core::infrastructure::config::loader;
-use uneven_core::domain::config::RemoteShellConfig;
-use uneven_core::UnevenConfig;
 use crate::commands::license;
+use uneven_core::domain::config::RemoteShellConfig;
+use uneven_core::infrastructure::config::loader;
+use uneven_core::UnevenConfig;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RemoteShellResult {
@@ -44,7 +44,9 @@ pub async fn run() -> Result<()> {
 }
 
 fn extract_file_path(input: &str) -> Option<String> {
-    let re = regex::Regex::new(r"(?:^|\s)((?:\.{1,2}/)?(?:[\w.-]+/)*[\w.-]+\.[\w]{1,6})(?:\s|$|[?!,.])").ok()?;
+    let re =
+        regex::Regex::new(r"(?:^|\s)((?:\.{1,2}/)?(?:[\w.-]+/)*[\w.-]+\.[\w]{1,6})(?:\s|$|[?!,.])")
+            .ok()?;
     re.captures(input).map(|c| c[1].to_string())
 }
 
@@ -54,11 +56,44 @@ fn looks_like_question(input: &str) -> bool {
         return true;
     }
     let starters = [
-        "what ", "how ", "why ", "when ", "where ", "who ", "which ", "is ", "are ", "does ",
-        "do ", "can ", "could ", "should ", "would ", "will ",
-        "o que ", "como ", "por que ", "porque ", "quando ", "onde ", "quem ", "qual ", "quais ",
-        "é ", "são ", "será ", "existe ", "tem ", "há ",
-        "qué ", "cómo ", "por qué ", "cuándo ", "dónde ", "quién ", "cuál ",
+        "what ",
+        "how ",
+        "why ",
+        "when ",
+        "where ",
+        "who ",
+        "which ",
+        "is ",
+        "are ",
+        "does ",
+        "do ",
+        "can ",
+        "could ",
+        "should ",
+        "would ",
+        "will ",
+        "o que ",
+        "como ",
+        "por que ",
+        "porque ",
+        "quando ",
+        "onde ",
+        "quem ",
+        "qual ",
+        "quais ",
+        "é ",
+        "são ",
+        "será ",
+        "existe ",
+        "tem ",
+        "há ",
+        "qué ",
+        "cómo ",
+        "por qué ",
+        "cuándo ",
+        "dónde ",
+        "quién ",
+        "cuál ",
     ];
     let low = trimmed.to_lowercase();
     starters.iter().any(|s| low.starts_with(s))
@@ -70,26 +105,54 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
     let first = low.split_whitespace().next().unwrap_or("");
 
     if ["exit", "quit", "bye"].iter().any(|w| low.contains(w)) {
-        return ClassifiedIntent { action: "exit".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "exit".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
     if low.contains("help") {
-        return ClassifiedIntent { action: "help".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "help".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
     if low.contains("log") {
-        return ClassifiedIntent { action: "log".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "log".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
     if low.contains("undo") {
-        return ClassifiedIntent { action: "undo".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "undo".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
 
     if first == "index" {
-        return ClassifiedIntent { action: "index".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "index".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
     if first == "scan" {
-        return ClassifiedIntent { action: "scan".to_string(), args: vec![], is_async: false };
+        return ClassifiedIntent {
+            action: "scan".to_string(),
+            args: vec![],
+            is_async: false,
+        };
     }
     if first == "watch" {
-        return ClassifiedIntent { action: "watch".to_string(), args: vec![], is_async: true };
+        return ClassifiedIntent {
+            action: "watch".to_string(),
+            args: vec![],
+            is_async: true,
+        };
     }
 
     if first == "review" {
@@ -106,7 +169,11 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         if low.contains("staged") {
             args.push("--staged".to_string());
         }
-        return ClassifiedIntent { action: "review".to_string(), args, is_async: false };
+        return ClassifiedIntent {
+            action: "review".to_string(),
+            args,
+            is_async: false,
+        };
     }
 
     if first == "docs" {
@@ -114,7 +181,11 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         if let Some(file) = extract_file_path(input) {
             args.push(file);
         }
-        return ClassifiedIntent { action: "docs".to_string(), args, is_async: false };
+        return ClassifiedIntent {
+            action: "docs".to_string(),
+            args,
+            is_async: false,
+        };
     }
 
     if first == "explain" {
@@ -122,20 +193,36 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         if let Some(file) = extract_file_path(input) {
             args.push(file);
         }
-        return ClassifiedIntent { action: "explain".to_string(), args, is_async: false };
+        return ClassifiedIntent {
+            action: "explain".to_string(),
+            args,
+            is_async: false,
+        };
     }
 
     if let Some(file) = extract_file_path(input) {
         if input == file {
-            return ClassifiedIntent { action: "explain".to_string(), args: vec![file], is_async: false };
+            return ClassifiedIntent {
+                action: "explain".to_string(),
+                args: vec![file],
+                is_async: false,
+            };
         }
     }
 
     if looks_like_question(input) {
-        return ClassifiedIntent { action: "ask".to_string(), args: vec![input.to_string()], is_async: false };
+        return ClassifiedIntent {
+            action: "ask".to_string(),
+            args: vec![input.to_string()],
+            is_async: false,
+        };
     }
 
-    ClassifiedIntent { action: "askf".to_string(), args: vec![input.to_string()], is_async: true }
+    ClassifiedIntent {
+        action: "dde".to_string(),
+        args: vec![input.to_string()],
+        is_async: true,
+    }
 }
 
 async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
@@ -161,7 +248,7 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::null());
         cmd.stderr(std::process::Stdio::null());
-        
+
         #[cfg(unix)]
         unsafe {
             use std::os::unix::process::CommandExt;
@@ -170,7 +257,7 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
                 Ok(())
             });
         }
-        
+
         match cmd.spawn() {
             Ok(_) => RemoteShellResult {
                 action: intent.action.clone(),
@@ -183,7 +270,7 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
                 message: "Failed to spawn command in background".to_string(),
                 output: e.to_string(),
                 status: "error".to_string(),
-            }
+            },
         }
     } else {
         let mut cmd = std::process::Command::new(&exe);
@@ -199,13 +286,17 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
                 } else {
                     format!("{}\n{}", stdout, stderr)
                 };
-                
+
                 let success = output.status.success();
                 RemoteShellResult {
                     action: intent.action.clone(),
                     message: format!("Command '{}' completed.", intent.action),
                     output: combined,
-                    status: if success { "ok".to_string() } else { "error".to_string() },
+                    status: if success {
+                        "ok".to_string()
+                    } else {
+                        "error".to_string()
+                    },
                 }
             }
             Err(e) => RemoteShellResult {
@@ -213,7 +304,7 @@ async fn execute_intent(intent: ClassifiedIntent) -> RemoteShellResult {
                 message: "Failed to execute command".to_string(),
                 output: e.to_string(),
                 status: "error".to_string(),
-            }
+            },
         }
     }
 }
@@ -272,8 +363,7 @@ impl tokio::io::AsyncWrite for MaybeTlsStream {
 fn load_certs(path: &str) -> Result<Vec<tokio_rustls::rustls::pki_types::CertificateDer<'static>>> {
     let file = std::fs::File::open(path)?;
     let mut reader = std::io::BufReader::new(file);
-    let certs = rustls_pemfile::certs(&mut reader)
-        .collect::<std::io::Result<Vec<_>>>()?;
+    let certs = rustls_pemfile::certs(&mut reader).collect::<std::io::Result<Vec<_>>>()?;
     Ok(certs)
 }
 
@@ -345,10 +435,11 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
         let certs = load_certs(&https_cfg.cert)?;
         let key = load_key(&https_cfg.key)?;
         let provider = tokio_rustls::rustls::crypto::ring::default_provider();
-        let server_config = tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider))
-            .with_safe_default_protocol_versions()?
-            .with_no_client_auth()
-            .with_single_cert(certs, key)?;
+        let server_config =
+            tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()?
+                .with_no_client_auth()
+                .with_single_cert(certs, key)?;
         Some(tokio_rustls::TlsAcceptor::from(Arc::new(server_config)))
     } else {
         None
@@ -363,18 +454,38 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     println!("  │  ◈  UNEVEN AGENT REMOTE SHELL                     │");
     println!("  │  Listening for messages from external tools     │");
     println!("  └─────────────────────────────────────────────────┘\n");
-    println!("  {} Server running on {}://{}", style("✓").green().bold(), proto, addr);
+    println!(
+        "  {} Server running on {}://{}",
+        style("✓").green().bold(),
+        proto,
+        addr
+    );
     println!("  {} Endpoints:", style("◈").dim());
-    println!("    {} POST /message    {}", style("POST").cyan(), style("{ \"text\": \"index my project\" }").dim());
-    println!("    {} GET  /health     {}", style("GET ").cyan(), style("→ { \"status\": \"ok\", \"version\": \"...\" }").dim());
-    
+    println!(
+        "    {} POST /message    {}",
+        style("POST").cyan(),
+        style("{ \"text\": \"index my project\" }").dim()
+    );
+    println!(
+        "    {} GET  /health     {}",
+        style("GET ").cyan(),
+        style("→ { \"status\": \"ok\", \"version\": \"...\" }").dim()
+    );
+
     if secret.is_some() {
-        println!("  {} Auth required: Authorization: Bearer <secret>", style("🔒").yellow());
+        println!(
+            "  {} Auth required: Authorization: Bearer <secret>",
+            style("🔒").yellow()
+        );
     }
     println!("  Press Ctrl+C to stop.\n");
 
     let rate_limit_map = Arc::new(Mutex::new(HashMap::<String, Vec<Instant>>::new()));
-    let limit_rpm = config.rate_limit.as_ref().and_then(|r| r.requests_per_minute).unwrap_or(60);
+    let limit_rpm = config
+        .rate_limit
+        .as_ref()
+        .and_then(|r| r.requests_per_minute)
+        .unwrap_or(60);
     let brute_force_tracker = Arc::new(Mutex::new(HashMap::<String, IpLockInfo>::new()));
     let chat_sessions = Arc::new(Mutex::new(HashMap::<String, Vec<(String, String)>>::new()));
 
@@ -422,7 +533,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
             let mut buf = [0; 4096];
             let mut request_bytes = Vec::new();
-            
+
             // Read until headers end
             loop {
                 let n = match stream.read(&mut buf).await {
@@ -440,7 +551,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
             let request_str = String::from_utf8_lossy(&request_bytes);
             let mut lines = request_str.lines();
-            
+
             let request_line = match lines.next() {
                 Some(line) => line,
                 None => return,
@@ -558,7 +669,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     body_bytes.extend_from_slice(&buf[..n]);
                 }
 
-                let body_str = String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
+                let body_str =
+                    String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
                 let patch: serde_json::Value = match serde_json::from_str(&body_str) {
                     Ok(val) => val,
                     Err(_) => {
@@ -574,18 +686,25 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     Ok(config) => {
                         let mut config_val = serde_json::to_value(&config).unwrap_or_default();
                         merge_json(&mut config_val, &patch);
-                        
+
                         match serde_json::from_value::<UnevenConfig>(config_val) {
                             Ok(updated_config) => {
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path =
+                                    uneven_core::infrastructure::utils::paths::project_cache_dir(
+                                        &root,
+                                    )
+                                    .join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
-                                if let Ok(config_json) = serde_json::to_string_pretty(&updated_config) {
+                                if let Ok(config_json) =
+                                    serde_json::to_string_pretty(&updated_config)
+                                {
                                     let _ = std::fs::write(&config_path, config_json);
                                 }
-                                
-                                let body = serde_json::to_string(&updated_config).unwrap_or_default();
+
+                                let body =
+                                    serde_json::to_string(&updated_config).unwrap_or_default();
                                 let res = format!(
                                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                     body.len(),
@@ -594,7 +713,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                                 let _ = stream.write_all(res.as_bytes()).await;
                             }
                             Err(e) => {
-                                let body = format!("{{\"error\":\"Invalid config structure: {}\"}}", e);
+                                let body =
+                                    format!("{{\"error\":\"Invalid config structure: {}\"}}", e);
                                 let res = format!(
                                     "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                     body.len(),
@@ -646,7 +766,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     body_bytes.extend_from_slice(&buf[..n]);
                 }
 
-                let body_str = String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
+                let body_str =
+                    String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
                 let parsed: serde_json::Value = match serde_json::from_str(&body_str) {
                     Ok(val) => val,
                     Err(_) => {
@@ -656,15 +777,26 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     }
                 };
 
-                let text = parsed.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+                let text = parsed
+                    .get("text")
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("")
+                    .trim();
                 if text.is_empty() {
                     let res = "HTTP/1.1 400 Bad Request\r\nContent-Length: 29\r\n\r\n{\"error\":\"text is required\"}";
                     let _ = stream.write_all(res.as_bytes()).await;
                     return;
                 }
 
-                let mut session_id = headers.get("x-session-id").cloned()
-                    .or_else(|| parsed.get("id").and_then(|i| i.as_str()).map(|s| s.to_string()))
+                let mut session_id = headers
+                    .get("x-session-id")
+                    .cloned()
+                    .or_else(|| {
+                        parsed
+                            .get("id")
+                            .and_then(|i| i.as_str())
+                            .map(|s| s.to_string())
+                    })
                     .unwrap_or_default();
                 if session_id.is_empty() {
                     let millis = std::time::SystemTime::now()
@@ -714,12 +846,20 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     }
                 };
 
-                match super::shell_engine::handle_chat_message(&session_id, text, &config, chat_sessions_clone).await {
+                match super::shell_engine::handle_chat_message(
+                    &session_id,
+                    text,
+                    &config,
+                    chat_sessions_clone,
+                )
+                .await
+                {
                     Ok(reply) => {
                         let response_body = serde_json::json!({
                             "message": reply,
                             "id": session_id
-                        }).to_string();
+                        })
+                        .to_string();
 
                         let res = format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -744,7 +884,10 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
             // POST /message
             if method == "POST" && path == "/message" {
-                let session_id = headers.get("x-session-id").cloned().unwrap_or_else(|| "default".to_string());
+                let session_id = headers
+                    .get("x-session-id")
+                    .cloned()
+                    .unwrap_or_else(|| "default".to_string());
 
                 // Rate limiting
                 let is_limited = {
@@ -797,7 +940,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     body_bytes.extend_from_slice(&buf[..n]);
                 }
 
-                let body_str = String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
+                let body_str =
+                    String::from_utf8_lossy(&body_bytes[..content_length.min(body_bytes.len())]);
                 let parsed: serde_json::Value = match serde_json::from_str(&body_str) {
                     Ok(val) => val,
                     Err(_) => {
@@ -807,7 +951,11 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                     }
                 };
 
-                let text = parsed.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+                let text = parsed
+                    .get("text")
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("")
+                    .trim();
                 if text.is_empty() {
                     let res = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
                     let _ = stream.write_all(res.as_bytes()).await;
@@ -827,7 +975,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                                         output: reply,
                                         status: "ok".to_string(),
                                     };
-                                    let response_body = serde_json::to_string(&result).unwrap_or_default();
+                                    let response_body =
+                                        serde_json::to_string(&result).unwrap_or_default();
                                     let res = format!(
                                         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                         response_body.len(),
@@ -842,7 +991,8 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
                                         output: e.to_string(),
                                         status: "error".to_string(),
                                     };
-                                    let response_body = serde_json::to_string(&result).unwrap_or_default();
+                                    let response_body =
+                                        serde_json::to_string(&result).unwrap_or_default();
                                     let res = format!(
                                         "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                         response_body.len(),
@@ -868,7 +1018,7 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
 
                 let intent = classify_intent(text);
                 let result = execute_intent(intent).await;
-                
+
                 let response_body = match serde_json::to_string(&result) {
                     Ok(body) => body,
                     Err(_) => "{\"error\":\"Internal Server Error\"}".to_string(),
@@ -984,4 +1134,3 @@ mod tests {
         assert_eq!(original["persona"].as_str().unwrap(), "New Persona");
     }
 }
-

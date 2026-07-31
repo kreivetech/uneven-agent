@@ -153,28 +153,48 @@ pub fn truecolor_bold(text: &str, r: u8, g: u8, b: u8) -> String {
 }
 
 pub struct StreamRenderer {
-    prefix: String,
+    prefix: String,                       // Prefix for new lines, e.g., "  "
+    formatter: TerminalMarkdownFormatter, // Markdown formatter to apply styles
 }
 
 impl StreamRenderer {
     pub fn new() -> Self {
         Self {
             prefix: "  ".to_string(),
+            formatter: TerminalMarkdownFormatter::new(),
         }
     }
 
     pub fn push(&mut self, token: &str) {
-        for c in token.chars() {
-            if c == '\n' {
-                print!("\n{}", self.prefix);
-            } else {
-                print!("{}", crystal(&c.to_string()));
-            }
+        // for c in token.chars() {
+        //     if c == '\n' {
+        //         print!("\n{}", self.prefix);
+        //     } else {
+        //         print!("{}", crystal(&c.to_string()));
+        //     }
+        // }
+        // Process the token using the markdown formatter
+        let formatted_output = self.formatter.process_token(token);
+
+        // Split the formatted output by newlines to apply the prefix correctly
+        let mut remaining = formatted_output.as_str();
+        while let Some(idx) = remaining.find('\n') {
+            let line = &remaining[..idx];
+            // Print the content up to the newline
+            print!("{}", line);
+            // Print the newline and the prefix for the next line
+            print!("\n{}", self.prefix);
+            // Move past the newline character
+            remaining = &remaining[idx + 1..];
         }
+        // Print any remaining content after the last newline (or if no newlines were found)
+        print!("{}", remaining);
+
         let _ = std::io::stdout().flush();
     }
 }
 
+// Context line after edit
 pub fn select_item(title: &str, options: &[&str]) -> Option<usize> {
     use console::{Key, Term};
     let term = Term::stdout();
