@@ -80,10 +80,10 @@ pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     let line2 = "Person: (Senior Engineer)";
 
     println!("  {}", bright(&line1));
-    println!("  {}", dim(line2));
+    println!("  {}", dim(&line2));
     if is_first_run {
-        let line3 = "Description: Autonomous local development agent.";
-        println!("  {}", dim(line3));
+        let line3 = format!("Brain: {}", brain);
+        println!("  {}", dim(&line3));
     } else {
         let line3 = format!("Brain: {}", brain);
         println!("  {}", dim(&line3));
