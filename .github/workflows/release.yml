@@ -102,16 +102,16 @@ jobs:
           if (Test-Path $hostConfigPath) {
               Write-Host "File found. Printing context around error before patch..."
               Get-Content $hostConfigPath | Select-String -Pattern "unsupported Microsoft Visual Studio version" -Context 3, 3 | Out-String | Write-Host
-              
+
               Write-Host "Removing read-only attribute..."
               Set-ItemProperty $hostConfigPath -Name IsReadOnly -Value $false
-              
+
               Write-Host "Patching $hostConfigPath..."
               (Get-Content $hostConfigPath) -replace '_MSC_VER >= \d+', '_MSC_VER >= 1999' | Set-Content $hostConfigPath -Force
-              
+
               Write-Host "Printing context after patch..."
               Get-Content $hostConfigPath | Select-String -Pattern "unsupported Microsoft Visual Studio version" -Context 3, 3 | Out-String | Write-Host
-              
+
               # Verification
               $newContent = Get-Content $hostConfigPath
               if ($newContent -match '_MSC_VER >= 1999') {
@@ -199,6 +199,7 @@ jobs:
           name: binary-${{ matrix.prebuild }}
           path: dist-bin/*
           if-no-files-found: error
+          retention-days: 7
 
   # ── Package and Publish Release to Private Releases Repo ──────────────────────
   release:
@@ -224,7 +225,7 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --repo kreivesler/uneven-releases \
-            --title "Uneven AI ${GITHUB_REF_NAME}" \
+            --title "Uneven Agent ${GITHUB_REF_NAME}" \
             --generate-notes \
             release-binaries/*
         env:
