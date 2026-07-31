@@ -374,7 +374,7 @@ pub async fn run(
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: Some(
-            uneven_core::infrastructure::security::laws::get_context("askf")
+            uneven_core::infrastructure::security::laws::get_context("apply")
                 .replace("{session_id}", &session_id),
         ),
         history: None,
@@ -393,8 +393,6 @@ pub async fn run(
         }
     };
     let elapsed = start_time.elapsed();
-
-    println!("RESPOSTA DA IA{}", &res.content); //temporario
 
     // Response Censorship Check
     let answer = safety.sanitize_response(&res.content);

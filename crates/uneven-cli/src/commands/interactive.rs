@@ -174,7 +174,6 @@ fn extract_file_path(input: &str) -> Option<String> {
     None
 }
 
-
 pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     let input = raw.trim();
     if input.is_empty() {
@@ -330,13 +329,11 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
 }
 
 fn extract_json(text: &str) -> Option<BrainResponse> {
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    if start > end {
+    if let Ok(payload) = serde_json::from_str::<BrainResponse>(text) {
+        return Some(payload);
+    } else {
         return None;
     }
-    let json_str = &text[start..=end];
-    serde_json::from_str(json_str).ok()
 }
 
 fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
@@ -377,7 +374,7 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
             intent.action = ShellAction::Docs;
             intent.file = args.first().cloned();
         }
-        "askf" => {
+        "apply" => {
             intent.action = ShellAction::Askf;
             intent.task = args.first().cloned();
         }
@@ -385,7 +382,7 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
             intent.action = ShellAction::MultiAgents;
             intent.tasks = Some(args.clone());
         }
-        "ask" => {
+        "plan" => {
             intent.action = ShellAction::Ask;
             intent.question = args.first().cloned();
         }
@@ -449,7 +446,7 @@ async fn classify_with_brain(
             - Output format: {{\"command\": \"multi_agents\", \"args\": [\"Detailed subtask 1 description in English\", \"Detailed subtask 2 description in English\", ...], \"paths\": [], \"message\": \"\"}}\n\
             - Break the user request down into smaller, atomic, sequential or independent subtasks. Each subtask must be specific, focused, and fully describable in English.\n\
             - IMPORTANT: Subagents are executed SEQUENTIALLY, and their file changes are written to disk immediately. Each subsequent agent will scan the updated codebase and see the files created or modified by preceding agents. Therefore, you must order subtasks logically by dependency (e.g., create base interfaces, models, or services BEFORE creating controllers or routes that depend on them).\n\
-            - Do NOT suggest `askf` directly for complex multi-file or multi-step requests when Multi-Agent Mode is active. Use `multi_agents` instead.",
+            - Do NOT suggest `apply` directly for complex multi-file or multi-step requests when Multi-Agent Mode is active. Use `multi_agents` instead.",
             system_instructions
         );
     }
@@ -1052,7 +1049,7 @@ pub async fn run() -> Result<()> {
         print!("\x1b[{};1H\x1b[2K", rows - 3);
         let prompt = format!(
             "  {} {} {} ",
-            truecolor("uneven", 232, 237, 245),
+            truecolor("user", 232, 237, 245),
             truecolor(&format!("({})", project_name), 107, 122, 150),
             truecolor("›", 168, 200, 255)
         );
@@ -1123,7 +1120,7 @@ pub async fn run() -> Result<()> {
             let path_buf = std::path::Path::new(&path_lower);
             let is_ignored = path_buf.components().any(|c| {
                 if let Some(s) = c.as_os_str().to_str() {
-                    s == ".git"
+                    s == ".env"
                         || s == ".uneven"
                         || s == "node_modules"
                         || s == "target"
@@ -1212,7 +1209,7 @@ pub async fn run() -> Result<()> {
 
             let prompt = format!(
                 "  {} {} {} ",
-                truecolor("uneven", 232, 237, 245),
+                truecolor("user", 232, 237, 245),
                 truecolor(&format!("({})", project_name), 107, 122, 150),
                 truecolor("›", 168, 200, 255)
             );
