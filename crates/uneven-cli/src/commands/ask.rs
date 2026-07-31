@@ -53,7 +53,7 @@ pub async fn run(
     let guardian = ResourceGuardian::start(brain.provider.clone(), root.clone());
 
     // 6. Prompt formatting
-    let system_instructions = laws::get_context("plan");
+    let system_instructions = laws::get_context("ask");
     let user_content = format!("{}\nQuestion: {}", context, question);
 
     let chat_template = detect_template(&brain.model);

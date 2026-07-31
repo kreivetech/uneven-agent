@@ -374,7 +374,7 @@ pub async fn run(
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: Some(
-            uneven_core::infrastructure::security::laws::get_context("apply")
+            uneven_core::infrastructure::security::laws::get_context("dde")
                 .replace("{session_id}", &session_id),
         ),
         history: None,

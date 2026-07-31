@@ -374,7 +374,7 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
             intent.action = ShellAction::Docs;
             intent.file = args.first().cloned();
         }
-        "apply" => {
+        "dde" => {
             intent.action = ShellAction::Askf;
             intent.task = args.first().cloned();
         }
