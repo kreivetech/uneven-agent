@@ -691,13 +691,19 @@ async fn run_inference_streaming(
         Some(system_instructions_to_use)
     };
 
+    let max_context = if brain.provider == "local" {
+        8000
+    } else {
+        1000000
+    };
+
     let params = InferParams {
         model: brain.model.clone(),
         threads,
         max_tokens: brain.max_tokens,
         temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
-        max_context: 4096,
+        max_context: max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: system_param,
