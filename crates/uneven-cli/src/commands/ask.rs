@@ -72,7 +72,7 @@ pub async fn run(
         max_tokens: brain.max_tokens,
         temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
-        max_context: max_context,
+        max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: Some(system_instructions.clone()),

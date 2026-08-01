@@ -329,11 +329,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
 }
 
 fn extract_json(text: &str) -> Option<BrainResponse> {
-    if let Ok(payload) = serde_json::from_str::<BrainResponse>(text) {
-        return Some(payload);
-    } else {
-        return None;
-    }
+    serde_json::from_str::<BrainResponse>(text).ok()
 }
 
 fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
@@ -703,7 +699,7 @@ async fn run_inference_streaming(
         max_tokens: brain.max_tokens,
         temperature: brain.temperature as f64,
         repeat_penalty: 1.1,
-        max_context: max_context,
+        max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
         system: system_param,

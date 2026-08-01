@@ -89,7 +89,7 @@ impl ContextAssembler {
                     max_tokens: 2000,
                     temperature: 0.0,
                     repeat_penalty: 1.1,
-                    max_context: max_context,
+                    max_context,
                     grammar: None,
                     provider: Some(brain.provider.clone()),
                     system: Some(system_prompt.to_string()),

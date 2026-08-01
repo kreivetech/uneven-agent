@@ -78,16 +78,16 @@ pub fn box_header(version: &str) {
 pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗚 𝗘 𝗡 𝗧   v{}  ◈", version);
     let line2 = "Person: (Senior Engineer)";
-
+    let line3 = format!("Brain: {}", brain);
     println!("  {}", bright(&line1));
     println!("  {}", dim(&line2));
+
     if is_first_run {
-        let line3 = format!("Brain: {}", brain);
-        println!("  {}", dim(&line3));
+        println!(" Default {}", bright(&line3));
     } else {
-        let line3 = format!("Brain: {}", brain);
         println!("  {}", dim(&line3));
     }
+
     println!();
 }
 

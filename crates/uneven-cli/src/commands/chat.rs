@@ -14,7 +14,7 @@ pub const MAX_HISTORY_TURNS: usize = 10;
 
 pub fn print_welcome(version: &str, brain: &str) {
     let line1 = format!("◈  U N E V E N   A G E N T   v{}", version);
-    let line2 = "Agent: Snatchy (Senior Engineer)".to_string();
+    let line2 = "Agent: (Senior Engineer)".to_string();
     let line3 = format!("Brain: {}", brain);
 
     let bright_color = |s: &str| truecolor(s, 208, 232, 255);
@@ -160,7 +160,7 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
             max_tokens: brain.max_tokens,
             temperature: brain.temperature as f64,
             repeat_penalty: 1.1,
-            max_context: max_context,
+            max_context,
             grammar: None,
             provider: Some(brain.provider.clone()),
             system: system_param,
