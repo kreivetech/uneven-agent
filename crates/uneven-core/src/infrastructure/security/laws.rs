@@ -36,7 +36,7 @@ CRITICAL: Reply EXCLUSIVELY with the JSON object. Do not include markdown blocks
 
 ## JSON Schema
 {
-  "command": "<index|scan|watch|review|ask|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape|none>",
+  "command": "<index|scan|watch|review|ask|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>",
   "args": ["<arg>"],
   "paths": ["<relative_path>"],
   "message": "<reply text>"
@@ -71,6 +71,7 @@ CRITICAL: Reply EXCLUSIVELY with the JSON object. Do not include markdown blocks
 - **WHEN TO ROUTE HERE**:
   1. **Logical Code Mutations & Refactoring**: Any initial request to modify, refactor, fix a bug, or alter logic inside existing files (e.g., "remove the sum function in test.js", "fix login bug"). Route to `ask` so it can inspect the files, generate the proposed diff, and present it to the user for review.
   2. **Codebase Analysis**: Explanations, architectural advice, questions about code flow, or requesting proposed plans.
+  3. **General Chat & Fallback**: All conversational inputs, greetings, small talk, general questions, opinions, or open-ended thoughts (e.g., "hi", "how are you", "what do you think of interactive?"). If an input does not fit a specific CLI tool command, ALWAYS route to `ask`.
 - **BEHAVIOR**: Inspects target file contents using system triggers (e.g., `[NEED_FILE]`) and presents the Unified Diff in text. It DOES NOT touch disk until the user confirms and the next turn is routed to `dde`.
 
 ### `scan` (Security & Malware Vulnerability Audit)
@@ -89,7 +90,6 @@ CRITICAL: Reply EXCLUSIVELY with the JSON object. Do not include markdown blocks
 - **PURPOSE**: Delegating large-scale refactors or multi-step tasks across several files when Multi-Agent Mode is active and confirmed by the user.
 
 ### Other Commands
-- `none`: Small talk, greetings, or asking the user for path clarification when target paths are ambiguous.
 - `web_search` / `scrape`: Fetching external web documentation or URLs.
 - `undo`: Reverting recent file changes using back-ups or git history.
 - `index` | `watch` | `log` | `help` | `exit`: Standard environment, telemetry, and CLI state management tools.

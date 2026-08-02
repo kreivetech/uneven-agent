@@ -7402,7 +7402,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-cli"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7434,7 +7434,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-core"
-version = "2.0.11"
+version = "2.0.12"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

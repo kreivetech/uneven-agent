@@ -219,7 +219,7 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
     }
 
     ClassifiedIntent {
-        action: "dde".to_string(),
+        action: "askf".to_string(),
         args: vec![input.to_string()],
         is_async: true,
     }
