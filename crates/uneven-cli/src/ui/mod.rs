@@ -80,7 +80,7 @@ pub fn box_welcome(version: &str, brain: &str, is_first_run: bool) {
     let line2 = "Person: (Senior Engineer)";
     let line3 = format!("Brain: {}", brain);
     println!("  {}", bright(&line1));
-    println!("  {}", dim(&line2));
+    println!("  {}", dim(line2));
 
     if is_first_run {
         println!(" Default {}", bright(&line3));

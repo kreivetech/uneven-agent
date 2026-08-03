@@ -182,42 +182,63 @@ User request: {user_request}
 
 /// Convert the AI's JSON response to a `FileObject` and ensure the `session_id` is set
 pub fn file_object(response: &str, session_id: &str) -> Option<FileObject> {
-    // 1. Try to parse the response as a `ResponsePayload`
+    // Try to parse the response as a `ResponsePayload`
     if let Ok(payload) = serde_json::from_str::<ResponsePayload>(response) {
-        let mut file_obj = payload.file;
-        if file_obj.session_id.is_empty() {
-            file_obj.session_id = session_id.to_string();
-        }
-        return Some(file_obj);
+        return finalize(payload, session_id);
     }
 
-    // 2. Extract the content inside code markers (```json ... ``` or ``` ... ```)
-    let clean_response = if let Some(start) = response.find("```") {
-        // Find the end of the language indicator line (ex: ```json\n)
-        let content_start = response[start..]
-            .find('\n')
-            .map(|n| start + n + 1)
-            .unwrap_or(start + 3);
+    // Extract the content inside code markers (```json ... ``` or ``` ... ```)
+    let json_str = extract_balanced_json(response)?;
+    let payload = serde_json::from_str::<ResponsePayload>(&json_str).ok()?;
+    finalize(payload, session_id)
+}
 
-        // Find the closing marker of the code block (```)
-        if let Some(end) = response[content_start..].find("```") {
-            &response[content_start..content_start + end]
-        } else {
-            response
-        }
-    } else {
-        response
-    };
-    match serde_json::from_str::<ResponsePayload>(clean_response.trim()) {
-        Ok(payload) => {
-            let mut file_obj = payload.file;
-            if file_obj.session_id.is_empty() {
-                file_obj.session_id = session_id.to_string();
+/// Finalizes the file object by setting the session ID if it is empty.
+fn finalize(payload: ResponsePayload, session_id: &str) -> Option<FileObject> {
+    let mut file_obj = payload.file;
+    if file_obj.session_id.is_empty() {
+        file_obj.session_id = session_id.to_string();
+    }
+    Some(file_obj)
+}
+
+/// Extracts a balanced JSON string from the given text.
+pub fn extract_balanced_json(text: &str) -> Option<String> {
+    let start = text.find('{')?;
+    let bytes = text.as_bytes();
+
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for (i, &b) in bytes[start..].iter().enumerate() {
+        let c = b as char;
+
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
             }
-            Some(file_obj)
+            continue;
         }
-        Err(_) => None,
+
+        match c {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(text[start..start + i + 1].to_string());
+                }
+            }
+            _ => {}
+        }
     }
+
+    None
 }
 
 /// Apply the file actions to disk

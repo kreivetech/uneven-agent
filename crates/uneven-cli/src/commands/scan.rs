@@ -68,12 +68,12 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
     let start_time = Instant::now();
     let root = loader::find_project_root(None);
     let config = loader::load_config(&root)?;
-    
+
     // License Check / Free limit
     if !super::license::check_pro() {
         super::license::check_session_limit("scan", 2, 6 * 3600)?;
     }
-    
+
     // Ensure .uneven/logs exists
     let uneven_dir = root.join(".uneven");
     let logs_dir = uneven_dir.join("logs");
@@ -145,7 +145,7 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
             use std::io::Write;
             let _ = std::io::stdout().flush();
         }
-        
+
         let has_blockers = all_findings.iter().any(|f| f.severity == Severity::Critical || f.severity == Severity::High);
         if has_blockers {
             std::process::exit(1);
@@ -237,7 +237,7 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
                 println!("       {}", style(&finding.description).white());
                 if let Some(ref match_c) = finding.match_content {
                     let preview = if match_c.len() > 80 {
-                        format!("{}…", &match_c[..80].replace('\n', " "))
+                        format!("{}…", match_c[..80].replace('\n', " "))
                     } else {
                         match_c.replace('\n', " ")
                     };
@@ -256,7 +256,7 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
     if report {
         let reports_dir = root.join(".uneven").join("reports").join("security");
         fs::create_dir_all(&reports_dir)?;
-        
+
         let md_report = build_markdown_report(&all_findings, &root.to_string_lossy(), &dir);
         let md_path = reports_dir.join("scan-report.md");
         fs::write(&md_path, md_report)?;
@@ -277,7 +277,7 @@ pub async fn run(dir: String, report: bool, json_output: bool) -> Result<()> {
         }
         std::process::exit(1);
     }
-    
+
     Ok(())
 }
 
