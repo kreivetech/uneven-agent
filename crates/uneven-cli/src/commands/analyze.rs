@@ -64,8 +64,8 @@ pub async fn run(
         let cache_dir =
             uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("analyst");
         let mut count = 0;
-        if cache_dir.exists() {
-            if let Ok(entries) = std::fs::read_dir(&cache_dir) {
+        if cache_dir.exists()
+            && let Ok(entries) = std::fs::read_dir(&cache_dir) {
                 for entry in entries.flatten() {
                     if entry.file_type().map(|t| t.is_file()).unwrap_or(false)
                         && std::fs::remove_file(entry.path()).is_ok()
@@ -74,7 +74,6 @@ pub async fn run(
                     }
                 }
             }
-        }
         println!(
             "{}",
             crate::ui::truecolor(
@@ -374,8 +373,8 @@ pub async fn run(
         }
     }
 
-    if let Some(ref selected) = selected_tables {
-        if !selected.is_empty() {
+    if let Some(ref selected) = selected_tables
+        && !selected.is_empty() {
             print!("\n  Generate Auto-Dashboard for selected tables? [y/N] > ");
             std::io::stdout().flush()?;
             let mut run_auto = String::new();
@@ -396,7 +395,6 @@ pub async fn run(
                 return Ok(());
             }
         }
-    }
 
     let schema = analyst.introspect(selected_tables.clone()).await?;
     if !super::license::check_pro() && schema.len() > 5 {
@@ -456,11 +454,10 @@ pub async fn run(
         }
 
         let mut effective_request = user_request.clone();
-        if let Ok(num) = user_request.parse::<usize>() {
-            if num >= 1 && num <= suggestions.len() {
+        if let Ok(num) = user_request.parse::<usize>()
+            && num >= 1 && num <= suggestions.len() {
                 effective_request = suggestions[num - 1].clone();
             }
-        }
 
         query_index += 1;
         println!("  Generating SQL...");
@@ -666,8 +663,7 @@ pub async fn run(
                         &style_params,
                     )
                     .await
-                    {
-                        if let Some(Value::Object(custom_map)) =
+                        && let Some(Value::Object(custom_map)) =
                             ResponseParser::extract_theme(&style_response.content)
                         {
                             let mut current_map = match final_suggestions {
@@ -684,7 +680,6 @@ pub async fn run(
                             }
                             final_suggestions = Some(Value::Object(current_map));
                         }
-                    }
                 }
                 (final_theme, final_suggestions)
             };
@@ -932,11 +927,10 @@ fn prompt_table_selection(tables: &[String]) -> Result<Option<Vec<String>>> {
         if s.is_empty() {
             continue;
         }
-        if let Ok(n) = s.parse::<usize>() {
-            if n >= 1 && n <= tables.len() {
+        if let Ok(n) = s.parse::<usize>()
+            && n >= 1 && n <= tables.len() {
                 selected.push(tables[n - 1].clone());
             }
-        }
     }
 
     if selected.is_empty() {

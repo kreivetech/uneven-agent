@@ -118,11 +118,10 @@ pub fn get_free_memory_mb() -> u64 {
         for line in content.lines() {
             if line.starts_with("MemAvailable:") {
                 let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() >= 2 {
-                    if let Ok(kb) = parts[1].parse::<u64>() {
+                if parts.len() >= 2
+                    && let Ok(kb) = parts[1].parse::<u64>() {
                         return kb / 1024;
                     }
-                }
             }
         }
     }

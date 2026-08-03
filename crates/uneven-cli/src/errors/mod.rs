@@ -10,13 +10,11 @@ fn clean_api_error_json(raw: &str) -> Option<String> {
     let json_str = &raw[start..=end];
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str) {
         // Case 1: Array of objects (e.g. Gemini)
-        if let Some(arr) = val.as_array() {
-            if let Some(first) = arr.first() {
-                if let Some(msg) = first.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+        if let Some(arr) = val.as_array()
+            && let Some(first) = arr.first()
+                && let Some(msg) = first.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
                     return Some(msg.to_string());
                 }
-            }
-        }
         // Case 2: Direct object (OpenAI / Claude / Provider compat)
         if let Some(msg) = val.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
             return Some(msg.to_string());

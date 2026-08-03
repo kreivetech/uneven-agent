@@ -312,14 +312,13 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     }
 
     let file = extract_file_path(input);
-    if let Some(ref f) = file {
-        if input == f {
+    if let Some(ref f) = file
+        && input == f {
             intent.action = ShellAction::Explain;
             intent.confidence = "high".to_string();
             intent.file = Some(f.clone());
             return intent;
         }
-    }
 
     intent.action = ShellAction::Ask;
     intent.confidence = "high".to_string();
@@ -487,24 +486,21 @@ async fn classify_with_brain(
     }
 
     // Inject external files map under [EXTERNAL_FILES_MAP] tag only when the query references the external project
-    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref()) {
-        if let Some(ext_folder_name) = std::path::Path::new(ext_project_path).file_name().and_then(|n| n.to_str()) {
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref())
+        && let Some(ext_folder_name) = std::path::Path::new(ext_project_path).file_name().and_then(|n| n.to_str()) {
             let input_lower = input.to_lowercase();
             let folder_lower = ext_folder_name.to_lowercase();
             let references_external = input_lower.contains(&folder_lower) || input.contains("../") || input.contains(r"..\");
 
-            if references_external {
-                if let Some(files) = external_files {
-                    if !files.is_empty() {
+            if references_external
+                && let Some(files) = external_files
+                    && !files.is_empty() {
                         prompt_lines.push("[EXTERNAL_FILES_MAP]".to_string());
                         prompt_lines.push(files.join("\n"));
                         prompt_lines.push("[/EXTERNAL_FILES_MAP]".to_string());
                         prompt_lines.push("".to_string());
                     }
-                }
-            }
         }
-    }
 
     // Add current input to prompt
     prompt_lines.push(input.to_string());
@@ -589,8 +585,8 @@ pub async fn classify(
     classify_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
     // If the brain provider is not local, attempt to classify with the brain
-    if config.brain.provider != "local" && !config.brain.provider.is_empty() {
-        if let Some((mut intent, message, tokens)) = classify_with_brain(input, history, files_map, config, external_files).await {
+    if config.brain.provider != "local" && !config.brain.provider.is_empty()
+        && let Some((mut intent, message, tokens)) = classify_with_brain(input, history, files_map, config, external_files).await {
             classify_spinner.finish_and_clear();
 
             // If the brain did not provide a clear intent, fall back to asking
@@ -600,7 +596,6 @@ pub async fn classify(
             }
             return (intent, message, tokens);
         }
-    }
 
     classify_spinner.finish_and_clear();
 
@@ -679,8 +674,8 @@ async fn run_inference_streaming(
     let mut prompt_to_use = prompt.to_string();
     let mut system_instructions_to_use = system_instructions.to_string();
 
-    if let Some(ref mut mut_history) = history {
-        if brain.provider != "local" {
+    if let Some(ref mut mut_history) = history
+        && brain.provider != "local" {
             let root = std::path::PathBuf::from(&_config.project_root);
             let files_map = get_project_files_map(_config, &root);
 
@@ -692,25 +687,22 @@ async fn run_inference_streaming(
             );
 
             // Update the last turn in history to the optimized prompt
-            if let Some(last_turn) = mut_history.last_mut() {
-                if last_turn.role == "user" {
+            if let Some(last_turn) = mut_history.last_mut()
+                && last_turn.role == "user" {
                     last_turn.content = prompt_to_use.clone();
                 }
-            }
 
             system_instructions_to_use = String::new();
         }
-    }
 
     // Clone the history excluding the last user turn (which is the current prompt)
     // to pass to LLM providers as conversational history.
     let past_history = history.as_ref().map(|hist| {
         let mut turns = (*hist).clone();
-        if let Some(last) = turns.last() {
-            if last.role == "user" {
+        if let Some(last) = turns.last()
+            && last.role == "user" {
                 turns.pop();
             }
-        }
         turns
     });
 
@@ -1035,13 +1027,11 @@ pub async fn run() -> Result<()> {
             .join("cache")
             .join(&ext_hash)
             .join("file-list-cache.json");
-        if cache_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&cache_path) {
-                if let Ok(files) = serde_json::from_str::<Vec<String>>(&content) {
+        if cache_path.exists()
+            && let Ok(content) = std::fs::read_to_string(&cache_path)
+                && let Ok(files) = serde_json::from_str::<Vec<String>>(&content) {
                     external_files_list = Some(files);
                 }
-            }
-        }
 
         let ext_dir = std::path::PathBuf::from(ext_project_path);
         tokio::spawn(async move {
@@ -1223,11 +1213,10 @@ pub async fn run() -> Result<()> {
     // main interactive loop
     loop {
         // reload config if pending index is set
-        if pending_index.swap(false, Ordering::Relaxed) {
-            if let Ok(new_cfg) = loader::load_config(&root) {
+        if pending_index.swap(false, Ordering::Relaxed)
+            && let Ok(new_cfg) = loader::load_config(&root) {
                 config = new_cfg;
             }
-        }
 
         let input = if let Some(ap) = auto_prompt.take() {
             ap
@@ -1367,8 +1356,8 @@ pub async fn run() -> Result<()> {
                     }
 
                     let mut lines = Vec::new();
-                    if global_env_path.exists() {
-                        if let Ok(content) = std::fs::read_to_string(&global_env_path) {
+                    if global_env_path.exists()
+                        && let Ok(content) = std::fs::read_to_string(&global_env_path) {
                             for line in content.lines() {
                                 let l_trim = line.trim();
                                 if !l_trim.starts_with(&format!("{}=", key)) && !l_trim.is_empty() {
@@ -1376,7 +1365,6 @@ pub async fn run() -> Result<()> {
                                 }
                             }
                         }
-                    }
                     lines.push(format!("{}={}", key, val_clean));
                     if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
                         unsafe { std::env::set_var(key, val_clean) };
@@ -1486,12 +1474,11 @@ pub async fn run() -> Result<()> {
                     }
 
                     if let Some((m, p)) = selected_opt {
-                        if p == "local" {
-                            if let Err(e) = ensure_local_model_files(&m).await {
+                        if p == "local"
+                            && let Err(e) = ensure_local_model_files(&m).await {
                                 println!("\n  {} {}\n", style("✗").red(), e);
                                 continue;
                             }
-                        }
                         config.brain.provider = p.clone();
                         config.brain.model = m.clone();
                         config.brains = None;
@@ -2555,12 +2542,11 @@ pub async fn run() -> Result<()> {
                                 }
 
                                 if let Some((m, p)) = selected_opt {
-                                    if p == "local" {
-                                        if let Err(e) = ensure_local_model_files(&m).await {
+                                    if p == "local"
+                                        && let Err(e) = ensure_local_model_files(&m).await {
                                             println!("\n  {} {}\n", style("✗").red(), e);
                                             continue;
                                         }
-                                    }
                                     config.brain.provider = p.clone();
                                     config.brain.model = m.clone();
                                     config.brains = None;
@@ -2603,8 +2589,8 @@ pub async fn run() -> Result<()> {
                                             }
 
                                             let mut lines = Vec::new();
-                                            if global_env_path.exists() {
-                                                if let Ok(content) = std::fs::read_to_string(&global_env_path) {
+                                            if global_env_path.exists()
+                                                && let Ok(content) = std::fs::read_to_string(&global_env_path) {
                                                     for line in content.lines() {
                                                         let l_trim = line.trim();
                                                         if !l_trim.starts_with(&format!("{}=", key)) && !l_trim.is_empty() {
@@ -2612,7 +2598,6 @@ pub async fn run() -> Result<()> {
                                                         }
                                                     }
                                                 }
-                                            }
                                             lines.push(format!("{}={}", key, val));
                                             if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
                                                 unsafe { std::env::set_var(&key, val) };
@@ -3661,14 +3646,13 @@ pub async fn run() -> Result<()> {
                                         history.drain(0..history.len() - history_limit);
                                     }
 
-                                    if intent.report {
-                                        if let Err(e) = save_review_report(&root, &diff_label, &stats, &review_brain, &answer) {
+                                    if intent.report
+                                        && let Err(e) = save_review_report(&root, &diff_label, &stats, &review_brain, &answer) {
                                             println!(
                                                 "\n  {}",
                                                 style(format!("Failed to save report: {}", e)).red()
                                             );
                                         }
-                                    }
 
                                     0
                                 }
@@ -3959,8 +3943,8 @@ pub async fn run() -> Result<()> {
                     let session_id = interactive_session_id.clone();
 
                     // 1. If the previous message already contains a JSON response from Askf, tries to process it
-                    if let Some(file_obj) = askf::file_object(&message, &session_id) {
-                        if !file_obj.patch.is_empty() {
+                    if let Some(file_obj) = askf::file_object(&message, &session_id)
+                        && !file_obj.patch.is_empty() {
                             askf::file_action(&root, &file_obj);
 
                             history.push(BrainTurn {
@@ -3973,7 +3957,6 @@ pub async fn run() -> Result<()> {
 
                             return Ok(());
                         }
-                    }
 
                     // 2. If no file is found in the message, executes the inference with the LLM
                     let frames = [
@@ -4020,11 +4003,10 @@ pub async fn run() -> Result<()> {
                     } else {
                         let past_history = {
                             let mut turns = history.clone();
-                            if let Some(last) = turns.last() {
-                                if last.role == "user" {
+                            if let Some(last) = turns.last()
+                                && last.role == "user" {
                                     turns.pop();
                                 }
-                            }
                             turns
                         };
 
@@ -4333,13 +4315,12 @@ pub async fn run() -> Result<()> {
             }
         };
 
-        if code == 0 {
-            if let Some(hint) = get_hint(&intent.action) {
+        if code == 0
+            && let Some(hint) = get_hint(&intent.action) {
                 println!();
                 println!("{} {}", truecolor("  › ", 0, 255, 140), truecolor(hint, 107, 122, 150));
                 println!();
             }
-        }
     }
 
     // Restore terminal UI and show session summary
@@ -4412,12 +4393,11 @@ fn log_command_execution(root: &std::path::Path, config: &UnevenConfig, cmd: &st
         let _ = std::fs::create_dir_all(parent);
     }
 
-    if !log_abs_path.exists() {
-        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log_abs_path) {
+    if !log_abs_path.exists()
+        && let Ok(mut file) = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&log_abs_path) {
             let header = format!("# Uneven Log — {}\n\n", chrono::Utc::now().format("%Y-%m-%d"));
             let _ = file.write_all(header.as_bytes());
         }
-    }
 
     if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&log_abs_path) {
         let timestamp = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
@@ -4518,13 +4498,11 @@ pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Op
         .map(std::path::PathBuf::from);
 
     let mut is_safe = norm_path.starts_with(super::askf::normalize_path(root));
-    if !is_safe {
-        if let Some(ref ext) = ext_project {
-            if norm_path.starts_with(super::askf::normalize_path(ext)) {
+    if !is_safe
+        && let Some(ref ext) = ext_project
+            && norm_path.starts_with(super::askf::normalize_path(ext)) {
                 is_safe = true;
             }
-        }
-    }
 
     if !is_safe {
         return None;
@@ -4722,26 +4700,24 @@ fn parse_multi_brains(trimmed_args: &str) -> Result<Vec<(Option<String>, String,
                 } else {
                     lower_word
                 };
-                if let Some(cmd) = current_command {
-                    if !current_model_tokens.is_empty() {
+                if let Some(cmd) = current_command
+                    && !current_model_tokens.is_empty() {
                         let model_str = current_model_tokens.join(" ");
                         let (m, p) = match_model_string(&model_str)?;
                         results.push((Some(cmd), m, p));
                     }
-                }
                 current_command = Some(cmd_name);
                 current_model_tokens = Vec::new();
             } else {
                 current_model_tokens.push(word.to_string());
             }
         }
-        if let Some(cmd) = current_command {
-            if !current_model_tokens.is_empty() {
+        if let Some(cmd) = current_command
+            && !current_model_tokens.is_empty() {
                 let model_str = current_model_tokens.join(" ");
                 let (m, p) = match_model_string(&model_str)?;
                 results.push((Some(cmd), m, p));
             }
-        }
     } else {
         let mut current_model_tokens = Vec::new();
 
@@ -5009,12 +4985,12 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
 
     // Scan local sitemaps cache directory
     let sitemaps_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(project_root).join("web-sitemaps");
-    if sitemaps_dir.exists() {
-        if let Ok(entries) = std::fs::read_dir(&sitemaps_dir) {
+    if sitemaps_dir.exists()
+        && let Ok(entries) = std::fs::read_dir(&sitemaps_dir) {
             let mut sitemap_hints = Vec::new();
             for entry in entries.filter_map(Result::ok) {
-                if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                    if let Ok(cached) = serde_json::from_str::<uneven_core::infrastructure::knowledge::web_loader::CachedSitemap>(&content) {
+                if let Ok(content) = std::fs::read_to_string(entry.path())
+                    && let Ok(cached) = serde_json::from_str::<uneven_core::infrastructure::knowledge::web_loader::CachedSitemap>(&content) {
                         let query_words: Vec<&str> = query.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).collect();
                         let mut matches = false;
                         for word in &query_words {
@@ -5033,7 +5009,6 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
                             sitemap_hints.push(cached);
                         }
                     }
-                }
             }
             if !sitemap_hints.is_empty() {
                 formatted.push_str("### KNOWN CACHED PAGES (SITEMAPS) FOR DOMAINS MATCHING QUERY:\n");
@@ -5061,7 +5036,6 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
                 formatted.push('\n');
             }
         }
-    }
 
     Some(formatted)
 }

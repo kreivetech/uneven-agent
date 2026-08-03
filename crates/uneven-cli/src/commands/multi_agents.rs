@@ -25,13 +25,11 @@ fn get_cache_path(root: &std::path::Path, session_id: &str) -> PathBuf {
 
 fn load_cached_tasks(root: &std::path::Path, session_id: &str) -> Vec<String> {
     let path = get_cache_path(root, session_id);
-    if path.exists() {
-        if let Ok(content) = fs::read_to_string(path) {
-            if let Ok(tasks) = serde_json::from_str::<Vec<String>>(&content) {
+    if path.exists()
+        && let Ok(content) = fs::read_to_string(path)
+            && let Ok(tasks) = serde_json::from_str::<Vec<String>>(&content) {
                 return tasks;
             }
-        }
-    }
     Vec::new()
 }
 
@@ -72,7 +70,9 @@ pub async fn run(
                 print!("  ? Do you want to resume the pending tasks instead of starting a new list? [y/n] › ");
                 let _ = std::io::stdout().flush();
 
-                let confirm = tokio::task::spawn_blocking(|| {
+                
+
+                tokio::task::spawn_blocking(|| {
                     let mut buf = String::new();
                     if std::io::stdin().read_line(&mut buf).is_ok() {
                         let trimmed = buf.trim().to_lowercase();
@@ -82,9 +82,7 @@ pub async fn run(
                     }
                 })
                 .await
-                .unwrap_or(false);
-
-                confirm
+                .unwrap_or(false)
             } else {
                 false
             }

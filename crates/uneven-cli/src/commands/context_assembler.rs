@@ -21,24 +21,21 @@ impl ContextAssembler {
 
         let mut paths_to_load = Vec::new();
 
-        if let Some(ref paths) = relevant_paths_override {
-            if !paths.is_empty() {
+        if let Some(ref paths) = relevant_paths_override
+            && !paths.is_empty() {
                 paths_to_load = paths.clone();
             }
-        }
 
         if paths_to_load.is_empty() {
             // Load file list cache from the global cache directory
             let cache_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root)
                 .join("file-list-cache.json");
             let mut files = Vec::new();
-            if cache_path.exists() {
-                if let Ok(content) = fs::read_to_string(&cache_path) {
-                    if let Ok(parsed) = serde_json::from_str::<Vec<String>>(&content) {
+            if cache_path.exists()
+                && let Ok(content) = fs::read_to_string(&cache_path)
+                    && let Ok(parsed) = serde_json::from_str::<Vec<String>>(&content) {
                         files = parsed;
                     }
-                }
-            }
 
             // Fallback to index state / files list
             if files.is_empty() {

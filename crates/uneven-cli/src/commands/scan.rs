@@ -295,8 +295,8 @@ fn run_npm_audit(root: &Path) -> (Vec<DepVulnerability>, bool, Option<String>) {
     match output {
         Ok(out) => {
             let stdout_str = String::from_utf8_lossy(&out.stdout);
-            if let Ok(audit_data) = serde_json::from_str::<NpmAuditOutput>(&stdout_str) {
-                if let Some(vulns) = audit_data.vulnerabilities {
+            if let Ok(audit_data) = serde_json::from_str::<NpmAuditOutput>(&stdout_str)
+                && let Some(vulns) = audit_data.vulnerabilities {
                     let list: Vec<DepVulnerability> = vulns.into_iter().map(|(name, v)| DepVulnerability {
                         name: v.name.unwrap_or(name),
                         severity: v.severity.unwrap_or_else(|| "low".to_string()),
@@ -307,7 +307,6 @@ fn run_npm_audit(root: &Path) -> (Vec<DepVulnerability>, bool, Option<String>) {
                     }).collect();
                     return (list, false, None);
                 }
-            }
             (vec![], true, Some("Failed to parse npm audit JSON output".to_string()))
         }
         Err(e) => (vec![], true, Some(e.to_string())),
@@ -427,11 +426,10 @@ fn print_dep_audit(vulns: Vec<DepVulnerability>, skipped: bool, error: Option<St
 
 fn get_vuln_title(vuln: &DepVulnerability) -> String {
     for v in &vuln.via {
-        if let Some(title) = v.get("title").and_then(|t| t.as_str()) {
-            if !title.is_empty() {
+        if let Some(title) = v.get("title").and_then(|t| t.as_str())
+            && !title.is_empty() {
                 return title.to_string();
             }
-        }
     }
     format!("Vulnerability in {}", vuln.name)
 }
@@ -439,26 +437,22 @@ fn get_vuln_title(vuln: &DepVulnerability) -> String {
 fn count_scanned_files(dir: &str) -> usize {
     let mut count = 0;
     for entry in walkdir::WalkDir::new(dir).into_iter().flatten() {
-        if entry.file_type().is_file() {
-            if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
-                if ["js", "jsx", "ts", "tsx", "py", "rs", "go", "java", "php", "rb"].contains(&ext) {
+        if entry.file_type().is_file()
+            && let Some(ext) = entry.path().extension().and_then(|e| e.to_str())
+                && ["js", "jsx", "ts", "tsx", "py", "rs", "go", "java", "php", "rb"].contains(&ext) {
                     count += 1;
                 }
-            }
-        }
     }
     count
 }
 
 fn count_dependencies_scanned(root: &Path) -> usize {
     // Read package-lock.json packages count
-    if let Ok(content) = fs::read_to_string(root.join("package-lock.json")) {
-        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&content) {
-            if let Some(packages) = parsed.get("packages").and_then(|p| p.as_object()) {
+    if let Ok(content) = fs::read_to_string(root.join("package-lock.json"))
+        && let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&content)
+            && let Some(packages) = parsed.get("packages").and_then(|p| p.as_object()) {
                 return packages.len().saturating_sub(1); // Exclude root
             }
-        }
-    }
     0
 }
 

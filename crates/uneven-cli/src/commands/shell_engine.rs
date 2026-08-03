@@ -235,11 +235,10 @@ pub async fn handle_chat_message(
             );
 
             // Update the last turn in history to the optimized prompt
-            if let Some(last_turn) = iter_history.last_mut() {
-                if last_turn.0 == "user" {
+            if let Some(last_turn) = iter_history.last_mut()
+                && last_turn.0 == "user" {
                     last_turn.1 = prompt_to_use.clone();
                 }
-            }
 
             system_instructions_to_use = String::new();
         }
@@ -348,8 +347,8 @@ pub async fn handle_chat_message(
     }
 
     // Check if the response contains multi_agents command
-    if let Some(parsed) = extract_json_local(&final_raw_response_content) {
-        if parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent" {
+    if let Some(parsed) = extract_json_local(&final_raw_response_content)
+        && (parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent") {
             let config_brain_max_tokens = config.brain.max_tokens;
             if let Ok(reports) = crate::commands::multi_agents::run(&parsed.args, config_brain_max_tokens, config, session_id).await {
                 let mut report_msg = String::new();
@@ -401,16 +400,14 @@ pub async fn handle_chat_message(
                 }
             }
         }
-    }
 
     let clean_response = final_raw_response_content.clone();
 
     // Check if the response contains any files generated using the new JSON schema
-    if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id) {
-        if !file_obj.patch.is_empty() {
+    if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
+        && !file_obj.patch.is_empty() {
             super::askf::file_action(&root, &file_obj);
         }
-    }
 
     // Save updated history
     {

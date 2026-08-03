@@ -420,8 +420,8 @@ async fn main() -> Result<()> {
 
     // Load global environment variables from ~/.uneven/bin/env
     let global_env_path = uneven_core::infrastructure::utils::paths::global_bin_dir().join("env");
-    if global_env_path.exists() {
-        if let Ok(content) = std::fs::read_to_string(&global_env_path) {
+    if global_env_path.exists()
+        && let Ok(content) = std::fs::read_to_string(&global_env_path) {
             for line in content.lines() {
                 let trimmed_line = line.trim();
                 if trimmed_line.is_empty() || trimmed_line.starts_with('#') {
@@ -433,7 +433,6 @@ async fn main() -> Result<()> {
                 }
             }
         }
-    }
 
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 2 {

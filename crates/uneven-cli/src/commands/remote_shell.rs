@@ -200,15 +200,14 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
-    if let Some(file) = extract_file_path(input) {
-        if input == file {
+    if let Some(file) = extract_file_path(input)
+        && input == file {
             return ClassifiedIntent {
                 action: "explain".to_string(),
                 args: vec![file],
                 is_async: false,
             };
         }
-    }
 
     if looks_like_question(input) {
         return ClassifiedIntent {
@@ -382,11 +381,10 @@ struct IpLockInfo {
 
 fn is_ip_locked(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: &str) -> bool {
     let map = tracker.lock().unwrap();
-    if let Some(info) = map.get(ip) {
-        if info.failures >= 5 && info.last_failure.elapsed() < Duration::from_secs(300) {
+    if let Some(info) = map.get(ip)
+        && info.failures >= 5 && info.last_failure.elapsed() < Duration::from_secs(300) {
             return true;
         }
-    }
     false
 }
 
@@ -582,15 +580,13 @@ pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
             }
 
             // CORS verification
-            if let Some(ref origins) = origins_clone {
-                if let Some(origin) = headers.get("origin") {
-                    if !origins.contains(origin) {
+            if let Some(ref origins) = origins_clone
+                && let Some(origin) = headers.get("origin")
+                    && !origins.contains(origin) {
                         let res = "HTTP/1.1 403 Forbidden\r\nContent-Length: 22\r\n\r\n{\"error\":\"Forbidden\"}";
                         let _ = stream.write_all(res.as_bytes()).await;
                         return;
                     }
-                }
-            }
 
             // Authentication
             if let Some(ref sec) = secret_clone {
