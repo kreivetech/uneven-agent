@@ -83,9 +83,9 @@ impl DatabaseAnalyst {
             DbConnection::Mongo(client) => {
                 let db = client.default_database()
                     .ok_or_else(|| UnevenError::KnowledgeError("No default database in MongoDB URL".to_string()))?;
-                let collections = db.list_collection_names().await
-                    .map_err(|e| UnevenError::KnowledgeError(format!("MongoDB list collections failed: {}", e)))?;
-                collections
+                
+                db.list_collection_names().await
+                    .map_err(|e| UnevenError::KnowledgeError(format!("MongoDB list collections failed: {}", e)))?
             }
             DbConnection::Redis(conn) => {
                 let mut conn = conn.clone();

@@ -17,15 +17,12 @@ impl ResponseParser {
         let text = content.trim();
 
         // 1. Try JSON parsing first (Cloud Native Mode)
-        if let Some(start) = text.find('{') {
-            if let Some(end) = text.rfind('}') {
-                if start < end {
-                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
+        if let Some(start) = text.find('{')
+            && let Some(end) = text.rfind('}')
+                && start < end
+                    && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
                         return Self::from_json(json);
                     }
-                }
-            }
-        }
 
         // 2. Text Parsing (Local / Snatchy)
         Self::from_text(text)
@@ -127,10 +124,10 @@ impl ResponseParser {
 
     pub fn extract_theme(content: &str) -> Option<serde_json::Value> {
         let text = content.trim();
-        if let Some(start) = text.find('{') {
-            if let Some(end) = text.rfind('}') {
-                if start < end {
-                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
+        if let Some(start) = text.find('{')
+            && let Some(end) = text.rfind('}')
+                && start < end
+                    && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
                         let mut map = serde_json::Map::new();
                         if let Some(title) = json.get("title") {
                             map.insert("title".to_string(), title.clone());
@@ -146,9 +143,6 @@ impl ResponseParser {
                         }
                         return Some(serde_json::Value::Object(map));
                     }
-                }
-            }
-        }
 
         let visual_re = regex::Regex::new(r"(?i)VISUAL:").unwrap();
         let parts: Vec<&str> = visual_re.split(text).collect();
@@ -204,11 +198,10 @@ impl ResponseParser {
 
         let mut layout: Option<serde_json::Value> = None;
         if !layout_str.is_empty() {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&layout_str) {
-                if val.is_array() {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&layout_str)
+                && val.is_array() {
                     layout = Some(val);
                 }
-            }
 
             if layout.is_none() {
                 // Fallback for custom formats: kpi:col,chart:bar:label:val

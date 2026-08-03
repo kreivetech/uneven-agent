@@ -71,24 +71,21 @@ pub fn optimize_context<T: HistoryItem>(
     }
 
     // 2. If map exists, check if it needs update in-place in the history
-    if let Some(new_map) = files_map {
-        if has_map {
+    if let Some(new_map) = files_map
+        && has_map {
             for item in history.iter_mut() {
                 let content = item.get_content();
                 if content.contains(MAP_START) && content.contains(MAP_END) {
-                    if let Some(old_map) = extract_content_between(content, MAP_START, MAP_END) {
-                        if old_map != new_map {
-                            if let Some(updated_content) = update_content_between(content, MAP_START, MAP_END, new_map) {
+                    if let Some(old_map) = extract_content_between(content, MAP_START, MAP_END)
+                        && old_map != new_map
+                            && let Some(updated_content) = update_content_between(content, MAP_START, MAP_END, new_map) {
                                 item.set_content(updated_content);
                                 tracing::info!("HistoryOptimizer: Updated project files map in-place in conversation history.");
                             }
-                        }
-                    }
                     break;
                 }
             }
         }
-    }
 
     // 3. Assemble the prompt wrapper for the current message
     let mut prefix = String::new();
@@ -102,8 +99,8 @@ pub fn optimize_context<T: HistoryItem>(
         prefix.push_str("\n\n");
     }
 
-    if let Some(new_map) = files_map {
-        if !has_map {
+    if let Some(new_map) = files_map
+        && !has_map {
             prefix.push_str(MAP_START);
             prefix.push('\n');
             prefix.push_str(new_map);
@@ -111,7 +108,6 @@ pub fn optimize_context<T: HistoryItem>(
             prefix.push_str(MAP_END);
             prefix.push_str("\n\n");
         }
-    }
 
     if prefix.is_empty() {
         prompt.to_string()

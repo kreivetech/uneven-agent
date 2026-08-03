@@ -598,12 +598,11 @@ pub fn get_context(command: &str) -> String {
         ];
 
         for path in paths_to_check {
-            if path.exists() && path.is_file() {
-                if let Ok(rules) = std::fs::read_to_string(&path) {
+            if path.exists() && path.is_file()
+                && let Ok(rules) = std::fs::read_to_string(&path) {
                     custom_rules = rules;
                     break; // Use the first found file
                 }
-            }
         }
 
         // Dynamically load custom workspace skills (e.g. .agents/skills/* or .uneven/skills/*)
@@ -625,8 +624,8 @@ pub fn get_context(command: &str) -> String {
         }
 
         for dir in skills_dirs {
-            if dir.exists() && dir.is_dir() {
-                if let Ok(entries) = std::fs::read_dir(dir) {
+            if dir.exists() && dir.is_dir()
+                && let Ok(entries) = std::fs::read_dir(dir) {
                     for entry in entries.flatten() {
                         let path = entry.path();
                         if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
@@ -639,19 +638,17 @@ pub fn get_context(command: &str) -> String {
                             }
                         } else if path.is_dir() {
                             let skill_md = path.join("SKILL.md");
-                            if skill_md.exists() && skill_md.is_file() {
-                                if let Ok(content) = std::fs::read_to_string(&skill_md) {
+                            if skill_md.exists() && skill_md.is_file()
+                                && let Ok(content) = std::fs::read_to_string(&skill_md) {
                                     skills_content.push_str(&format!(
                                         "\n--- Skill: {} ---\n",
                                         path.file_name().unwrap().to_string_lossy()
                                     ));
                                     skills_content.push_str(&content);
                                 }
-                            }
                         }
                     }
                 }
-            }
         }
     }
 

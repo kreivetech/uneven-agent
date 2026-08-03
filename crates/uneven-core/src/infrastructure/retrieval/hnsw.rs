@@ -222,13 +222,12 @@ pub async fn search(query: Vec<f32>, top_k: usize) -> Result<RetrievalResult, Un
     let mut scores    = Vec::with_capacity(results.keys.len());
 
     for (key, dist) in results.keys.iter().zip(results.distances.iter()) {
-        if let Some(id) = store.meta.key_to_id.get(key) {
-            if let Some(doc) = store.meta.documents.get(id) {
+        if let Some(id) = store.meta.key_to_id.get(key)
+            && let Some(doc) = store.meta.documents.get(id) {
                 let similarity = (1.0 - dist).max(0.0_f32);
                 documents.push(doc.content.clone());
                 scores.push(similarity);
             }
-        }
     }
 
     Ok(RetrievalResult { documents, scores })

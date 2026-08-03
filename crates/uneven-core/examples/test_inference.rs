@@ -19,7 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let chunk_sizes = vec![16, 32, 64, 128];
     for chunk_size in chunk_sizes {
         println!("\n--- Testing with chunk size = {} ---", chunk_size);
-        unsafe fn () { std::env::set_var("UNEVEN_TEST_CHUNK_SIZE", chunk_size.to_string()) };
+        unsafe { std::env::set_var("UNEVEN_TEST_CHUNK_SIZE", chunk_size.to_string()) };
 
         let start = Instant::now();
         // Generate only 1 token to isolate the prefill processing time

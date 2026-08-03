@@ -237,11 +237,10 @@ fn humanize(s: &str) -> String {
         if c == '_' {
             out.push(' ');
         } else if c.is_uppercase() {
-            if let Some(prev) = prev_char {
-                if !prev.is_whitespace() && !prev.is_uppercase() {
+            if let Some(prev) = prev_char
+                && !prev.is_whitespace() && !prev.is_uppercase() {
                     out.push(' ');
                 }
-            }
             out.push(c);
         } else {
             out.push(c);
@@ -817,23 +816,20 @@ pub fn generate_dashboard(
     };
 
     let mut layout = Vec::new();
-    if let Some(sug) = visual_suggestions {
-        if let Some(l) = sug.get("layout") {
-            if let Some(arr) = l.as_array() {
+    if let Some(sug) = visual_suggestions
+        && let Some(l) = sug.get("layout")
+            && let Some(arr) = l.as_array() {
                 layout = arr.clone();
             }
-        }
-    }
     
     if layout.is_empty() {
-        if let Some(sug) = visual_suggestions {
-            if sug.get("explanation").is_some() {
+        if let Some(sug) = visual_suggestions
+            && sug.get("explanation").is_some() {
                 layout.push(serde_json::json!({
                     "type": "explanation",
                     "config": { "title": "AI Insights", "colSpan": 12 }
                 }));
             }
-        }
         
         layout.push(serde_json::json!({
             "type": "kpi-grid",
@@ -943,11 +939,10 @@ pub fn generate_dashboard(
             "name": "Data Explorer",
             "components": tables.iter().map(|t| {
                 let mut tc = t.clone();
-                if let Some(c) = tc.get_mut("config") {
-                    if let Some(map) = c.as_object_mut() {
+                if let Some(c) = tc.get_mut("config")
+                    && let Some(map) = c.as_object_mut() {
                         map.insert("colSpan".to_string(), serde_json::json!(12));
                     }
-                }
                 tc
             }).collect::<Vec<serde_json::Value>>()
         }));

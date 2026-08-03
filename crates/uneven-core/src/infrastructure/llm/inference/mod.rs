@@ -20,12 +20,11 @@ fn init_thread_pool(threads: u32) {
     RAYON_POOL_INIT.get_or_init(|| {
         let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
         let mut n = threads.max(1) as usize;
-        if let Ok(info) = detector.detect_system() {
-            if info.is_weak_system {
+        if let Ok(info) = detector.detect_system()
+            && info.is_weak_system {
                 n = n.min(3);
                 tracing::info!("Inference: low-resource system detected. Throttling Rayon threads to {}", n);
             }
-        }
         match rayon::ThreadPoolBuilder::new().num_threads(n).build_global() {
             Ok(_) => tracing::info!("Inference: Rayon thread pool limited to {} threads", n),
             Err(e) => tracing::warn!("Inference: could not configure Rayon thread pool: {e}"),
@@ -297,11 +296,10 @@ pub fn reset_interrupt() {
 
 pub fn active_device_name() -> String {
     #[cfg(feature = "llm")]
-    if let Ok(guard) = LLAMA.try_lock() {
-        if let Some(state) = guard.as_ref() {
+    if let Ok(guard) = LLAMA.try_lock()
+        && let Some(state) = guard.as_ref() {
             return state.device_name.clone();
         }
-    }
     if is_model_loaded() { "CPU".to_string() } else { "none".to_string() }
 }
 

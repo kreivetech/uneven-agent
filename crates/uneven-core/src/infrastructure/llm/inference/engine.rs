@@ -162,11 +162,10 @@ pub fn generate<M: ModelBackend>(
         if INTERRUPT.load(Ordering::SeqCst) { break; }
         let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
-        if let Some(token_str) = state.tokenizer.id_to_token(next) {
-            if token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>" {
+        if let Some(token_str) = state.tokenizer.id_to_token(next)
+            && (token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>") {
                 break;
             }
-        }
         tokens.push(next);
         generated.push(next);
     }
@@ -194,23 +193,21 @@ pub fn generate_streaming<M: ModelBackend>(
         if INTERRUPT.load(Ordering::SeqCst) { break; }
         let next = next_token(state, &tokens, &generated, &mut logits_processor, &grammar, p, step)?;
         if next == state.eos_token { break; }
-        if let Some(token_str) = state.tokenizer.id_to_token(next) {
-            if token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>" {
+        if let Some(token_str) = state.tokenizer.id_to_token(next)
+            && (token_str == "<|im_end|>" || token_str == "<|eot_id|>" || token_str == "<|end|>" || token_str == "<end_of_turn>" || token_str == "</s>") {
                 break;
             }
-        }
         tokens.push(next);
         generated.push(next);
 
-        if let Ok(full) = state.tokenizer.decode(&generated, true) {
-            if full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
+        if let Ok(full) = state.tokenizer.decode(&generated, true)
+            && full.len() > prev_text_len && full.is_char_boundary(prev_text_len) {
                 let piece = full[prev_text_len..].to_string();
                 prev_text_len = full.len();
                 if !piece.is_empty() && !cancelled.load(Ordering::Acquire) {
                     on_token(piece);
                 }
             }
-        }
     }
 
     let full_text = state.tokenizer

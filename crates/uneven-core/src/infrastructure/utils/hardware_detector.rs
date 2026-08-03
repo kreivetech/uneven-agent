@@ -94,8 +94,7 @@ impl HardwareDetector {
                 "--format=csv,noheader,nounits",
             ])
             .output()
-        {
-            if output.status.success() {
+            && output.status.success() {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 let line = stdout.trim();
                 if !line.is_empty() {
@@ -133,7 +132,6 @@ impl HardwareDetector {
                     }
                 }
             }
-        }
 
         // Fallbacks: Check presence of NVIDIA card
         let os = std::env::consts::OS;
@@ -183,11 +181,10 @@ impl HardwareDetector {
                 for line in content.lines() {
                     if line.starts_with("MemTotal:") {
                         let parts: Vec<&str> = line.split_whitespace().collect();
-                        if parts.len() >= 2 {
-                            if let Ok(kb) = parts[1].parse::<u64>() {
+                        if parts.len() >= 2
+                            && let Ok(kb) = parts[1].parse::<u64>() {
                                 return kb / 1024;
                             }
-                        }
                     }
                 }
             }
@@ -195,32 +192,26 @@ impl HardwareDetector {
             if let Ok(output) = Command::new("sysctl")
                 .args(["-n", "hw.memsize"])
                 .output()
-            {
-                if output.status.success() {
+                && output.status.success() {
                     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
                     if let Ok(bytes) = stdout.parse::<u64>() {
                         return bytes / (1024 * 1024);
                     }
                 }
-            }
-        } else if os == "windows" {
-            if let Ok(output) = Command::new("wmic")
+        } else if os == "windows"
+            && let Ok(output) = Command::new("wmic")
                 .args(["ComputerSystem", "get", "TotalPhysicalMemory"])
                 .output()
-            {
-                if output.status.success() {
+                && output.status.success() {
                     let stdout = String::from_utf8_lossy(&output.stdout);
                     for line in stdout.lines() {
                         let val = line.trim();
-                        if !val.is_empty() && val.chars().all(|c| c.is_ascii_digit()) {
-                            if let Ok(bytes) = val.parse::<u64>() {
+                        if !val.is_empty() && val.chars().all(|c| c.is_ascii_digit())
+                            && let Ok(bytes) = val.parse::<u64>() {
                                 return bytes / (1024 * 1024);
                             }
-                        }
                     }
                 }
-            }
-        }
 
         // Fallback: 8 GB
         8192

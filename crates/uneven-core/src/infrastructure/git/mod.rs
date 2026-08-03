@@ -68,11 +68,10 @@ pub fn get_staged_diff(repo_path: &str) -> Result<GitDiff, UnevenError> {
     let mut patch = String::new();
     
     diff.print(git2::DiffFormat::Patch, |delta, _hunk, line| {
-        if let Some(path) = delta.new_file().path().and_then(|p| p.to_str()) {
-            if !files.contains(&path.to_string()) {
+        if let Some(path) = delta.new_file().path().and_then(|p| p.to_str())
+            && !files.contains(&path.to_string()) {
                 files.push(path.to_string());
             }
-        }
         
         let origin = line.origin();
         if origin == '+' || origin == '-' || origin == ' ' {

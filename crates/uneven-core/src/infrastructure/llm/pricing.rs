@@ -178,13 +178,11 @@ pub fn get_comparison_rates() -> (f64, f64) {
 
 pub fn load_stats(project_root: &Path) -> SessionStats {
     let stats_path = project_root.join(".uneven").join("stats.json");
-    if stats_path.exists() {
-        if let Ok(content) = fs::read_to_string(&stats_path) {
-            if let Ok(stats) = serde_json::from_str::<SessionStats>(&content) {
+    if stats_path.exists()
+        && let Ok(content) = fs::read_to_string(&stats_path)
+            && let Ok(stats) = serde_json::from_str::<SessionStats>(&content) {
                 return stats;
             }
-        }
-    }
     SessionStats::default()
 }
 

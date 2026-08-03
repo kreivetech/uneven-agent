@@ -76,11 +76,10 @@ pub struct InferParams {
 pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
     let mut n = threads.max(1);
     let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
-    if let Ok(info) = detector.detect_system() {
-        if info.is_weak_system {
+    if let Ok(info) = detector.detect_system()
+        && info.is_weak_system {
             n = n.min(3);
         }
-    }
 
     // Set RAYON_NUM_THREADS environment variable to the dynamic threads count
     unsafe { std::env::set_var("RAYON_NUM_THREADS", n.to_string()) };

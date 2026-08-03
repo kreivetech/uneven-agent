@@ -578,15 +578,13 @@ where
                                     let json_str = &buffer[start..];
                                     if let Ok(json) =
                                         serde_json::from_str::<serde_json::Value>(json_str)
-                                    {
-                                        if let Some(token) = json["candidates"][0]["content"]
+                                        && let Some(token) = json["candidates"][0]["content"]
                                             ["parts"][0]["text"]
                                             .as_str()
                                         {
                                             full_response.push_str(token);
                                             on_token(token.to_string());
                                         }
-                                    }
                                 }
                                 start_idx = None;
                             }
@@ -655,16 +653,13 @@ where
                     let line = buffer[..pos].trim().to_string();
                     buffer = buffer[pos + 1..].to_string();
 
-                    if let Some(data_str) = line.strip_prefix("data: ") {
-                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(data_str) {
-                            if json["type"].as_str() == Some("content_block_delta") {
-                                if let Some(token) = json["delta"]["text"].as_str() {
+                    if let Some(data_str) = line.strip_prefix("data: ")
+                        && let Ok(json) = serde_json::from_str::<serde_json::Value>(data_str)
+                            && json["type"].as_str() == Some("content_block_delta")
+                                && let Some(token) = json["delta"]["text"].as_str() {
                                     full_response.push_str(token);
                                     on_token(token.to_string());
                                 }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -733,16 +728,13 @@ where
                         if data_str == "[DONE]" {
                             break;
                         }
-                        if let Ok(resp) = serde_json::from_str::<OpenAiResponse>(data_str) {
-                            if let Some(choice) = resp.choices.first() {
-                                if let Some(delta) = &choice.delta {
-                                    if let Some(token) = &delta.content {
+                        if let Ok(resp) = serde_json::from_str::<OpenAiResponse>(data_str)
+                            && let Some(choice) = resp.choices.first()
+                                && let Some(delta) = &choice.delta
+                                    && let Some(token) = &delta.content {
                                         full_response.push_str(token);
                                         on_token(token.clone());
                                     }
-                                }
-                            }
-                        }
                     }
                 }
             }
