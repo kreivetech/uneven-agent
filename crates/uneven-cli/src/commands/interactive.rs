@@ -1379,7 +1379,7 @@ pub async fn run() -> Result<()> {
                     }
                     lines.push(format!("{}={}", key, val_clean));
                     if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
-                        std::env::set_var(key, val_clean);
+                        unsafe { std::env::set_var(key, val_clean) };
                         println!("\n  {} {} saved successfully to the global environment!\n", ui::green("✓"), key);
                     } else {
                         println!("\n  {} Failed to save variable to the global environment\n", style("✗").red());
@@ -2615,7 +2615,7 @@ pub async fn run() -> Result<()> {
                                             }
                                             lines.push(format!("{}={}", key, val));
                                             if std::fs::write(&global_env_path, lines.join("\n") + "\n").is_ok() {
-                                                std::env::set_var(&key, val);
+                                                unsafe { std::env::set_var(&key, val) };
                                                 println!("\n  {} {} successfully saved to global environment!\n", ui::green("✓"), key);
                                             } else {
                                                 println!("\n  {} Failed to save key to global environment\n", style("✗").red());

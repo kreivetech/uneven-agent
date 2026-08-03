@@ -429,7 +429,7 @@ async fn main() -> Result<()> {
                 }
                 if let Some((key, val)) = trimmed_line.split_once('=') {
                     let val_clean = val.trim().trim_matches(|c| c == '\'' || c == '"');
-                    std::env::set_var(key.trim(), val_clean);
+                    unsafe { std::env::set_var(key.trim(), val_clean) };
                 }
             }
         }
@@ -463,7 +463,7 @@ async fn main() -> Result<()> {
         uneven_core::infrastructure::utils::paths::project_cache_dir(&first_run_root)
             .join("config.json");
     if !first_run_config_path.exists() {
-        std::env::set_var("UNEVEN_FIRST_RUN", "true");
+        unsafe { std::env::set_var("UNEVEN_FIRST_RUN", "true") };
     }
 
     let _ = commands::init::ensure_workspace_initialized().await;

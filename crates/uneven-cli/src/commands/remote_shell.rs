@@ -8,9 +8,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::commands::license;
+use uneven_core::UnevenConfig;
 use uneven_core::domain::config::RemoteShellConfig;
 use uneven_core::infrastructure::config::loader;
-use uneven_core::UnevenConfig;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RemoteShellResult {
@@ -409,9 +409,10 @@ fn reset_auth_failures(tracker: &Arc<Mutex<HashMap<String, IpLockInfo>>>, ip: &s
     map.remove(ip);
 }
 
+// Recursively merges JSON objects, with values from `b` taking precedence over `a`
 fn merge_json(a: &mut serde_json::Value, b: &serde_json::Value) {
     match (a, b) {
-        (serde_json::Value::Object(ref mut a_map), serde_json::Value::Object(ref b_map)) => {
+        (serde_json::Value::Object(a_map), serde_json::Value::Object(b_map)) => {
             for (k, v) in b_map {
                 if let Some(a_val) = a_map.get_mut(k) {
                     merge_json(a_val, v);
@@ -426,6 +427,7 @@ fn merge_json(a: &mut serde_json::Value, b: &serde_json::Value) {
     }
 }
 
+// Runs the remote shell server on the specified port and secret
 pub async fn run_server(config: RemoteShellConfig) -> Result<()> {
     let port = config.port;
     let secret = config.secret.clone();
