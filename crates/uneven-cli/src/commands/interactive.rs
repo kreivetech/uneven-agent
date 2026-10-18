@@ -4197,233 +4197,33 @@ pub async fn run() -> Result<()> {
                             return Ok(());
                         }
 
-                    // 2. If no file is found in the message, executes the inference with the LLM
-                    let frames = [
-                        format!("{} {}", style("⠋").cyan(), style("Thinking.  ").dim()),
-                        format!("{} {}", style("⠙").cyan(), style("Thinking.. ").dim()),
-                        format!("{} {}", style("⠹").cyan(), style("Thinking...").dim()),
-                        format!("{} {}", style("⠸").cyan(), style("Thinking.  ").dim()),
-                        format!("{} {}", style("⠼").cyan(), style("Thinking.. ").dim()),
-                        format!("{} {}", style("⠴").cyan(), style("Thinking...").dim()),
-                        format!("{} {}", style("⠦").cyan(), style("Thinking.  ").dim()),
-                        format!("{} {}", style("⠧").cyan(), style("Thinking.. ").dim()),
-                        format!("{} {}", style("⠇").cyan(), style("Thinking...").dim()),
-                        format!("{} {}", style("⠏").cyan(), style("Thinking.  ").dim()),
-                    ];
-                    let frames_ref: Vec<&str> = frames.iter().map(|s| s.as_str()).collect();
-
-                    let spinner = ProgressBar::new_spinner();
-                    spinner.set_style(
-                        ProgressStyle::default_spinner()
-                            .tick_strings(&frames_ref)
-                            .template("  ↳ {spinner}")
-                            .unwrap(),
+                    // 2. If no approved proposal was found in history, invoke the think engine first
+                    // to inspect context, perform the 17-point self-critique, and present the structured proposal.
+                    println!(
+                        "{} {}",
+                        truecolor("  › ", 100, 200, 255),
+                        truecolor("Running pre-flight reasoning & architectural critique before applying changes...", 107, 122, 150)
                     );
-                    spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
-                    // Build the prompt for the askf command
-                    let prompt = askf::build_prompt(&task, &session_id);
-                    let askf_brain = config.get_brain_for_command("askf");
-                    let threads = askf_brain
-                        .local
-                        .as_ref()
-                        .and_then(|l| l.threads)
-                        .unwrap_or(4);
-                    let llm_init_res =
-                        init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
-
-                    // Initialize the LLM for the askf command
-                    if let Err(e) = llm_init_res {
-                        spinner.finish_and_clear();
-                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
-                        println!(
-                            "{}",
-                            style(format!("  Failed to initialize LLM: {}", sanitized)).red()
-                        );
-                        1
-                    } else {
-                        // Build the past history for the askf command
-                        let past_history = {
-                            let mut turns = history.clone();
-                            if let Some(last) = turns.last()
-                                && last.role == "user" {
-                                    turns.pop();
-                                }
-                            turns
-                        };
-
-                        // Convert the past history to the API format
-                        let api_history = if past_history.is_empty() {
-                            None
-                        } else {
-                            Some(
-                                past_history
-                                    .iter()
-                                    .map(|turn| (turn.role.clone(), turn.content.clone()))
-                                    .collect::<Vec<(String, String)>>(),
-                            )
-                        };
-
-                        let chat_template = detect_template(&askf_brain.model);
-
-                        // Build the prompt and system parameters for the askf command
-                        let (prompt, system_param, final_history) = if askf_brain.provider == "local" {
-                            let system_instructions =
-                                laws::get_context("dde").replace("{session_id}", &session_id);
-                            let chat_history: Vec<ChatTurn> = past_history
-                                .iter()
-                                .map(|turn| ChatTurn {
-                                    role: turn.role.clone(),
-                                    content: turn.content.clone(),
-                                })
-                                .collect();
-
-                            let templated_prompt = apply_template(
-                                &chat_template,
-                                &system_instructions,
-                                &chat_history,
-                                &prompt,
-                            );
-
-                            (templated_prompt, None, None)
-                        } else {
-                            (
-                                prompt,
-                                Some(laws::get_context("dde").replace("{session_id}", &session_id)),
-                                api_history,
-                            )
-                        };
-
-                        let max_context = if askf_brain.provider != "local" {
-                            1000000
-                        } else {
-                            100000
-                        };
-
-                        let params = InferParams {
-                            model: askf_brain.model.clone(),
-                            threads,
-                            max_tokens: askf_brain.max_tokens,
-                            temperature: askf_brain.temperature as f64,
-                            repeat_penalty: 1.1,
-                            max_context,
-                            grammar: None,
-                            provider: Some(askf_brain.provider.clone()),
-                            system: system_param,
-                            history: final_history,
-                        };
-
-                        let start_time = std::time::Instant::now();
-                        let spinner_clone = spinner.clone();
-                        let first_token = Arc::new(AtomicBool::new(true));
-                        let first_token_clone = first_token.clone();
-
-                        // Stream the inference results
-                        let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
-                            if first_token_clone.swap(false, Ordering::Relaxed) {
-                                let generating_frames = [
-                                    format!("{} {}", style("⠋").cyan(), style("Generating files.  ").dim()),
-                                    format!("{} {}", style("⠙").cyan(), style("Generating files.. ").dim()),
-                                    format!("{} {}", style("⠹").cyan(), style("Generating files...").dim()),
-                                    format!("{} {}", style("⠸").cyan(), style("Generating files.  ").dim()),
-                                    format!("{} {}", style("⠼").cyan(), style("Generating files.. ").dim()),
-                                    format!("{} {}", style("⠴").cyan(), style("Generating files...").dim()),
-                                    format!("{} {}", style("⠦").cyan(), style("Generating files.  ").dim()),
-                                    format!("{} {}", style("⠧").cyan(), style("Generating files.. ").dim()),
-                                    format!("{} {}", style("⠇").cyan(), style("Generating files...").dim()),
-                                    format!("{} {}", style("⠏").cyan(), style("Generating files.  ").dim()),
-                                ];
-                                let generating_frames_ref: Vec<&str> =
-                                    generating_frames.iter().map(|s| s.as_str()).collect();
-                                spinner_clone.set_style(
-                                    ProgressStyle::default_spinner()
-                                        .tick_strings(&generating_frames_ref)
-                                        .template("  ↳ {spinner}")
-                                        .unwrap(),
-                                );
-                            }
-                        })
-                        .await;
-
-                        let elapsed = start_time.elapsed() + elapsed_classify;
-                        spinner.finish_and_clear();
-
-                        // Stream the inference results
-                        match infer_res {
-                            Ok(res) => {
-                                total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
-                                let answer = res.content;
+                    match think::run(task, intent.paths, None, None).await {
+                        Ok(answer) => {
+                            if !answer.is_empty() {
                                 history.push(BrainTurn {
                                     role: "assistant".to_string(),
-                                    content: answer.clone(),
+                                    content: answer,
                                 });
                                 if history.len() > history_limit {
                                     history.drain(0..history.len() - history_limit);
                                 }
-
-                                // 3. Apply the patches generated if the response is a `FileObject`
-                                if let Some(file_obj) = askf::file_object(&answer, &session_id) {
-                                    if !file_obj.patch.is_empty() {
-                                        println!(
-                                            "{} {}",
-                                            truecolor("  › ", 168, 200, 255),
-                                            truecolor("Applying file actions:", 107, 122, 150)
-                                        );
-                                        askf::file_action(&root, &file_obj);
-                                        println!();
-                                    } else {
-                                        println!(
-                                            "{}",
-                                            truecolor(
-                                                "  › The LLM returned an empty patch set.",
-                                                107, 122, 150
-                                            )
-                                        );
-                                    }
-                                } else {
-                                    println!(
-                                        "{}",
-                                        truecolor(
-                                            "  › The LLM did not declare any valid file actions.",
-                                            107, 122, 150
-                                        )
-                                    );
-                                    println!();
-                                }
-
-                                let total_tokens = res.tokens_used + classifier_tokens;
-                                let (cost, saved) =
-                                    uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
-                                        &res.model,
-                                        res.prompt_tokens,
-                                        res.completion_tokens,
-                                    );
-                                println!(
-                                    "{}",
-                                    truecolor(
-                                        &format!(
-                                            "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                                            total_tokens,
-                                            format_duration(elapsed),
-                                            cost,
-                                            saved
-                                        ),
-                                        107,
-                                        122,
-                                        150
-                                    )
-                                );
-                                println!();
-                                0
                             }
-                            Err(e) => {
-                                let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
-                                println!(
-                                    "{}",
-                                    style(format!("  Failed to run task: {}", sanitized)).red()
-                                );
-                                1
-                            }
+                            0
+                        }
+                        Err(e) => {
+                            let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
+                            println!(
+                                "{}",
+                                style(format!("  Failed to reason/plan: {}", sanitized)).red()
+                            );
+                            1
                         }
                     }
                 } else {
