@@ -34,8 +34,15 @@ pub fn ThinkStepper() -> Element {
             div { class: "flex items-center justify-between pb-3 border-b border-neutral-800 mb-3",
                 div { class: "flex items-center gap-2",
                     span { class: "text-cyan-400 font-mono font-bold text-sm", "◈" }
-                    span { class: "text-xs font-semibold uppercase tracking-wider text-neutral-300",
-                        "Think Engine • 3-Turn Reflection Loop"
+                    if let Some(ref subagent_info) = current_state.active_subagent_info {
+                        span { class: "text-xs font-semibold uppercase tracking-wider text-purple-300 font-mono flex items-center gap-1.5",
+                            span { "🤖" }
+                            "{subagent_info}"
+                        }
+                    } else {
+                        span { class: "text-xs font-semibold uppercase tracking-wider text-neutral-300",
+                            "Think Engine • 3-Turn Reflection Loop"
+                        }
                     }
                 }
                 if let Some(ref result) = current_state.thought_result {

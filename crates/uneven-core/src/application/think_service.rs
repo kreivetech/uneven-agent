@@ -66,7 +66,7 @@ fn read_workspace_file(root: &Path, rel_path: &str) -> Option<String> {
 }
 
 /// Executes a single inference turn against the LLM provider.
-async fn run_single_turn(
+pub(crate) async fn run_single_turn(
     prompt: &str,
     system_instructions: &str,
     brain: &BrainConfig,

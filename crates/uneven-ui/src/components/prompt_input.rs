@@ -1,6 +1,9 @@
 use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
 use dioxus::prelude::*;
 use std::time::Instant;
+use uneven_core::application::multi_agent_service::{
+    execute_multi_agent_workflow, SupervisorEvent,
+};
 use uneven_core::application::think_service::{execute_thought_loop, ThoughtPhase};
 use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_downloaded};
 
@@ -15,6 +18,7 @@ fn submit_prompt(
     }
 
     let files = attached_files.read().clone();
+    let is_multi_agent = state.read().multi_agent_mode;
     let user_msg_id = uuid::Uuid::new_v4().to_string();
 
     // 1. Append user message to state
@@ -31,7 +35,7 @@ fn submit_prompt(
     prompt_text.set(String::new());
     attached_files.set(Vec::new());
 
-    // 2. Spawn async task to run uneven-core think loop
+    // 2. Spawn async task to run either multi-agent supervisor or single think loop
     spawn(async move {
         let start_time = Instant::now();
         let root = state.read().project_root.clone();
@@ -72,39 +76,131 @@ fn submit_prompt(
             return;
         }
 
-        // Progress callback to update reactive Dioxus signals via thread-safe channel
-        let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
-        let mut state_for_phase = state;
-        spawn(async move {
-            while let Some(phase) = phase_rx.recv().await {
-                state_for_phase.write().thought_phase = Some(phase);
-            }
-        });
+        if is_multi_agent {
+            // ─── Multi-Agent Supervisor Pipeline ───────────────────────
+            let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<SupervisorEvent>(32);
+            let mut state_for_events = state;
 
-        let on_phase = move |phase: ThoughtPhase| {
-            let _ = phase_tx.try_send(phase);
-        };
+            spawn(async move {
+                while let Some(evt) = event_rx.recv().await {
+                    match evt {
+                        SupervisorEvent::PlanningStarted => {
+                            state_for_events.write().active_subagent_info =
+                                Some("👑 Prime: Devising Strategy".to_string());
+                            state_for_events.write().thought_phase =
+                                Some(ThoughtPhase::ResolvingContext);
+                        }
+                        SupervisorEvent::PlanCreated {
+                            total_subtasks,
+                            strategy,
+                            subtasks,
+                        } => {
+                            let mut plan_desc = format!(
+                                "👑 **Prime Supervisor Architecture Plan**\n\n**Strategy:** {}\n\n**Delegated Pipeline ({} subtasks)**:\n",
+                                strategy, total_subtasks
+                            );
+                            for sub in subtasks {
+                                plan_desc.push_str(&format!(
+                                    "- **Worker #{}**: {} (target: `{}`)\n",
+                                    sub.index,
+                                    sub.title,
+                                    sub.target_files.join(", ")
+                                ));
+                            }
+                            state_for_events.write().messages.push(ChatMessage {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                role: MessageRole::Assistant,
+                                text: plan_desc,
+                                files: Vec::new(),
+                            });
+                        }
+                        SupervisorEvent::SubagentStarted {
+                            subagent_idx,
+                            total,
+                            title,
+                            ..
+                        } => {
+                            state_for_events.write().active_subagent_info =
+                                Some(format!("Worker #{}/{} [{}]", subagent_idx, total, title));
+                            state_for_events.write().thought_phase =
+                                Some(ThoughtPhase::ResolvingContext);
+                        }
+                        SupervisorEvent::SubagentPhase { phase, .. } => {
+                            state_for_events.write().thought_phase = Some(phase);
+                        }
+                        SupervisorEvent::EvaluatingSubagent { subagent_idx } => {
+                            state_for_events.write().active_subagent_info =
+                                Some(format!("👑 Prime: Evaluating Worker #{}", subagent_idx));
+                            state_for_events.write().thought_phase = Some(ThoughtPhase::Auditing);
+                        }
+                        SupervisorEvent::SubagentCompleted {
+                            subagent_idx,
+                            patches_generated,
+                            summary,
+                        } => {
+                            let report = format!(
+                                "⚙️ **Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
+                                subagent_idx, patches_generated, summary
+                            );
+                            state_for_events.write().messages.push(ChatMessage {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                role: MessageRole::Assistant,
+                                text: report,
+                                files: Vec::new(),
+                            });
+                        }
+                        SupervisorEvent::AllCompleted {
+                            final_summary,
+                            file_object,
+                        } => {
+                            state_for_events.write().pending_patch = file_object;
+                            state_for_events.write().active_subagent_info = None;
+                            state_for_events.write().thought_phase = None;
+                            state_for_events.write().messages.push(ChatMessage {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                role: MessageRole::Assistant,
+                                text: format!("🏁 **Pipeline Complete:** {}", final_summary),
+                                files: Vec::new(),
+                            });
+                        }
+                        SupervisorEvent::Failed {
+                            subagent_idx,
+                            reason,
+                        } => {
+                            let err_text = match subagent_idx {
+                                Some(idx) => {
+                                    format!("⚠️ Worker #{} encountered an issue: {}", idx, reason)
+                                }
+                                None => format!("⚠️ Supervisor planning error: {}", reason),
+                            };
+                            state_for_events.write().messages.push(ChatMessage {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                role: MessageRole::Assistant,
+                                text: err_text,
+                                files: Vec::new(),
+                            });
+                        }
+                    }
+                }
+            });
 
-        let think_res = execute_thought_loop(
-            &task,
-            &files,
-            &config,
-            &root,
-            None,
-            None,
-            Some(on_phase),
-        )
-        .await;
+            let on_event = move |evt: SupervisorEvent| {
+                let _ = event_tx.try_send(evt);
+            };
 
-        let elapsed = start_time.elapsed();
+            let multi_res = execute_multi_agent_workflow(
+                &task,
+                &files,
+                &config,
+                &root,
+                None,
+                None,
+                Some(on_event),
+            )
+            .await;
 
-        match think_res {
-            Ok(result) => {
-                let final_ans = result.final_response.clone();
-                let pending_patch = result.file_object.clone();
-
-                state.write().thought_result = Some(result);
-                state.write().pending_patch = pending_patch;
+            let elapsed = start_time.elapsed();
+            if multi_res.is_ok() {
                 state.write().telemetry = TelemetryData {
                     tokens_used: 0,
                     prompt_tokens: 0,
@@ -113,26 +209,71 @@ fn submit_prompt(
                     saved: 0.0,
                     elapsed,
                 };
-
-                state.write().messages.push(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: final_ans,
-                    files: Vec::new(),
-                });
             }
-            Err(err) => {
-                state.write().messages.push(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: format!("⚠️ Thought loop encountered an error: {}", err),
-                    files: Vec::new(),
-                });
+        } else {
+            // ─── Standard Single-Agent Think Pipeline ──────────────────
+            let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
+            let mut state_for_phase = state;
+            spawn(async move {
+                while let Some(phase) = phase_rx.recv().await {
+                    state_for_phase.write().thought_phase = Some(phase);
+                }
+            });
+
+            let on_phase = move |phase: ThoughtPhase| {
+                let _ = phase_tx.try_send(phase);
+            };
+
+            let think_res = execute_thought_loop(
+                &task,
+                &files,
+                &config,
+                &root,
+                None,
+                None,
+                Some(on_phase),
+            )
+            .await;
+
+            let elapsed = start_time.elapsed();
+
+            match think_res {
+                Ok(result) => {
+                    let final_ans = result.final_response.clone();
+                    let pending_patch = result.file_object.clone();
+
+                    state.write().thought_result = Some(result);
+                    state.write().pending_patch = pending_patch;
+                    state.write().telemetry = TelemetryData {
+                        tokens_used: 0,
+                        prompt_tokens: 0,
+                        completion_tokens: 0,
+                        cost: 0.0,
+                        saved: 0.0,
+                        elapsed,
+                    };
+
+                    state.write().messages.push(ChatMessage {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        role: MessageRole::Assistant,
+                        text: final_ans,
+                        files: Vec::new(),
+                    });
+                }
+                Err(err) => {
+                    state.write().messages.push(ChatMessage {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        role: MessageRole::Assistant,
+                        text: format!("⚠️ Thought loop encountered an error: {}", err),
+                        files: Vec::new(),
+                    });
+                }
             }
         }
 
         state.write().is_reasoning = false;
         state.write().thought_phase = None;
+        state.write().active_subagent_info = None;
     });
 }
 
@@ -146,16 +287,17 @@ pub fn PromptInput() -> Element {
     let mut downloading_model = use_signal(|| None::<String>);
 
     let is_busy = state.read().is_reasoning;
+    let is_multi_agent = state.read().multi_agent_mode;
     let current_provider = state.read().active_provider.clone();
     let current_model = state.read().active_model.clone();
     let selected_val = format!("{}:{}", current_provider, current_model);
 
     rsx! {
         div { class: "flex flex-col bg-neutral-900 border border-neutral-800 rounded-xl p-3 shadow-lg select-none gap-2",
-            // Header / Controls Row: Model Dropdown & File Status
+            // Header / Controls Row: Model Dropdown, Multi-Agent Toggle & File Status
             div { class: "flex items-center justify-between gap-2 border-b border-neutral-800/60 pb-2 flex-wrap",
-                // Left: Model Dropdown Selector
-                div { class: "flex items-center gap-2",
+                // Left: Model Dropdown Selector & Multi-Agent Mode Toggle
+                div { class: "flex items-center gap-2 flex-wrap",
                     span { class: "text-[11px] text-neutral-400 font-mono", "Model:" }
                     select {
                         class: "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-200 hover:border-neutral-700 focus:outline-none focus:border-cyan-500 cursor-pointer",
@@ -266,6 +408,26 @@ pub fn PromptInput() -> Element {
                         }
                     }
 
+                    // Multi-Agent Supervisor Mode Toggle Button
+                    button {
+                        class: if is_multi_agent {
+                            "px-2.5 py-1 text-xs font-mono font-medium rounded-lg bg-purple-950/70 border border-purple-700 text-purple-300 shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
+                        } else {
+                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50 flex items-center gap-1.5 cursor-pointer transition-all"
+                        },
+                        disabled: is_busy,
+                        title: "Toggle Prime Supervisor Multi-Agent mode",
+                        onclick: move |_| {
+                            let current = state.read().multi_agent_mode;
+                            state.write().multi_agent_mode = !current;
+                        },
+                        span { class: if is_multi_agent { "text-purple-400" } else { "text-neutral-500" }, "🤖" }
+                        span { "Multi-Agent" }
+                        if is_multi_agent {
+                            span { class: "w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" }
+                        }
+                    }
+
                     // Local GGUF Download status badge
                     if let Some(ref model_name) = *downloading_model.read() {
                         div { class: "flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono bg-amber-950/60 border border-amber-800 text-amber-300 animate-pulse",
@@ -353,9 +515,15 @@ pub fn PromptInput() -> Element {
                 input {
                     class: "flex-1 bg-transparent border-0 px-2 py-1.5 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-mono",
                     placeholder: if is_busy {
-                        "Thinking and auditing in progress..."
+                        if is_multi_agent {
+                            "Prime Supervisor orchestrating multi-agent pipeline..."
+                        } else {
+                            "Thinking and auditing in progress..."
+                        }
                     } else if downloading_model.read().is_some() {
                         "Downloading local GGUF model files..."
+                    } else if is_multi_agent {
+                        "What complex multi-module feature would you like to build? (Prime Supervisor active)"
                     } else {
                         "What would you like to build or refactor? (/think, /askf)..."
                     },
@@ -371,12 +539,19 @@ pub fn PromptInput() -> Element {
 
                 // Submit Button
                 button {
-                    class: "px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:hover:bg-cyan-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95",
+                    class: if is_multi_agent {
+                        "px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:hover:bg-purple-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95 shadow-md shadow-purple-950/40"
+                    } else {
+                        "px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:hover:bg-cyan-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95"
+                    },
                     disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty(),
                     onclick: move |_| submit_prompt(state, prompt_text, attached_files),
                     if is_busy {
                         span { class: "w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" }
-                        span { "Thinking..." }
+                        span { if is_multi_agent { "Orchestrating..." } else { "Thinking..." } }
+                    } else if is_multi_agent {
+                        span { "🤖" }
+                        span { "Run Pipeline" }
                     } else {
                         span { "⚡" }
                         span { "Think & Run" }

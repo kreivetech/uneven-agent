@@ -38,6 +38,8 @@ pub struct AppState {
     pub telemetry: TelemetryData,
     pub messages: Vec<ChatMessage>,
     pub is_reasoning: bool,
+    pub multi_agent_mode: bool,
+    pub active_subagent_info: Option<String>,
 }
 
 impl Default for AppState {
@@ -58,6 +60,8 @@ impl Default for AppState {
             telemetry: TelemetryData::default(),
             messages: Vec::new(),
             is_reasoning: false,
+            multi_agent_mode: false,
+            active_subagent_info: None,
         }
     }
 }
