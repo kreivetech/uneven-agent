@@ -23,7 +23,7 @@ pub enum ThoughtPhase {
 }
 
 /// The structured outcome of a full `think` reasoning cycle.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ThoughtResult {
     pub final_response: String,
     pub draft_response: String,

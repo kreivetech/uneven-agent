@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/uneven-core", "crates/uneven-cli"]
+members = ["crates/uneven-core", "crates/uneven-cli", "crates/uneven-ui"]
 resolver = "2"
 
 [workspace.package]
