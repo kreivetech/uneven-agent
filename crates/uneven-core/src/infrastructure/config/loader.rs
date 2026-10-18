@@ -175,6 +175,20 @@ pub fn load_config(project_root: &Path) -> Result<UnevenConfig, UnevenError> {
     }
 }
 
+/// Persists configuration to project cache config.json
+pub fn save_config(project_root: &Path, config: &UnevenConfig) -> Result<(), UnevenError> {
+    let config_path =
+        crate::infrastructure::utils::paths::project_cache_dir(project_root).join("config.json");
+    if let Some(parent) = config_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let content = serde_json::to_string_pretty(config)?;
+    let tmp_path = config_path.with_extension("tmp");
+    fs::write(&tmp_path, content)?;
+    fs::rename(&tmp_path, &config_path)?;
+    Ok(())
+}
+
 // ─── uneven.config.ts regex-based parser ──────────────────────────────────────
 
 fn extract_section(src: &str, key: &str) -> Option<String> {

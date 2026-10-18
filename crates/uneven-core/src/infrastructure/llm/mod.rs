@@ -3,11 +3,14 @@
 //! Handles local and external LLM inference, embedding generation,
 //! and routing between different providers.
 
+pub mod downloader;
 pub mod embeddings;
 pub mod history_manager;
 pub mod inference;
 pub mod pricing;
 pub mod providers;
+
+pub use downloader::{download_file, ensure_local_model_files, is_local_model_downloaded};
 
 use crate::UnevenError;
 use once_cell::sync::Lazy;
