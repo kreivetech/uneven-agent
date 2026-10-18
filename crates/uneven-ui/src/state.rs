@@ -3,6 +3,20 @@ use std::time::Duration;
 use uneven_core::application::think_service::{ThoughtPhase, ThoughtResult};
 use uneven_core::infrastructure::patch::FileObject;
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum MessageRole {
+    User,
+    Assistant,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatMessage {
+    pub id: String,
+    pub role: MessageRole,
+    pub text: String,
+    pub files: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TelemetryData {
     pub tokens_used: usize,
@@ -22,6 +36,8 @@ pub struct AppState {
     pub thought_result: Option<ThoughtResult>,
     pub pending_patch: Option<FileObject>,
     pub telemetry: TelemetryData,
+    pub messages: Vec<ChatMessage>,
+    pub is_reasoning: bool,
 }
 
 impl Default for AppState {
@@ -35,6 +51,8 @@ impl Default for AppState {
             thought_result: None,
             pending_patch: None,
             telemetry: TelemetryData::default(),
+            messages: Vec::new(),
+            is_reasoning: false,
         }
     }
 }

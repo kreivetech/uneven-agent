@@ -10745,6 +10745,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "uneven-core",
+ "uuid",
 ]
 
 [[package]]

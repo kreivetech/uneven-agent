@@ -1,15 +1,24 @@
 pub mod file_tree;
 pub mod layout;
+pub mod message_bubble;
 pub mod navbar;
+pub mod prompt_input;
 pub mod sidebar;
 pub mod status_bar;
+pub mod think_stepper;
 
 #[allow(unused_imports)]
 pub use file_tree::FileTree;
 pub use layout::AppLayout;
 #[allow(unused_imports)]
+pub use message_bubble::MessageBubble;
+#[allow(unused_imports)]
 pub use navbar::Navbar;
+#[allow(unused_imports)]
+pub use prompt_input::PromptInput;
 #[allow(unused_imports)]
 pub use sidebar::Sidebar;
 #[allow(unused_imports)]
 pub use status_bar::StatusBar;
+#[allow(unused_imports)]
+pub use think_stepper::ThinkStepper;
