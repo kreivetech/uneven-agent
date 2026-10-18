@@ -2,6 +2,7 @@ pub mod file_tree;
 pub mod layout;
 pub mod message_bubble;
 pub mod navbar;
+pub mod patch_viewer;
 pub mod prompt_input;
 pub mod sidebar;
 pub mod status_bar;
@@ -14,6 +15,8 @@ pub use layout::AppLayout;
 pub use message_bubble::MessageBubble;
 #[allow(unused_imports)]
 pub use navbar::Navbar;
+#[allow(unused_imports)]
+pub use patch_viewer::PatchViewer;
 #[allow(unused_imports)]
 pub use prompt_input::PromptInput;
 #[allow(unused_imports)]

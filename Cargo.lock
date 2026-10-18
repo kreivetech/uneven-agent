@@ -10743,6 +10743,7 @@ dependencies = [
  "dioxus",
  "serde",
  "serde_json",
+ "similar",
  "tokio",
  "uneven-core",
  "uuid",
