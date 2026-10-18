@@ -3,21 +3,24 @@
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 
 >
-> Runs on your machine. Meets **Snatchy**, your autonomous senior engineer. She indexes your codebase, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell**.
+> Runs on your machine. An autonomous senior AI software engineering agent that indexes your codebase, plans and audits code changes with deep self-critique, watches running terminals in real time, **autonomously fixes errors**, scans for **malicious code**, performs **security testing**, and manages your project via a **conversational shell** or native developer interface.
 >
-> Use your own API key or run 100% offline.
+> Use your own cloud API keys or run 100% offline.
 
 ---
 
 ## Features
 
-- **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning.
+- **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 17 architectural questions, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, and documentation integrity.
+- **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````) and standard unified diff patches, making all proposed changes human-auditable and compatible across terminal sessions and graphical IDEs.
+- **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning and code synthesis.
 - **🔄 Three-Cache Auto-Recovery** — Automatically retrieves missing files requested by the LLM during conversation while avoiding infinite loops and redundant I/O via a three-layered caching architecture.
+- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`CLI`) or plug into a visual native Desktop IDE.
 - **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
-- **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
-- **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral, allowing easy integration into custom white-labeled developer copilots.
-- **🔍 Keyless Web Search & Sitemap Caching** — Enables the agent to query DuckDuckGo and Wikipedia on-demand for coding documentation or API help, while automatically crawling and caching domain sitemaps in the background to build a local map of documentation URLs.
-- **⚡ Native Performance** — Optimized for your hardware during installation, ensuring fast and private execution.
+- **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions and remote frontends) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
+- **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral and customizable, allowing easy integration into white-labeled developer copilots.
+- **🔍 Keyless Web Search & Sitemap Caching** — Enables the agent to query DuckDuckGo and Wikipedia on-demand for coding documentation or API help, while automatically crawling and caching domain sitemaps in the background.
+- **⚡ Native Performance** — Built in 100% Rust and optimized for your hardware during installation, ensuring ultra-fast and private execution.
 
 ---
 
@@ -27,6 +30,7 @@
 |---|:---:|:---:|
 | Conversational shell | ✅ | ✅ |
 | `ask` — query your codebase | ✅ | ✅ |
+| `think` — deep reasoning & 17-point audit | ✅ | ✅ |
 | `index` — index knowledge base | ✅ | ✅ |
 | `explain` — explain any file | ✅ | ✅ |
 | `docs` — generate documentation | ✅ | ✅ |
@@ -64,7 +68,7 @@ Requirements vary depending on the **brain provider** you choose. The standalone
 | Disk | 200 MB + model size | Ollama stores models in its own directory |
 | OS | Linux, macOS, Windows 11 | |
 
-### Local brain (Snatchy — no API, no cloud)
+### Local brain (100% Offline — no API, no cloud)
 
 | Item | Minimum | Recommended |
 |---|---|---|
@@ -95,24 +99,30 @@ uneven
 # 4. Ask questions about your code
 uneven ask "What does the authenticateUser function do?"
 
-# 5. Start the autonomous agent (watch + auto-fix) [Pro]
+# 5. Deep reasoning & 17-point self-critique before coding
+uneven think "Refactor authentication layer to JWT"
+
+# 6. Apply file changes or create code directly
+uneven askf "Create user model with password hashing"
+
+# 7. Start the autonomous agent (watch + auto-fix) [Pro]
 uneven start
 
-# 6. Scan for malware and supply chain attacks
+# 8. Scan for malware and supply chain attacks
 uneven scan
 
-# 7. Run a code review [Pro]
+# 9. Run a code review [Pro]
 uneven review
 
-# 8. Analyze data & Dashboards [Pro]
+# 10. Analyze data & Dashboards [Pro]
 uneven analyze --db postgresql://localhost/mydb
 # Generate a complete sales dashboard for the last month in a single prompt.
 # Uneven processes the data locally and delivers the ready-to-use insight.
 
-# 9. Run security analysis [Pro]
+# 11. Run security analysis [Pro]
 uneven pentest
 
-# 10. Run CI pipeline [Pro]
+# 12. Run CI pipeline [Pro]
 uneven ci
 ```
 
@@ -122,8 +132,8 @@ uneven ci
 
 `uneven init` walks you through selecting a provider and configuring your environment:
 
-- **Snatchy (Local)** — Runs everything on your machine. No internet required after setup.
-- **Cloud providers** — Use your existing accounts (OpenAI, Claude, Gemini).
+- **Local Brain (Offline)** — Runs local models natively on your machine. No internet required after setup.
+- **Cloud providers** — Use your existing accounts (OpenAI, Claude, Gemini, DeepSeek).
 
 ---
 
@@ -163,7 +173,7 @@ If you choose to edit the `config.json` file directly, here is the supported sch
 ```json
 {
   "brain": {
-    "provider": "local",          // "local" (Snatchy) | "ollama" | "gemini" | "openai" | "claude" | "deepseek"
+    "provider": "local",          // "local" (offline embedded) | "ollama" | "gemini" | "openai" | "claude" | "deepseek"
     "model": "llama-3.2-1b-q4",   // set automatically or via /models
     "apiKey": null,
     "temperature": 0.3,
@@ -233,13 +243,21 @@ uneven info                    # Show system info (GPU, version, model)
 uneven uninstall               # Uninstall Uneven Agent and clean up all global files
 ```
 
-### Watch & Fix
+### Reasoning, Code Generation & Editing
+
+```bash
+uneven think "refactor auth layer"       # Multi-turn 17-point self-critique & declarative patch plan
+uneven askf "create a login endpoint"    # AI creates/edits files (with automatic rollback & backup)
+```
+
+> **Hierarchy of Mutation:** Uneven enforces architectural planning before mutation. In both the interactive shell and remote shell, coding and refactoring tasks automatically route to `think` first for pre-flight context inspection, 17-point self-critique, and declarative diff proposals. Disk execution (`askf` / `dde`) only occurs with explicit user confirmation.
+
+### Watch & Review
 
 ```bash
 uneven start                   # Start full agent (watch + auto-fix) [Pro]
 uneven watch "npm run dev"     # Watch terminal — log errors only (Free) / auto-fix (Pro)
 uneven watch "cmd1" "cmd2"     # Watch multiple processes simultaneously
-uneven askf "create a login endpoint"   # AI writes/edits files for the task (Free)
 uneven review                  # AI code review of latest commit [Pro]
 uneven review --staged         # Review staged changes
 uneven review --from <ref>     # Review from a git ref
@@ -378,23 +396,23 @@ Privacy is not a feature — it's the foundation.
 ---
 
 
-## Production Mode
+## Production & Monitoring Mode
 
-```typescript
-const config: UnevenConfig = {
-  watch: {
-    terminal: 'node dist/server.js',
-    autoFix: false,     // never auto-fix in production
-    alertOnly: true,
+```json
+{
+  "watch": {
+    "terminal": "node dist/server.js",
+    "autoFix": false,
+    "confirmBeforeFix": true
   },
-  pentester: {
-    enabled: true,
-    severity: 'low',
-  },
+  "pentester": {
+    "enabled": true,
+    "mode": "static"
+  }
 }
 ```
 
-In `alertOnly` mode, Uneven Agent is a monitoring agent — it detects issues but never modifies code.
+When `autoFix` is `false`, Uneven Agent operates strictly in monitoring mode — it captures and correlates errors but never modifies code without explicit approval.
 
 ---
 
