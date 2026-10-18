@@ -174,6 +174,24 @@ enum Commands {
         model: Option<String>,
     },
 
+    /// Deep reasoning and pre-flight architectural critique before proposing changes
+    Think {
+        /// Task or modification goal
+        task: String,
+
+        /// Target file paths to inspect
+        #[arg(short, long, value_name = "path")]
+        files: Vec<String>,
+
+        /// AI provider
+        #[arg(long, value_name = "name")]
+        provider: Option<String>,
+
+        /// AI model name
+        #[arg(long, value_name = "name")]
+        model: Option<String>,
+    },
+
     /// Database analysis and BI dashboard generation
     Analyze {
         /// Database URL
@@ -526,6 +544,14 @@ async fn main() -> Result<()> {
             provider,
             model,
         }) => commands::askf::run(task, provider, model, None).await,
+        Some(Commands::Think {
+            task,
+            files,
+            provider,
+            model,
+        }) => {
+            commands::think::run(task, files, provider, model).await.map(|_| ())
+        }
         Some(Commands::Analyze {
             db,
             prompt,

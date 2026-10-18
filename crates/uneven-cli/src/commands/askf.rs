@@ -4,8 +4,9 @@ use indicatif::ProgressBar;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::llm::inference::response_payload::extract_balanced_json;
 use uneven_core::infrastructure::llm::{
-    infer_with_params_streaming, init as init_llm, InferParams,
+    InferParams, infer_with_params_streaming, init as init_llm,
 };
 use uneven_core::infrastructure::security::SafetyGuard;
 
@@ -152,93 +153,373 @@ pub fn build_prompt(user_request: &str, session_id: &str) -> String {
         r#"
 CRITICAL: Code and inline comments must be strictly in English.
 
-Remember to strictly use:
-## JSON Output Schema
 For this session, the unique ID is: {session_id}.
-All file actions MUST be returned EXCLUSIVELY as a valid JSON object following this schema:
+Respond using structured Markdown code blocks (```).
+Do NOT return JSON. Format each file action as follows:
 
-{{
+### Creating a file:
+### File: <relative_path>
+**Action**: `create`
 
-  "file": {{
-    "session_id": "{session_id}",
-    "summary": "<Concise explanation describing the actions taken>",
-    "patch": [
-      {{
-        "path": "<relative_path>",
-        "mode": "<create|edit|append|delete|rename>",
-        "anchor": "<up|down>",
-        "search": "exact code to find or anchor, with \\n for line breaks",
-        "content": "new content or replacement code, with \\n for line breaks",
-        "rename_to": "<new_relative_path_if_mode_is_rename>"
-      }}
-    ]
-  }}
-}}
+```<language>
+<full content of the file>
+```
+
+### Editing an existing file:
+### File: <relative_path>
+**Action**: `edit`
+
+```<language>
+<<<<<<< SEARCH
+<exact lines to find and replace>
+=======
+<new replacement code, or empty to remove>
+>>>>>>> REPLACE
+```
+
+### Appending to a file:
+### File: <relative_path>
+**Action**: `append` (anchor: `up` | `down`)
+
+```<language>
+<<<<<<< ANCHOR
+<target line to anchor, or empty for top/bottom>
+=======
+<content to insert>
+>>>>>>> REPLACE
+```
+
+### Deleting a file:
+### File: <relative_path>
+**Action**: `delete`
+
+### Renaming a file:
+### File: <old_relative_path>
+**Action**: `rename` -> `<new_relative_path>`
 
 User request: {user_request}
 "#
     )
 }
 
-/// Convert the AI's JSON response to a `FileObject` and ensure the `session_id` is set
+/// Cleans markdown code fences (```lang ... ``` or inline `...`) from raw content or search strings.
+pub fn clean_code_fence(s: &str) -> String {
+    let trimmed = s.trim();
+    if trimmed.starts_with("```") {
+        let after_opening = if let Some(idx) = trimmed.find('\n') {
+            &trimmed[idx + 1..]
+        } else {
+            let without_ticks = trimmed.trim_start_matches('`');
+            return without_ticks.trim_end_matches('`').to_string();
+        };
+
+        let trimmed_end = after_opening.trim_end();
+        if trimmed_end.ends_with("```") {
+            let without_closing = &trimmed_end[..trimmed_end.len() - 3];
+            without_closing
+                .trim_end_matches('\r')
+                .trim_end_matches('\n')
+                .to_string()
+        } else {
+            after_opening.to_string()
+        }
+    } else if trimmed.starts_with('`')
+        && trimmed.ends_with('`')
+        && trimmed.len() >= 2
+        && !trimmed[1..trimmed.len() - 1].contains('`')
+    {
+        trimmed[1..trimmed.len() - 1].to_string()
+    } else {
+        s.to_string()
+    }
+}
+
+fn extract_file_path_from_header(line: &str) -> Option<String> {
+    for word in line.split_whitespace() {
+        let clean = word.trim_matches(|c| {
+            c == '`' || c == '*' || c == ':' || c == '#' || c == '"' || c == '\'' || c == '(' || c == ')'
+        });
+        if (clean.contains('/') || clean.contains('.')) && is_safe_filename(clean) {
+            return Some(clean.to_string());
+        }
+    }
+    None
+}
+
+fn extract_rename_target(line: &str) -> Option<String> {
+    if let Some((_, target)) = line.split_once("->") {
+        let clean = target
+            .trim()
+            .trim_matches(|c| c == '`' || c == '"' || c == '\'' || c == '*' || c == ' ');
+        if is_safe_filename(clean) {
+            return Some(clean.to_string());
+        }
+    }
+    None
+}
+
+fn parse_search_replace_block(block: &str) -> (String, String) {
+    if block.contains("<<<<<<< SEARCH") && block.contains("=======") && block.contains(">>>>>>> REPLACE") {
+        let search_part = block.split("<<<<<<< SEARCH").nth(1).unwrap_or("");
+        let (search, rest) = search_part.split_once("=======").unwrap_or(("", ""));
+        let replace = rest.split(">>>>>>> REPLACE").next().unwrap_or("");
+        return (
+            search.trim_matches('\n').trim_matches('\r').to_string(),
+            replace.trim_matches('\n').trim_matches('\r').to_string(),
+        );
+    }
+
+    // Fallback: unified diff syntax (-- / ++)
+    let lines: Vec<&str> = block.lines().collect();
+    let has_minus = lines.iter().any(|l| l.starts_with("--"));
+    let has_plus = lines.iter().any(|l| l.starts_with("++"));
+
+    if has_minus || has_plus {
+        let mut search_lines = Vec::new();
+        let mut replace_lines = Vec::new();
+
+        for line in lines {
+            if let Some(stripped) = line.strip_prefix("--") {
+                search_lines.push(stripped.trim_start());
+            } else if let Some(stripped) = line.strip_prefix("++") {
+                replace_lines.push(stripped.trim_start());
+            } else {
+                search_lines.push(line);
+                replace_lines.push(line);
+            }
+        }
+
+        return (search_lines.join("\n"), replace_lines.join("\n"));
+    }
+
+    (String::new(), block.to_string())
+}
+
+fn parse_anchor_block(block: &str) -> (String, String) {
+    if block.contains("<<<<<<< ANCHOR") && block.contains("=======") && block.contains(">>>>>>> REPLACE") {
+        let anchor_part = block.split("<<<<<<< ANCHOR").nth(1).unwrap_or("");
+        let (anchor_code, rest) = anchor_part.split_once("=======").unwrap_or(("", ""));
+        let insert_code = rest.split(">>>>>>> REPLACE").next().unwrap_or("");
+        return (
+            anchor_code.trim_matches('\n').trim_matches('\r').to_string(),
+            insert_code.trim_matches('\n').trim_matches('\r').to_string(),
+        );
+    }
+    (String::new(), block.to_string())
+}
+
+/// Parses Markdown-formatted file actions (e.g. ### File: path, Action: mode, ```lang ... ```)
+pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileObject> {
+    let mut patches = Vec::new();
+    let mut summary = None;
+
+    let lines: Vec<&str> = response.lines().collect();
+    let mut i = 0;
+
+    let mut current_path: Option<String> = None;
+    let mut current_mode = "create".to_string();
+    let mut current_anchor = String::new();
+
+    while i < lines.len() {
+        let line = lines[i].trim();
+
+        // Check for summary
+        if line.starts_with("## Summary")
+            || line.starts_with("### Summary")
+            || line.starts_with("**Summary**:")
+            || line.starts_with("Summary:")
+        {
+            let sum_text = if let Some((_, text)) = line.split_once(':') {
+                text.trim().to_string()
+            } else if i + 1 < lines.len() {
+                lines[i + 1].trim().to_string()
+            } else {
+                String::new()
+            };
+            if !sum_text.is_empty() {
+                summary = Some(sum_text);
+            }
+        }
+
+        // Check for File header
+        if line.starts_with('#') || line.starts_with("**File") || line.starts_with("File:") {
+            if let Some(path) = extract_file_path_from_header(line) {
+                current_path = Some(path);
+                current_mode = "create".to_string();
+                current_anchor = String::new();
+            }
+        }
+
+        // Check for Action line
+        if line.to_lowercase().contains("action") {
+            let lower = line.to_lowercase();
+            if lower.contains("create") {
+                current_mode = "create".to_string();
+            } else if lower.contains("edit") {
+                current_mode = "edit".to_string();
+            } else if lower.contains("append") {
+                current_mode = "append".to_string();
+                if lower.contains("anchor: `up`") || lower.contains("anchor: up") {
+                    current_anchor = "up".to_string();
+                } else {
+                    current_anchor = "down".to_string();
+                }
+            } else if lower.contains("delete") {
+                current_mode = "delete".to_string();
+                if let Some(ref path) = current_path {
+                    patches.push(PatchObj {
+                        path: path.clone(),
+                        mode: "delete".to_string(),
+                        anchor: String::new(),
+                        search: String::new(),
+                        content: String::new(),
+                        rename_to: String::new(),
+                    });
+                    current_path = None;
+                }
+            } else if lower.contains("rename") {
+                current_mode = "rename".to_string();
+                if let Some(target) = extract_rename_target(line) {
+                    if let Some(ref path) = current_path {
+                        patches.push(PatchObj {
+                            path: path.clone(),
+                            mode: "rename".to_string(),
+                            anchor: String::new(),
+                            search: String::new(),
+                            content: String::new(),
+                            rename_to: target,
+                        });
+                        current_path = None;
+                    }
+                }
+            }
+        }
+
+        // Check for code fence start
+        if line.starts_with("```") {
+            let fence_header = line.trim_start_matches('`').trim();
+            if let Some((_, inline_path)) = fence_header.split_once(':') {
+                let clean_p = inline_path.trim().trim_matches('`');
+                if is_safe_filename(clean_p) {
+                    current_path = Some(clean_p.to_string());
+                }
+            }
+
+            i += 1;
+            let mut code_lines = Vec::new();
+            while i < lines.len() && !lines[i].trim().starts_with("```") {
+                code_lines.push(lines[i]);
+                i += 1;
+            }
+
+            let block_text = code_lines.join("\n");
+
+            if let Some(ref path) = current_path {
+                let clean_path = path.clone();
+
+                if current_mode == "edit" || block_text.contains("<<<<<<< SEARCH") {
+                    let (search, content) = parse_search_replace_block(&block_text);
+                    patches.push(PatchObj {
+                        path: clean_path,
+                        mode: "edit".to_string(),
+                        anchor: String::new(),
+                        search: clean_code_fence(&search),
+                        content: clean_code_fence(&content),
+                        rename_to: String::new(),
+                    });
+                } else if current_mode == "append" {
+                    let (search, content) = if block_text.contains("<<<<<<< ANCHOR") {
+                        parse_anchor_block(&block_text)
+                    } else {
+                        (String::new(), block_text.clone())
+                    };
+                    patches.push(PatchObj {
+                        path: clean_path,
+                        mode: "append".to_string(),
+                        anchor: if current_anchor.is_empty() {
+                            "down".to_string()
+                        } else {
+                            current_anchor.clone()
+                        },
+                        search: clean_code_fence(&search),
+                        content: clean_code_fence(&content),
+                        rename_to: String::new(),
+                    });
+                } else {
+                    patches.push(PatchObj {
+                        path: clean_path,
+                        mode: "create".to_string(),
+                        anchor: String::new(),
+                        search: String::new(),
+                        content: clean_code_fence(&block_text),
+                        rename_to: String::new(),
+                    });
+                }
+
+                current_path = None;
+            }
+        }
+
+        i += 1;
+    }
+
+    if !patches.is_empty() {
+        Some(FileObject {
+            session_id: session_id.to_string(),
+            summary,
+            patch: patches,
+        })
+    } else {
+        None
+    }
+}
+
+/// Convert the AI's response to a `FileObject` and ensure the `session_id` is set
 pub fn file_object(response: &str, session_id: &str) -> Option<FileObject> {
-    // Try to parse the response as a `ResponsePayload`
+    // 1. First attempt: Parse structured Markdown (primary format for coding LLMs)
+    if let Some(file_obj) = parse_markdown_patches(response, session_id) {
+        if !file_obj.patch.is_empty() {
+            return Some(file_obj);
+        }
+    }
+
+    // 2. Second attempt: Direct JSON parsing (backward compatibility)
     if let Ok(payload) = serde_json::from_str::<ResponsePayload>(response) {
         return finalize(payload, session_id);
     }
 
-    // Extract the content inside code markers (```json ... ``` or ``` ... ```)
-    let json_str = extract_balanced_json(response)?;
-    let payload = serde_json::from_str::<ResponsePayload>(&json_str).ok()?;
-    finalize(payload, session_id)
+    // 3. Third attempt: Strip outer code fence (```json ... ``` or ``` ... ```) and parse JSON
+    let stripped = clean_code_fence(response);
+    if let Ok(payload) = serde_json::from_str::<ResponsePayload>(&stripped) {
+        return finalize(payload, session_id);
+    }
+
+    // 4. Fourth attempt: Extract balanced JSON from within text or code markers
+    if let Some(json_str) = extract_balanced_json(response) {
+        if let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
+            return finalize(payload, session_id);
+        }
+    }
+    if let Some(json_str) = extract_balanced_json(&stripped) {
+        if let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
+            return finalize(payload, session_id);
+        }
+    }
+
+    None
 }
 
-/// Finalizes the file object by setting the session ID if it is empty.
+/// Finalizes the file object by setting the session ID and cleaning code fences from patches
 fn finalize(payload: ResponsePayload, session_id: &str) -> Option<FileObject> {
     let mut file_obj = payload.file;
     if file_obj.session_id.is_empty() {
         file_obj.session_id = session_id.to_string();
     }
-    Some(file_obj)
-}
-
-/// Extracts a balanced JSON string from the given text.
-pub fn extract_balanced_json(text: &str) -> Option<String> {
-    let start = text.find('{')?;
-    let bytes = text.as_bytes();
-
-    let mut depth = 0i32;
-    let mut in_string = false;
-    let mut escaped = false;
-
-    for (i, &b) in bytes[start..].iter().enumerate() {
-        let c = b as char;
-
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' {
-                escaped = true;
-            } else if c == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-
-        match c {
-            '"' => in_string = true,
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(text[start..start + i + 1].to_string());
-                }
-            }
-            _ => {}
-        }
+    for patch in &mut file_obj.patch {
+        patch.content = clean_code_fence(&patch.content);
+        patch.search = clean_code_fence(&patch.search);
     }
-
-    None
+    Some(file_obj)
 }
 
 /// Apply the file actions to disk
@@ -250,8 +531,8 @@ pub fn file_action(root: &Path, file_obj: &FileObject) {
         }
 
         let resolved_path = root.join(file_path);
-        let content = &patch.content;
-        let search = &patch.search;
+        let content = clean_code_fence(&patch.content);
+        let search = clean_code_fence(&patch.search);
         let rename_to = &patch.rename_to;
         let anchor = &patch.anchor;
 
@@ -259,18 +540,44 @@ pub fn file_action(root: &Path, file_obj: &FileObject) {
 
         match patch.mode.as_str() {
             "create" => {
-                let _ = std::fs::write(&resolved_path, content);
+                if let Some(parent) = resolved_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(&resolved_path, &content);
                 println!("  ✓ created file: {}", file_path);
             }
             "edit" => {
                 if let Ok(file_text) = std::fs::read_to_string(&resolved_path) {
-                    let updated_content = file_text.replace(search, content);
-                    let _ = std::fs::write(&resolved_path, updated_content);
-                    println!("  ✓ edited file: {}", file_path);
+                    let updated_content = if !search.is_empty() && file_text.contains(&search) {
+                        file_text.replace(&search, &content)
+                    } else if !search.is_empty() {
+                        let file_norm = file_text.replace("\r\n", "\n");
+                        let search_norm = search.replace("\r\n", "\n");
+                        let content_norm = content.replace("\r\n", "\n");
+                        if file_norm.contains(&search_norm) {
+                            file_norm.replace(&search_norm, &content_norm)
+                        } else if !search.trim().is_empty() && file_text.contains(search.trim()) {
+                            file_text.replace(search.trim(), content.trim())
+                        } else {
+                            println!("  ⚠ edit failed: search target not found in {}", file_path);
+                            file_text.clone()
+                        }
+                    } else {
+                        // Empty search on edit -> replacement of file content
+                        content.clone()
+                    };
+
+                    if updated_content != file_text {
+                        let _ = std::fs::write(&resolved_path, updated_content);
+                        println!("  ✓ edited file: {}", file_path);
+                    }
                 }
             }
             "rename" if !rename_to.is_empty() && is_safe_filename(rename_to) => {
                 let resolved_rename_to = root.join(rename_to);
+                if let Some(parent) = resolved_rename_to.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
                 let _ = std::fs::rename(&resolved_path, &resolved_rename_to);
                 println!("  ✓ renamed file: {} -> {}", file_path, rename_to);
             }
@@ -287,13 +594,21 @@ pub fn file_action(root: &Path, file_obj: &FileObject) {
             }
             "append" => {
                 if let Ok(file_text) = std::fs::read_to_string(&resolved_path) {
-                    let updated_content = if !search.is_empty() && file_text.contains(search) {
+                    let target_search = if !search.is_empty() && file_text.contains(&search) {
+                        search.as_str()
+                    } else if !search.trim().is_empty() && file_text.contains(search.trim()) {
+                        search.trim()
+                    } else {
+                        ""
+                    };
+
+                    let updated_content = if !target_search.is_empty() {
                         if anchor == "up" {
-                            let insertion = format!("{}\n{}", content, search);
-                            file_text.replace(search, &insertion)
+                            let insertion = format!("{}\n{}", content, target_search);
+                            file_text.replace(target_search, &insertion)
                         } else {
-                            let insertion = format!("{}\n{}", search, content);
-                            file_text.replace(search, &insertion)
+                            let insertion = format!("{}\n{}", target_search, content);
+                            file_text.replace(target_search, &insertion)
                         }
                     } else {
                         if anchor == "up" {
@@ -306,8 +621,10 @@ pub fn file_action(root: &Path, file_obj: &FileObject) {
                     let _ = std::fs::write(&resolved_path, updated_content);
                     println!("  ✓ appended to file (anchor: {}): {}", anchor, file_path);
                 } else {
-                    // If the file does not exist, create a new one
-                    let _ = std::fs::write(&resolved_path, content);
+                    if let Some(parent) = resolved_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let _ = std::fs::write(&resolved_path, &content);
                     println!("  ✓ created file via append: {}", file_path);
                 }
             }
@@ -651,6 +968,118 @@ mod tests {
         let response = "This is plain text response with no JSON";
         let parsed = file_object(response, "ABC123");
         assert!(parsed.is_none());
+    }
+
+    #[test]
+    fn test_clean_code_fence() {
+        assert_eq!(
+            clean_code_fence("```rust\nfn main() {}\n```"),
+            "fn main() {}"
+        );
+        assert_eq!(
+            clean_code_fence("```javascript\nconsole.log('test');\n```"),
+            "console.log('test');"
+        );
+        assert_eq!(
+            clean_code_fence("```\nlet x = 42;\n```"),
+            "let x = 42;"
+        );
+        assert_eq!(clean_code_fence("`const y = 10;`"), "const y = 10;");
+        assert_eq!(clean_code_fence("raw_code();"), "raw_code();");
+    }
+
+    #[test]
+    fn test_file_object_markdown_create() {
+        let response = r#"
+Here is the code to create the component:
+
+### File: `src/components/card.rs`
+**Action**: `create`
+
+```rust
+pub struct Card {
+    pub title: String,
+}
+```
+
+## Summary
+Created Card component
+"#;
+        let parsed = file_object(response, "MD_001").expect("Should parse Markdown create action");
+        assert_eq!(parsed.session_id, "MD_001");
+        assert_eq!(parsed.patch.len(), 1);
+        assert_eq!(parsed.patch[0].path, "src/components/card.rs");
+        assert_eq!(parsed.patch[0].mode, "create");
+        assert!(parsed.patch[0].content.contains("pub struct Card"));
+        assert!(!parsed.patch[0].content.contains("```"));
+    }
+
+    #[test]
+    fn test_file_object_markdown_edit_search_replace() {
+        let response = r#"
+### File: `src/main.rs`
+**Action**: `edit`
+
+```rust
+<<<<<<< SEARCH
+fn old_calc() -> i32 {
+    0
+}
+=======
+fn old_calc() -> i32 {
+    42
+}
+>>>>>>> REPLACE
+```
+"#;
+        let parsed = file_object(response, "MD_002").expect("Should parse Markdown edit action");
+        assert_eq!(parsed.patch.len(), 1);
+        assert_eq!(parsed.patch[0].path, "src/main.rs");
+        assert_eq!(parsed.patch[0].mode, "edit");
+        assert_eq!(parsed.patch[0].search, "fn old_calc() -> i32 {\n    0\n}");
+        assert_eq!(parsed.patch[0].content, "fn old_calc() -> i32 {\n    42\n}");
+    }
+
+    #[test]
+    fn test_file_object_markdown_append() {
+        let response = r#"
+### File: `src/lib.rs`
+**Action**: `append` (anchor: `down`)
+
+```rust
+<<<<<<< ANCHOR
+pub mod parser;
+=======
+pub mod lexer;
+>>>>>>> REPLACE
+```
+"#;
+        let parsed = file_object(response, "MD_003").expect("Should parse Markdown append action");
+        assert_eq!(parsed.patch.len(), 1);
+        assert_eq!(parsed.patch[0].path, "src/lib.rs");
+        assert_eq!(parsed.patch[0].mode, "append");
+        assert_eq!(parsed.patch[0].anchor, "down");
+        assert_eq!(parsed.patch[0].search, "pub mod parser;");
+        assert_eq!(parsed.patch[0].content, "pub mod lexer;");
+    }
+
+    #[test]
+    fn test_file_object_markdown_delete_and_rename() {
+        let response = r#"
+### File: `src/old.rs`
+**Action**: `delete`
+
+### File: `src/v1.rs`
+**Action**: `rename` -> `src/v2.rs`
+"#;
+        let parsed = file_object(response, "MD_004").expect("Should parse Markdown delete and rename");
+        assert_eq!(parsed.patch.len(), 2);
+        assert_eq!(parsed.patch[0].path, "src/old.rs");
+        assert_eq!(parsed.patch[0].mode, "delete");
+
+        assert_eq!(parsed.patch[1].path, "src/v1.rs");
+        assert_eq!(parsed.patch[1].mode, "rename");
+        assert_eq!(parsed.patch[1].rename_to, "src/v2.rs");
     }
 
     #[test]

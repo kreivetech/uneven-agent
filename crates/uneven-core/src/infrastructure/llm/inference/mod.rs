@@ -1,18 +1,16 @@
 use crate::UnevenError;
 use once_cell::sync::{Lazy, OnceCell};
-use std::sync::atomic::{AtomicBool, Ordering, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
-use std::time::{Instant, Duration};
 use tokio::time::sleep;
 
 static LAST_ACTIVITY: Lazy<std::sync::Mutex<Option<Instant>>> =
     Lazy::new(|| std::sync::Mutex::new(None));
 
-static UNLOAD_TASK_SPAWNED: Lazy<AtomicBool> =
-    Lazy::new(|| AtomicBool::new(false));
+static UNLOAD_TASK_SPAWNED: Lazy<AtomicBool> = Lazy::new(|| AtomicBool::new(false));
 
-static UNLOAD_TIMEOUT_SECS: Lazy<AtomicU64> =
-    Lazy::new(|| AtomicU64::new(300));
+static UNLOAD_TIMEOUT_SECS: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(300));
 
 static RAYON_POOL_INIT: OnceCell<()> = OnceCell::new();
 
@@ -21,39 +19,44 @@ fn init_thread_pool(threads: u32) {
         let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
         let mut n = threads.max(1) as usize;
         if let Ok(info) = detector.detect_system()
-            && info.is_weak_system {
-                n = n.min(3);
-                tracing::info!("Inference: low-resource system detected. Throttling Rayon threads to {}", n);
-            }
-        match rayon::ThreadPoolBuilder::new().num_threads(n).build_global() {
+            && info.is_weak_system
+        {
+            n = n.min(3);
+            tracing::info!(
+                "Inference: low-resource system detected. Throttling Rayon threads to {}",
+                n
+            );
+        }
+        match rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build_global()
+        {
             Ok(_) => tracing::info!("Inference: Rayon thread pool limited to {} threads", n),
             Err(e) => tracing::warn!("Inference: could not configure Rayon thread pool: {e}"),
         }
     });
 }
 
-pub mod types;
+pub mod chat_template;
 pub mod device;
-pub mod loader;
 pub mod engine;
 pub mod grammar;
-pub mod chat_template;
+pub mod loader;
+pub mod response_payload;
+pub mod types;
 
-pub use types::GenerateParams;
 pub use loader::LlamaState;
+pub use types::GenerateParams;
 
 #[cfg(feature = "llm")]
 pub static LLAMA: Lazy<tokio::sync::Mutex<Option<LlamaState<loader::AnyModel>>>> =
     Lazy::new(|| tokio::sync::Mutex::new(None));
 
-pub static LOADED_MODEL: Lazy<RwLock<Option<String>>> =
-    Lazy::new(|| RwLock::new(None));
+pub static LOADED_MODEL: Lazy<RwLock<Option<String>>> = Lazy::new(|| RwLock::new(None));
 
-pub static INTERRUPT: Lazy<AtomicBool> =
-    Lazy::new(|| AtomicBool::new(false));
+pub static INTERRUPT: Lazy<AtomicBool> = Lazy::new(|| AtomicBool::new(false));
 
-pub static MODEL_LOADED: Lazy<AtomicBool> =
-    Lazy::new(|| AtomicBool::new(false));
+pub static MODEL_LOADED: Lazy<AtomicBool> = Lazy::new(|| AtomicBool::new(false));
 
 pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenError> {
     init_thread_pool(threads);
@@ -83,9 +86,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
         // the tokio executor is not blocked while we read the GGUF file.
         let model_name_owned = model_name.to_string();
         let state = tokio::task::block_in_place(|| {
-            crate::infrastructure::llm::run_in_llm_pool(|| {
-                loader::try_load(&model_name_owned)
-            })
+            crate::infrastructure::llm::run_in_llm_pool(|| loader::try_load(&model_name_owned))
         })
         .map_err(|e| UnevenError::LlmError(format!("Failed to load model: {e}")))?;
 
@@ -103,10 +104,10 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
             .ok()
             .and_then(|c| c.brain.local.as_ref().and_then(|l| l.unload_timeout))
             .unwrap_or(5); // Default 5 minutes
-        
+
         let timeout_secs = timeout_mins * 60;
         UNLOAD_TIMEOUT_SECS.store(timeout_secs, Ordering::Release);
-        
+
         {
             if let Ok(mut act) = LAST_ACTIVITY.lock() {
                 *act = Some(Instant::now());
@@ -117,7 +118,7 @@ pub async fn load_model(model_name: &str, threads: u32) -> Result<(), UnevenErro
             tokio::spawn(async {
                 loop {
                     sleep(Duration::from_secs(1)).await;
-                    
+
                     if !MODEL_LOADED.load(Ordering::Acquire) {
                         UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
                         break;
@@ -170,9 +171,7 @@ where
     .map_err(|e| UnevenError::OutOfMemory(format!("CPU fallback load failed: {e}")))?;
 
     let retry = tokio::task::block_in_place(|| {
-        crate::infrastructure::llm::run_in_llm_pool(|| {
-            run(&mut cpu_state)
-        })
+        crate::infrastructure::llm::run_in_llm_pool(|| run(&mut cpu_state))
     });
 
     let mut guard = LLAMA.lock().await;
@@ -190,7 +189,14 @@ pub async fn run_inference(
     grammar: Option<String>,
 ) -> Result<(String, usize), UnevenError> {
     INTERRUPT.store(false, Ordering::SeqCst);
-    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context, grammar };
+    let params = GenerateParams {
+        max_tokens,
+        temperature,
+        top_p,
+        repeat_penalty,
+        max_context,
+        grammar,
+    };
 
     #[cfg(feature = "llm")]
     {
@@ -200,9 +206,7 @@ pub async fn run_inference(
         };
 
         let result = tokio::task::block_in_place(|| {
-            crate::infrastructure::llm::run_in_llm_pool(|| {
-                engine::generate(state, prompt, &params)
-            })
+            crate::infrastructure::llm::run_in_llm_pool(|| engine::generate(state, prompt, &params))
         });
         if let Ok(mut act) = LAST_ACTIVITY.lock() {
             *act = Some(Instant::now());
@@ -234,7 +238,14 @@ pub async fn run_inference_streaming(
     on_token: impl Fn(String) + Send + Sync + 'static,
 ) -> Result<(String, usize), UnevenError> {
     INTERRUPT.store(false, Ordering::SeqCst);
-    let params = GenerateParams { max_tokens, temperature, top_p, repeat_penalty, max_context, grammar };
+    let params = GenerateParams {
+        max_tokens,
+        temperature,
+        top_p,
+        repeat_penalty,
+        max_context,
+        grammar,
+    };
 
     #[cfg(feature = "llm")]
     {
@@ -257,7 +268,10 @@ pub async fn run_inference_streaming(
             Err(e) if device::is_oom(&e) => {
                 *guard = None;
                 drop(guard);
-                cpu_fallback(|s| engine::generate_streaming(s, prompt, &params, &on_token, &INTERRUPT)).await
+                cpu_fallback(|s| {
+                    engine::generate_streaming(s, prompt, &params, &on_token, &INTERRUPT)
+                })
+                .await
             }
             Err(_e) if INTERRUPT.load(Ordering::SeqCst) => Err(UnevenError::Interrupted),
             Err(e) => Err(UnevenError::LlmError(format!("Streaming failed: {e}"))),
@@ -297,10 +311,15 @@ pub fn reset_interrupt() {
 pub fn active_device_name() -> String {
     #[cfg(feature = "llm")]
     if let Ok(guard) = LLAMA.try_lock()
-        && let Some(state) = guard.as_ref() {
-            return state.device_name.clone();
-        }
-    if is_model_loaded() { "CPU".to_string() } else { "none".to_string() }
+        && let Some(state) = guard.as_ref()
+    {
+        return state.device_name.clone();
+    }
+    if is_model_loaded() {
+        "CPU".to_string()
+    } else {
+        "none".to_string()
+    }
 }
 
 #[cfg(test)]
@@ -321,14 +340,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_mutex_resilience_on_failure() {
-        // Simulate a scenario where a "task" holds the lock 
+        // Simulate a scenario where a "task" holds the lock
         // This is a sanity check for tokio's RAII drop behavior in our engine context.
         {
             let _guard = LLAMA.lock().await;
             // Guard is held here
-            assert!(LLAMA.try_lock().is_err()); 
+            assert!(LLAMA.try_lock().is_err());
         }
-        
+
         // Guard should be dropped now
         let _guard = LLAMA.lock().await;
     }
@@ -347,13 +366,13 @@ mod tests {
                 *act = Some(Instant::now());
             }
         }
-        
+
         // Spawn the task manually for this test if it's not spawned
         if !UNLOAD_TASK_SPAWNED.swap(true, Ordering::SeqCst) {
             tokio::spawn(async {
                 loop {
                     sleep(Duration::from_secs(1)).await;
-                    
+
                     if !MODEL_LOADED.load(Ordering::Acquire) {
                         UNLOAD_TASK_SPAWNED.store(false, Ordering::Release);
                         break;

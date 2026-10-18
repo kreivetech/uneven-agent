@@ -32,4 +32,5 @@ pub mod zeroday;
 pub mod stats;
 pub mod uninstall;
 pub mod multi_agents;
+pub mod think;
 

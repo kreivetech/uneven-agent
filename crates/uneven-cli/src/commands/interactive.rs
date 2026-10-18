@@ -1,6 +1,7 @@
 use anyhow::Result;
 use console::style;
 use std::fs;
+use std::path::Path;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +24,7 @@ use super::askf;
 use super::review;
 use super::resource_guardian::ResourceGuardian;
 use super::context_assembler::ContextAssembler;
+use super::think;
 
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -43,6 +45,7 @@ pub enum ShellAction {
     Scan,
     Watch,
     Ask,
+    Think,
     Askf,
     Explain,
     Review,
@@ -311,6 +314,14 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         return intent;
     }
 
+    if first == "think" || first == "plan" {
+        intent.action = ShellAction::Think;
+        intent.confidence = "high".to_string();
+        let task_content = input.strip_prefix(&tokens[0]).unwrap_or(input).trim().to_string();
+        intent.task = Some(task_content);
+        return intent;
+    }
+
     let file = extract_file_path(input);
     if let Some(ref f) = file
         && input == f {
@@ -327,13 +338,127 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     intent
 }
 
+fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
+    let lower = text.to_lowercase();
+    let (block_start_idx, fence_len) = if let Some(idx) = lower.find("```shell-action") {
+        (idx + "```shell-action".len(), 15)
+    } else if let Some(idx) = lower.find("```action") {
+        (idx + "```action".len(), 9)
+    } else if let Some(idx) = lower.find("```shell") {
+        (idx + "```shell".len(), 8)
+    } else {
+        return None;
+    };
+
+    let after_start = &text[block_start_idx..];
+    let (block_content, after_block) = if let Some(end_idx) = after_start.find("```") {
+        (&after_start[..end_idx], &after_start[end_idx + 3..])
+    } else {
+        (after_start, "")
+    };
+
+    let before_fence_end = block_start_idx.saturating_sub(fence_len);
+    let before_block = if before_fence_end <= text.len() {
+        &text[..before_fence_end]
+    } else {
+        ""
+    };
+    let outer_msg = format!("{}\n{}", before_block.trim(), after_block.trim())
+        .trim()
+        .to_string();
+
+    let mut command = String::new();
+    let mut args = Vec::new();
+    let mut paths = Vec::new();
+    let mut message = if !outer_msg.is_empty() {
+        outer_msg
+    } else {
+        String::new()
+    };
+
+    for line in block_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+
+        if let Some((key, val)) = trimmed.split_once(':') {
+            let key = key.trim().to_lowercase();
+            let val = val.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+
+            match key.as_str() {
+                "command" | "cmd" | "action" => {
+                    command = val.to_string();
+                }
+                "args" | "arg" | "task" | "question" => {
+                    if val.starts_with('[') && val.ends_with(']') {
+                        let inner = &val[1..val.len() - 1];
+                        for item in inner.split(',') {
+                            let clean_item =
+                                item.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+                            if !clean_item.is_empty() {
+                                args.push(clean_item.to_string());
+                            }
+                        }
+                    } else if !val.is_empty() {
+                        args.push(val.to_string());
+                    }
+                }
+                "paths" | "path" | "file" | "files" => {
+                    if val.starts_with('[') && val.ends_with(']') {
+                        let inner = &val[1..val.len() - 1];
+                        for item in inner.split(',') {
+                            let clean_item =
+                                item.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+                            if !clean_item.is_empty() {
+                                paths.push(clean_item.to_string());
+                            }
+                        }
+                    } else if !val.is_empty() {
+                        paths.push(val.to_string());
+                    }
+                }
+                "message" | "msg" | "reply" => {
+                    if message.is_empty() {
+                        message = val.to_string();
+                    }
+                }
+                _ => {}
+            }
+        } else if trimmed.starts_with("- ") {
+            let item = trimmed[2..]
+                .trim()
+                .trim_matches(|c| c == '`' || c == '"' || c == '\'');
+            if !item.is_empty() {
+                args.push(item.to_string());
+            }
+        }
+    }
+
+    if !command.is_empty() {
+        Some(BrainResponse {
+            command,
+            args,
+            message,
+            paths,
+        })
+    } else {
+        None
+    }
+}
+
 fn extract_json(text: &str) -> Option<BrainResponse> {
-    // try to parse the text as a JSON object
+    // 1. Try parsing declarative markdown block ```shell-action ... ```
+    if let Some(resp) = parse_shell_action_block(text) {
+        return Some(resp);
+    }
+
+    // 2. Try parsing direct JSON object
     if let Ok(payload) = serde_json::from_str::<BrainResponse>(text) {
         return Some(payload);
     }
 
-    // fallback: search for a JSON object embedded in the text
+    // 3. Fallback: search for a JSON object embedded in the text
     let start = text.find('{')?;
     let mut depth = 0;
     for (i, ch) in text[start..].char_indices() {
@@ -394,11 +519,15 @@ fn json_to_intent(parsed: &BrainResponse) -> ClassifiedIntent {
             intent.action = ShellAction::Askf;
             intent.task = args.first().cloned();
         }
+        "think" | "plan" => {
+            intent.action = ShellAction::Think;
+            intent.task = args.first().cloned();
+        }
         "multi_agents" | "multi-agents" | "multi_agent" => {
             intent.action = ShellAction::MultiAgents;
             intent.tasks = Some(args.clone());
         }
-        "plan" => {
+        "ask" => {
             intent.action = ShellAction::Ask;
             intent.question = args.first().cloned();
         }
@@ -999,6 +1128,35 @@ fn print_shell_help() {
     println!();
 }
 
+pub fn save_history_to_disk(
+    history: &[BrainTurn],
+    session_id: &str,
+    root: &Path,
+) -> std::io::Result<()> {
+    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root);
+
+    match serde_json::to_string_pretty(&history) {
+        Ok(json) => {
+            let history_file = history_cache_dir.join(format!("{}.json", session_id));
+            std::fs::write(&history_file, json)?;
+        }
+        Err(_) => {
+            println!("Failed to save history to disk");
+        }
+    }
+    Ok(())
+}
+
+pub fn get_history_from_disk(session_id: &str, root: &Path) -> Option<Vec<BrainTurn>> {
+    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root);
+    let history_file = history_cache_dir.join(format!("{}.json", session_id));
+    if let Ok(json) = std::fs::read_to_string(&history_file) {
+        serde_json::from_str(&json).ok()
+    } else {
+        None
+    }
+}
+
 pub async fn run() -> Result<()> {
     struct TerminalGuard;
     impl Drop for TerminalGuard {
@@ -1041,7 +1199,7 @@ pub async fn run() -> Result<()> {
 
     // set history limit and session id based on brain provider
     let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
-    let interactive_session_id = uuid::Uuid::new_v4().to_string()[..6].to_uppercase();
+    let mut last_session_id: Option<String> = None;
 
     // set threads and project name based on brain local config
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
@@ -1218,6 +1376,7 @@ pub async fn run() -> Result<()> {
                 config = new_cfg;
             }
 
+        // Get user input
         let input = if let Some(ap) = auto_prompt.take() {
             ap
         } else {
@@ -1312,6 +1471,20 @@ pub async fn run() -> Result<()> {
         let trimmed = input.trim();
         if trimmed.is_empty() {
             continue;
+        }
+
+        // handle session id command
+        if trimmed.starts_with("/id") {
+            // Get session_id from input
+            let raw_id = trimmed.strip_prefix("/id").unwrap_or("").to_string();
+
+            if let Some(loaded_history) = get_history_from_disk(&raw_id, &root) {
+                history = loaded_history;
+                last_session_id = Some(raw_id);
+                println!(" ✓ History received successfully!");
+            } else {
+                println!(" ✗ No history found for session '{raw_id}'.");
+            }
         }
 
         // handle slash commands
@@ -3272,6 +3445,9 @@ pub async fn run() -> Result<()> {
             continue;
         }
 
+        // Generate session id if not provided
+        let interactive_session_id = last_session_id.get_or_insert_with(|| uuid::Uuid::new_v4().to_string()[..6].to_uppercase()).clone();
+
         // Parse the command and arguments
         let tokens = tokenize_shell_input(trimmed);
         if tokens.is_empty() {
@@ -3367,7 +3543,7 @@ pub async fn run() -> Result<()> {
 
         let is_inline_cmd = matches!(
             cmd.as_str(),
-            "exit" | "quit" | "help" | "ask" | "askf" | "explain" | "docs"
+            "exit" | "quit" | "help" | "ask" | "askf" | "think" | "plan" | "explain" | "docs"
         );
 
         let mut classifier_tokens = 0;
@@ -3412,6 +3588,22 @@ pub async fn run() -> Result<()> {
                         raw_args
                     };
                     intent.question = Some(question.to_string());
+                }
+                "think" | "plan" => {
+                    intent.action = ShellAction::Think;
+                    let raw_args = trimmed.strip_prefix(cmd.as_str()).unwrap_or("").trim();
+                    let task = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
+                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
+                    {
+                        if raw_args.len() >= 2 {
+                            &raw_args[1..raw_args.len() - 1]
+                        } else {
+                            raw_args
+                        }
+                    } else {
+                        raw_args
+                    };
+                    intent.task = Some(task.to_string());
                 }
                 "askf" => {
                     intent.action = ShellAction::Askf;
@@ -3505,10 +3697,8 @@ pub async fn run() -> Result<()> {
 
         // Handle the classified intent
         if intent.action == ShellAction::Exit {
-            let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
-            if total > 0 {
-                println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
-            }
+            // Save history with session ID
+            let _ = save_history_to_disk(&history, &interactive_session_id, &root);
             break;
         }
         let has_files_in_message = intent.action == ShellAction::RunCmd;
@@ -3566,6 +3756,8 @@ pub async fn run() -> Result<()> {
                 0
             }
             ShellAction::Exit => {
+                println!("Session history saved with ID: {}", interactive_session_id);
+                println!("Return conversation with command in chat: /history {}", interactive_session_id);
                 break;
             }
             ShellAction::None => {
@@ -3666,6 +3858,7 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Explain => {
+                // Explain the given file or directory
                 let file = match intent.file {
                     Some(f) => f,
                     None => {
@@ -3673,6 +3866,7 @@ pub async fn run() -> Result<()> {
                         "".to_string()
                     }
                 };
+
                 if !file.is_empty() {
                     let abs_path = root.join(&file);
                     if !abs_path.exists() || !abs_path.is_file() {
@@ -3719,6 +3913,8 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Docs => {
+                // Generate documentation for the given file or directory
+
                 let file = match intent.file {
                     Some(f) => f,
                     None => {
@@ -3772,6 +3968,7 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Ask => {
+                // Ask a question about the given file or directory
                 let question = match intent.question {
                     Some(q) => q,
                     None => "".to_string(),
@@ -3933,7 +4130,33 @@ pub async fn run() -> Result<()> {
                     1
                 }
             }
+            ShellAction::Think => {
+                let task = intent.task.or(intent.question).unwrap_or_default();
+                if !task.is_empty() {
+                    match think::run(task, intent.paths, None, None).await {
+                        Ok(answer) => {
+                            if !answer.is_empty() {
+                                history.push(BrainTurn {
+                                    role: "assistant".to_string(),
+                                    content: answer,
+                                });
+                                if history.len() > history_limit {
+                                    history.drain(0..history.len() - history_limit);
+                                }
+                            }
+                            0
+                        }
+                        Err(e) => {
+                            println!("{}", style(format!("  Failed to think/plan: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
+                            1
+                        }
+                    }
+                } else {
+                    1
+                }
+            }
             ShellAction::Askf => {
+                // Askf: file-based question-answering
                 let task = match intent.task {
                     Some(t) => t,
                     None => "".to_string(),
@@ -3942,14 +4165,30 @@ pub async fn run() -> Result<()> {
                 if !task.is_empty() {
                     let session_id = interactive_session_id.clone();
 
-                    // 1. If the previous message already contains a JSON response from Askf, tries to process it
-                    if let Some(file_obj) = askf::file_object(&message, &session_id)
+                    // 1. If the previous assistant turn in history or the current message contains file actions, process it
+                    let candidate = if let Some(last) = history.last() {
+                        if last.role == "assistant" && !last.content.is_empty() {
+                            &last.content
+                        } else {
+                            &message
+                        }
+                    } else {
+                        &message
+                    };
+
+                    if let Some(file_obj) = askf::file_object(candidate, &session_id)
                         && !file_obj.patch.is_empty() {
+                            println!(
+                                "{} {}",
+                                truecolor("  › ", 168, 200, 255),
+                                truecolor("Applying file actions:", 107, 122, 150)
+                            );
                             askf::file_action(&root, &file_obj);
+                            println!();
 
                             history.push(BrainTurn {
                                 role: "assistant".to_string(),
-                                content: message.clone(),
+                                content: candidate.to_string(),
                             });
                             if history.len() > history_limit {
                                 history.drain(0..history.len() - history_limit);
@@ -3982,6 +4221,7 @@ pub async fn run() -> Result<()> {
                     );
                     spinner.enable_steady_tick(std::time::Duration::from_millis(80));
 
+                    // Build the prompt for the askf command
                     let prompt = askf::build_prompt(&task, &session_id);
                     let askf_brain = config.get_brain_for_command("askf");
                     let threads = askf_brain
@@ -3992,6 +4232,7 @@ pub async fn run() -> Result<()> {
                     let llm_init_res =
                         init_llm(&askf_brain.provider, &askf_brain.model, threads).await;
 
+                    // Initialize the LLM for the askf command
                     if let Err(e) = llm_init_res {
                         spinner.finish_and_clear();
                         let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
@@ -4001,6 +4242,7 @@ pub async fn run() -> Result<()> {
                         );
                         1
                     } else {
+                        // Build the past history for the askf command
                         let past_history = {
                             let mut turns = history.clone();
                             if let Some(last) = turns.last()
@@ -4010,6 +4252,7 @@ pub async fn run() -> Result<()> {
                             turns
                         };
 
+                        // Convert the past history to the API format
                         let api_history = if past_history.is_empty() {
                             None
                         } else {
@@ -4023,9 +4266,10 @@ pub async fn run() -> Result<()> {
 
                         let chat_template = detect_template(&askf_brain.model);
 
+                        // Build the prompt and system parameters for the askf command
                         let (prompt, system_param, final_history) = if askf_brain.provider == "local" {
                             let system_instructions =
-                                laws::get_context("askf").replace("{session_id}", &session_id);
+                                laws::get_context("dde").replace("{session_id}", &session_id);
                             let chat_history: Vec<ChatTurn> = past_history
                                 .iter()
                                 .map(|turn| ChatTurn {
@@ -4045,9 +4289,15 @@ pub async fn run() -> Result<()> {
                         } else {
                             (
                                 prompt,
-                                Some(laws::get_context("askf").replace("{session_id}", &session_id)),
+                                Some(laws::get_context("dde").replace("{session_id}", &session_id)),
                                 api_history,
                             )
+                        };
+
+                        let max_context = if askf_brain.provider != "local" {
+                            1000000
+                        } else {
+                            100000
                         };
 
                         let params = InferParams {
@@ -4056,7 +4306,7 @@ pub async fn run() -> Result<()> {
                             max_tokens: askf_brain.max_tokens,
                             temperature: askf_brain.temperature as f64,
                             repeat_penalty: 1.1,
-                            max_context: 4096,
+                            max_context,
                             grammar: None,
                             provider: Some(askf_brain.provider.clone()),
                             system: system_param,
@@ -4068,6 +4318,7 @@ pub async fn run() -> Result<()> {
                         let first_token = Arc::new(AtomicBool::new(true));
                         let first_token_clone = first_token.clone();
 
+                        // Stream the inference results
                         let infer_res = infer_with_params_streaming(&prompt, &params, move |_token| {
                             if first_token_clone.swap(false, Ordering::Relaxed) {
                                 let generating_frames = [
@@ -4097,6 +4348,7 @@ pub async fn run() -> Result<()> {
                         let elapsed = start_time.elapsed() + elapsed_classify;
                         spinner.finish_and_clear();
 
+                        // Stream the inference results
                         match infer_res {
                             Ok(res) => {
                                 total_session_tokens.fetch_add(res.tokens_used, Ordering::Relaxed);
@@ -4132,7 +4384,7 @@ pub async fn run() -> Result<()> {
                                     println!(
                                         "{}",
                                         truecolor(
-                                            "  › The LLM did not declare any valid JSON file actions.",
+                                            "  › The LLM did not declare any valid file actions.",
                                             107, 122, 150
                                         )
                                     );
@@ -4321,6 +4573,7 @@ pub async fn run() -> Result<()> {
                 println!("{} {}", truecolor("  › ", 0, 255, 140), truecolor(hint, 107, 122, 150));
                 println!();
             }
+
     }
 
     // Restore terminal UI and show session summary
@@ -5334,4 +5587,52 @@ mod tests {
         assert_eq!(saved_p.bruteforce.as_ref().unwrap().enabled, Some(true));
         assert_eq!(saved_p.firewall.as_ref().unwrap().enabled, Some(false));
     }
+
+    #[test]
+    fn test_parse_shell_action_block() {
+        let text = r#"
+Here is my decision:
+```shell-action
+command: dde
+args: [Add authentication route, with JWT]
+paths: [src/routes/auth.rs, src/models/user.rs]
+```
+I have routed this to direct disk execution.
+"#;
+        let parsed = extract_json(text).expect("Should parse declarative shell-action block");
+        assert_eq!(parsed.command, "dde");
+        assert_eq!(parsed.args, vec!["Add authentication route".to_string(), "with JWT".to_string()]);
+        assert_eq!(parsed.paths, vec!["src/routes/auth.rs".to_string(), "src/models/user.rs".to_string()]);
+        assert!(parsed.message.contains("Here is my decision:"));
+        assert!(parsed.message.contains("I have routed this to direct disk execution."));
+
+        let intent = json_to_intent(&parsed);
+        assert_eq!(intent.action, ShellAction::Askf);
+    }
+
+    #[test]
+    fn test_parse_shell_action_block_think() {
+        let text = r#"
+```shell-action
+command: think
+args: Refactor auth service to use JWT tokens
+paths: [src/auth.rs]
+```
+I am planning and auditing the implementation.
+"#;
+        let parsed = extract_json(text).expect("Should parse think shell-action block");
+        assert_eq!(parsed.command, "think");
+        let intent = json_to_intent(&parsed);
+        assert_eq!(intent.action, ShellAction::Think);
+        assert_eq!(intent.task, Some("Refactor auth service to use JWT tokens".to_string()));
+    }
+
+    #[test]
+    fn test_classify_intent_think() {
+        let input = "think implement rate limiting on /api/login";
+        let intent = classify_intent(input);
+        assert_eq!(intent.action, ShellAction::Think);
+        assert_eq!(intent.task, Some("implement rate limiting on /api/login".to_string()));
+    }
 }
+
