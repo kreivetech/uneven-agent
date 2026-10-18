@@ -43,10 +43,15 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         let root = uneven_core::infrastructure::config::loader::find_project_root(None);
+        let (provider, model) = match uneven_core::infrastructure::config::loader::load_config(&root) {
+            Ok(cfg) => (cfg.brain.provider, cfg.brain.model),
+            Err(_) => ("gemini".to_string(), "gemini-2.5-flash".to_string()),
+        };
+
         Self {
             project_root: root,
-            active_provider: "default".to_string(),
-            active_model: "default".to_string(),
+            active_provider: provider,
+            active_model: model,
             thought_phase: None,
             thought_result: None,
             pending_patch: None,
