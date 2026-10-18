@@ -155,6 +155,14 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
+    if first == "stats" || first == "cost" {
+        return ClassifiedIntent {
+            action: "stats".to_string(),
+            args: vec![],
+            is_async: false,
+        };
+    }
+
     if first == "review" {
         let mut args = vec![];
         let hash_re = regex::Regex::new(r"\b([0-9a-f]{7,40})\b").unwrap();
@@ -200,6 +208,24 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
+    if first == "think" || first == "plan" {
+        let task = input.strip_prefix(first).unwrap_or("").trim().to_string();
+        return ClassifiedIntent {
+            action: "think".to_string(),
+            args: if task.is_empty() { vec![] } else { vec![task] },
+            is_async: false,
+        };
+    }
+
+    if first == "askf" || first == "dde" {
+        let task = input.strip_prefix(first).unwrap_or("").trim().to_string();
+        return ClassifiedIntent {
+            action: "askf".to_string(),
+            args: if task.is_empty() { vec![] } else { vec![task] },
+            is_async: false,
+        };
+    }
+
     if let Some(file) = extract_file_path(input)
         && input == file {
             return ClassifiedIntent {
@@ -217,10 +243,12 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
+    // Default: route general coding tasks to `think` synchronously to run reflection,
+    // audit questions, and generate markdown patch plans instead of blindly executing disk mutations.
     ClassifiedIntent {
-        action: "askf".to_string(),
+        action: "think".to_string(),
         args: vec![input.to_string()],
-        is_async: true,
+        is_async: false,
     }
 }
 
@@ -1130,5 +1158,44 @@ mod tests {
         assert_eq!(original["brain"]["model"].as_str().unwrap(), "gpt-5.5");
         assert_eq!(original["brain"]["maxTokens"].as_i64().unwrap(), 4096);
         assert_eq!(original["persona"].as_str().unwrap(), "New Persona");
+    }
+
+    #[test]
+    fn test_classify_intent_think_and_plan() {
+        let think_intent = classify_intent("think refactor user database service");
+        assert_eq!(think_intent.action, "think");
+        assert_eq!(think_intent.args, vec!["refactor user database service"]);
+        assert!(!think_intent.is_async);
+
+        let plan_intent = classify_intent("plan migrate auth to oauth2");
+        assert_eq!(plan_intent.action, "think");
+        assert_eq!(plan_intent.args, vec!["migrate auth to oauth2"]);
+        assert!(!plan_intent.is_async);
+    }
+
+    #[test]
+    fn test_classify_intent_askf_and_dde() {
+        let askf_intent = classify_intent("askf generate payment router");
+        assert_eq!(askf_intent.action, "askf");
+        assert_eq!(askf_intent.args, vec!["generate payment router"]);
+        assert!(!askf_intent.is_async);
+
+        let dde_intent = classify_intent("dde apply migration");
+        assert_eq!(dde_intent.action, "askf");
+        assert_eq!(dde_intent.args, vec!["apply migration"]);
+        assert!(!dde_intent.is_async);
+    }
+
+    #[test]
+    fn test_classify_intent_fallback_to_think() {
+        let code_intent = classify_intent("implement rate limiting middleware");
+        assert_eq!(code_intent.action, "think");
+        assert_eq!(code_intent.args, vec!["implement rate limiting middleware"]);
+        assert!(!code_intent.is_async);
+
+        let question_intent = classify_intent("como funciona o rate limiting?");
+        assert_eq!(question_intent.action, "ask");
+        assert_eq!(question_intent.args, vec!["como funciona o rate limiting?"]);
+        assert!(!question_intent.is_async);
     }
 }

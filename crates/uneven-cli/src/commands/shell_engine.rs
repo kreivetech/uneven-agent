@@ -346,9 +346,10 @@ pub async fn handle_chat_message(
         attempts -= 1;
     }
 
-    // Check if the response contains multi_agents command
-    if let Some(parsed) = extract_json_local(&final_raw_response_content)
-        && (parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent") {
+    // Check if the response contains action commands (multi_agents, think, plan, dde)
+    let parsed_cmd = extract_json_local(&final_raw_response_content);
+    if let Some(ref parsed) = parsed_cmd {
+        if parsed.command == "multi_agents" || parsed.command == "multi-agents" || parsed.command == "multi_agent" {
             let config_brain_max_tokens = config.brain.max_tokens;
             if let Ok(reports) = crate::commands::multi_agents::run(&parsed.args, config_brain_max_tokens, config, session_id).await {
                 let mut report_msg = String::new();
@@ -399,15 +400,28 @@ pub async fn handle_chat_message(
                     final_raw_response_content = new_res.content;
                 }
             }
+        } else if parsed.command == "think" || parsed.command == "plan" {
+            let task = parsed.args.first().cloned().unwrap_or_else(|| user_message.to_string());
+            if !task.is_empty() {
+                if let Ok(thought_res) = crate::commands::think::run(task, parsed.paths.clone(), None, None).await {
+                    if !thought_res.is_empty() {
+                        final_raw_response_content = thought_res;
+                    }
+                }
+            }
         }
+    }
 
     let clean_response = final_raw_response_content.clone();
 
-    // Check if the response contains any files generated using the new JSON schema
-    if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
-        && !file_obj.patch.is_empty() {
-            super::askf::file_action(&root, &file_obj);
-        }
+    // Check if direct disk execution (`dde`) or explicit file action was requested
+    let is_dde = parsed_cmd.as_ref().map(|p| p.command == "dde" || p.command == "askf").unwrap_or(false);
+    if is_dde {
+        if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
+            && !file_obj.patch.is_empty() {
+                super::askf::file_action(&root, &file_obj);
+            }
+    }
 
     // Save updated history
     {
@@ -464,20 +478,153 @@ mod tests {
         let loaded = loader::load_config(dir.path()).unwrap();
         assert_eq!(loaded.brain.reasoning_effort.as_deref(), Some("high"));
     }
+
+    #[test]
+    fn test_extract_json_local_declarative() {
+        let text = "Here is my proposal:\n\n```shell-action\ncommand: think\nargs: [\"refactor database connection pool\"]\npaths: [\"src/db.rs\"]\nmessage: \"Let's plan the refactor\"\n```\n";
+        let parsed = extract_json_local(text).expect("Should parse declarative action block");
+        assert_eq!(parsed.command, "think");
+        assert_eq!(parsed.args, vec!["refactor database connection pool"]);
+        assert_eq!(parsed.paths, vec!["src/db.rs"]);
+    }
+
+    #[test]
+    fn test_extract_json_local_json() {
+        let text = "{\"command\": \"dde\", \"args\": [\"apply changes\"], \"paths\": []}";
+        let parsed = extract_json_local(text).expect("Should parse JSON action block");
+        assert_eq!(parsed.command, "dde");
+        assert_eq!(parsed.args, vec!["apply changes"]);
+    }
 }
 
 #[derive(serde::Deserialize, Debug)]
+#[allow(dead_code)]
 struct BrainResponse {
     command: String,
     #[serde(default)]
     args: Vec<String>,
     #[serde(default)]
-    _message: String,
+    message: String,
     #[serde(default)]
-    _paths: Vec<String>,
+    paths: Vec<String>,
+}
+
+fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
+    let lower = text.to_lowercase();
+    let (block_start_idx, fence_len) = if let Some(idx) = lower.find("```shell-action") {
+        (idx + "```shell-action".len(), 15)
+    } else if let Some(idx) = lower.find("```action") {
+        (idx + "```action".len(), 9)
+    } else if let Some(idx) = lower.find("```shell") {
+        (idx + "```shell".len(), 8)
+    } else {
+        return None;
+    };
+
+    let after_start = &text[block_start_idx..];
+    let (block_content, after_block) = if let Some(end_idx) = after_start.find("```") {
+        (&after_start[..end_idx], &after_start[end_idx + 3..])
+    } else {
+        (after_start, "")
+    };
+
+    let before_fence_end = block_start_idx.saturating_sub(fence_len);
+    let before_block = if before_fence_end <= text.len() {
+        &text[..before_fence_end]
+    } else {
+        ""
+    };
+    let outer_msg = format!("{}\n{}", before_block.trim(), after_block.trim())
+        .trim()
+        .to_string();
+
+    let mut command = String::new();
+    let mut args = Vec::new();
+    let mut paths = Vec::new();
+    let mut message = if !outer_msg.is_empty() {
+        outer_msg
+    } else {
+        String::new()
+    };
+
+    for line in block_content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+
+        if let Some((key, val)) = trimmed.split_once(':') {
+            let key = key.trim().to_lowercase();
+            let val = val.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+
+            match key.as_str() {
+                "command" | "cmd" | "action" => {
+                    command = val.to_string();
+                }
+                "args" | "arg" | "task" | "question" => {
+                    if val.starts_with('[') && val.ends_with(']') {
+                        let inner = &val[1..val.len() - 1];
+                        for item in inner.split(',') {
+                            let clean_item =
+                                item.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+                            if !clean_item.is_empty() {
+                                args.push(clean_item.to_string());
+                            }
+                        }
+                    } else if !val.is_empty() {
+                        args.push(val.to_string());
+                    }
+                }
+                "paths" | "path" | "file" | "files" => {
+                    if val.starts_with('[') && val.ends_with(']') {
+                        let inner = &val[1..val.len() - 1];
+                        for item in inner.split(',') {
+                            let clean_item =
+                                item.trim().trim_matches(|c| c == '`' || c == '"' || c == '\'');
+                            if !clean_item.is_empty() {
+                                paths.push(clean_item.to_string());
+                            }
+                        }
+                    } else if !val.is_empty() {
+                        paths.push(val.to_string());
+                    }
+                }
+                "message" | "msg" | "reply" => {
+                    if message.is_empty() {
+                        message = val.to_string();
+                    }
+                }
+                _ => {}
+            }
+        } else if trimmed.starts_with("- ") {
+            let item = trimmed[2..]
+                .trim()
+                .trim_matches(|c| c == '`' || c == '"' || c == '\'');
+            if !item.is_empty() {
+                args.push(item.to_string());
+            }
+        }
+    }
+
+    if !command.is_empty() {
+        Some(BrainResponse {
+            command,
+            args,
+            message,
+            paths,
+        })
+    } else {
+        None
+    }
 }
 
 fn extract_json_local(text: &str) -> Option<BrainResponse> {
+    if let Some(resp) = parse_shell_action_block(text) {
+        return Some(resp);
+    }
+    if let Ok(direct) = serde_json::from_str::<BrainResponse>(text) {
+        return Some(direct);
+    }
     let start = text.find('{')?;
     let end = text.rfind('}')?;
     if start > end {
