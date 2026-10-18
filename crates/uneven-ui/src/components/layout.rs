@@ -1,5 +1,6 @@
 use super::navbar::Navbar;
 use super::sidebar::Sidebar;
+use super::status_bar::StatusBar;
 use crate::routes::Route;
 use dioxus::prelude::*;
 
@@ -14,6 +15,7 @@ pub fn AppLayout() -> Element {
                     Outlet::<Route> {}
                 }
             }
+            StatusBar {}
         }
     }
 }
