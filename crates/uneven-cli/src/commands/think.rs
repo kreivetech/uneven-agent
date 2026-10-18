@@ -39,15 +39,14 @@ pub fn parse_need_file_tags(text: &str) -> HashSet<String> {
 /// Reads a workspace file and formats it as a markdown code block.
 fn read_workspace_file(root: &Path, rel_path: &str) -> Option<String> {
     let target = root.join(rel_path);
-    if target.exists() && target.is_file() {
-        if let Ok(content) = std::fs::read_to_string(&target) {
+    if target.exists() && target.is_file()
+        && let Ok(content) = std::fs::read_to_string(&target) {
             let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("text");
             return Some(format!(
                 "### File: {}\n```{}\n{}\n```\n\n",
                 rel_path, ext, content
             ));
         }
-    }
     None
 }
 
@@ -372,8 +371,8 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
 
     // 10. Check if there are file actions and prompt for interactive application if in standalone CLI
     let session_id = uuid::Uuid::new_v4().to_string();
-    if let Some(file_obj) = askf::file_object(&sanitized_answer, &session_id) {
-        if !file_obj.patch.is_empty() && std::io::stdin().is_terminal() {
+    if let Some(file_obj) = askf::file_object(&sanitized_answer, &session_id)
+        && !file_obj.patch.is_empty() && std::io::stdin().is_terminal() {
             print!(
                 "{} {} [y/N]: ",
                 crate::ui::truecolor("  ›", 100, 200, 255),
@@ -395,7 +394,6 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
                 }
             }
         }
-    }
 
     Ok(sanitized_answer)
 }

@@ -402,26 +402,23 @@ pub async fn handle_chat_message(
             }
         } else if parsed.command == "think" || parsed.command == "plan" {
             let task = parsed.args.first().cloned().unwrap_or_else(|| user_message.to_string());
-            if !task.is_empty() {
-                if let Ok(thought_res) = crate::commands::think::run(task, parsed.paths.clone(), None, None).await {
-                    if !thought_res.is_empty() {
-                        final_raw_response_content = thought_res;
-                    }
+            if !task.is_empty()
+                && let Ok(thought_res) = crate::commands::think::run(task, parsed.paths.clone(), None, None).await
+                && !thought_res.is_empty() {
+                    final_raw_response_content = thought_res;
                 }
-            }
         }
     }
 
     let clean_response = final_raw_response_content.clone();
 
     // Check if direct disk execution (`dde`) or explicit file action was requested
-    let is_dde = parsed_cmd.as_ref().map(|p| p.command == "dde" || p.command == "askf").unwrap_or(false);
-    if is_dde {
-        if let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
-            && !file_obj.patch.is_empty() {
-                super::askf::file_action(&root, &file_obj);
-            }
-    }
+    let is_dde = parsed_cmd.as_ref().is_some_and(|p| p.command == "dde" || p.command == "askf");
+    if is_dde
+        && let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
+        && !file_obj.patch.is_empty() {
+            super::askf::file_action(&root, &file_obj);
+        }
 
     // Save updated history
     {
@@ -515,10 +512,9 @@ fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
         (idx + "```shell-action".len(), 15)
     } else if let Some(idx) = lower.find("```action") {
         (idx + "```action".len(), 9)
-    } else if let Some(idx) = lower.find("```shell") {
-        (idx + "```shell".len(), 8)
     } else {
-        return None;
+        let idx = lower.find("```shell")?;
+        (idx + "```shell".len(), 8)
     };
 
     let after_start = &text[block_start_idx..];
@@ -589,15 +585,13 @@ fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
                         paths.push(val.to_string());
                     }
                 }
-                "message" | "msg" | "reply" => {
-                    if message.is_empty() {
-                        message = val.to_string();
-                    }
+                "message" | "msg" | "reply" if message.is_empty() => {
+                    message = val.to_string();
                 }
                 _ => {}
             }
-        } else if trimmed.starts_with("- ") {
-            let item = trimmed[2..]
+        } else if let Some(item) = trimmed.strip_prefix("- ") {
+            let item = item
                 .trim()
                 .trim_matches(|c| c == '`' || c == '"' || c == '\'');
             if !item.is_empty() {

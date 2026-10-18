@@ -344,10 +344,9 @@ fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
         (idx + "```shell-action".len(), 15)
     } else if let Some(idx) = lower.find("```action") {
         (idx + "```action".len(), 9)
-    } else if let Some(idx) = lower.find("```shell") {
-        (idx + "```shell".len(), 8)
     } else {
-        return None;
+        let idx = lower.find("```shell")?;
+        (idx + "```shell".len(), 8)
     };
 
     let after_start = &text[block_start_idx..];
@@ -418,15 +417,13 @@ fn parse_shell_action_block(text: &str) -> Option<BrainResponse> {
                         paths.push(val.to_string());
                     }
                 }
-                "message" | "msg" | "reply" => {
-                    if message.is_empty() {
-                        message = val.to_string();
-                    }
+                "message" | "msg" | "reply" if message.is_empty() => {
+                    message = val.to_string();
                 }
                 _ => {}
             }
-        } else if trimmed.starts_with("- ") {
-            let item = trimmed[2..]
+        } else if let Some(item) = trimmed.strip_prefix("- ") {
+            let item = item
                 .trim()
                 .trim_matches(|c| c == '`' || c == '"' || c == '\'');
             if !item.is_empty() {
@@ -1133,7 +1130,7 @@ pub fn save_history_to_disk(
     session_id: &str,
     root: &Path,
 ) -> std::io::Result<()> {
-    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root);
+    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(root);
 
     match serde_json::to_string_pretty(&history) {
         Ok(json) => {
@@ -1148,7 +1145,7 @@ pub fn save_history_to_disk(
 }
 
 pub fn get_history_from_disk(session_id: &str, root: &Path) -> Option<Vec<BrainTurn>> {
-    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(&root);
+    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(root);
     let history_file = history_cache_dir.join(format!("{}.json", session_id));
     if let Ok(json) = std::fs::read_to_string(&history_file) {
         serde_json::from_str(&json).ok()

@@ -97,13 +97,7 @@ pub fn extract_balanced_json(text: &str) -> Option<String> {
 
 /// Extracts a [`ResponsePayload`] from the given text, optionally setting the session ID.
 pub fn payload_object(response: &str) -> Option<ResponsePayload> {
-    if let Some(res_object) = get_response_object(response).ok() {
-        let payload: ResponsePayload = res_object.clone();
-
-        Some(payload)
-    } else {
-        None
-    }
+    get_response_object(response).ok()
 }
 
 /// Extracts the web object from the given [`ResponsePayload`].
@@ -113,18 +107,17 @@ pub fn get_web_object(payload: &ResponsePayload) -> WebObject {
         web_obj.url = web.url.clone();
         web_obj.search = web.search.clone();
     }
-    return web_obj;
+    web_obj
 }
 
 /// Extracts the agent object from the given [`ResponsePayload`].
 pub fn get_agent_obj(payload: &ResponsePayload) -> AgentObject {
     let mut agent_obj: AgentObject = AgentObject::default();
-    if let Some(agents) = &payload.agents {
-        if let Some(list) = &agents.list {
+    if let Some(agents) = &payload.agents
+        && let Some(list) = &agents.list {
             agent_obj.list = Some(list.clone());
         }
-    }
-    return agent_obj;
+    agent_obj
 }
 
 /// Extracts the file object from the given [`ResponsePayload`].
@@ -138,5 +131,5 @@ pub fn get_file_obj(payload: &ResponsePayload) -> FileObject {
             file_obj.patch = Some(patch.clone());
         }
     }
-    return file_obj;
+    file_obj
 }

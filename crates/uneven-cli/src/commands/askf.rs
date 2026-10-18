@@ -214,8 +214,7 @@ pub fn clean_code_fence(s: &str) -> String {
         };
 
         let trimmed_end = after_opening.trim_end();
-        if trimmed_end.ends_with("```") {
-            let without_closing = &trimmed_end[..trimmed_end.len() - 3];
+        if let Some(without_closing) = trimmed_end.strip_suffix("```") {
             without_closing
                 .trim_end_matches('\r')
                 .trim_end_matches('\n')
@@ -342,13 +341,12 @@ pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileOb
         }
 
         // Check for File header
-        if line.starts_with('#') || line.starts_with("**File") || line.starts_with("File:") {
-            if let Some(path) = extract_file_path_from_header(line) {
+        if (line.starts_with('#') || line.starts_with("**File") || line.starts_with("File:"))
+            && let Some(path) = extract_file_path_from_header(line) {
                 current_path = Some(path);
                 current_mode = "create".to_string();
                 current_anchor = String::new();
             }
-        }
 
         // Check for Action line
         if line.to_lowercase().contains("action") {
@@ -379,8 +377,8 @@ pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileOb
                 }
             } else if lower.contains("rename") {
                 current_mode = "rename".to_string();
-                if let Some(target) = extract_rename_target(line) {
-                    if let Some(ref path) = current_path {
+                if let Some(target) = extract_rename_target(line)
+                    && let Some(ref path) = current_path {
                         patches.push(PatchObj {
                             path: path.clone(),
                             mode: "rename".to_string(),
@@ -391,7 +389,6 @@ pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileOb
                         });
                         current_path = None;
                     }
-                }
             }
         }
 
@@ -477,11 +474,10 @@ pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileOb
 /// Convert the AI's response to a `FileObject` and ensure the `session_id` is set
 pub fn file_object(response: &str, session_id: &str) -> Option<FileObject> {
     // 1. First attempt: Parse structured Markdown (primary format for coding LLMs)
-    if let Some(file_obj) = parse_markdown_patches(response, session_id) {
-        if !file_obj.patch.is_empty() {
+    if let Some(file_obj) = parse_markdown_patches(response, session_id)
+        && !file_obj.patch.is_empty() {
             return Some(file_obj);
         }
-    }
 
     // 2. Second attempt: Direct JSON parsing (backward compatibility)
     if let Ok(payload) = serde_json::from_str::<ResponsePayload>(response) {
@@ -495,16 +491,14 @@ pub fn file_object(response: &str, session_id: &str) -> Option<FileObject> {
     }
 
     // 4. Fourth attempt: Extract balanced JSON from within text or code markers
-    if let Some(json_str) = extract_balanced_json(response) {
-        if let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
+    if let Some(json_str) = extract_balanced_json(response)
+        && let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
             return finalize(payload, session_id);
         }
-    }
-    if let Some(json_str) = extract_balanced_json(&stripped) {
-        if let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
+    if let Some(json_str) = extract_balanced_json(&stripped)
+        && let Ok(payload) = serde_json::from_str::<ResponsePayload>(&json_str) {
             return finalize(payload, session_id);
         }
-    }
 
     None
 }
