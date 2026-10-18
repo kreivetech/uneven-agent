@@ -25,8 +25,10 @@ pub mod event;
 pub mod watcher;
 pub mod session;
 pub mod consts;
+pub mod actions;
 
 // Re-exports
+pub use actions::*;
 pub use config::*;
 pub use database::*;
 pub use error::UnevenError;

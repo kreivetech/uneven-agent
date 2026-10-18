@@ -1,0 +1,368 @@
+use super::context_assembler::ContextAssembler;
+use crate::domain::config::BrainConfig;
+use crate::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
+use crate::infrastructure::llm::{
+    infer_with_params_streaming, init as init_llm, InferParams,
+};
+use crate::infrastructure::patch::{file_object, FileObject};
+use crate::infrastructure::security::laws;
+use crate::infrastructure::security::SafetyGuard;
+use crate::UnevenConfig;
+use anyhow::Result;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+/// Progress phases of the multi-turn reflective reasoning loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThoughtPhase {
+    ResolvingContext,
+    Drafting,
+    Auditing,
+    Synthesizing,
+    Completed,
+}
+
+/// The structured outcome of a full `think` reasoning cycle.
+#[derive(Debug, Clone)]
+pub struct ThoughtResult {
+    pub final_response: String,
+    pub draft_response: String,
+    pub critic_findings: String,
+    pub file_object: Option<FileObject>,
+}
+
+/// Parses all [NEED_FILE: path] tags from an agent response.
+pub fn parse_need_file_tags(text: &str) -> HashSet<String> {
+    let mut files = HashSet::new();
+    let mut start_idx = 0;
+    while let Some(open_pos) = text[start_idx..].find("[NEED_FILE:") {
+        let abs_open = start_idx + open_pos;
+        if let Some(close_pos) = text[abs_open..].find(']') {
+            let tag_content = &text[abs_open + 11..abs_open + close_pos];
+            let clean_path = tag_content.trim().trim_matches('`').trim();
+            if !clean_path.is_empty() {
+                files.insert(clean_path.to_string());
+            }
+            start_idx = abs_open + close_pos + 1;
+        } else {
+            break;
+        }
+    }
+    files
+}
+
+/// Reads a workspace file and formats it as a markdown code block.
+fn read_workspace_file(root: &Path, rel_path: &str) -> Option<String> {
+    let target = root.join(rel_path);
+    if target.exists() && target.is_file()
+        && let Ok(content) = std::fs::read_to_string(&target) {
+            let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("text");
+            return Some(format!(
+                "### File: {}\n```{}\n{}\n```\n\n",
+                rel_path, ext, content
+            ));
+        }
+    None
+}
+
+/// Executes a single inference turn against the LLM provider.
+async fn run_single_turn(
+    prompt: &str,
+    system_instructions: &str,
+    brain: &BrainConfig,
+    threads: u32,
+    max_context: usize,
+) -> Result<String> {
+    let chat_template = detect_template(&brain.model);
+    let formatted_prompt = apply_template(&chat_template, system_instructions, &[], prompt);
+
+    let prompt_to_use = if brain.provider == "local" {
+        formatted_prompt
+    } else {
+        prompt.to_string()
+    };
+
+    let params = InferParams {
+        model: brain.model.clone(),
+        threads,
+        max_tokens: brain.max_tokens,
+        temperature: brain.temperature as f64,
+        repeat_penalty: 1.1,
+        max_context,
+        grammar: None,
+        provider: Some(brain.provider.clone()),
+        system: Some(system_instructions.to_string()),
+        history: None,
+    };
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
+    let prompt_clone = prompt_to_use.clone();
+    let params_clone = InferParams {
+        model: params.model.clone(),
+        threads: params.threads,
+        max_tokens: params.max_tokens,
+        temperature: params.temperature,
+        repeat_penalty: params.repeat_penalty,
+        max_context: params.max_context,
+        grammar: params.grammar.clone(),
+        provider: params.provider.clone(),
+        system: params.system.clone(),
+        history: params.history.clone(),
+    };
+
+    let inference_handle = tokio::spawn(async move {
+        infer_with_params_streaming(&prompt_clone, &params_clone, move |token| {
+            let _ = tx.try_send(token);
+        })
+        .await
+    });
+
+    let mut turn_response = String::new();
+    while let Some(token) = rx.recv().await {
+        turn_response.push_str(&token);
+    }
+
+    match inference_handle.await {
+        Ok(Ok(r)) => Ok(r.content),
+        Ok(Err(e)) => Err(e.into()),
+        Err(e) => Err(anyhow::anyhow!("Inference panicked: {}", e)),
+    }
+}
+
+/// Executes a full 3-turn reflective reasoning loop:
+/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (17-point audit) ➔ Turn 3: Synthesis
+pub async fn execute_thought_loop<F>(
+    task: &str,
+    files: &[String],
+    config: &UnevenConfig,
+    root: &Path,
+    provider_opt: Option<&str>,
+    model_opt: Option<&str>,
+    mut progress_callback: Option<F>,
+) -> Result<ThoughtResult>
+where
+    F: FnMut(ThoughtPhase) + Send + Sync,
+{
+    // 1. Safety Guard Validation (Shield)
+    let safety = SafetyGuard::new();
+    safety.validate_intent(task)?;
+
+    // 2. Select and configure brain
+    let mut brain = config.get_brain_for_command("think");
+    if brain.provider.is_empty() || brain.provider == "default" {
+        brain = config.get_brain_for_command("ask");
+    }
+    if let Some(p) = provider_opt {
+        brain.provider = p.to_string();
+    }
+    if let Some(m) = model_opt {
+        brain.model = m.to_string();
+    }
+
+    // 3. Assemble Initial Context
+    let files_vec = files.to_vec();
+    let initial_context = ContextAssembler::assemble(task, config, &brain, root, Some(files_vec.clone()), None)
+        .await
+        .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+
+    // 4. Initialize LLM
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
+
+    let max_context = if brain.provider == "local" {
+        4096
+    } else {
+        1000000
+    };
+
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::ResolvingContext);
+    }
+
+    // 5. Context Resolution Loop (Iteratively read workspace files requested via [NEED_FILE])
+    let mut loaded_files = HashSet::new();
+    let mut file_content_cache = HashMap::new();
+
+    for f in files {
+        if let Some(formatted) = read_workspace_file(root, f) {
+            loaded_files.insert(f.clone());
+            file_content_cache.insert(f.clone(), formatted);
+        }
+    }
+
+    let mut context_resolution_attempts = 2;
+    while context_resolution_attempts > 0 {
+        context_resolution_attempts -= 1;
+
+        let mut current_map = String::new();
+        current_map.push_str("## CODEBASE CONTEXT\n\n");
+        if file_content_cache.is_empty() {
+            current_map.push_str(&initial_context);
+            current_map.push('\n');
+        } else {
+            for content in file_content_cache.values() {
+                current_map.push_str(content);
+            }
+        }
+
+        let scout_prompt = format!(
+            "{}\nUser Request: {}\n\nIf you need additional workspace files to design the solution, emit [NEED_FILE: path]. Otherwise output READY.",
+            current_map, task
+        );
+
+        let scout_system = "You are a senior engineer scouting workspace files. Output only [NEED_FILE: path] tags or READY.";
+        if let Ok(scout_resp) = run_single_turn(&scout_prompt, scout_system, &brain, threads, max_context).await {
+            let needed = parse_need_file_tags(&scout_resp);
+            let new_files: HashSet<String> = needed.difference(&loaded_files).cloned().collect();
+            if new_files.is_empty() {
+                break;
+            }
+            for path in new_files {
+                if let Some(formatted) = read_workspace_file(root, &path) {
+                    file_content_cache.insert(path.clone(), formatted);
+                }
+                loaded_files.insert(path);
+            }
+        } else {
+            break;
+        }
+    }
+
+    // Build the consolidated context block for reasoning
+    let mut context_block = String::new();
+    context_block.push_str("## RELEVANT CONTEXT & CODEBASE MAP\n\n");
+    if file_content_cache.is_empty() {
+        context_block.push_str(&initial_context);
+        context_block.push('\n');
+    } else {
+        for content in file_content_cache.values() {
+            context_block.push_str(content);
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // TURN 1: Draft Proposal (Actor)
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::Drafting);
+    }
+
+    let draft_system = format!(
+        "{}\n\n[PHASE: DRAFTING - Produce an initial concrete solution, architecture plan, and preliminary diffs.]",
+        laws::get_context("think")
+    );
+    let draft_prompt = format!(
+        "{}\nUser Request: {}\n\nFormulate a preliminary solution plan and the necessary code changes.",
+        context_block, task
+    );
+
+    let draft_response = run_single_turn(&draft_prompt, &draft_system, &brain, threads, max_context)
+        .await
+        .map_err(|e| anyhow::anyhow!("Draft phase failed: {}", e))?;
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // TURN 2: Internal Critic & 17-Point Audit (The Critic Loop)
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::Auditing);
+    }
+
+    let critic_system = r#"
+You are the uncompromising Senior Software Auditor and Pre-Flight Critic.
+Your mission is to rigorously review the provided Initial Solution Draft against these 17 criteria:
+
+1. User Logic Fidelity (Anti-Drift): Did the draft solve EXACTLY what the user requested (A)? Did it substitute with (B) or introduce unrequested scope?
+2. Code Reuse & Redundancy: Are there duplicate functions, reinvented utilities, or overlapping logic?
+3. Over-Engineering: Are there unnecessary abstractions, premature design patterns, or bloated classes?
+4. Cyclomatic Complexity: Does every function remain <= 10? Are there deeply nested conditionals?
+5. Minimal Footprint: Is this the smallest surgical change, or does it touch unrelated code/formatting?
+6. Injection Vulnerabilities: Any risk of SQL, shell, path traversal (`../`), or command injection?
+7. Secret Exposure: Any hardcoded credentials, tokens, or sensitive data leaks?
+8. Input Sanitization: Are external parameters validated before use?
+9. Timeouts & Resilience: Do network/database calls have explicit timeouts?
+10. Async Non-Blocking: Is there synchronous blocking I/O inside async runtimes?
+11. Race Conditions & Mutexes: Are locks acquired cleanly without deadlock risk?
+12. Resource Leaks: Are files, sockets, and streams properly closed?
+13. Error Handling: Are there any unchecked unwrap(), expect(), or panic!() calls?
+14. Error Clarity: Are errors descriptive without leaking internals?
+15. Contract Compatibility: Will this break existing public APIs or interfaces?
+16. Test Integrity: Will current tests pass? Are new test cases required?
+17. Askf Markdown Determinism: Is the patch format cleanly structured for surgical disk application?
+
+Point out all defects, risks, drifts, and specific improvements needed. Be direct, technical, and constructive.
+"#;
+
+    let critic_prompt = format!(
+        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the 17-point audit and enumerate all required corrections.",
+        task, context_block, draft_response
+    );
+
+    let critic_findings = run_single_turn(&critic_prompt, critic_system, &brain, threads, max_context)
+        .await
+        .map_err(|e| anyhow::anyhow!("Critic audit phase failed: {}", e))?;
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // TURN 3: Synthesis & Final Assured Patch
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::Synthesizing);
+    }
+
+    let synthesis_system = format!(
+        "{}\n\n[PHASE: FINAL SYNTHESIS - Eliminate all issues flagged by the Critic. Deliver the final proposal and structured Markdown patches.]",
+        laws::get_context("think")
+    );
+
+    let synthesis_prompt = format!(
+        "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n\
+        Produce the FINAL, flawless response for the user in clean Markdown:\n\
+        1. Brief Assessment & Intent Confirmation (mirroring the user's language).\n\
+        2. Pre-Flight Assurance Summary (highlighting how Anti-Drift, Security, and DRY requirements were verified).\n\
+        3. Structured File Actions (in exact Markdown format for Askf: ### File: path, Action: edit, SEARCH/REPLACE blocks).\n\
+        4. Call-to-Action requesting confirmation to apply changes to disk.",
+        task, context_block, draft_response, critic_findings
+    );
+
+    let final_answer = run_single_turn(&synthesis_prompt, &synthesis_system, &brain, threads, max_context)
+        .await
+        .map_err(|e| anyhow::anyhow!("Synthesis phase failed: {}", e))?;
+
+    // 6. Sanitize response with Security Guard
+    let sanitized_answer = safety.sanitize_response(&final_answer);
+
+    // 7. Parse patch objects if present
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let parsed_file_obj = file_object(&sanitized_answer, &session_id);
+
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::Completed);
+    }
+
+    Ok(ThoughtResult {
+        final_response: sanitized_answer,
+        draft_response,
+        critic_findings,
+        file_object: parsed_file_obj,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_need_file_tags() {
+        let text = "I need [NEED_FILE: src/main.rs] and [NEED_FILE: Cargo.toml] to inspect.";
+        let tags = parse_need_file_tags(text);
+        assert_eq!(tags.len(), 2);
+        assert!(tags.contains("src/main.rs"));
+        assert!(tags.contains("Cargo.toml"));
+    }
+
+    #[test]
+    fn test_parse_need_file_tags_empty() {
+        let text = "I am ready with no files needed.";
+        let tags = parse_need_file_tags(text);
+        assert!(tags.is_empty());
+    }
+}
