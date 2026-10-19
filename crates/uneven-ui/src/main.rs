@@ -21,7 +21,7 @@ fn main() {
         let dims = get_monitor_dimensions();
         println!("🚀 Launching Uneven IDE (Target Screen: {}x{}) in maximized window...", dims.width, dims.height);
 
-        let cfg = create_fullscreen_config("Uneven");
+        let cfg = create_fullscreen_config("Uneven").with_menu(None);
         dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
     }
     #[cfg(not(feature = "desktop"))]

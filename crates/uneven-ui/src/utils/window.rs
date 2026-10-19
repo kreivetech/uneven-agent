@@ -68,11 +68,13 @@ pub mod desktop_window {
     pub fn create_fullscreen_config(title: &str) -> Config {
         let dims = get_monitor_dimensions();
 
-        Config::new().with_window(
-            WindowBuilder::new()
-                .with_title(title)
-                .with_inner_size(LogicalSize::new(dims.width as f64, dims.height as f64))
-                .with_maximized(true)
-        )
+        Config::new()
+            .with_menu(None)
+            .with_window(
+                WindowBuilder::new()
+                    .with_title(title)
+                    .with_inner_size(LogicalSize::new(dims.width as f64, dims.height as f64))
+                    .with_maximized(true)
+            )
     }
 }
