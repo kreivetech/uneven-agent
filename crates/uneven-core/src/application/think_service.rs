@@ -4,7 +4,7 @@ use crate::infrastructure::llm::inference::chat_template::{apply_template, detec
 use crate::infrastructure::llm::{
     infer_with_params_streaming, init as init_llm, InferParams,
 };
-use crate::infrastructure::patch::{file_object, FileObject};
+use crate::infrastructure::patch::{clean_chat_proposal, file_object, FileObject};
 use crate::infrastructure::security::laws;
 use crate::infrastructure::security::SafetyGuard;
 use crate::UnevenConfig;
@@ -351,7 +351,10 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
         Produce the FINAL, flawless response for the user in clean Markdown:\n\
         1. Human-Facing Overview & Explanations: Formulate in the user's primary language (e.g. Portuguese) so the developer can effortlessly read the proposal summary, assessment, and intent confirmation.\n\
         2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
-        3. Structured File Actions (in exact Markdown format for Askf: ### File: path, Action: edit, SEARCH/REPLACE blocks).\n\
+        3. Structured File Actions (for disk mutation):\n\
+           - For NEW files, use 'Action: create' followed by the complete file content in a code block.\n\
+           - For EXISTING files, use 'Action: edit' with concise <<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE blocks.\n\
+           - Never use 'Action: edit' on files that do not exist yet; use 'Action: create' instead.\n\
         4. Call-to-Action requesting confirmation to apply changes to disk.",
         task, context_block, draft_response, critic_findings
     );
@@ -367,12 +370,19 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
     let session_id = uuid::Uuid::new_v4().to_string();
     let parsed_file_obj = file_object(&sanitized_answer, &session_id);
 
+    // 8. Clean chat proposal for human readability (replaces machine SEARCH/REPLACE blocks with clean diffs)
+    let display_proposal = if parsed_file_obj.is_some() {
+        clean_chat_proposal(&sanitized_answer)
+    } else {
+        sanitized_answer.clone()
+    };
+
     if let Some(ref mut cb) = progress_callback {
         cb(ThoughtPhase::Completed);
     }
 
     Ok(ThoughtResult {
-        final_response: sanitized_answer,
+        final_response: display_proposal,
         draft_response,
         critic_findings,
         file_object: parsed_file_obj,

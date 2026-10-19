@@ -80,8 +80,8 @@ pub fn CockpitPage() -> Element {
                         }
                     }
 
-                    // Pending Patch Inspector (Surfaces when Think loop generates diffs)
-                    if has_pending_patch {
+                    // Pending Patch Inspector (Surfaces when user opens the patch viewer)
+                    if has_pending_patch && current_state.show_patch_viewer {
                         div { class: "mb-3 max-h-80 overflow-y-auto",
                             PatchViewer {}
                         }

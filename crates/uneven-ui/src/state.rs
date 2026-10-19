@@ -101,6 +101,7 @@ pub struct AppState {
     pub active_session: String,
     pub show_model_modal: bool,
     pub show_agent_dropdown: bool,
+    pub show_patch_viewer: bool,
 }
 
 impl AppState {
@@ -309,6 +310,7 @@ impl AppState {
         self.active_session = String::new();
         self.pod_histories.clear();
         self.pending_patch = None;
+        self.show_patch_viewer = false;
         self.thought_phase = None;
         self.thought_result = None;
         self.active_pod_id = None;
@@ -338,6 +340,7 @@ impl Default for AppState {
             thought_phase: None,
             thought_result: None,
             pending_patch: None,
+            show_patch_viewer: false,
             telemetry: TelemetryData::default(),
             messages: Vec::new(),
             is_reasoning: false,

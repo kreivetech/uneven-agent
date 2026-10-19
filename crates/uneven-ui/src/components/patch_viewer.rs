@@ -70,12 +70,23 @@ pub fn PatchViewer() -> Element {
                         }
 
                         div { class: "flex items-center gap-2",
+                            // Hide / Minimize Button
+                            button {
+                                class: "px-2.5 py-1 text-xs font-medium rounded-lg text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border border-neutral-700/60 transition-all cursor-pointer",
+                                title: "Ocultar painel de patch (ele pode ser reaberto pelo botão Patch)",
+                                onclick: move |_| {
+                                    state.write().show_patch_viewer = false;
+                                },
+                                "✕ Ocultar"
+                            }
+
                             // Discard Button
                             button {
                                 class: "px-2.5 py-1 text-xs font-medium rounded-lg text-neutral-400 hover:text-rose-300 hover:bg-rose-950/40 border border-neutral-700/60 transition-all cursor-pointer disabled:opacity-40",
                                 disabled: applying,
                                 onclick: move |_| {
                                     state.write().pending_patch = None;
+                                    state.write().show_patch_viewer = false;
                                     state.write().messages.push(ChatMessage {
                                         id: uuid::Uuid::new_v4().to_string(),
                                         role: MessageRole::Assistant,
@@ -153,6 +164,7 @@ pub fn PatchViewer() -> Element {
                                             };
 
                                             state.write().pending_patch = None;
+                                            state.write().show_patch_viewer = false;
                                             state.write().messages.push(ChatMessage {
                                                 id: uuid::Uuid::new_v4().to_string(),
                                                 role: MessageRole::Assistant,

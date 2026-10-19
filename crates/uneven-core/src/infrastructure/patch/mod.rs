@@ -264,6 +264,247 @@ fn parse_anchor_block(block: &str) -> (String, String) {
     (String::new(), block.to_string())
 }
 
+/// Converts search/replace block into a clean unified diff string (- and + lines)
+pub fn convert_search_replace_to_unified_diff(search: &str, replace: &str) -> String {
+    let search_lines: Vec<&str> = search.lines().collect();
+    let replace_lines: Vec<&str> = replace.lines().collect();
+
+    let mut prefix_len = 0;
+    while prefix_len < search_lines.len()
+        && prefix_len < replace_lines.len()
+        && search_lines[prefix_len] == replace_lines[prefix_len]
+    {
+        prefix_len += 1;
+    }
+
+    let mut suffix_len = 0;
+    while suffix_len < (search_lines.len() - prefix_len)
+        && suffix_len < (replace_lines.len() - prefix_len)
+        && search_lines[search_lines.len() - 1 - suffix_len] == replace_lines[replace_lines.len() - 1 - suffix_len]
+    {
+        suffix_len += 1;
+    }
+
+    let search_mid = &search_lines[prefix_len..search_lines.len() - suffix_len];
+    let replace_mid = &replace_lines[prefix_len..replace_lines.len() - suffix_len];
+
+    let mut diff = Vec::new();
+
+    let ctx_pre_start = if prefix_len > 2 { prefix_len - 2 } else { 0 };
+    for line in &search_lines[ctx_pre_start..prefix_len] {
+        diff.push(format!("  {}", line));
+    }
+
+    for line in search_mid {
+        diff.push(format!("- {}", line));
+    }
+    for line in replace_mid {
+        diff.push(format!("+ {}", line));
+    }
+
+    let suf_start = search_lines.len() - suffix_len;
+    let suf_end = (suf_start + 2).min(search_lines.len());
+    for line in &search_lines[suf_start..suf_end] {
+        diff.push(format!("  {}", line));
+    }
+
+    diff.join("\n")
+}
+
+/// Cleans raw machine patch instructions (SEARCH/REPLACE markers, Action headers) from AI response
+/// to present a clean human-readable conversation proposal in chat.
+pub fn clean_chat_proposal(response: &str) -> String {
+    let lines: Vec<&str> = response.lines().collect();
+    let mut cleaned_lines = Vec::new();
+    let mut i = 0;
+
+    let mut current_file: Option<String> = None;
+    let mut current_action = String::new();
+
+    while i < lines.len() {
+        let line = lines[i];
+        let trimmed = line.trim();
+
+        // Check for File header
+        if (trimmed.starts_with('#') || trimmed.starts_with("**File") || trimmed.starts_with("File:"))
+            && let Some(path) = extract_file_path_from_header(trimmed)
+        {
+            current_file = Some(path);
+            current_action = "create".to_string();
+            i += 1;
+            continue;
+        }
+
+        // Check for Action line
+        if trimmed.to_lowercase().starts_with("action:") || trimmed.to_lowercase().starts_with("**action**:") {
+            let lower = trimmed.to_lowercase();
+            if lower.contains("create") {
+                current_action = "create".to_string();
+            } else if lower.contains("edit") {
+                current_action = "edit".to_string();
+            } else if lower.contains("delete") {
+                current_action = "delete".to_string();
+                if let Some(ref path) = current_file {
+                    cleaned_lines.push(format!("#### 🗑️ `{}` *(Exclusão)*", path));
+                    current_file = None;
+                }
+            } else if lower.contains("rename") {
+                current_action = "rename".to_string();
+                if let Some(target) = extract_rename_target(trimmed)
+                    && let Some(ref path) = current_file
+                {
+                    cleaned_lines.push(format!("#### 🔄 `{}` → `{}`", path, target));
+                    current_file = None;
+                }
+            }
+            i += 1;
+            continue;
+        }
+
+        // Check for code fence
+        if trimmed.starts_with("```") {
+            let lang = trimmed.trim_start_matches('`').trim();
+            let mut block_lines = Vec::new();
+            i += 1;
+            while i < lines.len() && !lines[i].trim().starts_with("```") {
+                block_lines.push(lines[i]);
+                i += 1;
+            }
+            let block = block_lines.join("\n");
+
+            if block.contains("<<<<<<< SEARCH") && block.contains("=======") && block.contains(">>>>>>> REPLACE") {
+                let (search, replace) = parse_search_replace_block(&block);
+                let diff_content = convert_search_replace_to_unified_diff(&search, &replace);
+
+                if let Some(ref path) = current_file {
+                    cleaned_lines.push(format!("#### 📄 `{}`", path));
+                    current_file = None;
+                }
+                cleaned_lines.push("```diff".to_string());
+                cleaned_lines.push(diff_content);
+                cleaned_lines.push("```".to_string());
+            } else if let Some(ref path) = current_file {
+                if current_action == "create" {
+                    cleaned_lines.push(format!("#### 📄 `{}` *(Novo arquivo)*", path));
+                } else {
+                    cleaned_lines.push(format!("#### 📄 `{}`", path));
+                }
+                let fence_lang = if lang.is_empty() { "text" } else { lang };
+                cleaned_lines.push(format!("```{}", fence_lang));
+                cleaned_lines.push(block);
+                cleaned_lines.push("```".to_string());
+                current_file = None;
+            } else {
+                let fence_lang = if lang.is_empty() { "" } else { lang };
+                cleaned_lines.push(format!("```{}", fence_lang));
+                cleaned_lines.push(block);
+                cleaned_lines.push("```".to_string());
+            }
+
+            i += 1;
+            continue;
+        }
+
+        cleaned_lines.push(line.to_string());
+        i += 1;
+    }
+
+    cleaned_lines.join("\n")
+}
+
+/// Searches for target content in a file using normalized line-by-line fuzzy matching
+/// to withstand indentation, whitespace, and newline discrepancies.
+pub fn fuzzy_replace_search(file_text: &str, search: &str, content: &str) -> Option<String> {
+    if search.trim().is_empty() {
+        return None;
+    }
+
+    let file_norm = file_text.replace("\r\n", "\n");
+    let search_norm = search.replace("\r\n", "\n");
+    let content_norm = content.replace("\r\n", "\n");
+
+    let file_lines: Vec<&str> = file_norm.lines().collect();
+    let search_lines: Vec<&str> = search_norm.lines().collect();
+
+    // 1. Trimmed line-by-line slice matching
+    let trimmed_search: Vec<&str> = search_lines.iter().map(|l| l.trim()).collect();
+    let first_non_empty = trimmed_search.iter().position(|l| !l.is_empty())?;
+    let last_non_empty = trimmed_search.iter().rposition(|l| !l.is_empty())?;
+    let core_search = &trimmed_search[first_non_empty..=last_non_empty];
+
+    if core_search.is_empty() {
+        return None;
+    }
+
+    let search_len = core_search.len();
+    if file_lines.len() >= search_len {
+        for i in 0..=(file_lines.len() - search_len) {
+            let mut matches = true;
+            for k in 0..search_len {
+                if file_lines[i + k].trim() != core_search[k] {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if matches {
+                let start_idx = i;
+                let end_idx = i + search_len;
+
+                let mut result_lines = Vec::new();
+                result_lines.extend_from_slice(&file_lines[..start_idx]);
+                result_lines.push(&content_norm);
+                result_lines.extend_from_slice(&file_lines[end_idx..]);
+
+                return Some(result_lines.join("\n"));
+            }
+        }
+    }
+
+    // 2. Non-empty line sequence matching (ignoring blank line disparities)
+    let non_empty_search: Vec<&str> = search_lines
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+
+    if !non_empty_search.is_empty() {
+        let file_non_empty_indices: Vec<(usize, &str)> = file_lines
+            .iter()
+            .enumerate()
+            .map(|(idx, l)| (idx, l.trim()))
+            .filter(|(_, l)| !l.is_empty())
+            .collect();
+
+        if file_non_empty_indices.len() >= non_empty_search.len() {
+            let nes_len = non_empty_search.len();
+            for i in 0..=(file_non_empty_indices.len() - nes_len) {
+                let mut matches = true;
+                for k in 0..nes_len {
+                    if file_non_empty_indices[i + k].1 != non_empty_search[k] {
+                        matches = false;
+                        break;
+                    }
+                }
+
+                if matches {
+                    let start_line = file_non_empty_indices[i].0;
+                    let end_line = file_non_empty_indices[i + nes_len - 1].0 + 1;
+
+                    let mut result_lines = Vec::new();
+                    result_lines.extend_from_slice(&file_lines[..start_line]);
+                    result_lines.push(&content_norm);
+                    result_lines.extend_from_slice(&file_lines[end_line..]);
+
+                    return Some(result_lines.join("\n"));
+                }
+            }
+        }
+    }
+
+    None
+}
+
 /// Parses markdown file actions (File: ..., Action: ..., ```lang ... ``` blocks)
 pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileObject> {
     let mut patches = Vec::new();
@@ -514,6 +755,8 @@ pub fn apply_file_actions(root: &Path, file_obj: &FileObject) -> Vec<PatchAction
                             file_norm.replace(&search_norm, &content_norm)
                         } else if !search.trim().is_empty() && file_text.contains(search.trim()) {
                             file_text.replace(search.trim(), content.trim())
+                        } else if let Some(fuzzy_replaced) = fuzzy_replace_search(&file_text, &search, &content) {
+                            fuzzy_replaced
                         } else {
                             results.push(PatchActionResult {
                                 path: file_path.clone(),
@@ -542,15 +785,30 @@ pub fn apply_file_actions(root: &Path, file_obj: &FileObject) -> Vec<PatchAction
                                 },
                             }),
                         }
+                    } else {
+                        results.push(PatchActionResult {
+                            path: file_path.clone(),
+                            kind: PatchActionKind::Edited(file_path.clone()),
+                        });
                     }
                 } else {
-                    results.push(PatchActionResult {
-                        path: file_path.clone(),
-                        kind: PatchActionKind::Failed {
+                    // Self-healing: if file does not exist to edit, create it with content
+                    if let Some(parent) = resolved_path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    match std::fs::write(&resolved_path, &content) {
+                        Ok(_) => results.push(PatchActionResult {
                             path: file_path.clone(),
-                            reason: "file does not exist to edit".to_string(),
-                        },
-                    });
+                            kind: PatchActionKind::Created(file_path.clone()),
+                        }),
+                        Err(e) => results.push(PatchActionResult {
+                            path: file_path.clone(),
+                            kind: PatchActionKind::Failed {
+                                path: file_path.clone(),
+                                reason: format!("file did not exist to edit, and fallback creation failed: {}", e),
+                            },
+                        }),
+                    }
                 }
             }
             "rename" if !rename_to.is_empty() && is_safe_filename(rename_to) => {
@@ -773,5 +1031,73 @@ pub struct User {
         let del_results = apply_file_actions(root, &delete_obj);
         assert_eq!(del_results.len(), 1);
         assert!(!root.join("hello.txt").exists());
+    }
+
+    #[test]
+    fn test_fuzzy_replace_search_indentation_variance() {
+        let original = "fn calculate() {\n    let a = 10;\n    let b = 20;\n    a + b\n}";
+        // Search has 2-space indentation instead of 4
+        let search = "  let a = 10;\n  let b = 20;";
+        let replacement = "    let a = 100;\n    let b = 200;";
+
+        let result = fuzzy_replace_search(original, search, replacement).expect("Should match fuzzy");
+        assert!(result.contains("let a = 100;"));
+        assert!(result.contains("let b = 200;"));
+        assert!(!result.contains("let a = 10;"));
+    }
+
+    #[test]
+    fn test_apply_file_actions_self_healing_missing_edit() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+
+        // Target file does not exist yet
+        let edit_missing = FileObject {
+            session_id: "test".to_string(),
+            summary: None,
+            patch: vec![PatchObj {
+                path: "brand_new.rs".to_string(),
+                mode: "edit".to_string(),
+                anchor: String::new(),
+                search: "some search".to_string(),
+                content: "pub fn hello() {}".to_string(),
+                rename_to: String::new(),
+            }],
+        };
+
+        let results = apply_file_actions(root, &edit_missing);
+        assert_eq!(results.len(), 1);
+        assert!(matches!(results[0].kind, PatchActionKind::Created(_)));
+        assert_eq!(
+            std::fs::read_to_string(root.join("brand_new.rs")).unwrap(),
+            "pub fn hello() {}"
+        );
+    }
+
+    #[test]
+    fn test_clean_chat_proposal_formatting() {
+        let raw = r#"Aqui está a proposta:
+
+### File: src/main.rs
+Action: edit
+```rust
+<<<<<<< SEARCH
+    println!("old");
+=======
+    println!("new");
+>>>>>>> REPLACE
+```
+
+Tudo pronto!"#;
+
+        let cleaned = clean_chat_proposal(raw);
+        assert!(!cleaned.contains("<<<<<<< SEARCH"));
+        assert!(!cleaned.contains(">>>>>>> REPLACE"));
+        assert!(!cleaned.contains("Action: edit"));
+        assert!(cleaned.contains("#### 📄 `src/main.rs`"));
+        assert!(cleaned.contains("```diff"));
+        assert!(cleaned.contains("-     println!(\"old\");"));
+        assert!(cleaned.contains("+     println!(\"new\");"));
+        assert!(cleaned.contains("Tudo pronto!"));
     }
 }

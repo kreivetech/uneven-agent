@@ -6,7 +6,7 @@ use uneven_core::application::multi_agent_service::{
     execute_multi_agent_workflow, SupervisorEvent,
 };
 use uneven_core::application::shell_classifier::{
-    classify_shell_intent, ShellAction,
+    classify_shell_intent, is_approval_intent, ShellAction,
 };
 use uneven_core::application::think_service::{
     execute_thought_loop_with_system, ThoughtPhase,
@@ -67,6 +67,103 @@ fn submit_prompt(
     // Clear input state
     prompt_text.set(String::new());
     attached_files.set(Vec::new());
+
+    // 1.5 Direct confirmation of pending patch:
+    // If a patch is already pending and user confirms/approves, immediately apply changes!
+    if state.read().pending_patch.is_some() && is_approval_intent(&task) {
+        let file_obj = state.read().pending_patch.clone().unwrap();
+        let maybe_root = state.read().project_root.clone();
+        let root = match maybe_root {
+            Some(r) => r,
+            None => {
+                state.write().push_active_message(ChatMessage {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    role: MessageRole::Assistant,
+                    text: "Por favor abra uma pasta de projeto antes de aplicar patches.".to_string(),
+                    files: Vec::new(),
+                });
+                state.write().is_reasoning = false;
+                state.write().thought_phase = None;
+                return;
+            }
+        };
+
+        spawn(async move {
+            let results = apply_file_actions(&root, &file_obj);
+            let mut success_count = 0;
+            let mut failed_count = 0;
+            let mut report_lines = Vec::new();
+
+            for res in results {
+                match res.kind {
+                    PatchActionKind::Created(p) => {
+                        success_count += 1;
+                        report_lines.push(format!("- Created: `{}`", p));
+                    }
+                    PatchActionKind::Edited(p) => {
+                        success_count += 1;
+                        report_lines.push(format!("- Edited: `{}`", p));
+                    }
+                    PatchActionKind::Renamed { from, to } => {
+                        success_count += 1;
+                        report_lines.push(format!("- Renamed: `{}` → `{}`", from, to));
+                    }
+                    PatchActionKind::Deleted(p) => {
+                        success_count += 1;
+                        report_lines.push(format!("- Deleted: `{}`", p));
+                    }
+                    PatchActionKind::Appended { path, .. } => {
+                        success_count += 1;
+                        report_lines.push(format!("- Appended: `{}`", path));
+                    }
+                    PatchActionKind::Failed { path, reason } => {
+                        failed_count += 1;
+                        report_lines.push(format!("- ❌ Failed `{}`: {}", path, reason));
+                    }
+                    PatchActionKind::SkippedUnsafe(p) => {
+                        failed_count += 1;
+                        report_lines.push(format!("- ⚠️ Skipped unsafe path: `{}`", p));
+                    }
+                }
+            }
+
+            let message_text = if failed_count == 0 {
+                format!(
+                    "✅ **Applied {} mutation(s) to disk successfully!**\n\n{}",
+                    success_count,
+                    report_lines.join("\n")
+                )
+            } else {
+                format!(
+                    "⚠️ **Applied with warnings** ({} successful, {} failed):\n\n{}",
+                    success_count,
+                    failed_count,
+                    report_lines.join("\n")
+                )
+            };
+
+            state.write().pending_patch = None;
+            state.write().show_patch_viewer = false;
+            state.write().is_reasoning = false;
+            state.write().thought_phase = None;
+            state.write().push_active_message(ChatMessage {
+                id: uuid::Uuid::new_v4().to_string(),
+                role: MessageRole::Assistant,
+                text: message_text,
+                files: Vec::new(),
+            });
+
+            let current_pod_id = state.read().active_pod_id.clone();
+            if let Some(ref pid) = current_pod_id {
+                let mut s = state.write();
+                if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                    p.status = uneven_core::domain::pod::PodStatus::Completed;
+                    p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                }
+            }
+        });
+        return;
+    }
 
     // 2. Spawn async task to run either multi-agent supervisor or single think loop
     spawn(async move {
@@ -895,6 +992,33 @@ pub fn PromptInput() -> Element {
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Optional Patch Toggle Pill (Surfaces beside Master Agent when a patch is proposed)
+                    if let Some(ref file_obj) = state.read().pending_patch {
+                        {
+                            let count = file_obj.patch.len();
+                            let is_open = state.read().show_patch_viewer;
+                            let count_str = if count == 1 { "1 arquivo".to_string() } else { format!("{} arquivos", count) };
+                            let pill_class = if is_open {
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-amber-950/40 hover:bg-amber-900/50 border border-amber-600/50 text-amber-300 transition-colors cursor-pointer"
+                            } else {
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-[#1c1c1c] hover:bg-[#262626] border border-amber-500/40 text-amber-400 transition-colors cursor-pointer"
+                            };
+                            rsx! {
+                                button {
+                                    class: "{pill_class}",
+                                    title: "Visualizar ou ocultar diffs da proposta",
+                                    onclick: move |_| {
+                                        let curr = state.read().show_patch_viewer;
+                                        state.write().show_patch_viewer = !curr;
+                                    },
+                                    span { "📝" }
+                                    span { "Patch ({count_str})" }
+                                    span { class: "text-[10px] text-amber-400/70", if is_open { "▴" } else { "▾" } }
                                 }
                             }
                         }
