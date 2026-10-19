@@ -1,0 +1,507 @@
+use serde::{Deserialize, Serialize};
+use crate::domain::actions::{extract_action_response, ShellActionResponse};
+use crate::infrastructure::llm::history_manager::BrainTurn;
+use crate::infrastructure::llm::{infer_with_params, InferParams};
+use crate::infrastructure::security::laws;
+use crate::UnevenConfig;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShellAction {
+    Index,
+    Scan,
+    Watch,
+    Ask,
+    Think,
+    Askf,
+    Explain,
+    Review,
+    Docs,
+    Log,
+    Undo,
+    Help,
+    Exit,
+    Stats,
+    None,
+    Unknown,
+    RunCmd,
+    MultiAgents,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClassifiedIntent {
+    pub action: ShellAction,
+    pub file: Option<String>,
+    pub task: Option<String>,
+    pub question: Option<String>,
+    pub commit: Option<String>,
+    pub from: Option<String>,
+    pub staged: bool,
+    pub confidence: String,
+    pub base: Option<String>,
+    pub paths: Vec<String>,
+    pub report: bool,
+    pub tasks: Option<Vec<String>>,
+}
+
+pub fn tokenize_shell_input(input: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_double_quotes = false;
+    let mut in_single_quotes = false;
+    let mut escaped = false;
+
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if escaped {
+            current.push(c);
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' && !in_single_quotes {
+            in_double_quotes = !in_double_quotes;
+        } else if c == '\'' && !in_double_quotes {
+            in_single_quotes = !in_single_quotes;
+        } else if c.is_whitespace() && !in_double_quotes && !in_single_quotes {
+            if !current.is_empty() {
+                tokens.push(current.clone());
+                current.clear();
+            }
+        } else {
+            current.push(c);
+        }
+        i += 1;
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+pub fn extract_file_path(input: &str) -> Option<String> {
+    let re = regex::Regex::new(r"^(\.{1,2}/)?([\w.-]+/)*[\w.-]+\.[\w]{1,6}$").ok()?;
+
+    for word in input.split_whitespace() {
+        let clean_word =
+            word.trim_matches(|c| c == '?' || c == '!' || c == ',' || c == '.' || c == ';');
+        if re.is_match(clean_word) {
+            return Some(clean_word.to_string());
+        }
+    }
+    None
+}
+
+pub fn classify_intent(raw: &str) -> ClassifiedIntent {
+    let input = raw.trim();
+    if input.is_empty() {
+        return ClassifiedIntent {
+            action: ShellAction::Unknown,
+            file: None,
+            task: None,
+            question: None,
+            commit: None,
+            from: None,
+            staged: false,
+            confidence: "low".to_string(),
+            base: None,
+            paths: Vec::new(),
+            report: false,
+            tasks: None,
+        };
+    }
+
+    let tokens = tokenize_shell_input(input);
+    let first = tokens.first().map(|s| s.to_lowercase()).unwrap_or_default();
+
+    let mut intent = ClassifiedIntent {
+        action: ShellAction::Unknown,
+        file: None,
+        task: None,
+        question: None,
+        commit: None,
+        from: None,
+        staged: false,
+        confidence: "low".to_string(),
+        base: None,
+        paths: Vec::new(),
+        report: false,
+        tasks: None,
+    };
+
+    if first == "exit" || first == "quit" || first == "bye" {
+        intent.action = ShellAction::Exit;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "help" {
+        intent.action = ShellAction::Help;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "log" {
+        intent.action = ShellAction::Log;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "undo" {
+        intent.action = ShellAction::Undo;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "index" {
+        intent.action = ShellAction::Index;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "scan" {
+        intent.action = ShellAction::Scan;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "watch" {
+        intent.action = ShellAction::Watch;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+    if first == "stats" || first == "cost" {
+        intent.action = ShellAction::Stats;
+        intent.confidence = "high".to_string();
+        return intent;
+    }
+
+    if first == "review" {
+        intent.action = ShellAction::Review;
+        intent.confidence = "high".to_string();
+        let mut i = 1;
+        while i < tokens.len() {
+            let tok = &tokens[i];
+            if tok == "--commit" && i + 1 < tokens.len() {
+                intent.commit = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--from" && i + 1 < tokens.len() {
+                intent.from = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--base" && i + 1 < tokens.len() {
+                intent.base = Some(tokens[i + 1].clone());
+                i += 2;
+            } else if tok == "--staged" {
+                intent.staged = true;
+                i += 1;
+            } else if tok == "-r" || tok == "--report" {
+                intent.report = true;
+                i += 1;
+            } else if tok == "--" {
+                i += 1;
+                while i < tokens.len() {
+                    intent.paths.push(tokens[i].clone());
+                    i += 1;
+                }
+            } else {
+                if !tok.starts_with('-') {
+                    intent.paths.push(tok.clone());
+                }
+                i += 1;
+            }
+        }
+        return intent;
+    }
+
+    if first == "docs" {
+        intent.action = ShellAction::Docs;
+        intent.confidence = "high".to_string();
+        intent.file = extract_file_path(input);
+        return intent;
+    }
+
+    if first == "explain" {
+        intent.action = ShellAction::Explain;
+        intent.confidence = "high".to_string();
+        intent.file = extract_file_path(input);
+        return intent;
+    }
+
+    if first == "askf" {
+        intent.action = ShellAction::Askf;
+        intent.confidence = "high".to_string();
+        let task_content = input.strip_prefix(&tokens[0]).unwrap_or(input).trim().to_string();
+        intent.task = Some(task_content);
+        return intent;
+    }
+
+    if first == "think" || first == "plan" {
+        intent.action = ShellAction::Think;
+        intent.confidence = "high".to_string();
+        let task_content = input.strip_prefix(&tokens[0]).unwrap_or(input).trim().to_string();
+        intent.task = Some(task_content);
+        return intent;
+    }
+
+    let file = extract_file_path(input);
+    if let Some(ref f) = file
+        && input == f
+    {
+        intent.action = ShellAction::Explain;
+        intent.confidence = "high".to_string();
+        intent.file = Some(f.clone());
+        return intent;
+    }
+
+    intent.action = ShellAction::Ask;
+    intent.confidence = "high".to_string();
+    intent.question = Some(input.to_string());
+
+    intent
+}
+
+pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
+    let command = &parsed.command;
+    let args = &parsed.args;
+
+    let mut intent = ClassifiedIntent {
+        action: ShellAction::Unknown,
+        file: None,
+        task: None,
+        question: None,
+        commit: None,
+        from: None,
+        staged: false,
+        confidence: "high".to_string(),
+        base: None,
+        paths: parsed.paths.clone(),
+        report: false,
+        tasks: None,
+    };
+
+    match command.as_str() {
+        "index" => intent.action = ShellAction::Index,
+        "scan" => intent.action = ShellAction::Scan,
+        "watch" => intent.action = ShellAction::Watch,
+        "log" => intent.action = ShellAction::Log,
+        "undo" => intent.action = ShellAction::Undo,
+        "help" => intent.action = ShellAction::Help,
+        "exit" => intent.action = ShellAction::Exit,
+        "stats" | "cost" => intent.action = ShellAction::Stats,
+        "none" => intent.action = ShellAction::None,
+        "explain" => {
+            intent.action = ShellAction::Explain;
+            intent.file = args.first().cloned();
+        }
+        "docs" => {
+            intent.action = ShellAction::Docs;
+            intent.file = args.first().cloned();
+        }
+        "dde" => {
+            intent.action = ShellAction::Askf;
+            intent.task = args.first().cloned();
+        }
+        "think" | "plan" => {
+            intent.action = ShellAction::Think;
+            intent.task = args.first().cloned();
+        }
+        "multi_agents" | "multi-agents" | "multi_agent" => {
+            intent.action = ShellAction::MultiAgents;
+            intent.tasks = Some(args.clone());
+        }
+        "ask" => {
+            intent.action = ShellAction::Ask;
+            intent.question = args.first().cloned();
+        }
+        "review" => {
+            intent.action = ShellAction::Review;
+            let mut i = 0;
+            while i < args.len() {
+                if args[i] == "--commit" && i + 1 < args.len() {
+                    intent.commit = Some(args[i + 1].clone());
+                    i += 2;
+                } else if args[i] == "--from" && i + 1 < args.len() {
+                    intent.from = Some(args[i + 1].clone());
+                    i += 2;
+                } else if args[i] == "--base" && i + 1 < args.len() {
+                    intent.base = Some(args[i + 1].clone());
+                    i += 2;
+                } else if args[i] == "--staged" {
+                    intent.staged = true;
+                    i += 1;
+                } else if args[i] == "-r" || args[i] == "--report" {
+                    intent.report = true;
+                    i += 1;
+                } else if args[i] == "--" {
+                    i += 1;
+                    while i < args.len() {
+                        intent.paths.push(args[i].clone());
+                        i += 1;
+                    }
+                } else {
+                    if !args[i].starts_with('-') {
+                        intent.paths.push(args[i].clone());
+                    }
+                    i += 1;
+                }
+            }
+        }
+        "run_cmd" | "run" | "exec" => {
+            intent.action = ShellAction::RunCmd;
+            intent.question = args.first().cloned();
+        }
+        _ => {
+            intent.action = ShellAction::Unknown;
+            intent.confidence = "low".to_string();
+        }
+    }
+    intent
+}
+
+pub async fn classify_with_brain(
+    input: &str,
+    history: &[BrainTurn],
+    files_map: &str,
+    config: &UnevenConfig,
+    external_files: Option<&[String]>,
+) -> Option<(ClassifiedIntent, String, usize)> {
+    let mut system_instructions = laws::get_context("shell");
+    if config.multi_agents.unwrap_or(false) {
+        system_instructions = format!(
+            "{}\n\n## Multi-Agent Mode is ACTIVE\n\
+            - You MUST delegate complex tasks involving multiple logical steps or multiple files to the `multi_agents` command.\n\
+            - Output format: {{\"command\": \"multi_agents\", \"args\": [\"Detailed subtask 1 description in English\", \"Detailed subtask 2 description in English\", ...], \"paths\": [], \"message\": \"\"}}\n\
+            - Break the user request down into smaller, atomic, sequential or independent subtasks. Each subtask must be specific, focused, and fully describable in English.\n\
+            - IMPORTANT: Subagents are executed SEQUENTIALLY, and their file changes are written to disk immediately. Each subsequent agent will scan the updated codebase and see the files created or modified by preceding agents. Therefore, you must order subtasks logically by dependency (e.g., create base interfaces, models, or services BEFORE creating controllers or routes that depend on them).\n\
+            - Do NOT suggest `apply` directly for complex multi-file or multi-step requests when Multi-Agent Mode is active. Use `multi_agents` instead.",
+            system_instructions
+        );
+    }
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref()) {
+        let ext_folder_name = std::path::Path::new(ext_project_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(ext_project_path);
+        system_instructions = format!(
+            "{}\n\nAttached Repositories: [ {} ]",
+            system_instructions, ext_folder_name
+        );
+    }
+
+    let mut prompt_lines = Vec::new();
+    if !files_map.is_empty() {
+        prompt_lines.push("PROJECT FILES MAP (Relative paths):".to_string());
+        prompt_lines.push(files_map.to_string());
+        prompt_lines.push("".to_string());
+    }
+
+    // Inject external files map under [EXTERNAL_FILES_MAP] tag only when the query references the external project
+    if let Some(ref ext_project_path) = config.knowledge.as_ref().and_then(|k| k.external_project.as_ref())
+        && let Some(ext_folder_name) = std::path::Path::new(ext_project_path).file_name().and_then(|n| n.to_str())
+    {
+        let input_lower = input.to_lowercase();
+        let folder_lower = ext_folder_name.to_lowercase();
+        let references_external = input_lower.contains(&folder_lower)
+            || input.contains("../")
+            || input.contains(r"..\");
+
+        if references_external
+            && let Some(files) = external_files
+            && !files.is_empty()
+        {
+            prompt_lines.push("[EXTERNAL_FILES_MAP]".to_string());
+            prompt_lines.push(files.join("\n"));
+            prompt_lines.push("[/EXTERNAL_FILES_MAP]".to_string());
+            prompt_lines.push("".to_string());
+        }
+    }
+
+    // Add current input to prompt
+    prompt_lines.push(input.to_string());
+    let final_prompt = prompt_lines.join("\n");
+    // Convert history to API format
+    let api_history: Vec<(String, String)> = history
+        .iter()
+        .map(|turn| (turn.role.clone(), turn.content.clone()))
+        .collect();
+
+    let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    let max_context = if config.brain.provider == "local" {
+        8000
+    } else {
+        1000000
+    };
+    let params = InferParams {
+        model: config.brain.model.clone(),
+        threads,
+        max_tokens: config.brain.max_tokens,
+        temperature: 0.1,
+        repeat_penalty: 1.1,
+        max_context,
+        grammar: None,
+        provider: Some(config.brain.provider.clone()),
+        system: Some(system_instructions),
+        history: if api_history.is_empty() {
+            None
+        } else {
+            Some(api_history)
+        },
+    };
+
+    // Call LLM API
+    let res = infer_with_params(&final_prompt, &params).await.ok()?;
+    let parsed = extract_action_response(&res.content)?;
+    let intent = json_to_intent(&parsed);
+    Some((intent, parsed.message, res.tokens_used))
+}
+
+pub async fn classify_shell_intent(
+    input: &str,
+    history: &[BrainTurn],
+    files_map: &str,
+    config: &UnevenConfig,
+    external_files: Option<&[String]>,
+) -> (ClassifiedIntent, String, usize) {
+    let quick = classify_intent(input);
+    let is_utility = matches!(
+        quick.action,
+        ShellAction::Exit
+            | ShellAction::Help
+            | ShellAction::Log
+            | ShellAction::Undo
+            | ShellAction::Index
+            | ShellAction::Scan
+            | ShellAction::Watch
+    );
+
+    if quick.confidence == "high" && is_utility {
+        return (quick, String::new(), 0);
+    }
+
+    if config.brain.provider != "local"
+        && !config.brain.provider.is_empty()
+        && let Some((mut intent, message, tokens)) =
+            classify_with_brain(input, history, files_map, config, external_files).await
+    {
+        if intent.action == ShellAction::Unknown || intent.action == ShellAction::None {
+            intent.action = ShellAction::Ask;
+            intent.question = Some(input.to_string());
+        }
+        return (intent, message, tokens);
+    }
+
+    let final_intent = if quick.action == ShellAction::Unknown {
+        ClassifiedIntent {
+            action: ShellAction::Ask,
+            question: Some(input.to_string()),
+            confidence: "high".to_string(),
+            file: None,
+            task: None,
+            commit: None,
+            from: None,
+            staged: false,
+            base: None,
+            paths: Vec::new(),
+            report: false,
+            tasks: None,
+        }
+    } else {
+        quick
+    };
+
+    (final_intent, String::new(), 0)
+}

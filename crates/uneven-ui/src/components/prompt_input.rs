@@ -2,12 +2,16 @@ use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
 use dioxus::prelude::*;
 use std::time::Instant;
 use uneven_core::application::ask_service::execute_ask;
-use uneven_core::application::intent_service::{classify_user_intent, UserIntent};
 use uneven_core::application::multi_agent_service::{
     execute_multi_agent_workflow, SupervisorEvent,
 };
+use uneven_core::application::shell_classifier::{
+    classify_shell_intent, ShellAction,
+};
 use uneven_core::application::think_service::{execute_thought_loop, ThoughtPhase};
+use uneven_core::infrastructure::llm::history_manager::BrainTurn;
 use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_downloaded};
+use uneven_core::infrastructure::patch::{apply_file_actions, PatchActionKind};
 
 fn submit_prompt(
     mut state: Signal<AppState>,
@@ -128,20 +132,34 @@ fn submit_prompt(
             task_to_run.clone()
         };
 
-        // Shell Intent Classification: Determine whether user prompt is a Q&A inquiry or code mutation task
-        let detected_intent = classify_user_intent(&task_to_run, &config).await;
+        let sess_id = state.read().active_session.clone();
+        let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
+        let files_map = uneven_core::infrastructure::llm::history_manager::get_project_files_map(&config, &root);
 
-        match detected_intent {
-            UserIntent::Ask => {
+        // ─── Shell Intent Classifier (Using laws::get_context("shell") & files_map) ───
+        state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+        let (intent, classifier_msg, _classifier_tokens) =
+            classify_shell_intent(&effective_task_to_run, &history_turns, &files_map, &config, None).await;
+
+        let mut run_think_pipeline = false;
+        let mut effective_multi_agent = is_multi_agent;
+
+        match intent.action {
+            ShellAction::Ask | ShellAction::Explain | ShellAction::Docs | ShellAction::Review => {
                 // ─── Direct Ask / Q&A Pipeline (Single Turn) ──────────────
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
 
-                let sess_id = state.read().active_session.clone();
-                let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
+                let ask_target_files = if !intent.paths.is_empty() {
+                    intent.paths.clone()
+                } else if let Some(ref f) = intent.file {
+                    vec![f.clone()]
+                } else {
+                    files_to_run.clone()
+                };
 
                 let ask_res = execute_ask(
                     &effective_task_to_run,
-                    &files_to_run,
+                    &ask_target_files,
                     &config,
                     &root,
                     None,
@@ -200,11 +218,134 @@ fn submit_prompt(
                     }
                 }
             }
-            UserIntent::Think => {
+            ShellAction::Askf => {
+                let maybe_pending = state.read().pending_patch.clone();
+                if let Some(file_obj) = maybe_pending {
+                    let results = apply_file_actions(&root, &file_obj);
+                    let mut summary_lines = Vec::new();
+                    summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
+                    for r in &results {
+                        match &r.kind {
+                            PatchActionKind::Created(p) => summary_lines.push(format!("- Created `{}`", p)),
+                            PatchActionKind::Edited(p) => summary_lines.push(format!("- Edited `{}`", p)),
+                            PatchActionKind::Renamed { from, to } => summary_lines.push(format!("- Renamed `{}` → `{}`", from, to)),
+                            PatchActionKind::Deleted(p) => summary_lines.push(format!("- Deleted `{}`", p)),
+                            PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
+                            PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
+                            PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
+                        }
+                    }
+                    let final_msg = summary_lines.join("\n");
+                    state.write().pending_patch = None;
+                    state.write().thought_phase = None;
+                    state.write().push_active_message(ChatMessage {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        role: MessageRole::Assistant,
+                        text: final_msg.clone(),
+                        files: Vec::new(),
+                    });
+                    history_turns.push(BrainTurn {
+                        role: "user".to_string(),
+                        content: task_to_run.clone(),
+                    });
+                    history_turns.push(BrainTurn {
+                        role: "assistant".to_string(),
+                        content: final_msg,
+                    });
+                    let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+
+                    let current_pod_id = state.read().active_pod_id.clone();
+                    if let Some(ref pid) = current_pod_id {
+                        let mut s = state.write();
+                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                            p.status = uneven_core::domain::pod::PodStatus::Completed;
+                            p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                        }
+                    }
+                } else {
+                    run_think_pipeline = true;
+                }
+            }
+            ShellAction::Think => {
+                run_think_pipeline = true;
+            }
+            ShellAction::MultiAgents => {
+                run_think_pipeline = true;
+                effective_multi_agent = true;
+            }
+            ShellAction::RunCmd => {
+                let cmd_str = intent.question.clone().unwrap_or_else(|| effective_task_to_run.clone());
+                let reply = format!("💡 **Suggested Command:**\n```bash\n{}\n```", cmd_str);
+                state.write().thought_phase = None;
+                state.write().push_active_message(ChatMessage {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    role: MessageRole::Assistant,
+                    text: reply.clone(),
+                    files: Vec::new(),
+                });
+                history_turns.push(BrainTurn {
+                    role: "user".to_string(),
+                    content: task_to_run.clone(),
+                });
+                history_turns.push(BrainTurn {
+                    role: "assistant".to_string(),
+                    content: reply,
+                });
+                let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+            }
+            _ => {
+                if !classifier_msg.is_empty() {
+                    state.write().thought_phase = None;
+                    state.write().push_active_message(ChatMessage {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        role: MessageRole::Assistant,
+                        text: classifier_msg.clone(),
+                        files: Vec::new(),
+                    });
+                    history_turns.push(BrainTurn {
+                        role: "user".to_string(),
+                        content: task_to_run.clone(),
+                    });
+                    history_turns.push(BrainTurn {
+                        role: "assistant".to_string(),
+                        content: classifier_msg,
+                    });
+                    let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                } else {
+                    let ask_res = execute_ask(
+                        &effective_task_to_run,
+                        &files_to_run,
+                        &config,
+                        &root,
+                        None,
+                        None,
+                        Some(&mut history_turns),
+                    )
+                    .await;
+
+                    if let Ok(result) = ask_res {
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                        state.write().thought_phase = None;
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: result.response,
+                            files: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
+
+        if run_think_pipeline {
+            let is_multi_agent = effective_multi_agent;
                 if is_multi_agent {
                     // ─── Multi-Agent Supervisor Pipeline ───────────────────────
                     let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<SupervisorEvent>(32);
                     let mut state_for_events = state;
+                    let sess_id_events = sess_id.clone();
+                    let root_events = root.clone();
+                    let task_events = task_to_run.clone();
 
                     spawn(async move {
                         while let Some(evt) = event_rx.recv().await {
@@ -296,6 +437,17 @@ fn submit_prompt(
                                             p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
                                         }
                                     }
+
+                                    let mut hist = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id_events, &root_events).unwrap_or_default();
+                                    hist.push(BrainTurn {
+                                        role: "user".to_string(),
+                                        content: task_events.clone(),
+                                    });
+                                    hist.push(BrainTurn {
+                                        role: "assistant".to_string(),
+                                        content: format!("🏁 **Pipeline Complete:** {}", final_summary),
+                                    });
+                                    let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&hist, &sess_id_events, &root_events);
                                 }
                                 SupervisorEvent::Failed {
                                     subagent_idx,
@@ -398,9 +550,19 @@ fn submit_prompt(
                             state.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
-                                text: final_ans,
+                                text: final_ans.clone(),
                                 files: Vec::new(),
                             });
+
+                            history_turns.push(BrainTurn {
+                                role: "user".to_string(),
+                                content: task_to_run.clone(),
+                            });
+                            history_turns.push(BrainTurn {
+                                role: "assistant".to_string(),
+                                content: final_ans,
+                            });
+                            let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
 
                             let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {
@@ -429,7 +591,6 @@ fn submit_prompt(
                         }
                     }
                 }
-            }
         }
 
         state.write().is_reasoning = false;
