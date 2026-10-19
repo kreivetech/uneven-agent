@@ -31,7 +31,7 @@ pub async fn dispatch_pod_mission<F>(
     config: &UnevenConfig,
     root: &Path,
     session_id: &str,
-    progress_callback: Option<F>,
+    mut progress_callback: Option<F>,
 ) -> Result<PodMissionOutcome>
 where
     F: FnMut(ThoughtPhase) + Send + Sync,
@@ -96,63 +96,100 @@ where
     // Compose strict system law for the Pod
     let pod_law = laws::get_pod_context("think", &pod);
 
-    let think_res = execute_thought_loop_with_system(
-        mission,
-        &pod.target_files,
-        config,
-        root,
-        None,
-        None,
-        progress_callback,
-        Some(&pod_law),
-    )
-    .await;
+    let max_retries = 2;
+    let mut attempt = 0;
+    let mut current_mission = mission.to_string();
 
-    match think_res {
-        Ok(result) => {
-            // Build structured handoff report
-            let handoff = PodHandoffReport::from_response(
-                &pod,
-                mission,
-                &result.final_response,
-                result.file_object.as_ref(),
-            );
+    loop {
+        attempt += 1;
+        let cb = progress_callback.as_mut().map(|cb| move |p: ThoughtPhase| cb(p));
 
-            // Update Pod metadata in .uneven/pods.json
-            let mut updated_pods = AgentPod::load_project_pods(root);
-            if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
-                target.status = PodStatus::Completed;
-                target.completed_tasks = (target.completed_tasks + 1).min(target.total_tasks.max(1));
-                target.last_handoff = Some(handoff.clone());
-                let _ = AgentPod::save_project_pods(root, &updated_pods);
+        let think_res = execute_thought_loop_with_system(
+            &current_mission,
+            &pod.target_files,
+            config,
+            root,
+            None,
+            None,
+            cb,
+            Some(&pod_law),
+        )
+        .await;
+
+        match think_res {
+            Ok(result) => {
+                // Save generated file actions to disk as pending patch
+                if let Some(ref fo) = result.file_object {
+                    if !fo.patch.is_empty() {
+                        let _ = history_manager::save_pending_patch_to_disk(fo, session_id, root);
+                        let _ = history_manager::save_pending_patch_to_disk(fo, "default", root);
+                    }
+                }
+
+                // Build structured handoff report
+                let handoff = PodHandoffReport::from_response(
+                    &pod,
+                    mission,
+                    &result.final_response,
+                    result.file_object.as_ref(),
+                );
+
+                // Update Pod metadata in .uneven/pods.json
+                let mut updated_pods = AgentPod::load_project_pods(root);
+                if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
+                    target.status = PodStatus::Completed;
+                    target.completed_tasks = (target.completed_tasks + 1).min(target.total_tasks.max(1));
+                    target.last_handoff = Some(handoff.clone());
+                    let _ = AgentPod::save_project_pods(root, &updated_pods);
+                }
+
+                // Persist the conversation turn in the pod's disk session
+                history_turns.push(history_manager::BrainTurn {
+                    role: "user".to_string(),
+                    content: mission.to_string(),
+                });
+                history_turns.push(history_manager::BrainTurn {
+                    role: "assistant".to_string(),
+                    content: result.final_response.clone(),
+                });
+                let _ = history_manager::save_history_to_disk(&history_turns, &pod_sess_key, root);
+
+                let summary_message = handoff.to_executive_summary();
+
+                return Ok(PodMissionOutcome {
+                    handoff,
+                    file_object: result.file_object,
+                    summary_message,
+                });
             }
-
-            // Persist the conversation turn in the pod's disk session
-            history_turns.push(history_manager::BrainTurn {
-                role: "user".to_string(),
-                content: mission.to_string(),
-            });
-            history_turns.push(history_manager::BrainTurn {
-                role: "assistant".to_string(),
-                content: result.final_response.clone(),
-            });
-            let _ = history_manager::save_history_to_disk(&history_turns, &pod_sess_key, root);
-
-            let summary_message = handoff.to_executive_summary();
-
-            Ok(PodMissionOutcome {
-                handoff,
-                file_object: result.file_object,
-                summary_message,
-            })
-        }
-        Err(e) => {
-            let mut updated_pods = AgentPod::load_project_pods(root);
-            if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
-                target.status = PodStatus::Failed;
-                let _ = AgentPod::save_project_pods(root, &updated_pods);
+            Err(e) => {
+                let err_msg = e.to_string();
+                if attempt <= max_retries {
+                    // Supervisor auto-healing: reformulate mission with specific corrective instructions
+                    current_mission = format!(
+                        "{}\n\n[SUPERVISION FEEDBACK - AUTO-HEALING ATTEMPT {}/{}]:\n\
+                        The previous attempt encountered an issue: {}\n\
+                        Root Cause Resolution Required:\n\
+                        - Fix this specific error.\n\
+                        - Ensure all code blocks and diffs are syntactically valid and strictly in English.\n\
+                        - Do not introduce unrequested changes.",
+                        mission, attempt, max_retries, err_msg
+                    );
+                    continue;
+                } else {
+                    let mut updated_pods = AgentPod::load_project_pods(root);
+                    if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
+                        target.status = PodStatus::Failed;
+                        let _ = AgentPod::save_project_pods(root, &updated_pods);
+                    }
+                    return Err(anyhow!(
+                        "Pod '{}' failed after {} attempts. Last error: {}",
+                        pod.title,
+                        attempt,
+                        err_msg
+                    ));
+                }
             }
-            Err(e)
         }
     }
 }

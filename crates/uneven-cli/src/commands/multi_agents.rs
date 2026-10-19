@@ -12,6 +12,7 @@ use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::llm::{
     infer_with_params_streaming, init as init_llm, InferParams,
 };
+use uneven_core::infrastructure::patch::PatchActionKind;
 use uneven_core::UnevenConfig;
 
 fn get_cache_path(root: &std::path::Path, session_id: &str) -> PathBuf {
@@ -172,198 +173,280 @@ pub async fn run(
             .magenta()
         );
 
-        // 1. Context Assembly for this subagent
-        let askf_brain = config.get_brain_for_command("askf");
-        let context = match crate::commands::context_assembler::ContextAssembler::assemble(
-            task_desc,
-            config,
-            &askf_brain,
-            &root,
-            None,
-            &[],
-        )
-        .await
-        {
-            Ok(c) => c,
-            Err(_) => "(No relevant context found)\n\n".to_string(),
-        };
+        let max_task_retries = 2;
+        let mut retry_count = 0;
+        let mut current_task_desc = task_desc.clone();
+        let mut final_status = String::new();
 
-        // 2. Initialize LLM for the subagent
-        let threads = askf_brain
-            .local
-            .as_ref()
-            .and_then(|l| l.threads)
-            .unwrap_or(4);
-        if let Err(e) = init_llm(&askf_brain.provider, &askf_brain.model, threads).await {
-            let internal_err =
-                uneven_core::domain::error::UnevenError::SubagentInitFailed(e.to_string());
-            let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
-            eprintln!("  [DEBUG] Subagent LLM initialization failed: {:?}", e);
-            println!("  {}", style(&error_msg).red());
-            reports.push((task_desc.clone(), error_msg));
-            continue;
-        }
-
-        // 3. Build prompts and run inference
-        let user_content = format!("{}\nUser request: {}", context, task_desc);
-        let prompt = crate::commands::askf::build_prompt(&user_content, session_id);
-
-        let params = InferParams {
-            model: askf_brain.model.clone(),
-            threads,
-            max_tokens: max_tokens_per_agent,
-            temperature: askf_brain.temperature as f64,
-            repeat_penalty: 1.1,
-            max_context: 4096,
-            grammar: None,
-            provider: Some(askf_brain.provider.clone()),
-            system: Some(uneven_core::infrastructure::security::laws::get_context(
-                "askf",
-            )),
-            history: None,
-        };
-
-        let thinking_frames = [
-            format!(
-                "{} {}",
-                style("⠋").cyan(),
-                style(format!("{} Thinking.  ", agent_label)).dim()
-            ),
-            format!(
-                "{} {}",
-                style("⠙").cyan(),
-                style(format!("{} Thinking.. ", agent_label)).dim()
-            ),
-            format!(
-                "{} {}",
-                style("⠹").cyan(),
-                style(format!("{} Thinking...", agent_label)).dim()
-            ),
-            format!(
-                "{} {}",
-                style("⠸").cyan(),
-                style(format!("{} Thinking.  ", agent_label)).dim()
-            ),
-            format!(
-                "{} {}",
-                style("⠼").cyan(),
-                style(format!("{} Thinking.. ", agent_label)).dim()
-            ),
-            format!(
-                "{} {}",
-                style("⠴").cyan(),
-                style(format!("{} Thinking...", agent_label)).dim()
-            ),
-        ];
-        let thinking_frames_ref: Vec<&str> = thinking_frames.iter().map(|s| s.as_str()).collect();
-
-        let spinner = ProgressBar::new_spinner();
-        spinner.set_style(
-            ProgressStyle::default_spinner()
-                .tick_strings(&thinking_frames_ref)
-                .template("  ↳ {spinner}")
-                .unwrap(),
-        );
-        spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
-        let start_time = Instant::now();
-        let spinner_clone = spinner.clone();
-        let first_token = Arc::new(AtomicBool::new(true));
-        let first_token_clone = first_token.clone();
-        let agent_label_clone = agent_label.clone();
-
-        let infer_res = tokio::select! {
-            res = infer_with_params_streaming(&prompt, &params, move |_token| {
-                if first_token_clone.swap(false, Ordering::Relaxed) {
-                    let generating_frames = [
-                        format!("{} {}", style("⠋").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
-                        format!("{} {}", style("⠙").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
-                        format!("{} {}", style("⠹").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
-                        format!("{} {}", style("⠸").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
-                        format!("{} {}", style("⠼").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
-                        format!("{} {}", style("⠴").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
-                    ];
-                    let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
-                    spinner_clone.set_style(
-                        ProgressStyle::default_spinner()
-                            .tick_strings(&generating_frames_ref)
-                            .template("  ↳ {spinner}").unwrap(),
-                    );
-                }
-            }) => Some(res),
-            _ = async {
-                while !abort_signal.load(Ordering::Relaxed) {
-                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                }
-            } => None,
-        };
-
-        spinner.finish_and_clear();
-        let _elapsed = start_time.elapsed();
-
-        if abort_signal.load(Ordering::Relaxed) {
-            println!(
-                "\n{}",
-                style("  ✗ [MULTI-AGENT]: Execution cancelled by user.")
-                    .red()
-                    .bold()
-            );
-            break;
-        }
-
-        let res = match infer_res {
-            Some(Ok(r)) => r,
-            Some(Err(e)) => {
-                let internal_err =
-                    uneven_core::domain::error::UnevenError::SubagentInferenceFailed(e.to_string());
-                let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
-                eprintln!("  [DEBUG] Subagent inference failed: {:?}", e);
-                println!("  {}", style(&error_msg).red());
-                reports.push((task_desc.clone(), error_msg));
-                continue;
-            }
-            None => {
+        while retry_count <= max_task_retries {
+            if abort_signal.load(Ordering::Relaxed) {
                 break;
             }
-        };
 
-        // Parse generated file actions using the JSON schema
-        let file_obj_opt = crate::commands::askf::file_object(&res.content, session_id);
-
-        if let Some(file_obj) = file_obj_opt {
-            let patches_count = file_obj.patch.len();
-
-            // Enforce safety limit of 3 modified files per subagent
-            if patches_count > 3 {
-                let internal_err = uneven_core::domain::error::UnevenError::SubagentLimitExceeded;
-                let reject_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
-                eprintln!("  [DEBUG] Subagent file modification limit exceeded (tried to modify {} files)", patches_count);
-                println!("  {}", style(&reject_msg).yellow().bold());
-
-                let final_status = format!(
-                    "{} (Tried to modify {} files, limit is 3)\nAgent response:\n{}",
-                    reject_msg,
-                    patches_count,
-                    res.content.trim()
-                );
-                reports.push((task_desc.clone(), final_status));
-            } else if patches_count > 0 {
-                // Apply file actions to disk
+            if retry_count > 0 {
                 println!(
-                    "{} {}",
-                    truecolor("  › ", 168, 200, 255),
-                    truecolor("Applying file actions:", 107, 122, 150)
+                    "  {} {}",
+                    truecolor("  ↻", 255, 179, 71),
+                    style(format!("Auto-Healing attempt {}/{} for Task {}", retry_count, max_task_retries, i + 1)).yellow()
                 );
-                crate::commands::askf::file_action(&root, &file_obj);
-                println!();
+            }
 
-                let final_status = format!(
-                    "SUCCESS: File modifications applied successfully.\nSummary of modifications:\n{}",
-                    res.content.trim()
+            // 1. Context Assembly for this subagent
+            let askf_brain = config.get_brain_for_command("askf");
+            let context = match crate::commands::context_assembler::ContextAssembler::assemble(
+                &current_task_desc,
+                config,
+                &askf_brain,
+                &root,
+                None,
+                &[],
+            )
+            .await
+            {
+                Ok(c) => c,
+                Err(_) => "(No relevant context found)\n\n".to_string(),
+            };
+
+            // 2. Initialize LLM for the subagent
+            let threads = askf_brain
+                .local
+                .as_ref()
+                .and_then(|l| l.threads)
+                .unwrap_or(4);
+            if let Err(e) = init_llm(&askf_brain.provider, &askf_brain.model, threads).await {
+                let internal_err =
+                    uneven_core::domain::error::UnevenError::SubagentInitFailed(e.to_string());
+                let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                eprintln!("  [DEBUG] Subagent LLM initialization failed: {:?}", e);
+                println!("  {}", style(&error_msg).red());
+                final_status = error_msg;
+                break;
+            }
+
+            // 3. Build prompts and run inference
+            let user_content = format!("{}\nUser request: {}", context, current_task_desc);
+            let prompt = crate::commands::askf::build_prompt(&user_content, session_id);
+
+            let params = InferParams {
+                model: askf_brain.model.clone(),
+                threads,
+                max_tokens: max_tokens_per_agent,
+                temperature: askf_brain.temperature as f64,
+                repeat_penalty: 1.1,
+                max_context: 4096,
+                grammar: None,
+                provider: Some(askf_brain.provider.clone()),
+                system: Some(uneven_core::infrastructure::security::laws::get_context(
+                    "askf",
+                )),
+                history: None,
+            };
+
+            let thinking_frames = [
+                format!(
+                    "{} {}",
+                    style("⠋").cyan(),
+                    style(format!("{} Thinking.  ", agent_label)).dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠙").cyan(),
+                    style(format!("{} Thinking.. ", agent_label)).dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠹").cyan(),
+                    style(format!("{} Thinking...", agent_label)).dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠸").cyan(),
+                    style(format!("{} Thinking.  ", agent_label)).dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠼").cyan(),
+                    style(format!("{} Thinking.. ", agent_label)).dim()
+                ),
+                format!(
+                    "{} {}",
+                    style("⠴").cyan(),
+                    style(format!("{} Thinking...", agent_label)).dim()
+                ),
+            ];
+            let thinking_frames_ref: Vec<&str> = thinking_frames.iter().map(|s| s.as_str()).collect();
+
+            let spinner = ProgressBar::new_spinner();
+            spinner.set_style(
+                ProgressStyle::default_spinner()
+                    .tick_strings(&thinking_frames_ref)
+                    .template("  ↳ {spinner}")
+                    .unwrap(),
+            );
+            spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
+            let start_time = Instant::now();
+            let spinner_clone = spinner.clone();
+            let first_token = Arc::new(AtomicBool::new(true));
+            let first_token_clone = first_token.clone();
+            let agent_label_clone = agent_label.clone();
+
+            let infer_res = tokio::select! {
+                res = infer_with_params_streaming(&prompt, &params, move |_token| {
+                    if first_token_clone.swap(false, Ordering::Relaxed) {
+                        let generating_frames = [
+                            format!("{} {}", style("⠋").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
+                            format!("{} {}", style("⠙").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
+                            format!("{} {}", style("⠹").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
+                            format!("{} {}", style("⠸").cyan(), style(format!("{} Generating files.  ", agent_label_clone)).dim()),
+                            format!("{} {}", style("⠼").cyan(), style(format!("{} Generating files.. ", agent_label_clone)).dim()),
+                            format!("{} {}", style("⠴").cyan(), style(format!("{} Generating files...", agent_label_clone)).dim()),
+                        ];
+                        let generating_frames_ref: Vec<&str> = generating_frames.iter().map(|s| s.as_str()).collect();
+                        spinner_clone.set_style(
+                            ProgressStyle::default_spinner()
+                                .tick_strings(&generating_frames_ref)
+                                .template("  ↳ {spinner}").unwrap(),
+                        );
+                    }
+                }) => Some(res),
+                _ = async {
+                    while !abort_signal.load(Ordering::Relaxed) {
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    }
+                } => None,
+            };
+
+            spinner.finish_and_clear();
+            let _elapsed = start_time.elapsed();
+
+            if abort_signal.load(Ordering::Relaxed) {
+                println!(
+                    "\n{}",
+                    style("  ✗ [MULTI-AGENT]: Execution cancelled by user.")
+                        .red()
+                        .bold()
                 );
-                reports.push((task_desc.clone(), final_status));
+                break;
+            }
+
+            let res = match infer_res {
+                Some(Ok(r)) => r,
+                Some(Err(e)) => {
+                    let internal_err =
+                        uneven_core::domain::error::UnevenError::SubagentInferenceFailed(e.to_string());
+                    let error_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                    eprintln!("  [DEBUG] Subagent inference failed: {:?}", e);
+                    println!("  {}", style(&error_msg).red());
+                    if retry_count < max_task_retries {
+                        current_task_desc = format!(
+                            "{}\n\n[SUPERVISION FEEDBACK - RETRY ATTEMPT {}/{}]:\n\
+                            Inference encountered an error: {}.\n\
+                            Please re-attempt this task and produce a concise, valid patch.",
+                            task_desc, retry_count + 1, max_task_retries, error_msg
+                        );
+                        retry_count += 1;
+                        continue;
+                    }
+                    final_status = error_msg;
+                    break;
+                }
+                None => {
+                    break;
+                }
+            };
+
+            // Parse generated file actions using the JSON schema
+            let file_obj_opt = crate::commands::askf::file_object(&res.content, session_id);
+
+            if let Some(file_obj) = file_obj_opt {
+                let patches_count = file_obj.patch.len();
+
+                // Enforce safety limit of 3 modified files per subagent
+                if patches_count > 3 {
+                    let internal_err = uneven_core::domain::error::UnevenError::SubagentLimitExceeded;
+                    let reject_msg = crate::errors::sanitize_error_msg(&internal_err.to_string());
+                    eprintln!("  [DEBUG] Subagent file modification limit exceeded (tried to modify {} files)", patches_count);
+                    println!("  {}", style(&reject_msg).yellow().bold());
+
+                    if retry_count < max_task_retries {
+                        current_task_desc = format!(
+                            "{}\n\n[SUPERVISION FEEDBACK - RETRY ATTEMPT {}/{}]:\n\
+                            You attempted to modify {} files, exceeding the limit of 3 files per subagent.\n\
+                            Please focus only on the essential files for this specific subtask (maximum 3 files).",
+                            task_desc, retry_count + 1, max_task_retries, patches_count
+                        );
+                        retry_count += 1;
+                        continue;
+                    }
+
+                    final_status = format!(
+                        "{} (Tried to modify {} files, limit is 3)\nAgent response:\n{}",
+                        reject_msg,
+                        patches_count,
+                        res.content.trim()
+                    );
+                    break;
+                } else if patches_count > 0 {
+                    // Apply file actions to disk
+                    println!(
+                        "{} {}",
+                        truecolor("  › ", 168, 200, 255),
+                        truecolor("Applying file actions:", 107, 122, 150)
+                    );
+                    let action_results = crate::commands::askf::file_action(&root, &file_obj);
+                    println!();
+
+                    let failed_patches: Vec<String> = action_results
+                        .iter()
+                        .filter_map(|r| match &r.kind {
+                            PatchActionKind::Failed { path, reason } => {
+                                Some(format!("{}: {}", path, reason))
+                            }
+                            _ => None,
+                        })
+                        .collect();
+
+                    if !failed_patches.is_empty() && retry_count < max_task_retries {
+                        let failure_reasons = failed_patches.join("; ");
+                        println!(
+                            "  {}",
+                            style(format!("  ⚠ Patches failed on disk: {}. Retrying with auto-healing...", failure_reasons)).yellow()
+                        );
+                        current_task_desc = format!(
+                            "{}\n\n[SUPERVISION FEEDBACK - RETRY ATTEMPT {}/{}]:\n\
+                            The proposed patch failed to apply to disk with error:\n{}\n\
+                            Please re-inspect the exact file content on disk and output an accurate, verifiable search/replace or create patch block.",
+                            task_desc, retry_count + 1, max_task_retries, failure_reasons
+                        );
+                        retry_count += 1;
+                        continue;
+                    }
+
+                    final_status = format!(
+                        "SUCCESS: File modifications applied successfully.\nSummary of modifications:\n{}",
+                        res.content.trim()
+                    );
+                    break;
+                } else {
+                    // No file actions declared in patch vector
+                    println!(
+                        "{}",
+                        truecolor(
+                            "  › The subagent did not declare any file modifications.",
+                            107,
+                            122,
+                            150
+                        )
+                    );
+                    final_status = format!(
+                        "SUCCESS: Execution finished without file modifications.\nAgent explanation/thoughts:\n{}",
+                        res.content.trim()
+                    );
+                    break;
+                }
             } else {
-                // No file actions declared in patch vector
+                // Unparseable JSON or general explanation response
                 println!(
                     "{}",
                     truecolor(
@@ -373,29 +456,15 @@ pub async fn run(
                         150
                     )
                 );
-                let final_status = format!(
+                final_status = format!(
                     "SUCCESS: Execution finished without file modifications.\nAgent explanation/thoughts:\n{}",
                     res.content.trim()
                 );
-                reports.push((task_desc.clone(), final_status));
+                break;
             }
-        } else {
-            // Unparseable JSON or general explanation response
-            println!(
-                "{}",
-                truecolor(
-                    "  › The subagent did not declare any file modifications.",
-                    107,
-                    122,
-                    150
-                )
-            );
-            let final_status = format!(
-                "SUCCESS: Execution finished without file modifications.\nAgent explanation/thoughts:\n{}",
-                res.content.trim()
-            );
-            reports.push((task_desc.clone(), final_status));
         }
+
+        reports.push((task_desc.clone(), final_status));
     }
 
     // Clear cached tasks on successful execution completion

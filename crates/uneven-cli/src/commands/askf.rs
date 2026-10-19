@@ -70,10 +70,10 @@ User request: {user_request}
 }
 
 /// Apply the file actions to disk and print CLI progress
-pub fn file_action(root: &Path, file_obj: &FileObject) {
+pub fn file_action(root: &Path, file_obj: &FileObject) -> Vec<PatchActionResult> {
     let results = apply_file_actions(root, file_obj);
-    for res in results {
-        match res.kind {
+    for res in &results {
+        match &res.kind {
             PatchActionKind::Created(p) => println!("  ✓ created file: {}", p),
             PatchActionKind::Edited(p) => println!("  ✓ edited file: {}", p),
             PatchActionKind::Renamed { from, to } => {
@@ -101,6 +101,7 @@ pub fn file_action(root: &Path, file_obj: &FileObject) {
             println!();
         }
     }
+    results
 }
 
 pub async fn run(
