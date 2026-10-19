@@ -1,3 +1,4 @@
+use crate::components::MarkdownView;
 use crate::state::{ChatMessage, MessageRole};
 use dioxus::prelude::*;
 
@@ -42,10 +43,8 @@ pub fn MessageBubble(message: ChatMessage) -> Element {
                     }
                 }
 
-                // Message Text Content
-                div { class: "whitespace-pre-wrap font-sans",
-                    "{message.text}"
-                }
+                // Message Text Content (rendered cleanly without raw ** or ###)
+                MarkdownView { content: message.text }
             }
         }
     }

@@ -42,3 +42,40 @@ pub fn format_number(val: usize) -> String {
     }
     out
 }
+
+/// Strips markdown syntax like `**` and `###` from text if plain text is needed.
+pub fn strip_markdown_markers(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let cleaned_line = if trimmed.starts_with('#') {
+            trimmed.trim_start_matches('#').trim()
+        } else {
+            line
+        };
+        let without_bold = cleaned_line.replace("**", "").replace("__", "");
+        out.push_str(&without_bold);
+        out.push('\n');
+    }
+    if !text.ends_with('\n') && out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_strip_markdown_markers() {
+        let input = "### Título\nIsto é **muito importante** e __relevante__.\n#### Subtítulo";
+        let cleaned = strip_markdown_markers(input);
+        assert!(!cleaned.contains("###"));
+        assert!(!cleaned.contains("####"));
+        assert!(!cleaned.contains("**"));
+        assert!(!cleaned.contains("__"));
+        assert!(cleaned.contains("Título"));
+        assert!(cleaned.contains("muito importante"));
+    }
+}

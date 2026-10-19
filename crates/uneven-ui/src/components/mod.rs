@@ -1,5 +1,6 @@
 pub mod file_tree;
 pub mod layout;
+pub mod markdown_view;
 pub mod message_bubble;
 pub mod navbar;
 pub mod patch_viewer;
@@ -12,6 +13,8 @@ pub mod think_stepper;
 #[allow(unused_imports)]
 pub use file_tree::FileTree;
 pub use layout::AppLayout;
+#[allow(unused_imports)]
+pub use markdown_view::MarkdownView;
 #[allow(unused_imports)]
 pub use message_bubble::MessageBubble;
 #[allow(unused_imports)]
