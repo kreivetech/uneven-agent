@@ -740,9 +740,9 @@ pub fn PromptInput() -> Element {
             // Top Row: Agent Selector Pill (Left) & Subtle "+" File Attachment (Right)
             div { class: "flex items-center justify-between pb-2.5 mb-1 relative",
                 // Agent Context Switcher Pill
-                div { class: "relative",
-                    button {
-                        class: "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-[#1c1c1c] hover:bg-[#262626] border border-[#2e2e2e] text-neutral-200 transition-colors cursor-pointer",
+                div { class: "relative flex items-center gap-1.5",
+                    div {
+                        class: "flex items-center gap-2 pl-3 pr-2.5 py-1 rounded-full text-xs font-mono font-medium bg-[#1c1c1c] hover:bg-[#262626] border border-[#2e2e2e] text-neutral-200 transition-colors cursor-pointer",
                         onclick: move |_| {
                             let curr = show_agent_dropdown();
                             show_agent_dropdown.set(!curr);
@@ -750,6 +750,18 @@ pub fn PromptInput() -> Element {
                         },
                         span { "{agent_label}" }
                         span { class: "text-neutral-500 text-[10px]", "▾" }
+
+                        if active_pod.is_some() {
+                            span {
+                                class: "ml-0.5 w-4 h-4 rounded-full bg-neutral-800 hover:bg-neutral-600 hover:text-white text-neutral-400 flex items-center justify-center text-[9px] transition-all cursor-pointer",
+                                title: "Return to main chat",
+                                onclick: move |e| {
+                                    e.stop_propagation();
+                                    state.write().select_pod(None);
+                                },
+                                "✕"
+                            }
+                        }
                     }
 
                     // Agent Switcher Dropdown Popover

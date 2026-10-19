@@ -45,15 +45,32 @@ pub fn CockpitPage() -> Element {
                     // Scrollable Conversation Area
                     div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none",
                         if messages.is_empty() {
-                            div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-40",
-                                div { class: "w-10 h-10 rounded-full border border-neutral-700 flex items-center justify-center mb-3 text-neutral-400 font-mono text-base",
-                                    "◈"
+                            if let Some(pod) = current_state.active_pod() {
+                                div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-60",
+                                    div { class: "w-10 h-10 rounded-full border border-emerald-500/40 bg-emerald-950/20 flex items-center justify-center mb-3 text-emerald-400 font-mono text-base",
+                                        "⚡"
+                                    }
+                                    h2 { class: "text-sm font-medium text-neutral-200 mb-1 tracking-tight font-sans",
+                                        "{pod.title}"
+                                    }
+                                    p { class: "text-xs text-neutral-400 max-w-sm font-mono mb-1",
+                                        "Prime Specialist: {pod.prime_name} ({pod.prime_role})"
+                                    }
+                                    p { class: "text-[11px] text-neutral-500 max-w-md italic font-sans",
+                                        "\"{pod.instructions}\""
+                                    }
                                 }
-                                h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
-                                    "Uneven Studio"
-                                }
-                                p { class: "text-xs text-neutral-500 max-w-xs font-mono",
-                                    "Autonomous engineering agents ready."
+                            } else {
+                                div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-40",
+                                    div { class: "w-10 h-10 rounded-full border border-neutral-700 flex items-center justify-center mb-3 text-neutral-400 font-mono text-base",
+                                        "◈"
+                                    }
+                                    h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
+                                        "Uneven Studio"
+                                    }
+                                    p { class: "text-xs text-neutral-500 max-w-xs font-mono",
+                                        "Autonomous engineering agents ready."
+                                    }
                                 }
                             }
                         } else {
@@ -70,8 +87,8 @@ pub fn CockpitPage() -> Element {
                         }
                     }
 
-                    // Pods Flow Row (Visible only when 'Pods' toggle in header is active)
-                    if show_pods {
+                    // Pods Flow Row (Visible only when 'Pods' toggle in header is active AND no pod is currently active)
+                    if show_pods && current_state.active_pod_id.is_none() {
                         div { class: "mb-2",
                             PodFlow {}
                         }
