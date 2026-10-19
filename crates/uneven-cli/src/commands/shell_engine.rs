@@ -156,6 +156,46 @@ pub async fn handle_chat_message(
         return Ok(reply);
     }
 
+    // Check if user confirms / approves applying a pending patch
+    if uneven_core::application::shell_classifier::is_approval_intent(trimmed)
+        || trimmed.to_lowercase() == "apply"
+        || trimmed.to_lowercase() == "askf"
+    {
+        let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(session_id, &root)
+            .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
+
+        let file_obj = if let Some(p) = pending {
+            Some(p)
+        } else {
+            let map = sessions.lock().unwrap();
+            let session_history = map.get(session_id);
+            session_history.and_then(|h| {
+                h.iter().rev()
+                    .find(|(role, content)| role == "assistant" && !content.is_empty())
+                    .and_then(|(_, content)| super::askf::file_object(content, session_id))
+            })
+        };
+
+        if let Some(file_obj) = file_obj && !file_obj.patch.is_empty() {
+            super::askf::file_action(&root, &file_obj);
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(session_id, &root);
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
+
+            let msg = if let Some(ref summary) = file_obj.summary {
+                format!("Changes applied successfully!\n\nSummary:\n{}", summary)
+            } else {
+                format!("Changes applied successfully! Total files affected: {}.", file_obj.patch.len())
+            };
+
+            let mut map = sessions.lock().unwrap();
+            let session_history = map.entry(session_id.to_string()).or_default();
+            session_history.push(("user".to_string(), trimmed.to_string()));
+            session_history.push(("assistant".to_string(), msg.clone()));
+
+            return Ok(msg);
+        }
+    }
+
     // Automatically run silent index to keep knowledge base up-to-date
     let _ = super::index::run(None, false, false, false, None, false).await;
 
@@ -414,11 +454,16 @@ pub async fn handle_chat_message(
 
     // Check if direct disk execution (`dde`) or explicit file action was requested
     let is_dde = parsed_cmd.as_ref().is_some_and(|p| p.command == "dde" || p.command == "askf");
-    if is_dde
-        && let Some(file_obj) = super::askf::file_object(&final_raw_response_content, session_id)
-        && !file_obj.patch.is_empty() {
+    if is_dde {
+        let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(session_id, &root)
+            .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
+        let file_obj = pending.or_else(|| super::askf::file_object(&final_raw_response_content, session_id));
+        if let Some(file_obj) = file_obj && !file_obj.patch.is_empty() {
             super::askf::file_action(&root, &file_obj);
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(session_id, &root);
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
         }
+    }
 
     // Save updated history
     {

@@ -117,6 +117,7 @@ pub fn optimize_context<T: HistoryItem>(
 }
 
 use crate::infrastructure::knowledge::scanner::ProjectScanner;
+use crate::infrastructure::patch::FileObject;
 use crate::UnevenConfig;
 use std::path::Path;
 
@@ -208,6 +209,39 @@ pub fn delete_history_from_disk(session_id: &str, root: &Path) -> std::io::Resul
     let history_file = history_cache_dir.join(format!("{}.json", session_id));
     if history_file.exists() {
         std::fs::remove_file(history_file)?;
+    }
+    Ok(())
+}
+
+pub fn save_pending_patch_to_disk(
+    patch: &FileObject,
+    session_id: &str,
+    root: &Path,
+) -> std::io::Result<()> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let _ = std::fs::create_dir_all(&history_cache_dir);
+    if let Ok(json) = serde_json::to_string_pretty(patch) {
+        let patch_file = history_cache_dir.join(format!("{}.patch.json", session_id));
+        std::fs::write(patch_file, json)?;
+    }
+    Ok(())
+}
+
+pub fn get_pending_patch_from_disk(session_id: &str, root: &Path) -> Option<FileObject> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let patch_file = history_cache_dir.join(format!("{}.patch.json", session_id));
+    if let Ok(json) = std::fs::read_to_string(&patch_file) {
+        serde_json::from_str(&json).ok()
+    } else {
+        None
+    }
+}
+
+pub fn clear_pending_patch_from_disk(session_id: &str, root: &Path) -> std::io::Result<()> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let patch_file = history_cache_dir.join(format!("{}.patch.json", session_id));
+    if patch_file.exists() {
+        std::fs::remove_file(patch_file)?;
     }
     Ok(())
 }

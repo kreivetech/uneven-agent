@@ -86,6 +86,7 @@ pub async fn classify(
 ) -> (ClassifiedIntent, String, usize) {
 
     let quick = classify_intent(input);
+    let is_approval = uneven_core::application::shell_classifier::is_approval_intent(input);
     let is_utility = matches!(
         quick.action,
         ShellAction::Exit
@@ -95,11 +96,17 @@ pub async fn classify(
             | ShellAction::Index
             | ShellAction::Scan
             | ShellAction::Watch
-    );
+    ) || is_approval;
 
-    // If the intent is a utility, return it immediately
-    if quick.confidence == "high" && is_utility {
-        return (quick, String::new(), 0);
+    // If the intent is a utility or approval intent, return it immediately
+    if (quick.confidence == "high" && is_utility) || is_approval {
+        let mut intent = quick;
+        if is_approval {
+            intent.action = ShellAction::Askf;
+            intent.confidence = "high".to_string();
+            intent.task = Some(input.to_string());
+        }
+        return (intent, String::new(), 0);
     }
 
     // If the intent is not a utility, continue with the spinner animation
@@ -2905,10 +2912,11 @@ pub async fn run() -> Result<()> {
             continue;
         }
 
+        let is_approval = uneven_core::application::shell_classifier::is_approval_intent(trimmed);
         let is_inline_cmd = matches!(
             cmd.as_str(),
             "exit" | "quit" | "help" | "ask" | "askf" | "think" | "plan" | "explain" | "docs"
-        );
+        ) || is_approval;
 
         let mut classifier_tokens = 0;
         let mut elapsed_classify = std::time::Duration::from_secs(0);
@@ -2930,7 +2938,11 @@ pub async fn run() -> Result<()> {
                 tasks: None,
             };
 
-            match cmd.as_str() {
+            if is_approval {
+                intent.action = ShellAction::Askf;
+                intent.task = Some(trimmed.to_string());
+            } else {
+                match cmd.as_str() {
                 "exit" | "quit" => {
                     intent.action = ShellAction::Exit;
                 }
@@ -3018,6 +3030,7 @@ pub async fn run() -> Result<()> {
                     intent.file = if file.is_empty() { None } else { Some(file.to_string()) };
                 }
                 _ => {}
+            }
             }
 
             (intent, String::new())
@@ -3520,16 +3533,23 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Askf => {
-                // Askf: file-based question-answering
+                // Askf: file-based question-answering / patch application
                 let task = match intent.task {
                     Some(t) => t,
                     None => "".to_string(),
                 };
+                let session_id = interactive_session_id.clone();
+                let is_approval = uneven_core::application::shell_classifier::is_approval_intent(&task)
+                    || task.trim().is_empty()
+                    || task.trim().to_lowercase() == "apply";
 
-                if !task.is_empty() {
-                    let session_id = interactive_session_id.clone();
+                // 1. Check if there is a pending patch on disk or in recent history
+                let pending_disk = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(&session_id, &root)
+                    .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
 
-                    // 1. If the previous assistant turn in history or the current message contains file actions, process it
+                let candidate_file_obj = if let Some(p) = pending_disk {
+                    Some(p)
+                } else {
                     let candidate = if let Some(last) = history.last() {
                         if last.role == "assistant" && !last.content.is_empty() {
                             &last.content
@@ -3539,28 +3559,35 @@ pub async fn run() -> Result<()> {
                     } else {
                         &message
                     };
+                    askf::file_object(candidate, &session_id)
+                };
 
-                    if let Some(file_obj) = askf::file_object(candidate, &session_id)
-                        && !file_obj.patch.is_empty() {
-                            println!(
-                                "{} {}",
-                                truecolor("  › ", 168, 200, 255),
-                                truecolor("Applying file actions:", 107, 122, 150)
-                            );
-                            askf::file_action(&root, &file_obj);
-                            println!();
+                if let Some(file_obj) = candidate_file_obj
+                    && !file_obj.patch.is_empty() {
+                        println!(
+                            "{} {}",
+                            truecolor("  › ", 168, 200, 255),
+                            truecolor("Applying file actions:", 107, 122, 150)
+                        );
+                        askf::file_action(&root, &file_obj);
+                        println!();
 
-                            history.push(BrainTurn {
-                                role: "assistant".to_string(),
-                                content: candidate.to_string(),
-                            });
-                            if history.len() > history_limit {
-                                history.drain(0..history.len() - history_limit);
-                            }
+                        let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(&session_id, &root);
+                        let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
 
-                            return Ok(());
+                        history.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: "Applied proposed file patches to disk successfully.".to_string(),
+                        });
+                        if history.len() > history_limit {
+                            history.drain(0..history.len() - history_limit);
                         }
 
+                        0
+                } else if is_approval {
+                    println!("\n  {}\n", console::style("No pending patch or proposal found to apply.").yellow());
+                    0
+                } else if !task.is_empty() {
                     // 2. If no approved proposal was found in history, invoke the think engine first
                     // to inspect context, perform the 17-point self-critique, and present the structured proposal.
                     println!(

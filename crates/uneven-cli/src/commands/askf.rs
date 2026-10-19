@@ -125,6 +125,31 @@ pub async fn run(
 
     // 2. Load config
     let root = loader::find_project_root(None);
+
+    // 2.1 Check if user confirms / approves applying a pending patch
+    if uneven_core::application::shell_classifier::is_approval_intent(&task)
+        || task.trim().is_empty()
+        || task.trim().to_lowercase() == "apply"
+    {
+        let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(&session_id, &root)
+            .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
+
+        if let Some(file_obj) = pending
+            && !file_obj.patch.is_empty()
+        {
+            println!(
+                "{} {}",
+                crate::ui::truecolor("  › ", 168, 200, 255),
+                crate::ui::truecolor("Applying pending patch actions to disk:", 107, 122, 150)
+            );
+            file_action(&root, &file_obj);
+            println!();
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(&session_id, &root);
+            let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
+            return Ok(());
+        }
+    }
+
     let config = loader::load_config(&root)?;
     let mut brain = config.get_brain_for_command("askf");
     if let Some(ref p) = provider_opt {

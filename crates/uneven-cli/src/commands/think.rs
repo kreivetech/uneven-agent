@@ -115,9 +115,22 @@ pub async fn run(
     }
     crate::ui::blank();
 
-    // 6. Check if there are file actions and prompt for interactive application if in standalone CLI
+    // 6. Check if there are file actions and persist pending patch to disk
     if let Some(ref file_obj) = thought_res.file_object
-        && !file_obj.patch.is_empty() && std::io::stdin().is_terminal() {
+        && !file_obj.patch.is_empty()
+    {
+        let _ = uneven_core::infrastructure::llm::history_manager::save_pending_patch_to_disk(
+            file_obj,
+            &file_obj.session_id,
+            &root,
+        );
+        let _ = uneven_core::infrastructure::llm::history_manager::save_pending_patch_to_disk(
+            file_obj,
+            "default",
+            &root,
+        );
+
+        if std::io::stdin().is_terminal() {
             print!(
                 "{} {} [y/N]: ",
                 crate::ui::truecolor("  ›", 100, 200, 255),
@@ -135,10 +148,19 @@ pub async fn run(
                         crate::ui::truecolor("Applying file actions:", 107, 122, 150)
                     );
                     askf::file_action(&root, file_obj);
+                    let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(
+                        &file_obj.session_id,
+                        &root,
+                    );
+                    let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(
+                        "default",
+                        &root,
+                    );
                     println!("\n{}", crate::ui::dim("  └─ Changes successfully applied to disk."));
                 }
             }
         }
+    }
 
     Ok(final_answer)
 }

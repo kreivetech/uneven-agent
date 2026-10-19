@@ -224,10 +224,10 @@ fn parse_search_replace_block(block: &str) -> (String, String) {
         );
     }
 
-    // Fallback: unified diff syntax (-- / ++)
+    // Fallback: unified diff syntax (- / + or -- / ++)
     let lines: Vec<&str> = block.lines().collect();
-    let has_minus = lines.iter().any(|l| l.starts_with("--"));
-    let has_plus = lines.iter().any(|l| l.starts_with("++"));
+    let has_minus = lines.iter().any(|l| l.starts_with("- ") || l.starts_with("--"));
+    let has_plus = lines.iter().any(|l| l.starts_with("+ ") || l.starts_with("++"));
 
     if has_minus || has_plus {
         let mut search_lines = Vec::new();
@@ -238,6 +238,13 @@ fn parse_search_replace_block(block: &str) -> (String, String) {
                 search_lines.push(stripped.trim_start());
             } else if let Some(stripped) = line.strip_prefix("++") {
                 replace_lines.push(stripped.trim_start());
+            } else if let Some(stripped) = line.strip_prefix("- ") {
+                search_lines.push(stripped);
+            } else if let Some(stripped) = line.strip_prefix("+ ") {
+                replace_lines.push(stripped);
+            } else if let Some(stripped) = line.strip_prefix("  ") {
+                search_lines.push(stripped);
+                replace_lines.push(stripped);
             } else {
                 search_lines.push(line);
                 replace_lines.push(line);
@@ -597,7 +604,16 @@ pub fn parse_markdown_patches(response: &str, session_id: &str) -> Option<FileOb
             let block = block_lines.join("\n");
 
             if let Some(ref path) = current_path {
-                match current_mode.as_str() {
+                let has_diff = block.contains("<<<<<<< SEARCH")
+                    || (block.lines().any(|l| l.starts_with("- ") || l.starts_with("--"))
+                        && block.lines().any(|l| l.starts_with("+ ") || l.starts_with("++")));
+                let effective_mode = if current_mode == "create" && has_diff {
+                    "edit"
+                } else {
+                    current_mode.as_str()
+                };
+
+                match effective_mode {
                     "create" => {
                         patches.push(PatchObj {
                             path: path.clone(),

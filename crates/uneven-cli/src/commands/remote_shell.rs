@@ -217,6 +217,14 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
+    if uneven_core::application::shell_classifier::is_approval_intent(input) {
+        return ClassifiedIntent {
+            action: "askf".to_string(),
+            args: vec!["apply".to_string()],
+            is_async: false,
+        };
+    }
+
     if first == "askf" || first == "dde" {
         let task = input.strip_prefix(first).unwrap_or("").trim().to_string();
         return ClassifiedIntent {
