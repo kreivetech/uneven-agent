@@ -146,6 +146,9 @@ fn CreatePodBar(on_close: EventHandler<()>) -> Element {
         };
 
         state.write().pods.push(new_pod);
+        if let Some(ref root) = state.read().project_root {
+            let _ = AgentPod::save_project_pods(root, &state.read().pods);
+        }
         on_close.call(());
     };
 

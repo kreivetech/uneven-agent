@@ -31,7 +31,7 @@ pub const SHELL_LAW: &str = r#"
 {{ skills }}
 ### DECLARATIVE ACTION TEMPLATE
 ```shell-action
-command: <index|scan|watch|review|ask|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|watch|review|ask|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -86,7 +86,7 @@ Any text, conversational reply, or explanation for the user MUST be placed outsi
 
 ## Action Block Format
 ```shell-action
-command: <index|scan|watch|review|ask|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|watch|review|ask|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -144,6 +144,16 @@ paths: <relative_path1, relative_path2>
 
 ### `multi_agents` (Complex Multi-File Tasks)
 - **PURPOSE**: Delegating large-scale refactors or multi-step tasks across several files when Multi-Agent Mode is active and confirmed by the user.
+
+### `create_pod` (Architecture Agent Pod Creation)
+- **PURPOSE**: Creating and registering specialized architecture agent pods (e.g. for database, backend, frontend, auth, security, devops, worker, or domain subsystems).
+- **WHEN TO ROUTE HERE**:
+  1. **Direct Pod Creation**: The user explicitly asks to create, register, or generate a pod (e.g., "crie um pod para auth", "create a pod for payment processing", "gere pods para esta arquitetura").
+- **OUTPUT SPECIFICATION**:
+  - `command: create_pod`
+  - `args: "<Pod Title> | <Prime Specialist Role> | <Instructions>"`
+  - `paths: ["<target_dir_or_file1>", "<target_dir_or_file2>"]`
+  - Conversational message explaining the purpose of the new pod.
 
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.

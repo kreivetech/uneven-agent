@@ -3719,6 +3719,37 @@ pub async fn run() -> Result<()> {
                     1
                 }
             }
+            ShellAction::CreatePod => {
+                let raw_pod_spec = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
+                let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
+                let title = parts.get(0).copied().unwrap_or("Custom Pod");
+                let role = parts.get(1).copied();
+                let instructions = parts.get(2).copied();
+
+                let mut pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+                let new_pod = uneven_core::domain::pod::AgentPod::create_new(
+                    title,
+                    role,
+                    intent.paths.clone(),
+                    instructions,
+                );
+                pods.push(new_pod.clone());
+                let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &pods);
+
+                println!(
+                    "\n  {} Agent Pod instantiated: {} [Prime: {}]\n     Scope: {} | Saved to .uneven/pods.json\n",
+                    ui::green("✓"),
+                    style(&new_pod.title).bold(),
+                    style(&new_pod.prime_name).dim(),
+                    style(&new_pod.instructions).dim()
+                );
+
+                history.push(BrainTurn {
+                    role: "assistant".to_string(),
+                    content: format!("Created agent pod `{}` (Prime: {}) in .uneven/pods.json", new_pod.title, new_pod.prime_name),
+                });
+                0
+            }
             ShellAction::Unknown => {
                 println!(
                     "\n{} {}\n{}{}",

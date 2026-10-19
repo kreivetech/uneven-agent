@@ -191,7 +191,7 @@ impl AppState {
         self.thought_phase = None;
         self.thought_result = None;
         self.active_pod_id = None;
-        self.pods = AgentPod::default_project_pods();
+        self.pods = AgentPod::load_project_pods(&path);
     }
 
     pub fn switch_session(&mut self, session_id: String) {

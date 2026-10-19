@@ -293,6 +293,55 @@ fn submit_prompt(
                 });
                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
             }
+            ShellAction::CreatePod => {
+                let raw_pod_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
+                let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
+                let title = parts.get(0).copied().unwrap_or("Custom Pod");
+                let role = parts.get(1).copied();
+                let instructions = parts.get(2).copied();
+                let target_files = if !intent.paths.is_empty() {
+                    intent.paths.clone()
+                } else {
+                    files_to_run.clone()
+                };
+
+                let new_pod = uneven_core::domain::pod::AgentPod::create_new(
+                    title,
+                    role,
+                    target_files.clone(),
+                    instructions,
+                );
+
+                state.write().pods.push(new_pod.clone());
+                let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &state.read().pods);
+                state.write().show_pods = true;
+
+                let confirmation_text = format!(
+                    "✨ **New Agent Pod instantiated:** `{}`\n- **Prime Specialist**: {}\n- **Scope**: {}\n- **Target Files**: {}",
+                    new_pod.title,
+                    new_pod.prime_name,
+                    new_pod.instructions,
+                    if target_files.is_empty() { "Entire Project".to_string() } else { target_files.join(", ") }
+                );
+
+                state.write().thought_phase = None;
+                state.write().push_active_message(ChatMessage {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    role: MessageRole::Assistant,
+                    text: confirmation_text.clone(),
+                    files: Vec::new(),
+                });
+
+                history_turns.push(BrainTurn {
+                    role: "user".to_string(),
+                    content: task_to_run.clone(),
+                });
+                history_turns.push(BrainTurn {
+                    role: "assistant".to_string(),
+                    content: confirmation_text,
+                });
+                let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+            }
             _ => {
                 if !classifier_msg.is_empty() {
                     state.write().thought_phase = None;

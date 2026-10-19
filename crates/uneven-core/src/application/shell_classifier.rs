@@ -25,6 +25,7 @@ pub enum ShellAction {
     Unknown,
     RunCmd,
     MultiAgents,
+    CreatePod,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,6 +170,17 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         intent.confidence = "high".to_string();
         return intent;
     }
+    if first == "create_pod" || first == "pod" || (first == "new" && tokens.get(1).map(|s| s.as_str()) == Some("pod")) {
+        intent.action = ShellAction::CreatePod;
+        intent.confidence = "high".to_string();
+        let payload = if first == "new" {
+            tokens[2..].join(" ")
+        } else {
+            tokens[1..].join(" ")
+        };
+        intent.task = Some(payload);
+        return intent;
+    }
 
     if first == "review" {
         intent.action = ShellAction::Review;
@@ -293,6 +305,10 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
         }
         "dde" => {
             intent.action = ShellAction::Askf;
+            intent.task = args.first().cloned();
+        }
+        "create_pod" | "pod" | "new_pod" => {
+            intent.action = ShellAction::CreatePod;
             intent.task = args.first().cloned();
         }
         "think" | "plan" => {
