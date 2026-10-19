@@ -11,11 +11,14 @@
 
 ## Features
 
-- **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 17 architectural questions, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, and documentation integrity.
+- **⬡ Uneven Pods (Connected Workstreams)** — Decompose large projects into modular, connected visual stages (`Database ──► Backend ──► Frontend ──► DevOps`). The global Master Agent coordinates the overarching architecture while delegating to specialized Prime Agents per Pod with isolated chat histories and scoped target files.
+- **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 18 architectural criteria, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, documentation integrity, and host resource safety.
+- **🛡️ Single-Run Command Guard & Anti-Freeze Protection** — Global asynchronous synchronization lock (`acquire_heavy_command_guard()`) ensuring that heavy compilation, testing, or build steps (`cargo check`, `cargo build`, `npm run build`, `pytest`) never execute concurrently across Pods, preventing host CPU freeze.
+- **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
+- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) or plug into the native visual Desktop IDE (`uneven-ui`) built with Dioxus.
 - **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````) and standard unified diff patches, making all proposed changes human-auditable and compatible across terminal sessions and graphical IDEs.
 - **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning and code synthesis.
 - **🔄 Three-Cache Auto-Recovery** — Automatically retrieves missing files requested by the LLM during conversation while avoiding infinite loops and redundant I/O via a three-layered caching architecture.
-- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`CLI`) or plug into a visual native Desktop IDE.
 - **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
 - **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions and remote frontends) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
 - **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral and customizable, allowing easy integration into white-labeled developer copilots.
@@ -30,7 +33,10 @@
 |---|:---:|:---:|
 | Conversational shell | ✅ | ✅ |
 | `ask` — query your codebase | ✅ | ✅ |
-| `think` — deep reasoning & 17-point audit | ✅ | ✅ |
+| `think` — deep reasoning & 18-point audit | ✅ | ✅ |
+| `pods` — Connected Workstreams Pipeline | ✅ | ✅ |
+| `multi-agent` — Hierarchical Prime & Subagents | ✅ | ✅ |
+| Native Desktop Cockpit (`uneven-ui`) | ✅ | ✅ |
 | `index` — index knowledge base | ✅ | ✅ |
 | `explain` — explain any file | ✅ | ✅ |
 | `docs` — generate documentation | ✅ | ✅ |
@@ -44,7 +50,7 @@
 | `analyze` — data analyst | — | ✅ |
 | `ci` — CI/CD pipeline | — | ✅ |
 
-> Free users can use their own API keys and interact via Shell without message limits. Security Auditing (`pentest`) and Data Analysis (`analyze`) are exclusive to Pro/Team tiers.
+> Free users can use their own API keys, run Pods, and interact via Shell and Desktop IDE without message limits. Security Auditing (`pentest`) and Data Analysis (`analyze`) are exclusive to Pro/Team tiers.
 
 ---
 
@@ -99,7 +105,7 @@ uneven
 # 4. Ask questions about your code
 uneven ask "What does the authenticateUser function do?"
 
-# 5. Deep reasoning & 17-point self-critique before coding
+# 5. Deep reasoning & 18-point self-critique before coding
 uneven think "Refactor authentication layer to JWT"
 
 # 6. Apply file changes or create code directly
@@ -246,11 +252,41 @@ uneven uninstall               # Uninstall Uneven Agent and clean up all global 
 ### Reasoning, Code Generation & Editing
 
 ```bash
-uneven think "refactor auth layer"       # Multi-turn 17-point self-critique & declarative patch plan
+uneven think "refactor auth layer"       # Multi-turn 18-point self-critique & declarative patch plan
 uneven askf "create a login endpoint"    # AI creates/edits files (with automatic rollback & backup)
 ```
 
-> **Hierarchy of Mutation:** Uneven enforces architectural planning before mutation. In both the interactive shell and remote shell, coding and refactoring tasks automatically route to `think` first for pre-flight context inspection, 17-point self-critique, and declarative diff proposals. Disk execution (`askf` / `dde`) only occurs with explicit user confirmation.
+> **Hierarchy of Mutation:** Uneven enforces architectural planning before mutation. In both the interactive shell and remote shell, coding and refactoring tasks automatically route to `think` first for pre-flight context inspection, 18-point self-critique, and declarative diff proposals. Disk execution (`askf` / `dde`) only occurs with explicit user confirmation.
+
+### Uneven Pods (Connected Workstreams)
+
+```bash
+# Launch the Native Desktop Cockpit to access the visual Pods pipeline
+cargo run -p uneven-ui
+```
+
+Uneven introduces **Pods**: modular, connected engineering capsules that organize projects into domain-specific stages (`Database ──► Backend ──► Frontend ──► DevOps`):
+
+- **Master vs. Prime Hierarchy**:
+  - The **Master Agent** in the global Cockpit coordinates the overarching project architecture and delegates macro-goals across the connected stages.
+  - Each **Pod** features its own specialized **Prime Agent** (e.g. *Data Architect Prime*, *Backend Lead Prime*, *Frontend Specialist Prime*).
+- **Isolated Context & Scoped Files**:
+  - Clicking `[ Open Pod 💬 ]` shifts the chat context directly to that Pod's Prime. Conversations, thoughts, and diff proposals remain isolated to that Pod's target files, eliminating LLM context pollution.
+  - Return to the `[ 🌐 Master Chat ]` anytime with a single click.
+- **Autonomous Multi-Agent Subtasks**:
+  - Primes can decompose their stage into sequential atomic subtasks executed by specialized subagents with live step-by-step auditing.
+- **Single-Run Command Guard & Anti-Freeze Protection**:
+  - An asynchronous concurrency lock (`acquire_heavy_command_guard()`) ensures that heavy compilation or testing commands (like `cargo check`, `cargo build`, `npm run build`, `pytest`) are strictly serialized across all Pods and the Master, guaranteeing the host machine never freezes.
+
+### Native Desktop IDE (`uneven-ui`)
+
+Uneven includes a lightning-fast native desktop IDE built with Dioxus:
+
+- **Engineering Cockpit**: Live layout featuring the interactive `FileTree`, the `PodFlow` workstream pipeline, real-time `ThinkStepper` indicator, and dedicated chat streams.
+- **Surgical Patch Viewer**: Side-by-side or unified diff viewer powered by `similar` with multi-file tabs, live hunk inspection, and single-click `[ Apply All Changes ]`.
+- **Dynamic Model Selector**: Switch on-the-fly between local offline models (Gemma 3, Qwen 2.5, DeepSeek-R1, Llama 3.2, Phi-4 Mini with auto-download) and cloud providers (Gemini 2.5, Claude 3.7/Sonnet, GPT-4o, DeepSeek V3/R1).
+- **Secure Key Manager**: Dedicated Settings page to securely configure and persist API keys by provider into `.env`.
+- **Session History**: Dedicated timeline viewer for past engineering sessions, audits, and applied patches.
 
 ### Watch & Review
 
