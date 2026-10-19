@@ -46,6 +46,13 @@ pub struct AppState {
     pub active_pod_id: Option<String>,
     pub pod_histories: HashMap<String, Vec<ChatMessage>>,
     pub auto_translate_to_en: bool,
+    pub show_pods: bool,
+    pub active_project: String,
+    pub projects: Vec<String>,
+    pub sessions: Vec<String>,
+    pub active_session: String,
+    pub show_model_modal: bool,
+    pub show_agent_dropdown: bool,
 }
 
 impl AppState {
@@ -74,6 +81,12 @@ impl AppState {
 impl Default for AppState {
     fn default() -> Self {
         let root = uneven_core::infrastructure::config::loader::find_project_root(None);
+        let project_name = root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("meuapp")
+            .to_string();
+
         let (provider, model) = match uneven_core::infrastructure::config::loader::load_config(&root) {
             Ok(cfg) => (cfg.brain.provider, cfg.brain.model),
             Err(_) => ("gemini".to_string(), "gemini-2.5-flash".to_string()),
@@ -95,6 +108,13 @@ impl Default for AppState {
             active_pod_id: None,
             pod_histories: HashMap::new(),
             auto_translate_to_en: true,
+            show_pods: false,
+            active_project: project_name.clone(),
+            projects: vec![project_name, "meuapp2".to_string(), "meuapp3".to_string()],
+            sessions: vec!["session 1".to_string(), "session 2".to_string()],
+            active_session: "session 1".to_string(),
+            show_model_modal: false,
+            show_agent_dropdown: false,
         }
     }
 }

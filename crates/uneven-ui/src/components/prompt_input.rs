@@ -426,14 +426,15 @@ pub fn PromptInput() -> Element {
     let mut file_input_active = use_signal(|| false);
     let mut new_file_path = use_signal(String::new);
     let mut downloading_model = use_signal(|| None::<String>);
+    let mut show_agent_dropdown = use_signal(|| false);
+    let mut show_model_dropdown = use_signal(|| false);
 
     let is_busy = state.read().is_reasoning;
     let is_multi_agent = state.read().multi_agent_mode;
     let active_pod = state.read().active_pod().cloned();
+    let pods = state.read().pods.clone();
     let current_provider = state.read().active_provider.clone();
     let current_model = state.read().active_model.clone();
-    let auto_translate = state.read().auto_translate_to_en;
-    let selected_val = format!("{}:{}", current_provider, current_model);
 
     let max_chars = uneven_core::infrastructure::translation::MAX_ALLOWED_PROMPT_CHARS;
     let char_count = prompt_text.read().len();
@@ -450,216 +451,132 @@ pub fn PromptInput() -> Element {
         "Downloading local GGUF model files...".to_string()
     } else if let Some(ref pod) = active_pod {
         format!("Instruct {} for this Pod...", pod.prime_name)
-    } else if is_multi_agent {
-        "What complex multi-module feature would you like to build? (Prime Supervisor active)".to_string()
     } else {
-        "What would you like to build or refactor? (/think, /askf)...".to_string()
+        "Type a prompt or task...".to_string()
+    };
+
+    let model_catalog: &[(&str, &str, &str, &str)] = &[
+        ("gemini", "gemini-2.5-flash", "Gemini 2.5 Flash", "Medium"),
+        ("gemini", "gemini-3.5-flash", "Gemini 3.5 Flash", "Fast"),
+        ("gemini", "gemini-2.5-pro", "Gemini 2.5 Pro", "Large"),
+        ("gemini", "gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", "Lite"),
+        ("claude", "claude-3-7-sonnet", "Claude 3.7 Sonnet", "Large"),
+        ("claude", "claude-sonnet-4-6", "Claude Sonnet 4.6", "Large"),
+        ("claude", "claude-opus-4-8", "Claude Opus 4.8", "Max"),
+        ("claude", "claude-3-5-haiku", "Claude 3.5 Haiku", "Fast"),
+        ("openai", "gpt-4o", "GPT-4o", "Large"),
+        ("openai", "gpt-4o-mini", "GPT-4o Mini", "Fast"),
+        ("openai", "gpt-5.5", "GPT-5.5", "Max"),
+        ("openai", "o3-mini", "o3-mini", "Reasoning"),
+        ("deepseek", "deepseek-chat", "DeepSeek Chat (V3)", "Fast"),
+        ("deepseek", "deepseek-reasoner", "DeepSeek Reasoner (R1)", "Reasoning"),
+        ("deepseek", "deepseek-v4-flash", "DeepSeek V4 Flash", "Fast"),
+        ("deepseek", "deepseek-v4-pro", "DeepSeek V4 Pro", "Large"),
+        ("groq", "llama-3.3-70b-versatile", "Groq Llama 3.3 70B", "Fast"),
+        ("mistral", "mistral-large-latest", "Mistral Large", "Large"),
+        ("local", "llama-3.2-1b-q4", "Llama 3.2 1B Q4 (Local)", "Offline"),
+        ("local", "qwen-2.5-1.5b-q8", "Qwen 2.5 1.5B Q8 (Local)", "Offline"),
+        ("local", "deepseek-r1-1.5b-q8", "DeepSeek-R1 1.5B Q8 (Local)", "Offline"),
+        ("ollama", "llama3", "Ollama (llama3)", "Local"),
+    ];
+
+    let (active_model_name, active_model_tier) = model_catalog
+        .iter()
+        .find(|(p, m, _, _)| *p == current_provider && *m == current_model)
+        .map(|(_, _, name, tier)| (*name, *tier))
+        .unwrap_or((current_model.as_str(), "Custom"));
+
+    let agent_label = if let Some(ref pod) = active_pod {
+        pod.title.clone()
+    } else {
+        "Master Agent".to_string()
     };
 
     rsx! {
-        div { class: "flex flex-col bg-neutral-900 border border-neutral-800 rounded-xl p-3 shadow-lg select-none gap-2",
-            // Header / Controls Row: Model Dropdown, Multi-Agent Toggle & File Status
-            div { class: "flex items-center justify-between gap-2 border-b border-neutral-800/60 pb-2 flex-wrap",
-                // Left: Model Dropdown Selector & Multi-Agent Mode Toggle
-                div { class: "flex items-center gap-2 flex-wrap",
-                    if let Some(ref pod) = active_pod {
-                        span {
-                            class: "px-2 py-0.5 text-xs font-mono rounded bg-cyan-950 text-cyan-300 border border-cyan-800 flex items-center gap-1.5",
-                            span { "{pod.category.icon()}" }
-                            span { class: "font-semibold", "{pod.title}" }
-                            span { class: "text-cyan-400/80 text-[10px]", "• {pod.prime_name}" }
-                        }
-                    } else {
-                        span {
-                            class: "px-2 py-0.5 text-xs font-mono rounded bg-neutral-950 text-neutral-300 border border-neutral-800 flex items-center gap-1.5",
-                            span { "🌐" }
-                            span { "Master Agent" }
-                        }
+        div { class: "w-full max-w-4xl mx-auto flex flex-col bg-[#121212] border border-[#222222] rounded-2xl p-4 shadow-2xl relative select-none mb-2",
+            // Top Row: Agent Selector Pill (Left) & Subtle "+" File Attachment (Right)
+            div { class: "flex items-center justify-between pb-2.5 mb-1 relative",
+                // Agent Context Switcher Pill
+                div { class: "relative",
+                    button {
+                        class: "flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-[#1c1c1c] hover:bg-[#262626] border border-[#2e2e2e] text-neutral-200 transition-colors cursor-pointer",
+                        onclick: move |_| {
+                            let curr = show_agent_dropdown();
+                            show_agent_dropdown.set(!curr);
+                            show_model_dropdown.set(false);
+                        },
+                        span { "{agent_label}" }
+                        span { class: "text-neutral-500 text-[10px]", "▾" }
                     }
 
-                    span { class: "text-[11px] text-neutral-400 font-mono", "Model:" }
-                    select {
-                        class: "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-200 hover:border-neutral-700 focus:outline-none focus:border-cyan-500 cursor-pointer",
-                        disabled: is_busy || downloading_model.read().is_some(),
-                        value: "{selected_val}",
-                        onchange: move |evt| {
-                            let val = evt.value();
-                            if let Some((p, m)) = val.split_once(':') {
-                                let p_str = p.to_string();
-                                let m_str = m.to_string();
-                                state.write().active_provider = p_str.clone();
-                                state.write().active_model = m_str.clone();
-
-                                // Persist to project config.json cache
-                                let root = state.read().project_root.clone();
-                                if let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(&root) {
-                                    cfg.brain.provider = p_str.clone();
-                                    cfg.brain.model = m_str.clone();
-                                    let _ = uneven_core::infrastructure::config::loader::save_config(&root, &cfg);
-                                }
-
-                                // Auto-download if choosing a local GGUF model that is missing
-                                if p_str == "local" && !is_local_model_downloaded(&m_str) {
-                                    downloading_model.set(Some(m_str.clone()));
-                                    let target_model = m_str.clone();
-                                    spawn(async move {
-                                        match ensure_local_model_files(&target_model).await {
-                                            Ok(_) => {
-                                                state.write().messages.push(ChatMessage {
-                                                    id: uuid::Uuid::new_v4().to_string(),
-                                                    role: MessageRole::Assistant,
-                                                    text: format!("✅ Local GGUF model `{}` is downloaded and ready for offline inference!", target_model),
-                                                    files: Vec::new(),
-                                                });
-                                            }
-                                            Err(e) => {
-                                                state.write().messages.push(ChatMessage {
-                                                    id: uuid::Uuid::new_v4().to_string(),
-                                                    role: MessageRole::Assistant,
-                                                    text: format!("❌ Failed to download local GGUF model `{}`: {}", target_model, e),
-                                                    files: Vec::new(),
-                                                });
-                                            }
-                                        }
-                                        downloading_model.set(None);
-                                    });
+                    // Agent Switcher Dropdown Popover
+                    if show_agent_dropdown() {
+                        div { class: "absolute top-9 left-0 z-50 min-w-[220px] bg-[#161616] border border-[#2a2a2a] rounded-xl shadow-2xl py-1 text-xs font-mono",
+                            // Option: Master Agent
+                            div {
+                                class: "px-3 py-2 hover:bg-[#222222] text-neutral-300 hover:text-white cursor-pointer flex items-center justify-between border-b border-[#222222]",
+                                onclick: move |_| {
+                                    state.write().active_pod_id = None;
+                                    show_agent_dropdown.set(false);
+                                },
+                                span { "Master Agent" }
+                                if active_pod.is_none() {
+                                    span { class: "text-emerald-400 text-xs", "✓" }
                                 }
                             }
-                        },
 
-                        // Group 1: Google Gemini
-                        optgroup { label: "── Google Gemini ──",
-                            option { value: "gemini:gemini-2.5-flash", "Gemini 2.5 Flash (Default)" }
-                            option { value: "gemini:gemini-3.5-flash", "Gemini 3.5 Flash" }
-                            option { value: "gemini:gemini-2.5-pro", "Gemini 2.5 Pro" }
-                            option { value: "gemini:gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite" }
-                        }
-
-                        // Group 2: Anthropic Claude
-                        optgroup { label: "── Anthropic Claude ──",
-                            option { value: "claude:claude-3-7-sonnet", "Claude 3.7 Sonnet" }
-                            option { value: "claude:claude-sonnet-4-6", "Claude Sonnet 4.6" }
-                            option { value: "claude:claude-opus-4-8", "Claude Opus 4.8" }
-                            option { value: "claude:claude-3-5-haiku", "Claude 3.5 Haiku" }
-                        }
-
-                        // Group 3: OpenAI
-                        optgroup { label: "── OpenAI ──",
-                            option { value: "openai:gpt-4o", "GPT-4o" }
-                            option { value: "openai:gpt-4o-mini", "GPT-4o Mini" }
-                            option { value: "openai:gpt-5.5", "GPT-5.5" }
-                            option { value: "openai:o3-mini", "o3-mini" }
-                        }
-
-                        // Group 4: DeepSeek Cloud
-                        optgroup { label: "── DeepSeek Cloud ──",
-                            option { value: "deepseek:deepseek-chat", "DeepSeek Chat (V3)" }
-                            option { value: "deepseek:deepseek-reasoner", "DeepSeek Reasoner (R1)" }
-                            option { value: "deepseek:deepseek-v4-flash", "DeepSeek V4 Flash" }
-                            option { value: "deepseek:deepseek-v4-pro", "DeepSeek V4 Pro" }
-                        }
-
-                        // Group 5: Groq Cloud
-                        optgroup { label: "── Groq Cloud ──",
-                            option { value: "groq:llama-3.3-70b-versatile", "Groq Llama 3.3 70B" }
-                            option { value: "groq:qwen3-32b", "Groq Qwen3 32B" }
-                        }
-
-                        // Group 6: Mistral AI
-                        optgroup { label: "── Mistral AI ──",
-                            option { value: "mistral:mistral-large-latest", "Mistral Large" }
-                            option { value: "mistral:open-mixtral-8x22b", "Mixtral 8x22B" }
-                        }
-
-                        // Group 7: Local GGUF Engine (Candle / Offline)
-                        optgroup { label: "── Local GGUF (Candle / Offline) ──",
-                            option { value: "local:llama-3.2-1b-q4", "Llama 3.2 1B Q4 (Local)" }
-                            option { value: "local:qwen-2.5-1.5b-q8", "Qwen 2.5 1.5B Q8 (Local)" }
-                            option { value: "local:deepseek-r1-1.5b-q8", "DeepSeek-R1 1.5B Q8 (Local)" }
-                            option { value: "local:gemma-3-1b-q8", "Gemma 3 1B Q8 (Local)" }
-                            option { value: "local:phi-4-mini-q4", "Phi-4 Mini Q4 (Local)" }
-                            option { value: "local:smollm2-135m-q4", "SmolLM2 135M Q4 (Local)" }
-                        }
-
-                        // Group 8: Ollama
-                        optgroup { label: "── Ollama Local ──",
-                            option { value: "ollama:llama3", "Ollama (llama3)" }
-                        }
-                    }
-
-                    // Multi-Agent Supervisor Mode Toggle Button
-                    button {
-                        class: if is_multi_agent {
-                            "px-2.5 py-1 text-xs font-mono font-medium rounded-lg bg-purple-950/70 border border-purple-700 text-purple-300 shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
-                        } else {
-                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50 flex items-center gap-1.5 cursor-pointer transition-all"
-                        },
-                        disabled: is_busy,
-                        title: "Toggle Prime Supervisor Multi-Agent mode",
-                        onclick: move |_| {
-                            let current = state.read().multi_agent_mode;
-                            state.write().multi_agent_mode = !current;
-                        },
-                        span { class: if is_multi_agent { "text-purple-400" } else { "text-neutral-500" }, "🤖" }
-                        span { "Multi-Agent" }
-                        if is_multi_agent {
-                            span { class: "w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" }
-                        }
-                    }
-
-                    // Auto-Translate Toggle Button (Token Economy via DuckDuckGo)
-                    button {
-                        class: if auto_translate {
-                            "px-2.5 py-1 text-xs font-mono font-medium rounded-lg bg-teal-950/70 border border-teal-700 text-teal-300 shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
-                        } else {
-                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50 flex items-center gap-1.5 cursor-pointer transition-all"
-                        },
-                        disabled: is_busy,
-                        title: "Translate user prompt to English using DuckDuckGo to maximize token economy and code precision",
-                        onclick: move |_| {
-                            let current = state.read().auto_translate_to_en;
-                            state.write().auto_translate_to_en = !current;
-                        },
-                        span { "🌐" }
-                        span { if auto_translate { "EN Tokens: On" } else { "EN Tokens: Off" } }
-                        if auto_translate {
-                            span { class: "w-1.5 h-1.5 rounded-full bg-teal-400" }
-                        }
-                    }
-
-                    // Local GGUF Download status badge
-                    if let Some(ref model_name) = *downloading_model.read() {
-                        div { class: "flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono bg-amber-950/60 border border-amber-800 text-amber-300 animate-pulse",
-                            span { class: "w-2 h-2 rounded-full bg-amber-400 animate-ping" }
-                            "Downloading {model_name} GGUF..."
+                            // Options: Connected Pods
+                            for pod in pods {
+                                {
+                                    let pid = pod.id.clone();
+                                    let ptitle = pod.title.clone();
+                                    let is_curr = active_pod.as_ref().map(|p| p.id == pid).unwrap_or(false);
+                                    rsx! {
+                                        div {
+                                            key: "{pid}",
+                                            class: "px-3 py-2 hover:bg-[#222222] text-neutral-300 hover:text-white cursor-pointer flex items-center justify-between",
+                                            onclick: move |_| {
+                                                state.write().active_pod_id = Some(pid.clone());
+                                                show_agent_dropdown.set(false);
+                                            },
+                                            span { "{ptitle}" }
+                                            if is_curr {
+                                                span { class: "text-emerald-400 text-xs", "✓" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                // Right: File Attachment shortcut indicator
-                button {
-                    class: "flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800/80 border border-neutral-800/60 transition-all cursor-pointer",
-                    onclick: move |_| file_input_active.toggle(),
-                    span { "📎" }
-                    if attached_files.read().is_empty() {
-                        span { "Attach File" }
-                    } else {
-                        span { class: "text-cyan-300 font-semibold", "{attached_files.read().len()} attached" }
+                // Subtle "+" Button to Attach Files
+                div { class: "flex items-center gap-1.5",
+                    if !attached_files.read().is_empty() {
+                        span { class: "text-[11px] font-mono text-neutral-400",
+                            "{attached_files.read().len()} attached"
+                        }
+                    }
+                    button {
+                        class: "w-7 h-7 rounded-lg border border-[#262626] bg-[#181818] hover:bg-[#222222] text-neutral-400 hover:text-white flex items-center justify-center text-sm font-mono transition-colors cursor-pointer",
+                        title: "Attach file to context (+)",
+                        onclick: move |_| file_input_active.set(!file_input_active()),
+                        "+"
                     }
                 }
             }
 
             // Attached Files Chips
             if !attached_files.read().is_empty() {
-                div { class: "flex flex-wrap gap-1.5 px-1",
+                div { class: "flex flex-wrap gap-1.5 mb-2",
                     for (idx, f) in attached_files.read().iter().enumerate() {
                         span {
                             key: "{f}_{idx}",
-                            class: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-mono bg-cyan-950/60 border border-cyan-800/80 text-cyan-200",
-                            span { "📄" }
+                            class: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-mono bg-[#1c1c1c] border border-[#2a2a2a] text-neutral-200",
                             span { "{f}" }
                             button {
-                                class: "hover:text-red-400 font-bold ml-1 transition-colors text-[10px] cursor-pointer",
+                                class: "hover:text-rose-400 text-neutral-500 font-bold ml-1 transition-colors text-[10px] cursor-pointer",
                                 onclick: move |_| {
                                     attached_files.write().remove(idx);
                                 },
@@ -670,13 +587,13 @@ pub fn PromptInput() -> Element {
                 }
             }
 
-            // Quick Add File Inline Bar
-            if *file_input_active.read() {
-                div { class: "flex items-center gap-2 p-1.5 bg-neutral-950 border border-neutral-800 rounded-lg",
-                    span { class: "text-xs text-neutral-400 pl-1", "📎" }
+            // Subtle File Input Drawer
+            if file_input_active() {
+                div { class: "flex items-center gap-2 p-2 mb-2 bg-[#0c0c0c] border border-[#242424] rounded-xl text-xs font-mono",
+                    span { class: "text-neutral-500 pl-1", "+" }
                     input {
-                        class: "flex-1 bg-transparent text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none font-mono",
-                        placeholder: "Enter relative path (e.g. src/main.rs or crates/core/lib.rs)",
+                        class: "flex-1 bg-transparent text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none font-mono",
+                        placeholder: "Enter relative path (e.g. src/main.rs or Cargo.toml)...",
                         value: "{new_file_path}",
                         oninput: move |evt| new_file_path.set(evt.value()),
                         onkeydown: move |evt| {
@@ -690,7 +607,7 @@ pub fn PromptInput() -> Element {
                         }
                     }
                     button {
-                        class: "px-2 py-0.5 text-xs bg-cyan-600 hover:bg-cyan-500 text-white rounded font-mono cursor-pointer transition-colors",
+                        class: "px-2.5 py-1 text-xs bg-[#242424] hover:bg-[#303030] text-neutral-200 rounded font-mono cursor-pointer transition-colors",
                         onclick: move |_| {
                             let path = new_file_path.read().trim().to_string();
                             if !path.is_empty() && !attached_files.read().contains(&path) {
@@ -698,10 +615,10 @@ pub fn PromptInput() -> Element {
                                 new_file_path.set(String::new());
                             }
                         },
-                        "Add"
+                        "Attach"
                     }
                     button {
-                        class: "px-1.5 py-0.5 text-xs text-neutral-400 hover:text-neutral-200 font-mono cursor-pointer",
+                        class: "px-2 py-1 text-xs text-neutral-500 hover:text-neutral-300 font-mono cursor-pointer",
                         onclick: move |_| file_input_active.set(false),
                         "Cancel"
                     }
@@ -710,64 +627,147 @@ pub fn PromptInput() -> Element {
 
             // Warning Banner if prompt exceeds max length
             if is_overflow {
-                div { class: "flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-mono rounded-lg bg-rose-950/80 border border-rose-800 text-rose-300",
-                    div { class: "flex items-center gap-1.5",
-                        span { "⚠️" }
-                        span { "Prompt length ({char_count}/{max_chars}) exceeds limit. Please use the 📎 button to attach code files directly." }
-                    }
+                div { class: "flex items-center justify-between gap-2 px-3 py-1.5 mb-2 text-xs font-mono rounded-lg bg-rose-950/60 border border-rose-800 text-rose-300",
+                    span { "Prompt length ({char_count}/{max_chars}) exceeds limit. Please use '+' to attach files." }
                     span { class: "text-rose-400 font-bold shrink-0", "+{char_count - max_chars} chars" }
                 }
             }
 
-            // Main Prompt Input Row
-            div { class: "flex items-center gap-2",
-                // Text Input
-                input {
-                    class: "flex-1 bg-transparent border-0 px-2 py-1.5 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-mono",
-                    placeholder: "{placeholder_text}",
-                    disabled: is_busy || downloading_model.read().is_some(),
-                    value: "{prompt_text}",
-                    oninput: move |evt| prompt_text.set(evt.value()),
-                    onkeydown: move |evt| {
-                        if evt.key() == Key::Enter && !evt.modifiers().contains(Modifiers::SHIFT) {
-                            submit_prompt(state, prompt_text, attached_files);
+            // Main Input Textarea
+            textarea {
+                class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-1 min-h-[64px] max-h-48 leading-relaxed scrollbar-none",
+                placeholder: "{placeholder_text}",
+                disabled: is_busy || downloading_model.read().is_some(),
+                value: "{prompt_text}",
+                oninput: move |evt| prompt_text.set(evt.value()),
+                onkeydown: move |evt| {
+                    if evt.key() == Key::Enter && !evt.modifiers().contains(Modifiers::SHIFT) {
+                        evt.prevent_default();
+                        submit_prompt(state, prompt_text, attached_files);
+                    }
+                }
+            }
+
+            // Bottom Controls Row: Model Selector Pill, Multi-Agent Toggle, Char Count, Send Button
+            div { class: "flex items-center justify-between pt-3 border-t border-[#1e1e1e] mt-1 relative flex-wrap gap-2",
+                // Left Controls: Model Trigger Pill & Multi-Agent Toggle
+                div { class: "flex items-center gap-2 relative",
+                    // Model Selection Pill: > Gemini 2.5 Flash • Medium ▾
+                    div { class: "relative",
+                        button {
+                            class: "px-3 py-1 text-xs font-mono rounded-lg bg-[#181818] hover:bg-[#202020] border border-[#2a2a2a] text-neutral-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-all",
+                            disabled: is_busy || downloading_model.read().is_some(),
+                            onclick: move |_| {
+                                let curr = show_model_dropdown();
+                                show_model_dropdown.set(!curr);
+                                show_agent_dropdown.set(false);
+                            },
+                            span { class: "text-neutral-500", ">" }
+                            span { class: "font-medium", "{active_model_name}" }
+                            span { class: "text-neutral-500", "•" }
+                            span { class: "text-neutral-400 text-[11px]", "{active_model_tier}" }
+                            span { class: "text-neutral-500 text-[10px] ml-0.5", "▾" }
+                        }
+
+                        // Model Selection Dropdown Menu
+                        if show_model_dropdown() {
+                            div { class: "absolute bottom-10 left-0 z-50 w-72 max-h-72 overflow-y-auto bg-[#161616] border border-[#2a2a2a] rounded-xl shadow-2xl py-1 text-xs font-mono scrollbar-none",
+                                for (p, m, name, tier) in model_catalog.iter().copied() {
+                                    {
+                                        let is_sel = current_provider == p && current_model == m;
+                                        let p_str = p.to_string();
+                                        let m_str = m.to_string();
+                                        rsx! {
+                                            div {
+                                                key: "{p}:{m}",
+                                                class: "px-3 py-2 hover:bg-[#222222] text-neutral-300 hover:text-white cursor-pointer flex items-center justify-between",
+                                                onclick: move |_| {
+                                                    state.write().active_provider = p_str.clone();
+                                                    state.write().active_model = m_str.clone();
+
+                                                    let root = state.read().project_root.clone();
+                                                    if let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(&root) {
+                                                        cfg.brain.provider = p_str.clone();
+                                                        cfg.brain.model = m_str.clone();
+                                                        let _ = uneven_core::infrastructure::config::loader::save_config(&root, &cfg);
+                                                    }
+
+                                                    if p_str == "local" && !is_local_model_downloaded(&m_str) {
+                                                        downloading_model.set(Some(m_str.clone()));
+                                                        let target = m_str.clone();
+                                                        spawn(async move {
+                                                            let _ = ensure_local_model_files(&target).await;
+                                                            downloading_model.set(None);
+                                                        });
+                                                    }
+
+                                                    show_model_dropdown.set(false);
+                                                },
+                                                div { class: "flex items-center gap-2",
+                                                    span { "{name}" }
+                                                    span { class: "text-[10px] text-neutral-500", "({tier})" }
+                                                }
+                                                if is_sel {
+                                                    span { class: "text-emerald-400 text-xs", "✓" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Multi-Agent Toggle Pill
+                    button {
+                        class: if is_multi_agent {
+                            "px-3 py-1 text-xs font-mono font-medium rounded-lg bg-emerald-950/40 border border-emerald-700/60 text-emerald-300 shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
+                        } else {
+                            "px-3 py-1 text-xs font-mono rounded-lg bg-[#181818] border border-[#2a2a2a] text-neutral-400 hover:text-neutral-200 hover:bg-[#222222] flex items-center gap-1.5 cursor-pointer transition-all"
+                        },
+                        disabled: is_busy,
+                        title: "Toggle Multi-Agent Mode",
+                        onclick: move |_| {
+                            let curr = state.read().multi_agent_mode;
+                            state.write().multi_agent_mode = !curr;
+                        },
+                        if is_multi_agent {
+                            span { class: "w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" }
+                            span { "Multi-Agent: ON" }
+                        } else {
+                            span { class: "w-1.5 h-1.5 rounded-full bg-neutral-600" }
+                            span { "Multi-Agent: OFF" }
                         }
                     }
                 }
 
-                // Live Character Counter Badge
-                span {
-                    class: if is_overflow {
-                        "text-[10px] font-mono text-rose-400 font-bold px-1 shrink-0"
-                    } else if is_approaching_limit {
-                        "text-[10px] font-mono text-amber-400 font-semibold px-1 shrink-0"
-                    } else {
-                        "text-[10px] font-mono text-neutral-500 px-1 shrink-0"
-                    },
-                    "{char_count}/{max_chars}"
-                }
+                // Right Controls: Char Counter & Send Button
+                div { class: "flex items-center gap-3",
+                    span {
+                        class: if is_overflow {
+                            "text-[11px] font-mono text-rose-400 font-bold"
+                        } else if is_approaching_limit {
+                            "text-[11px] font-mono text-amber-400"
+                        } else {
+                            "text-[11px] font-mono text-neutral-500"
+                        },
+                        "{char_count}/{max_chars}"
+                    }
 
-                // Submit Button
-                button {
-                    class: if is_multi_agent {
-                        "px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:hover:bg-purple-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95 shadow-md shadow-purple-950/40"
-                    } else {
-                        "px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:hover:bg-cyan-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95"
-                    },
-                    disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
-                    onclick: move |_| submit_prompt(state, prompt_text, attached_files),
-                    if is_busy {
-                        span { class: "w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" }
-                        span { if is_multi_agent { "Orchestrating..." } else { "Processing..." } }
-                    } else if is_multi_agent {
-                        span { "🤖" }
-                        span { "Run Pipeline" }
-                    } else {
-                        span { "⚡" }
-                        span { "Send" }
+                    button {
+                        class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
+                        disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
+                        onclick: move |_| submit_prompt(state, prompt_text, attached_files),
+                        if is_busy {
+                            span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }
+                            span { "Processing" }
+                        } else {
+                            span { "Send ↑" }
+                        }
                     }
                 }
             }
         }
     }
 }
+

@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use crate::state::AppState;
 use dioxus::prelude::*;
 use std::fs;

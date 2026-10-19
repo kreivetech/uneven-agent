@@ -1,47 +1,46 @@
+use crate::routes::Route;
 use crate::state::AppState;
 use dioxus::prelude::*;
 
 #[component]
 pub fn Navbar() -> Element {
-    let state = use_context::<Signal<AppState>>();
-    let current_state = state.read();
-    let root = current_state.project_root.clone();
-    let root_str = root
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("project");
-    let provider = current_state.active_provider.clone();
-    let model = current_state.active_model.clone();
+    let mut state = use_context::<Signal<AppState>>();
+    let active_project = state.read().active_project.clone();
+    let show_pods = state.read().show_pods;
 
     rsx! {
-        header { class: "h-14 bg-neutral-900 border-b border-neutral-800 px-4 flex items-center justify-between text-neutral-200 select-none z-10",
-            // Left: Logo & Project Root info
-            div { class: "flex items-center gap-3",
-                div { class: "flex items-center gap-2 font-mono font-bold text-sm tracking-tight",
-                    span { class: "text-cyan-400 font-extrabold text-base", "⟁" }
-                    span { class: "text-neutral-100", "UNEVEN" }
-                    span { class: "text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 font-normal",
-                        "v2.0"
-                    }
-                }
-                span { class: "text-neutral-700", "/" }
-                div { class: "flex items-center gap-1.5 text-xs text-neutral-400 font-mono",
-                    span { class: "text-neutral-500", "📁" }
-                    span { class: "font-medium text-neutral-300", "{root_str}" }
+        header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
+            // Left: Minimal clean logo
+            div { class: "flex items-center gap-2",
+                span { class: "text-white font-bold text-sm tracking-tight font-sans", "Uneven" }
+            }
+
+            // Center: Active Project Pill
+            div { class: "flex items-center",
+                div { class: "px-3 py-1 rounded-lg bg-[#161616] border border-[#262626] text-xs font-mono text-neutral-300 flex items-center gap-1.5 shadow-sm",
+                    span { "{active_project}" }
                 }
             }
 
-            // Right: Brain & Security Indicators
-            div { class: "flex items-center gap-2.5 text-xs font-mono",
-                div { class: "flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-neutral-950 border border-neutral-800 text-neutral-300 text-[11px]",
-                    span { class: "text-cyan-400 font-bold", "⚡ {provider}" }
-                    span { class: "text-neutral-600", "·" }
-                    span { class: "text-neutral-400 truncate max-w-[150px]", "{model}" }
+            // Right: Config link & Pods toggle
+            div { class: "flex items-center gap-2 text-xs font-sans",
+                Link {
+                    to: Route::SettingsPage {},
+                    class: "px-2.5 py-1 text-neutral-400 hover:text-white transition-colors font-medium",
+                    "Config"
                 }
 
-                div { class: "flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-neutral-950 border border-neutral-800 text-neutral-400",
-                    span { class: "w-2 h-2 rounded-full bg-emerald-500 animate-pulse" }
-                    span { class: "text-[11px]", "Shield Active" }
+                button {
+                    class: if show_pods {
+                        "px-3 py-1 rounded-lg bg-[#222222] border border-[#383838] text-white font-medium transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                    } else {
+                        "px-3 py-1 rounded-lg bg-transparent border border-transparent hover:border-[#262626] text-neutral-400 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer"
+                    },
+                    onclick: move |_| {
+                        let cur = state.read().show_pods;
+                        state.write().show_pods = !cur;
+                    },
+                    span { "Pods" }
                 }
             }
         }
