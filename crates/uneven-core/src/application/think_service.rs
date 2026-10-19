@@ -288,12 +288,13 @@ Your mission is to rigorously review the provided Initial Solution Draft against
 15. Contract Compatibility: Will this break existing public APIs or interfaces?
 16. Test Integrity: Will current tests pass? Are new test cases required?
 17. Askf Markdown Determinism: Is the patch format cleanly structured for surgical disk application?
+18. Host Resource Safety & Anti-Freeze: Does the solution avoid triggering parallel or redundant compiler builds/checks (such as `cargo check`, `cargo build`, `npm run build`, `pytest`) that would overload the host CPU?
 
 Point out all defects, risks, drifts, and specific improvements needed. Be direct, technical, and constructive.
 "#;
 
     let critic_prompt = format!(
-        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the 17-point audit and enumerate all required corrections.",
+        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the 18-point audit and enumerate all required corrections.",
         task, context_block, draft_response
     );
 

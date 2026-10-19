@@ -78,7 +78,8 @@ Rules:
 1. Deconstruct the task into logical sequential phases (e.g. interfaces/data models first, core business logic/services second, controllers/routes third).
 2. Each subtask MUST specify target_files with a strict limit of 1 to 3 files to create or modify.
 3. Subtasks must be focused, atomic, and independent or ordered by dependency.
-4. Output STRICTLY a valid JSON object matching the schema below without markdown formatting or conversational text:
+4. HOST RESOURCE SAFETY: Strictly avoid parallel, multiple or redundant build/check commands (e.g. `cargo check`, `npm run build`, `pytest`) to prevent freezing the host PC. Rely on surgical static inspection.
+5. Output STRICTLY a valid JSON object matching the schema below without markdown formatting or conversational text:
 {
   "strategy": "Concise summary of architecture and execution strategy",
   "subtasks": [

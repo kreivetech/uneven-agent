@@ -17,16 +17,42 @@ fn submit_prompt(
         return;
     }
 
-    let files = attached_files.read().clone();
-    let is_multi_agent = state.read().multi_agent_mode;
+    let attached = attached_files.read().clone();
     let user_msg_id = uuid::Uuid::new_v4().to_string();
 
-    // 1. Append user message to state
-    state.write().messages.push(ChatMessage {
+    let (task_to_run, files_to_run, is_multi_agent) = {
+        let s = state.read();
+        if let Some(pod) = s.active_pod() {
+            let files = if attached.is_empty() {
+                pod.target_files.clone()
+            } else {
+                attached.clone()
+            };
+            let enriched_task = format!(
+                "[POD CONTEXT: {} (Prime: {})]\nDomain Objective: {}\n\nUser Instruction:\n{}",
+                pod.title, pod.prime_name, pod.instructions, task
+            );
+            (enriched_task, files, pod.multi_agent_enabled || s.multi_agent_mode)
+        } else {
+            (task.clone(), attached.clone(), s.multi_agent_mode)
+        }
+    };
+
+    // If an active pod is set, set its status to Running
+    let active_pod_id_initial = state.read().active_pod_id.clone();
+    if let Some(ref pid) = active_pod_id_initial {
+        let mut s = state.write();
+        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+            p.status = uneven_core::domain::pod::PodStatus::Running;
+        }
+    }
+
+    // 1. Append user message to active context history
+    state.write().push_active_message(ChatMessage {
         id: user_msg_id,
         role: MessageRole::User,
         text: task.clone(),
-        files: files.clone(),
+        files: attached.clone(),
     });
     state.write().is_reasoning = true;
     state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
@@ -45,7 +71,7 @@ fn submit_prompt(
             Ok(c) => c,
             Err(e) => {
                 let err_msg = format!("Failed to load configuration: {}", e);
-                state.write().messages.push(ChatMessage {
+                state.write().push_active_message(ChatMessage {
                     id: uuid::Uuid::new_v4().to_string(),
                     role: MessageRole::Assistant,
                     text: err_msg,
@@ -65,7 +91,7 @@ fn submit_prompt(
         if config.brain.provider == "local"
             && let Err(e) = ensure_local_model_files(&config.brain.model).await
         {
-            state.write().messages.push(ChatMessage {
+            state.write().push_active_message(ChatMessage {
                 id: uuid::Uuid::new_v4().to_string(),
                 role: MessageRole::Assistant,
                 text: format!("⚠️ Local GGUF model download error: {}", e),
@@ -107,7 +133,7 @@ fn submit_prompt(
                                     sub.target_files.join(", ")
                                 ));
                             }
-                            state_for_events.write().messages.push(ChatMessage {
+                            state_for_events.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
                                 text: plan_desc,
@@ -142,7 +168,7 @@ fn submit_prompt(
                                 "⚙️ **Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
                                 subagent_idx, patches_generated, summary
                             );
-                            state_for_events.write().messages.push(ChatMessage {
+                            state_for_events.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
                                 text: report,
@@ -156,12 +182,21 @@ fn submit_prompt(
                             state_for_events.write().pending_patch = file_object;
                             state_for_events.write().active_subagent_info = None;
                             state_for_events.write().thought_phase = None;
-                            state_for_events.write().messages.push(ChatMessage {
+                            state_for_events.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
                                 text: format!("🏁 **Pipeline Complete:** {}", final_summary),
                                 files: Vec::new(),
                             });
+
+                            let current_pod_id = state_for_events.read().active_pod_id.clone();
+                            if let Some(ref pid) = current_pod_id {
+                                let mut s = state_for_events.write();
+                                if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                    p.status = uneven_core::domain::pod::PodStatus::Completed;
+                                    p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                                }
+                            }
                         }
                         SupervisorEvent::Failed {
                             subagent_idx,
@@ -173,12 +208,20 @@ fn submit_prompt(
                                 }
                                 None => format!("⚠️ Supervisor planning error: {}", reason),
                             };
-                            state_for_events.write().messages.push(ChatMessage {
+                            state_for_events.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
                                 text: err_text,
                                 files: Vec::new(),
                             });
+
+                            let current_pod_id = state_for_events.read().active_pod_id.clone();
+                            if let Some(ref pid) = current_pod_id {
+                                let mut s = state_for_events.write();
+                                if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                    p.status = uneven_core::domain::pod::PodStatus::Failed;
+                                }
+                            }
                         }
                     }
                 }
@@ -189,8 +232,8 @@ fn submit_prompt(
             };
 
             let multi_res = execute_multi_agent_workflow(
-                &task,
-                &files,
+                &task_to_run,
+                &files_to_run,
                 &config,
                 &root,
                 None,
@@ -225,8 +268,8 @@ fn submit_prompt(
             };
 
             let think_res = execute_thought_loop(
-                &task,
-                &files,
+                &task_to_run,
+                &files_to_run,
                 &config,
                 &root,
                 None,
@@ -253,20 +296,37 @@ fn submit_prompt(
                         elapsed,
                     };
 
-                    state.write().messages.push(ChatMessage {
+                    state.write().push_active_message(ChatMessage {
                         id: uuid::Uuid::new_v4().to_string(),
                         role: MessageRole::Assistant,
                         text: final_ans,
                         files: Vec::new(),
                     });
+
+                    let current_pod_id = state.read().active_pod_id.clone();
+                    if let Some(ref pid) = current_pod_id {
+                        let mut s = state.write();
+                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                            p.status = uneven_core::domain::pod::PodStatus::Completed;
+                            p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                        }
+                    }
                 }
                 Err(err) => {
-                    state.write().messages.push(ChatMessage {
+                    state.write().push_active_message(ChatMessage {
                         id: uuid::Uuid::new_v4().to_string(),
                         role: MessageRole::Assistant,
                         text: format!("⚠️ Thought loop encountered an error: {}", err),
                         files: Vec::new(),
                     });
+
+                    let current_pod_id = state.read().active_pod_id.clone();
+                    if let Some(ref pid) = current_pod_id {
+                        let mut s = state.write();
+                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                            p.status = uneven_core::domain::pod::PodStatus::Failed;
+                        }
+                    }
                 }
             }
         }
@@ -288,9 +348,26 @@ pub fn PromptInput() -> Element {
 
     let is_busy = state.read().is_reasoning;
     let is_multi_agent = state.read().multi_agent_mode;
+    let active_pod = state.read().active_pod().cloned();
     let current_provider = state.read().active_provider.clone();
     let current_model = state.read().active_model.clone();
     let selected_val = format!("{}:{}", current_provider, current_model);
+
+    let placeholder_text = if is_busy {
+        if is_multi_agent {
+            "Prime Supervisor orchestrating multi-agent pipeline...".to_string()
+        } else {
+            "Thinking and auditing in progress...".to_string()
+        }
+    } else if downloading_model.read().is_some() {
+        "Downloading local GGUF model files...".to_string()
+    } else if let Some(ref pod) = active_pod {
+        format!("Instruct {} for this Pod...", pod.prime_name)
+    } else if is_multi_agent {
+        "What complex multi-module feature would you like to build? (Prime Supervisor active)".to_string()
+    } else {
+        "What would you like to build or refactor? (/think, /askf)...".to_string()
+    };
 
     rsx! {
         div { class: "flex flex-col bg-neutral-900 border border-neutral-800 rounded-xl p-3 shadow-lg select-none gap-2",
@@ -298,6 +375,21 @@ pub fn PromptInput() -> Element {
             div { class: "flex items-center justify-between gap-2 border-b border-neutral-800/60 pb-2 flex-wrap",
                 // Left: Model Dropdown Selector & Multi-Agent Mode Toggle
                 div { class: "flex items-center gap-2 flex-wrap",
+                    if let Some(ref pod) = active_pod {
+                        span {
+                            class: "px-2 py-0.5 text-xs font-mono rounded bg-cyan-950 text-cyan-300 border border-cyan-800 flex items-center gap-1.5",
+                            span { "{pod.category.icon()}" }
+                            span { class: "font-semibold", "{pod.title}" }
+                            span { class: "text-cyan-400/80 text-[10px]", "• {pod.prime_name}" }
+                        }
+                    } else {
+                        span {
+                            class: "px-2 py-0.5 text-xs font-mono rounded bg-neutral-950 text-neutral-300 border border-neutral-800 flex items-center gap-1.5",
+                            span { "🌐" }
+                            span { "Master Agent" }
+                        }
+                    }
+
                     span { class: "text-[11px] text-neutral-400 font-mono", "Model:" }
                     select {
                         class: "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-200 hover:border-neutral-700 focus:outline-none focus:border-cyan-500 cursor-pointer",
@@ -514,19 +606,7 @@ pub fn PromptInput() -> Element {
                 // Text Input
                 input {
                     class: "flex-1 bg-transparent border-0 px-2 py-1.5 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-mono",
-                    placeholder: if is_busy {
-                        if is_multi_agent {
-                            "Prime Supervisor orchestrating multi-agent pipeline..."
-                        } else {
-                            "Thinking and auditing in progress..."
-                        }
-                    } else if downloading_model.read().is_some() {
-                        "Downloading local GGUF model files..."
-                    } else if is_multi_agent {
-                        "What complex multi-module feature would you like to build? (Prime Supervisor active)"
-                    } else {
-                        "What would you like to build or refactor? (/think, /askf)..."
-                    },
+                    placeholder: "{placeholder_text}",
                     disabled: is_busy || downloading_model.read().is_some(),
                     value: "{prompt_text}",
                     oninput: move |evt| prompt_text.set(evt.value()),

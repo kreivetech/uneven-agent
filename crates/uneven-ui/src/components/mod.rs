@@ -3,6 +3,7 @@ pub mod layout;
 pub mod message_bubble;
 pub mod navbar;
 pub mod patch_viewer;
+pub mod pod_flow;
 pub mod prompt_input;
 pub mod sidebar;
 pub mod status_bar;
@@ -17,6 +18,8 @@ pub use message_bubble::MessageBubble;
 pub use navbar::Navbar;
 #[allow(unused_imports)]
 pub use patch_viewer::PatchViewer;
+#[allow(unused_imports)]
+pub use pod_flow::PodFlow;
 #[allow(unused_imports)]
 pub use prompt_input::PromptInput;
 #[allow(unused_imports)]

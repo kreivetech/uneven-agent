@@ -26,9 +26,11 @@ pub mod watcher;
 pub mod session;
 pub mod consts;
 pub mod actions;
+pub mod pod;
 
 // Re-exports
 pub use actions::*;
+pub use pod::*;
 pub use config::*;
 pub use database::*;
 pub use error::UnevenError;

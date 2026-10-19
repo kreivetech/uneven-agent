@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use uneven_core::application::think_service::{ThoughtPhase, ThoughtResult};
+use uneven_core::domain::pod::AgentPod;
 use uneven_core::infrastructure::patch::FileObject;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +42,32 @@ pub struct AppState {
     pub is_reasoning: bool,
     pub multi_agent_mode: bool,
     pub active_subagent_info: Option<String>,
+    pub pods: Vec<AgentPod>,
+    pub active_pod_id: Option<String>,
+    pub pod_histories: HashMap<String, Vec<ChatMessage>>,
+}
+
+impl AppState {
+    pub fn active_pod(&self) -> Option<&AgentPod> {
+        let pod_id = self.active_pod_id.as_ref()?;
+        self.pods.iter().find(|p| &p.id == pod_id)
+    }
+
+    pub fn active_messages(&self) -> Vec<ChatMessage> {
+        if let Some(ref id) = self.active_pod_id {
+            self.pod_histories.get(id).cloned().unwrap_or_default()
+        } else {
+            self.messages.clone()
+        }
+    }
+
+    pub fn push_active_message(&mut self, msg: ChatMessage) {
+        if let Some(ref id) = self.active_pod_id {
+            self.pod_histories.entry(id.clone()).or_default().push(msg);
+        } else {
+            self.messages.push(msg);
+        }
+    }
 }
 
 impl Default for AppState {
@@ -62,6 +90,9 @@ impl Default for AppState {
             is_reasoning: false,
             multi_agent_mode: false,
             active_subagent_info: None,
+            pods: AgentPod::default_project_pods(),
+            active_pod_id: None,
+            pod_histories: HashMap::new(),
         }
     }
 }
