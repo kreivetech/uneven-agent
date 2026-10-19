@@ -11,9 +11,10 @@
 
 ## Features
 
-- **⬡ Uneven Pods (Connected Workstreams)** — Decompose large projects into modular, connected visual stages (`Database ──► Backend ──► Frontend ──► DevOps`). The global Master Agent coordinates the overarching architecture while delegating to specialized Prime Agents per Pod with isolated chat histories and scoped target files.
+- **⬡ Uneven Pods (Dedicated Architectural Clusters)** — Unlike ephemeral multi-agents that resolve small ad-hoc subtasks, Pods are persistent, dedicated clusters assigned to an entire software layer (e.g. *Database & Schema*, *Backend API & Logic*, *Frontend UI & Client*, *DevOps*). Pods execute large macro-missions powered by the reflective 3-turn `think` loop under strict domain-isolation laws (`get_pod_context`), preventing layer drift. Completed missions emit a structured `PodHandoffReport` with exported public contracts and sister-layer requirements, allowing the Master Agent to orchestrate and chain orders across clusters automatically without requiring manual pod switching.
 - **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 18 architectural criteria, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, documentation integrity, and host resource safety.
 - **🛡️ Single-Run Command Guard & Anti-Freeze Protection** — Global asynchronous synchronization lock (`acquire_heavy_command_guard()`) ensuring that heavy compilation, testing, or build steps (`cargo check`, `cargo build`, `npm run build`, `pytest`) never execute concurrently across Pods, preventing host CPU freeze.
+- **⚡ Cognitive Harness Over Model Size** — By wrapping the model with strict domain laws, self-critique audits, real-time `PROJECT_FILES_MAP` context, and inter-cluster handoffs, Uneven makes *any* model (from local 1B–3B offline GGUFs running on CPU to frontier cloud models) execute with the discipline and accuracy of a senior software engineer.
 - **🌐 Keyless Token Economy & Prompt Guard** — Converts natural language prompts to concise English via DuckDuckGo before LLM submission, slashing 30–50% input tokens and boosting code generation fidelity. Imposes a 2,000-character safety guard with real-time UI counters to prevent overflow and encourage workspace file attachments (`📎`).
 - **🗣️ Native-Language Response Synthesis** — Human-facing explanations, proposals, and summaries are generated natively in the developer's primary language (e.g. Portuguese), while diff hunks, functions, and code syntax strictly remain in clean English. Zero external translation calls on output avoids character limits and diff corruption.
 - **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
@@ -260,25 +261,49 @@ uneven askf "create a login endpoint"    # AI creates/edits files (with automati
 
 > **Hierarchy of Mutation:** Uneven enforces architectural planning before mutation. In both the interactive shell and remote shell, coding and refactoring tasks automatically route to `think` first for pre-flight context inspection, 18-point self-critique, and declarative diff proposals. Disk execution (`askf` / `dde`) only occurs with explicit user confirmation.
 
-### Uneven Pods (Connected Workstreams)
+### Uneven Pods (Dedicated Architectural Clusters & Connected Workstreams)
 
 ```bash
-# Launch the Native Desktop Cockpit to access the visual Pods pipeline
+# Launch the Native Desktop Cockpit to access the visual Pods cluster
 cargo run -p uneven-ui
+
+# Or dispatch macro-missions directly from the interactive shell
+uneven
+> dispatch backend "Implement JWT authentication middleware and login route"
 ```
 
-Uneven introduces **Pods**: modular, connected engineering capsules that organize projects into domain-specific stages (`Database ──► Backend ──► Frontend ──► DevOps`):
+Uneven introduces **Pods**: persistent, dedicated engineering clusters assigned to an entire architectural layer of your application (`Database ──► Backend ──► Frontend ──► DevOps`):
 
-- **Master vs. Prime Hierarchy**:
-  - The **Master Agent** in the global Cockpit coordinates the overarching project architecture and delegates macro-goals across the connected stages.
-  - Each **Pod** features its own specialized **Prime Agent** (e.g. *Data Architect Prime*, *Backend Lead Prime*, *Frontend Specialist Prime*).
-- **Isolated Context & Scoped Files**:
-  - Clicking `[ Open Pod 💬 ]` shifts the chat context directly to that Pod's Prime. Conversations, thoughts, and diff proposals remain isolated to that Pod's target files, eliminating LLM context pollution.
-  - Return to the `[ 🌐 Master Chat ]` anytime with a single click.
-- **Autonomous Multi-Agent Subtasks**:
-  - Primes can decompose their stage into sequential atomic subtasks executed by specialized subagents with live step-by-step auditing.
+- **Dedicated Clusters vs. Ephemeral Multi-Agents**:
+  - **Multi-Agents (`multi_agents`)**: Temporary, ephemeral micro-workers spawned on-the-fly to execute small, ad-hoc tasks (e.g. searching a file, generating an isolated test case) and discarded immediately after.
+  - **Uneven Pods (`pods`)**: Persistent, domain-bound engineering clusters that own an entire vertical slice of the stack. A Pod maintains persistent disk-backed conversational history (`.uneven/history/{session_id}_{pod_id}.json`), scoped project context, and specialized Prime leadership for executing large-scale, multi-file macro-missions.
+
+- **Cognitive Harness Over Model Size**:
+  - Pods do not require massive 70B+ cloud models to deliver senior engineering output. Every Pod runs inside the **Cognitive Harness**:
+    1. **Strict Layer Isolation Laws (`laws::get_pod_context`)**: Primes have full read visibility over `PROJECT_FILES_MAP` to inspect cross-module imports and interfaces, but are system-forbidden from modifying files outside their assigned layer.
+    2. **3-Turn Reflective Reasoning Loop (`think`)**: Every mission undergoes a mandatory `Draft Plan` ➔ `18-Point Architectural Self-Audit` (Anti-Drift, Cyclomatic complexity ≤ 10, Interface integrity, Backward compatibility) ➔ `Executive Synthesis`.
+    3. **Small-Model Empowerment**: By combining boundary enforcement, topologic codebase maps, and iterative self-critique, even lightweight 1B–3B offline GGUFs running on CPU operate with the discipline and precision of a senior software engineer.
+
+- **Inter-Cluster Handoff Protocol (`PodHandoffReport`)**:
+  - When a Pod completes a mission, it automatically produces a structured handoff report containing:
+    - **Technical Mission Summary**: High-level overview of accomplishments.
+    - **Exported Public Contracts**: Schemas, API endpoints, types, DTOs, and event signatures created for consumption by other layers.
+    - **Sister-Layer Advisory Notes**: Concrete integration guidelines and requirements for sibling clusters (e.g. *Database Pod* exports migration schemas and pool requirements for the *Backend Pod*; *Backend Pod* exports REST/gRPC endpoints for the *Frontend Pod*).
+    - **Modified Artifacts**: Explicit list of altered files within domain boundaries.
+
+- **Master Agent Orchestration & Autonomous Dispatch**:
+  - The **Master Agent** serves as Chief Architect, dispatching missions to specific clusters via `dispatch_pod_mission(pod_id, mission)` or natural language delegation.
+  - Upon mission completion, the Master automatically consumes the Pod's `PodHandoffReport::to_executive_summary()`, reviewing contracts and optionally chaining instructions to the next Pod in the pipeline without requiring manual developer intervention.
+
+- **Desktop Cockpit Focus Flow & Minimalist UI (`uneven-ui`)**:
+  - **Horizontal Pod Cards**: Monochromatic cards displaying live status (`idle`, `running`, `completed`), task counts, and assigned Prime titles.
+  - **Auto-Hide on Focus**: Clicking a Pod card opens its dedicated conversation stream and automatically hides the Pod cards row, maximizing screen real estate and preventing UI distraction.
+  - **Instant Exit (`✕`)**: A sleek `✕` button inside the cockpit input agent pill returns the developer to the global Master Agent chat at any time.
+  - **Pure OLED Aesthetic**: Designed for true black `#0a0a0a` panels, `#121212` matte surfaces, and subtle `#262626` borders for zero eye strain during long engineering sprints.
+
 - **Single-Run Command Guard & Anti-Freeze Protection**:
-  - An asynchronous concurrency lock (`acquire_heavy_command_guard()`) ensures that heavy compilation or testing commands (like `cargo check`, `cargo build`, `npm run build`, `pytest`) are strictly serialized across all Pods and the Master, guaranteeing the host machine never freezes.
+  - An asynchronous concurrency lock (`acquire_heavy_command_guard()`) guarantees that heavy compilation or testing commands (e.g. `cargo check`, `cargo build`, `npm run build`, `pytest`) are strictly serialized across all Pods and the Master, ensuring the host machine never freezes.
+
 
 ### Keyless Token Economy & Translation Engine
 
