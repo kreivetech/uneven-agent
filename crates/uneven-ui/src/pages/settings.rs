@@ -1,8 +1,8 @@
+use crate::routes::Route;
 use crate::state::AppState;
 use crate::utils::env_manager::{load_provider_keys, save_provider_keys, KNOWN_KEY_VARS};
 use dioxus::prelude::*;
 use std::collections::HashMap;
-use uneven_core::infrastructure::config::loader;
 
 #[component]
 fn ApiKeyRow(
@@ -19,14 +19,17 @@ fn ApiKeyRow(
     let v_name_2 = var_name.to_string();
 
     rsx! {
-        div { class: "p-3 bg-neutral-950 border border-neutral-800/80 rounded-lg flex flex-col gap-1.5",
+        div { class: "p-3.5 bg-[#121212] border border-[#222222] rounded-xl flex flex-col gap-2 hover:border-[#333333] transition-colors",
             div { class: "flex items-center justify-between text-xs",
-                span { class: "font-semibold text-neutral-200", "{label}" }
+                div { class: "flex items-center gap-2",
+                    span { class: "font-medium text-neutral-200 text-sm", "{label}" }
+                    span { class: "text-[10px] text-neutral-500 font-mono", "{var_name}" }
+                }
                 span {
                     class: if is_configured {
-                        "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 border border-emerald-800 text-emerald-300 uppercase"
+                        "px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950/80 border border-emerald-800/80 text-emerald-300 uppercase tracking-wider"
                     } else {
-                        "px-1.5 py-0.5 rounded text-[10px] font-mono bg-neutral-900 border border-neutral-800 text-neutral-500 uppercase"
+                        "px-2 py-0.5 rounded text-[10px] font-mono bg-[#1a1a1a] border border-[#2a2a2a] text-neutral-500 uppercase tracking-wider"
                     },
                     if is_configured { "Configured" } else { "Not Set" }
                 }
@@ -34,7 +37,7 @@ fn ApiKeyRow(
 
             div { class: "flex items-center gap-2",
                 input {
-                    class: "flex-1 bg-neutral-900 border border-neutral-800 rounded px-2.5 py-1 text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-cyan-500 font-mono",
+                    class: "flex-1 bg-[#0a0a0a] border border-[#262626] rounded-lg px-3 py-1.5 text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-neutral-500 font-mono transition-colors",
                     r#type: if is_visible { "text" } else { "password" },
                     placeholder: "{placeholder}",
                     value: "{current_val}",
@@ -43,7 +46,7 @@ fn ApiKeyRow(
                     }
                 }
                 button {
-                    class: "p-1 px-2 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 text-xs font-mono transition-colors border border-neutral-800 cursor-pointer",
+                    class: "px-2.5 py-1.5 rounded-lg bg-[#181818] hover:bg-[#242424] text-neutral-400 hover:text-neutral-200 text-xs font-mono transition-colors border border-[#2a2a2a] cursor-pointer",
                     title: if is_visible { "Hide key" } else { "Show key" },
                     onclick: move |_| {
                         let current = *visible_keys.read().get(&v_name_2).unwrap_or(&false);
@@ -52,14 +55,13 @@ fn ApiKeyRow(
                     if is_visible { "Hide" } else { "Show" }
                 }
             }
-            span { class: "text-[10px] text-neutral-500 font-mono", "Env: {var_name}" }
         }
     }
 }
 
 #[component]
 pub fn SettingsPage() -> Element {
-    let mut state = use_context::<Signal<AppState>>();
+    let state = use_context::<Signal<AppState>>();
     let root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
 
     // Provider API keys state
@@ -67,60 +69,37 @@ pub fn SettingsPage() -> Element {
     let visible_keys = use_signal(HashMap::<String, bool>::new);
     let mut save_status = use_signal(|| None::<String>);
 
-    let config_res = loader::load_config(&root);
-    let (provider, model, temp, max_tokens, know_dirs, ext_proj) = match config_res {
-        Ok(ref cfg) => (
-            cfg.brain.provider.clone(),
-            cfg.brain.model.clone(),
-            cfg.brain.temperature,
-            cfg.brain.max_tokens,
-            cfg.knowledge
-                .as_ref()
-                .and_then(|k| k.dirs.clone())
-                .unwrap_or_default(),
-            cfg.knowledge
-                .as_ref()
-                .and_then(|k| k.external_project.clone())
-                .unwrap_or_else(|| "None".to_string()),
-        ),
-        Err(_) => (
-            state.read().active_provider.clone(),
-            state.read().active_model.clone(),
-            0.3,
-            2048,
-            vec!["./".to_string()],
-            "None".to_string(),
-        ),
-    };
-
     rsx! {
-        div { class: "flex-1 flex flex-col bg-neutral-950 p-6 overflow-y-auto select-none space-y-6",
-            // Header
-            div { class: "border-b border-neutral-800 pb-4 flex items-center justify-between flex-wrap gap-4",
+        div { class: "flex-1 flex flex-col bg-[#0a0a0a] p-6 overflow-y-auto select-none space-y-6 max-w-5xl mx-auto w-full",
+            // Header with Close '✕' Button to return to chat
+            div { class: "border-b border-[#1c1c1c] pb-4 flex items-center justify-between flex-wrap gap-4",
                 div {
-                    h1 { class: "text-xl font-bold tracking-tight text-neutral-100 flex items-center gap-2",
-                        span { class: "text-cyan-400", "⚙" }
-                        "Workspace & Brain Settings"
+                    h1 { class: "text-lg font-bold tracking-tight text-neutral-100 flex items-center gap-2",
+                        span { class: "text-neutral-400", "⚙" }
+                        "Configurações"
                     }
                     p { class: "text-xs text-neutral-400 mt-1",
-                        "Configure provider API credentials, workspace safety policies, and multi-turn execution parameters."
+                        "Gerencie as chaves de API dos provedores. As credenciais são salvas no arquivo .env do projeto."
                     }
                 }
 
                 div { class: "flex items-center gap-3",
                     button {
-                        class: "px-3 py-1.5 text-xs font-mono font-medium rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 hover:border-neutral-700 transition-all cursor-pointer flex items-center gap-1.5",
+                        class: "px-3 py-1.5 text-xs font-mono font-medium rounded-lg bg-[#141414] hover:bg-[#1f1f1f] text-neutral-300 border border-[#262626] hover:border-neutral-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95",
                         onclick: move |_| {
                             let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
-                            if let Ok(cfg) = loader::load_config(&cur_root) {
-                                state.write().active_provider = cfg.brain.provider;
-                                state.write().active_model = cfg.brain.model;
-                            }
                             provider_keys.set(load_provider_keys(&cur_root));
-                            save_status.set(Some("Configuration reloaded from disk.".to_string()));
+                            save_status.set(Some("Configurações recarregadas do .env.".to_string()));
                         },
                         span { "↻" }
-                        "Reload"
+                        "Recarregar"
+                    }
+
+                    Link {
+                        to: Route::CockpitPage {},
+                        class: "w-8 h-8 rounded-lg bg-[#161616] hover:bg-[#242424] border border-[#2a2a2a] hover:border-neutral-600 text-neutral-400 hover:text-white flex items-center justify-center text-sm font-semibold transition-all cursor-pointer shadow-sm active:scale-95",
+                        title: "Voltar para o Chat",
+                        "✕"
                     }
                 }
             }
@@ -137,16 +116,15 @@ pub fn SettingsPage() -> Element {
                 }
             }
 
-            // Section 1: Provider API Keys Management
-            div { class: "bg-neutral-900 border border-neutral-800 rounded-xl p-5 flex flex-col gap-4",
-                div { class: "flex items-center justify-between border-b border-neutral-800 pb-3 flex-wrap gap-2",
+            // Provider API Keys Management
+            div { class: "bg-[#111111] border border-[#202020] rounded-xl p-5 flex flex-col gap-4",
+                div { class: "flex items-center justify-between border-b border-[#1c1c1c] pb-3 flex-wrap gap-2",
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-amber-400", "🔑" }
-                            "Provider API Credentials"
+                            "Chaves de Provedores de IA"
                         }
-                        p { class: "text-xs text-neutral-400 mt-0.5",
-                            "Keys are securely stored in the project's .env file and loaded immediately into the active session."
+                        p { class: "text-xs text-neutral-500 mt-0.5 font-mono",
+                            "Arquivo: {root.join(\".env\").display()}"
                         }
                     }
 
@@ -156,17 +134,16 @@ pub fn SettingsPage() -> Element {
                             let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             let current_map = provider_keys.read().clone();
                             match save_provider_keys(&cur_root, &current_map) {
-                                Ok(_) => save_status.set(Some("API keys securely saved to .env and activated!".to_string())),
-                                Err(e) => save_status.set(Some(format!("Failed to save keys: {}", e))),
+                                Ok(_) => save_status.set(Some("Chaves de API salvas com sucesso no .env e ativadas!".to_string())),
+                                Err(e) => save_status.set(Some(format!("Falha ao salvar chaves: {}", e))),
                             }
                         },
-                        span { "💾" }
-                        "Save API Keys"
+                        "Salvar Chaves"
                     }
                 }
 
                 // Keys Grid
-                div { class: "grid grid-cols-1 md:grid-cols-2 gap-4 pt-1",
+                div { class: "grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1",
                     for (var_name, label, placeholder) in KNOWN_KEY_VARS {
                         ApiKeyRow {
                             key: "{var_name}",
@@ -175,117 +152,6 @@ pub fn SettingsPage() -> Element {
                             placeholder: *placeholder,
                             provider_keys,
                             visible_keys,
-                        }
-                    }
-                }
-            }
-
-            // Section 2: Workspace & Brain Telemetry
-            div { class: "grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-neutral-300",
-                // Active LLM Brain Info
-                div { class: "p-5 bg-neutral-900 border border-neutral-800 rounded-xl flex flex-col gap-3",
-                    div { class: "flex items-center justify-between",
-                        h3 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-cyan-400", "⚡" }
-                            "Active LLM Brain"
-                        }
-                        span { class: "px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800",
-                            "Online"
-                        }
-                    }
-                    div { class: "space-y-2 font-mono text-[11px] pt-1",
-                        div { class: "flex justify-between py-1 border-b border-neutral-800/60",
-                            span { class: "text-neutral-500", "Active Provider" }
-                            span { class: "text-neutral-200 font-bold", "{provider}" }
-                        }
-                        div { class: "flex justify-between py-1 border-b border-neutral-800/60",
-                            span { class: "text-neutral-500", "Selected Model" }
-                            span { class: "text-neutral-200", "{model}" }
-                        }
-                        div { class: "flex justify-between py-1 border-b border-neutral-800/60",
-                            span { class: "text-neutral-500", "Sampling Temperature" }
-                            span { class: "text-neutral-200", "{temp}" }
-                        }
-                        div { class: "flex justify-between py-1",
-                            span { class: "text-neutral-500", "Max Output Tokens" }
-                            span { class: "text-neutral-200", "{max_tokens}" }
-                        }
-                    }
-                }
-
-                // Security Shield Info
-                div { class: "p-5 bg-neutral-900 border border-neutral-800 rounded-xl flex flex-col gap-3",
-                    div { class: "flex items-center justify-between",
-                        h3 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-emerald-400", "🛡" }
-                            "Safety & Policy Shield"
-                        }
-                        span { class: "px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-800",
-                            "Active"
-                        }
-                    }
-                    p { class: "text-neutral-400 text-xs",
-                        "Autonomous safeguard that verifies path safety, destructive commands, and malicious payloads before execution."
-                    }
-                    div { class: "space-y-1.5 font-mono text-[11px] pt-1 text-neutral-400",
-                        div { class: "flex items-center gap-2",
-                            span { class: "text-emerald-400", "✓" }
-                            "Path traversal & symlink sandbox validation"
-                        }
-                        div { class: "flex items-center gap-2",
-                            span { class: "text-emerald-400", "✓" }
-                            "Destructive CLI command blocking (rm -rf, dd, mkfs)"
-                        }
-                        div { class: "flex items-center gap-2",
-                            span { class: "text-emerald-400", "✓" }
-                            "Automatic backup of obsolete files to .uneven/obsolete"
-                        }
-                    }
-                }
-
-                // Workspace Knowledge
-                div { class: "p-5 bg-neutral-900 border border-neutral-800 rounded-xl flex flex-col gap-3",
-                    h3 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                        span { class: "text-amber-400", "📁" }
-                        "Workspace & Knowledge Index"
-                    }
-                    div { class: "space-y-2 font-mono text-[11px] pt-1",
-                        div { class: "flex flex-col gap-1 py-1 border-b border-neutral-800/60",
-                            span { class: "text-neutral-500", "Project Root" }
-                            span { class: "text-neutral-200 truncate", "{root.display()}" }
-                        }
-                        div { class: "flex justify-between py-1 border-b border-neutral-800/60",
-                            span { class: "text-neutral-500", "Indexed Dirs" }
-                            span { class: "text-neutral-200", "{know_dirs.join(\", \")}" }
-                        }
-                        div { class: "flex justify-between py-1",
-                            span { class: "text-neutral-500", "External Project Ref" }
-                            span { class: "text-neutral-200 truncate max-w-[200px]", "{ext_proj}" }
-                        }
-                    }
-                }
-
-                // Multi-turn Actor-Critic Pipeline
-                div { class: "p-5 bg-neutral-900 border border-neutral-800 rounded-xl flex flex-col gap-3",
-                    h3 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                        span { class: "text-purple-400", "◈" }
-                        "Actor-Critic Pipeline"
-                    }
-                    p { class: "text-neutral-400 text-xs",
-                        "Turn-by-turn self-reflection pipeline verifying code mutations against 17 pentest and architecture rules."
-                    }
-                    div { class: "grid grid-cols-3 gap-2 font-mono text-center text-[10px] pt-1",
-                        div { class: "p-2 rounded bg-neutral-950 border border-neutral-800",
-                            span { class: "block text-cyan-400 font-bold", "Turn 1" }
-                            span { class: "text-neutral-400", "Draft" }
-                        }
-                        div { class: "p-2 rounded bg-neutral-950 border border-neutral-800",
-                            span { class: "block text-amber-400 font-bold", "Turn 2" }
-                            span { class: "text-neutral-400", "Audit" }
-                        }
-                        div { class: "p-2 rounded bg-neutral-950 border border-neutral-800",
-                            span { class: "block text-emerald-400 font-bold", "Turn 3" }
-                            span { class: "text-neutral-400", "Synthesis" }
                         }
                     }
                 }

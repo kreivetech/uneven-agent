@@ -44,10 +44,20 @@ pub fn Navbar() -> Element {
 
             // Right: Config link & Pods toggle
             div { class: "flex items-center gap-2 text-xs font-sans",
-                Link {
-                    to: Route::SettingsPage {},
-                    class: "px-2.5 py-1 text-neutral-400 hover:text-white transition-colors font-medium",
-                    "Config"
+                {
+                    let route = use_route::<Route>();
+                    let is_settings = route == Route::SettingsPage {};
+                    rsx! {
+                        Link {
+                            to: if is_settings { Route::CockpitPage {} } else { Route::SettingsPage {} },
+                            class: if is_settings {
+                                "px-2.5 py-1 text-white bg-[#1f1f1f] border border-[#303030] rounded-lg transition-colors font-medium cursor-pointer"
+                            } else {
+                                "px-2.5 py-1 text-neutral-400 hover:text-white transition-colors font-medium cursor-pointer"
+                            },
+                            "Config"
+                        }
+                    }
                 }
 
                 button {
