@@ -60,7 +60,7 @@ fn ApiKeyRow(
 #[component]
 pub fn SettingsPage() -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let root = state.read().project_root.clone();
+    let root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
 
     // Provider API keys state
     let mut provider_keys = use_signal(|| load_provider_keys(&root));
@@ -111,7 +111,7 @@ pub fn SettingsPage() -> Element {
                     button {
                         class: "px-3 py-1.5 text-xs font-mono font-medium rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 hover:border-neutral-700 transition-all cursor-pointer flex items-center gap-1.5",
                         onclick: move |_| {
-                            let cur_root = state.read().project_root.clone();
+                            let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             if let Ok(cfg) = loader::load_config(&cur_root) {
                                 state.write().active_provider = cfg.brain.provider;
                                 state.write().active_model = cfg.brain.model;
@@ -153,7 +153,7 @@ pub fn SettingsPage() -> Element {
                     button {
                         class: "px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold tracking-wide transition-all shadow-md shadow-emerald-950/40 cursor-pointer active:scale-95 flex items-center gap-1.5",
                         onclick: move |_| {
-                            let cur_root = state.read().project_root.clone();
+                            let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             let current_map = provider_keys.read().clone();
                             match save_provider_keys(&cur_root, &current_map) {
                                 Ok(_) => save_status.set(Some("API keys securely saved to .env and activated!".to_string())),

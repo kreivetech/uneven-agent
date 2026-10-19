@@ -1,11 +1,13 @@
 use crate::components::{MessageBubble, PatchViewer, PodFlow, PromptInput, ThinkStepper};
 use crate::state::AppState;
+use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 
 #[component]
 pub fn CockpitPage() -> Element {
     let state = use_context::<Signal<AppState>>();
     let current_state = state.read();
+    let has_project = current_state.active_project.is_some();
     let messages = current_state.active_messages();
     let show_pods = current_state.show_pods;
     let has_pending_patch = current_state.pending_patch.is_some();
@@ -14,48 +16,73 @@ pub fn CockpitPage() -> Element {
         div { class: "flex-1 flex flex-col bg-[#0a0a0a] overflow-hidden select-none px-4 md:px-8",
             // Central Conversation & Execution Column
             div { class: "max-w-4xl mx-auto w-full flex-1 flex flex-col min-h-0 pt-4",
-                // Thinking & Reasoning Stepper
-                ThinkStepper {}
+                if !has_project {
+                    // Empty State: Prompt User to Point to a Project Folder
+                    div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none",
+                        div { class: "w-14 h-14 rounded-2xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-4 text-neutral-400 font-mono text-xl",
+                            "◈"
+                        }
+                        h2 { class: "text-base font-medium text-neutral-100 mb-1 tracking-tight font-sans",
+                            "Uneven IDE"
+                        }
+                        p { class: "text-xs text-neutral-400 max-w-sm mb-6 leading-relaxed font-sans",
+                            "No project connected. Point to an existing codebase or create a new directory on your machine to begin."
+                        }
+                        button {
+                            class: "px-5 py-2.5 rounded-xl bg-neutral-100 hover:bg-white text-black font-semibold text-xs font-mono transition-all flex items-center gap-2 cursor-pointer shadow-lg active:scale-95",
+                            onclick: move |_| {
+                                pick_and_open_project(state);
+                            },
+                            span { "+" }
+                            span { "Open Project Folder" }
+                        }
+                    }
+                } else {
+                    // Active Workspace: Stepper, Messages, Pods, and Prompt Bar
+                    // Thinking & Reasoning Stepper
+                    ThinkStepper {}
 
-                // Scrollable Conversation Area
-                div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none",
-                    if messages.is_empty() {
-                        div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-40",
-                            div { class: "w-10 h-10 rounded-full border border-neutral-700 flex items-center justify-center mb-3 text-neutral-400 font-mono text-base",
-                                "◈"
+                    // Scrollable Conversation Area
+                    div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none",
+                        if messages.is_empty() {
+                            div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-40",
+                                div { class: "w-10 h-10 rounded-full border border-neutral-700 flex items-center justify-center mb-3 text-neutral-400 font-mono text-base",
+                                    "◈"
+                                }
+                                h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
+                                    "Uneven Studio"
+                                }
+                                p { class: "text-xs text-neutral-500 max-w-xs font-mono",
+                                    "Autonomous engineering agents ready."
+                                }
                             }
-                            h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
-                                "Uneven Studio"
-                            }
-                            p { class: "text-xs text-neutral-500 max-w-xs font-mono",
-                                "Autonomous engineering agents ready."
+                        } else {
+                            for msg in messages {
+                                MessageBubble { key: "{msg.id}", message: msg }
                             }
                         }
-                    } else {
-                        for msg in messages {
-                            MessageBubble { key: "{msg.id}", message: msg }
+                    }
+
+                    // Pending Patch Inspector (Surfaces when Think loop generates diffs)
+                    if has_pending_patch {
+                        div { class: "mb-3 max-h-80 overflow-y-auto",
+                            PatchViewer {}
                         }
                     }
-                }
 
-                // Pending Patch Inspector (Surfaces when Think loop generates diffs)
-                if has_pending_patch {
-                    div { class: "mb-3 max-h-80 overflow-y-auto",
-                        PatchViewer {}
+                    // Pods Flow Row (Visible only when 'Pods' toggle in header is active)
+                    if show_pods {
+                        div { class: "mb-2",
+                            PodFlow {}
+                        }
                     }
-                }
 
-                // Pods Flow Row (Visible only when 'Pods' toggle in header is active)
-                if show_pods {
-                    div { class: "mb-2",
-                        PodFlow {}
-                    }
+                    // Centralized Prompt Cockpit Bar
+                    PromptInput {}
                 }
-
-                // Centralized Prompt Cockpit Bar
-                PromptInput {}
             }
         }
     }
 }
+
 

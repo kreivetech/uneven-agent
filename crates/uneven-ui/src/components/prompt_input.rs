@@ -69,7 +69,21 @@ fn submit_prompt(
     // 2. Spawn async task to run either multi-agent supervisor or single think loop
     spawn(async move {
         let start_time = Instant::now();
-        let root = state.read().project_root.clone();
+        let maybe_root = state.read().project_root.clone();
+        let root = match maybe_root {
+            Some(r) => r,
+            None => {
+                state.write().push_active_message(ChatMessage {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    role: MessageRole::Assistant,
+                    text: "Please open a project folder first before executing instructions.".to_string(),
+                    files: Vec::new(),
+                });
+                state.write().is_reasoning = false;
+                state.write().thought_phase = None;
+                return;
+            }
+        };
 
         let config_res = uneven_core::infrastructure::config::loader::load_config(&root);
         let mut config = match config_res {
@@ -431,6 +445,7 @@ pub fn PromptInput() -> Element {
 
     let is_busy = state.read().is_reasoning;
     let is_multi_agent = state.read().multi_agent_mode;
+    let has_project = state.read().active_project.is_some();
     let active_pod = state.read().active_pod().cloned();
     let pods = state.read().pods.clone();
     let current_provider = state.read().active_provider.clone();
@@ -441,7 +456,9 @@ pub fn PromptInput() -> Element {
     let is_overflow = char_count > max_chars;
     let is_approaching_limit = char_count > (max_chars * 85 / 100);
 
-    let placeholder_text = if is_busy {
+    let placeholder_text = if !has_project {
+        "Open a project folder to start coding with Uneven...".to_string()
+    } else if is_busy {
         if is_multi_agent {
             "Prime Supervisor orchestrating multi-agent pipeline...".to_string()
         } else {
@@ -454,6 +471,7 @@ pub fn PromptInput() -> Element {
     } else {
         "Type a prompt or task...".to_string()
     };
+
 
     let model_catalog: &[(&str, &str, &str, &str)] = &[
         ("gemini", "gemini-2.5-flash", "Gemini 2.5 Flash", "Medium"),
@@ -637,7 +655,7 @@ pub fn PromptInput() -> Element {
             textarea {
                 class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-1 min-h-[64px] max-h-48 leading-relaxed scrollbar-none",
                 placeholder: "{placeholder_text}",
-                disabled: is_busy || downloading_model.read().is_some(),
+                disabled: !has_project || is_busy || downloading_model.read().is_some(),
                 value: "{prompt_text}",
                 oninput: move |evt| prompt_text.set(evt.value()),
                 onkeydown: move |evt| {
@@ -685,11 +703,12 @@ pub fn PromptInput() -> Element {
                                                     state.write().active_provider = p_str.clone();
                                                     state.write().active_model = m_str.clone();
 
-                                                    let root = state.read().project_root.clone();
-                                                    if let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(&root) {
-                                                        cfg.brain.provider = p_str.clone();
-                                                        cfg.brain.model = m_str.clone();
-                                                        let _ = uneven_core::infrastructure::config::loader::save_config(&root, &cfg);
+                                                    if let Some(ref root) = state.read().project_root {
+                                                        if let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(root) {
+                                                            cfg.brain.provider = p_str.clone();
+                                                            cfg.brain.model = m_str.clone();
+                                                            let _ = uneven_core::infrastructure::config::loader::save_config(root, &cfg);
+                                                        }
                                                     }
 
                                                     if p_str == "local" && !is_local_model_downloaded(&m_str) {
@@ -756,7 +775,7 @@ pub fn PromptInput() -> Element {
 
                     button {
                         class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
-                        disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
+                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
                         onclick: move |_| submit_prompt(state, prompt_text, attached_files),
                         if is_busy {
                             span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }

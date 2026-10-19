@@ -96,7 +96,7 @@ pub fn PatchViewer() -> Element {
                                         is_applying.set(true);
                                         let file_obj_to_apply = file_obj_clone.clone();
                                         spawn(async move {
-                                            let root = state.read().project_root.clone();
+                                            let root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                                             let results: Vec<PatchActionResult> =
                                                 apply_file_actions(&root, &file_obj_to_apply);
 

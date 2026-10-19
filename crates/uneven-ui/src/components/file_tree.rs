@@ -115,7 +115,7 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 #[component]
 pub fn FileTree() -> Element {
     let state = use_context::<Signal<AppState>>();
-    let root = state.read().project_root.clone();
+    let root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
 
     let files = use_memo(move || scan_directory(&root, 0));
 

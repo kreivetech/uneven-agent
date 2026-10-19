@@ -29,9 +29,59 @@ pub struct TelemetryData {
     pub elapsed: Duration,
 }
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProjectInfo {
+    pub name: String,
+    pub path: PathBuf,
+}
+
+fn get_config_dir() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("XDG_CONFIG_HOME") {
+        if !p.is_empty() {
+            return Some(PathBuf::from(p));
+        }
+    }
+    if let Ok(p) = std::env::var("HOME") {
+        if !p.is_empty() {
+            return Some(PathBuf::from(p).join(".config"));
+        }
+    }
+    if let Ok(p) = std::env::var("APPDATA") {
+        if !p.is_empty() {
+            return Some(PathBuf::from(p));
+        }
+    }
+    None
+}
+
+pub fn load_recent_projects() -> Vec<ProjectInfo> {
+    if let Some(cfg) = get_config_dir() {
+        let file = cfg.join("uneven").join("recent_projects.json");
+        if let Ok(data) = std::fs::read_to_string(&file) {
+            if let Ok(list) = serde_json::from_str::<Vec<ProjectInfo>>(&data) {
+                return list.into_iter().filter(|p| p.path.exists()).collect();
+            }
+        }
+    }
+    Vec::new()
+}
+
+pub fn save_recent_projects(projects: &[ProjectInfo]) {
+    if let Some(cfg) = get_config_dir() {
+        let dir = cfg.join("uneven");
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("recent_projects.json");
+        if let Ok(data) = serde_json::to_string_pretty(projects) {
+            let _ = std::fs::write(file, data);
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppState {
-    pub project_root: PathBuf,
+    pub project_root: Option<PathBuf>,
+    pub active_project: Option<ProjectInfo>,
+    pub recent_projects: Vec<ProjectInfo>,
     pub active_provider: String,
     pub active_model: String,
     pub thought_phase: Option<ThoughtPhase>,
@@ -47,8 +97,6 @@ pub struct AppState {
     pub pod_histories: HashMap<String, Vec<ChatMessage>>,
     pub auto_translate_to_en: bool,
     pub show_pods: bool,
-    pub active_project: String,
-    pub projects: Vec<String>,
     pub sessions: Vec<String>,
     pub active_session: String,
     pub show_model_modal: bool,
@@ -76,26 +124,79 @@ impl AppState {
             self.messages.push(msg);
         }
     }
+
+    pub fn open_project(&mut self, path: PathBuf) {
+        if !path.exists() {
+            return;
+        }
+
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("project")
+            .to_string();
+
+        let proj = ProjectInfo {
+            name: name.clone(),
+            path: path.clone(),
+        };
+
+        self.project_root = Some(path.clone());
+        self.active_project = Some(proj.clone());
+
+        // Update recents list (move to top, deduplicate)
+        self.recent_projects.retain(|p| p.path != path);
+        self.recent_projects.insert(0, proj);
+        save_recent_projects(&self.recent_projects);
+
+        // Load project-specific configuration if present
+        if let Ok(cfg) = uneven_core::infrastructure::config::loader::load_config(&path) {
+            self.active_provider = cfg.brain.provider;
+            self.active_model = cfg.brain.model;
+        }
+
+        // Reset transient state for the freshly opened project
+        self.messages.clear();
+        self.pod_histories.clear();
+        self.pending_patch = None;
+        self.thought_phase = None;
+        self.thought_result = None;
+        self.active_pod_id = None;
+        self.pods = AgentPod::default_project_pods();
+    }
+
+    pub fn close_project(&mut self) {
+        self.project_root = None;
+        self.active_project = None;
+        self.messages.clear();
+        self.pod_histories.clear();
+        self.pending_patch = None;
+        self.thought_phase = None;
+        self.thought_result = None;
+        self.active_pod_id = None;
+    }
+
+    pub fn remove_recent_project(&mut self, path: &std::path::Path) {
+        self.recent_projects.retain(|p| p.path != path);
+        save_recent_projects(&self.recent_projects);
+        if let Some(ref cur) = self.active_project {
+            if cur.path == path {
+                self.close_project();
+            }
+        }
+    }
 }
 
 impl Default for AppState {
     fn default() -> Self {
-        let root = uneven_core::infrastructure::config::loader::find_project_root(None);
-        let project_name = root
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("meuapp")
-            .to_string();
-
-        let (provider, model) = match uneven_core::infrastructure::config::loader::load_config(&root) {
-            Ok(cfg) => (cfg.brain.provider, cfg.brain.model),
-            Err(_) => ("gemini".to_string(), "gemini-2.5-flash".to_string()),
-        };
+        let recents = load_recent_projects();
 
         Self {
-            project_root: root,
-            active_provider: provider,
-            active_model: model,
+            project_root: None,
+            active_project: None,
+            recent_projects: recents,
+            active_provider: "gemini".to_string(),
+            active_model: "gemini-2.5-flash".to_string(),
             thought_phase: None,
             thought_result: None,
             pending_patch: None,
@@ -109,12 +210,11 @@ impl Default for AppState {
             pod_histories: HashMap::new(),
             auto_translate_to_en: true,
             show_pods: false,
-            active_project: project_name.clone(),
-            projects: vec![project_name, "meuapp2".to_string(), "meuapp3".to_string()],
-            sessions: vec!["session 1".to_string(), "session 2".to_string()],
+            sessions: vec!["session 1".to_string()],
             active_session: "session 1".to_string(),
             show_model_modal: false,
             show_agent_dropdown: false,
         }
     }
 }
+

@@ -1,12 +1,14 @@
 use crate::routes::Route;
 use crate::state::AppState;
+use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 
 #[component]
 pub fn Navbar() -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let active_project = state.read().active_project.clone();
-    let show_pods = state.read().show_pods;
+    let current_state = state.read();
+    let active_project = current_state.active_project.clone();
+    let show_pods = current_state.show_pods;
 
     rsx! {
         header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
@@ -15,12 +17,30 @@ pub fn Navbar() -> Element {
                 span { class: "text-white font-bold text-sm tracking-tight font-sans", "Uneven" }
             }
 
-            // Center: Active Project Pill
+            // Center: Active Project Pill / Open Project trigger
             div { class: "flex items-center",
-                div { class: "px-3 py-1 rounded-lg bg-[#161616] border border-[#262626] text-xs font-mono text-neutral-300 flex items-center gap-1.5 shadow-sm",
-                    span { "{active_project}" }
+                if let Some(ref proj) = active_project {
+                    div {
+                        class: "px-3 py-1 rounded-lg bg-[#161616] border border-[#262626] text-xs font-mono text-neutral-300 flex items-center gap-1.5 shadow-sm cursor-pointer hover:border-neutral-700 transition-colors",
+                        title: "{proj.path.display()}",
+                        onclick: move |_| {
+                            pick_and_open_project(state);
+                        },
+                        span { "{proj.name}" }
+                        span { class: "text-neutral-500 text-[10px]", "▾" }
+                    }
+                } else {
+                    button {
+                        class: "px-3 py-1 rounded-lg bg-[#161616] hover:bg-[#202020] border border-[#262626] hover:border-neutral-600 text-xs font-mono text-neutral-400 hover:text-white flex items-center gap-1.5 shadow-sm cursor-pointer transition-all active:scale-95",
+                        onclick: move |_| {
+                            pick_and_open_project(state);
+                        },
+                        span { "+ Open Project" }
+                        span { class: "text-neutral-500 text-[10px]", "▾" }
+                    }
                 }
             }
+
 
             // Right: Config link & Pods toggle
             div { class: "flex items-center gap-2 text-xs font-sans",
