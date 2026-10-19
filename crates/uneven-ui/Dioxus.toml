@@ -1,21 +1,20 @@
 [application]
+name = "Uneven Cockpit"
+default_platform = "desktop"
+
+[bundle]
+publisher = "Kreive Tech"
+identifier = "dev.uneven.cockpit"
+icon = [
+    "assets/favicon.ico"
+]
 
 [web.app]
+title = "Uneven Cockpit"
 
-# HTML title tag content
-title = "uneven-ui"
-
-# include `assets` in web platform
 [web.resource]
-
-# Additional CSS style files
 style = []
-
-# Additional JavaScript files
 script = []
 
 [web.resource.dev]
-
-# Javascript code file
-# serve: [dev-server] only
 script = []
