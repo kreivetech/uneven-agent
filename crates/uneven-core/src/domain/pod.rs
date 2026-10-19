@@ -63,6 +63,143 @@ impl PodStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PodHandoffReport {
+    pub pod_id: String,
+    pub pod_title: String,
+    pub prime_name: String,
+    pub mission: String,
+    pub status: PodStatus,
+    #[serde(default)]
+    pub created_or_modified_files: Vec<String>,
+    #[serde(default)]
+    pub exported_contracts: Vec<String>,
+    #[serde(default)]
+    pub advisory_notes: Vec<String>,
+    pub technical_summary: String,
+    #[serde(default = "default_timestamp")]
+    pub completed_at: String,
+}
+
+fn default_timestamp() -> String {
+    chrono::Utc::now().to_rfc3339()
+}
+
+impl PodHandoffReport {
+    /// Formats the handoff report into a clean executive summary for the Master Agent.
+    pub fn to_executive_summary(&self) -> String {
+        let mut out = format!(
+            "### ⚡ Pod Handoff: {} [Prime: {}]\n**Mission**: {}\n**Status**: `{:?}`\n\n",
+            self.pod_title, self.prime_name, self.mission, self.status
+        );
+
+        if !self.created_or_modified_files.is_empty() {
+            out.push_str("**📁 Files Affected:**\n");
+            for f in &self.created_or_modified_files {
+                out.push_str(&format!("- `{}`\n", f));
+            }
+            out.push('\n');
+        }
+
+        if !self.exported_contracts.is_empty() {
+            out.push_str("**🔗 Exported Contracts & Public Interfaces:**\n");
+            for c in &self.exported_contracts {
+                out.push_str(&format!("- {}\n", c));
+            }
+            out.push('\n');
+        }
+
+        if !self.advisory_notes.is_empty() {
+            out.push_str("**💡 Advisory Notes for Sibling Pods:**\n");
+            for note in &self.advisory_notes {
+                out.push_str(&format!("- {}\n", note));
+            }
+            out.push('\n');
+        }
+
+        out.push_str("**Technical Synthesis:**\n");
+        out.push_str(&self.technical_summary);
+        out
+    }
+
+    /// Extracts structured handoff data from a pod's inference response.
+    pub fn from_response(
+        pod: &AgentPod,
+        mission: &str,
+        response_text: &str,
+        file_obj: Option<&crate::infrastructure::patch::FileObject>,
+    ) -> Self {
+        let mut files = Vec::new();
+        if let Some(fo) = file_obj {
+            for p in &fo.patch {
+                if !files.contains(&p.path) {
+                    files.push(p.path.clone());
+                }
+            }
+        }
+
+        let mut exported_contracts = Vec::new();
+        let mut advisory_notes = Vec::new();
+        let mut in_contracts = false;
+        let mut in_advisory = false;
+
+        for line in response_text.lines() {
+            let trimmed = line.trim();
+            let lower = trimmed.to_lowercase();
+
+            if lower.contains("contract") || lower.contains("interface") || lower.contains("exported") {
+                in_contracts = true;
+                in_advisory = false;
+                continue;
+            } else if lower.contains("advisory") || lower.contains("sibling") || lower.contains("requirements for") || lower.contains("camada") {
+                in_advisory = true;
+                in_contracts = false;
+                continue;
+            } else if trimmed.starts_with('#') {
+                in_contracts = false;
+                in_advisory = false;
+            }
+
+            if in_contracts && (trimmed.starts_with('-') || trimmed.starts_with('*')) {
+                let item = trimmed.trim_start_matches(|c| c == '-' || c == '*' || c == ' ').trim();
+                if !item.is_empty() && item.len() < 250 {
+                    exported_contracts.push(item.to_string());
+                }
+            } else if in_advisory && (trimmed.starts_with('-') || trimmed.starts_with('*')) {
+                let item = trimmed.trim_start_matches(|c| c == '-' || c == '*' || c == ' ').trim();
+                if !item.is_empty() && item.len() < 300 {
+                    advisory_notes.push(item.to_string());
+                }
+            }
+        }
+
+        if files.is_empty() {
+            for line in response_text.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("### File:") {
+                    let p = trimmed.trim_start_matches("### File:").trim().trim_matches('`').trim();
+                    if !p.is_empty() && !files.contains(&p.to_string()) {
+                        files.push(p.to_string());
+                    }
+                }
+            }
+        }
+
+        Self {
+            pod_id: pod.id.clone(),
+            pod_title: pod.title.clone(),
+            prime_name: pod.prime_name.clone(),
+            mission: mission.to_string(),
+            status: PodStatus::Completed,
+            created_or_modified_files: files,
+            exported_contracts,
+            advisory_notes,
+            technical_summary: response_text.to_string(),
+            completed_at: default_timestamp(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AgentPod {
     pub id: String,
     pub title: String,
@@ -81,6 +218,8 @@ pub struct AgentPod {
     pub completed_tasks: usize,
     #[serde(default)]
     pub total_tasks: usize,
+    #[serde(default)]
+    pub last_handoff: Option<PodHandoffReport>,
 }
 
 impl AgentPod {
@@ -100,6 +239,7 @@ impl AgentPod {
                 multi_agent_enabled: true,
                 completed_tasks: 2,
                 total_tasks: 2,
+                last_handoff: None,
             },
             AgentPod {
                 id: "pod-backend".to_string(),
@@ -114,6 +254,7 @@ impl AgentPod {
                 multi_agent_enabled: true,
                 completed_tasks: 1,
                 total_tasks: 3,
+                last_handoff: None,
             },
             AgentPod {
                 id: "pod-frontend".to_string(),
@@ -128,6 +269,7 @@ impl AgentPod {
                 multi_agent_enabled: false,
                 completed_tasks: 0,
                 total_tasks: 2,
+                last_handoff: None,
             },
         ]
     }
@@ -172,6 +314,7 @@ impl AgentPod {
             completed_tasks: 0,
             total_tasks: 3,
             multi_agent_enabled: false,
+            last_handoff: None,
         }
     }
 

@@ -155,6 +155,15 @@ paths: <relative_path1, relative_path2>
   - `paths: ["<target_dir_or_file1>", "<target_dir_or_file2>"]`
   - Conversational message explaining the purpose of the new pod.
 
+### `dispatch_pod` (Delegating Macro Layer Mission to a Pod Cluster)
+- **PURPOSE**: Delegating a dedicated macro-architecture mission to a specific architectural Pod cluster (e.g. database, backend API, frontend UI, devops).
+- **WHEN TO ROUTE HERE**:
+  1. **Pod Order / Delegation**: The user or master assigns an order or mission to a specific architectural layer/pod (e.g., "mande o pod de banco criar o schema de autenticação", "ordene ao pod de backend implementar as rotas", "execute no pod de frontend as telas", "delegue para o pod de dados").
+- **OUTPUT SPECIFICATION**:
+  - `command: dispatch_pod`
+  - `args: "<pod_id_or_keyword> | <mission_description>"`
+  - Conversational message explaining that the mission is being dispatched to the dedicated Pod cluster.
+
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.
 - `undo`: Reverting recent file changes using back-ups or git history.

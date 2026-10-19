@@ -349,6 +349,94 @@ fn submit_prompt(
                 });
                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
             }
+            ShellAction::DispatchPod => {
+                let raw_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
+                let parts: Vec<&str> = raw_spec.split('|').map(|s| s.trim()).collect();
+                let target = parts.get(0).copied().unwrap_or("database");
+                let mission = parts.get(1).copied().unwrap_or(&raw_spec);
+
+                // Update pod status to Running in UI state
+                let target_lower = target.to_lowercase();
+                {
+                    let mut s = state.write();
+                    if let Some(p) = s.pods.iter_mut().find(|p| {
+                        p.id.to_lowercase() == target_lower
+                            || p.title.to_lowercase().contains(&target_lower)
+                    }) {
+                        p.status = uneven_core::domain::pod::PodStatus::Running;
+                    }
+                }
+
+                let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
+                let mut state_for_phase = state;
+                spawn(async move {
+                    while let Some(phase) = phase_rx.recv().await {
+                        state_for_phase.write().thought_phase = Some(phase);
+                    }
+                });
+
+                let on_phase = move |phase: ThoughtPhase| {
+                    let _ = phase_tx.try_send(phase);
+                };
+
+                let active_session = state.read().active_session.clone();
+                let outcome_res = uneven_core::application::dispatch_pod_mission(
+                    target,
+                    mission,
+                    &config,
+                    &root,
+                    &active_session,
+                    Some(on_phase),
+                )
+                .await;
+
+                let elapsed = start_time.elapsed();
+                match outcome_res {
+                    Ok(outcome) => {
+                        let final_msg = outcome.summary_message.clone();
+                        let file_obj = outcome.file_object.clone();
+
+                        // Reload pods in state so the card displays Completed, updated tasks, and last_handoff
+                        state.write().pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+                        state.write().pending_patch = file_obj;
+                        state.write().thought_phase = None;
+                        state.write().telemetry = TelemetryData {
+                            tokens_used: 0,
+                            prompt_tokens: 0,
+                            completion_tokens: 0,
+                            cost: 0.0,
+                            saved: 0.0,
+                            elapsed,
+                        };
+
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: final_msg.clone(),
+                            files: Vec::new(),
+                        });
+
+                        history_turns.push(BrainTurn {
+                            role: "user".to_string(),
+                            content: task_to_run.clone(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: final_msg,
+                        });
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                    }
+                    Err(err) => {
+                        state.write().thought_phase = None;
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: format!("⚠️ Pod mission execution failed: {}", err),
+                            files: Vec::new(),
+                        });
+                    }
+                }
+            }
             _ => {
                 if !classifier_msg.is_empty() {
                     state.write().thought_phase = None;

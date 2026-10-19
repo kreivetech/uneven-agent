@@ -143,6 +143,7 @@ fn CreatePodBar(on_close: EventHandler<()>) -> Element {
             completed_tasks: 0,
             total_tasks: 3,
             multi_agent_enabled: false,
+            last_handoff: None,
         };
 
         state.write().pods.push(new_pod);

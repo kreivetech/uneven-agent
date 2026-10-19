@@ -4,6 +4,7 @@ pub mod context_assembler;
 pub mod engine_service;
 pub mod intent_service;
 pub mod multi_agent_service;
+pub mod pod_service;
 pub mod shell_classifier;
 pub mod think_service;
 
@@ -15,6 +16,7 @@ pub use intent_service::{classify_user_intent, fast_detect_intent, UserIntent};
 pub use multi_agent_service::{
     execute_multi_agent_workflow, MultiAgentResult, SubtaskSpec, SupervisorEvent,
 };
+pub use pod_service::{dispatch_pod_mission, PodMissionOutcome};
 pub use shell_classifier::{
     classify_intent, classify_shell_intent, classify_with_brain, extract_file_path, json_to_intent,
     tokenize_shell_input, ClassifiedIntent, ShellAction,

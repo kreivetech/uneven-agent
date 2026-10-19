@@ -3750,6 +3750,57 @@ pub async fn run() -> Result<()> {
                 });
                 0
             }
+            ShellAction::DispatchPod => {
+                let raw_spec = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
+                let parts: Vec<&str> = raw_spec.split('|').map(|s| s.trim()).collect();
+                let target = parts.get(0).copied().unwrap_or("database");
+                let mission = parts.get(1).copied().unwrap_or(&raw_spec);
+
+                println!(
+                    "\n  {} Dispatching macro mission to Pod Cluster: {}\n     Mission: {}\n",
+                    ui::green("⚡"),
+                    style(target).bold(),
+                    style(mission).dim()
+                );
+
+                let sess_id = interactive_session_id.clone();
+                let outcome_res = uneven_core::application::dispatch_pod_mission(
+                    target,
+                    mission,
+                    &config,
+                    &root,
+                    &sess_id,
+                    None::<fn(uneven_core::application::ThoughtPhase)>,
+                ).await;
+
+                match outcome_res {
+                    Ok(outcome) => {
+                        println!("\n{}\n", outcome.summary_message);
+                        history.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: outcome.summary_message,
+                        });
+                        if let Some(fo) = outcome.file_object {
+                            if !fo.patch.is_empty() {
+                                println!(
+                                    "  {} Staged patch mutations ready ({} file(s)). Applying to disk...",
+                                    ui::green("✓"),
+                                    fo.patch.len()
+                                );
+                                askf::file_action(&root, &fo);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        println!(
+                            "\n  {} Failed to execute pod mission: {}\n",
+                            style("✗").red(),
+                            e
+                        );
+                    }
+                }
+                0
+            }
             ShellAction::Unknown => {
                 println!(
                     "\n{} {}\n{}{}",
