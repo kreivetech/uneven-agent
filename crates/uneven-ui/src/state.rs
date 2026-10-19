@@ -155,8 +155,37 @@ impl AppState {
             self.active_model = cfg.brain.model;
         }
 
-        // Reset transient state for the freshly opened project
-        self.messages.clear();
+        // Load real sessions from project cache
+        let mut sess_list = uneven_core::infrastructure::llm::history_manager::list_project_sessions(&path);
+        if sess_list.is_empty() {
+            let initial_id = "default".to_string();
+            sess_list.push(initial_id.clone());
+            let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&[], &initial_id, &path);
+        }
+        let current_sess = sess_list.first().cloned().unwrap_or_else(|| "default".to_string());
+        self.sessions = sess_list;
+        self.active_session = current_sess.clone();
+
+        // Load messages from disk for the active session
+        if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&current_sess, &path) {
+            self.messages = turns
+                .into_iter()
+                .map(|t| ChatMessage {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    role: if t.role == "user" {
+                        MessageRole::User
+                    } else {
+                        MessageRole::Assistant
+                    },
+                    text: t.content,
+                    files: Vec::new(),
+                })
+                .collect();
+        } else {
+            self.messages.clear();
+        }
+
+        // Reset transient pods and states
         self.pod_histories.clear();
         self.pending_patch = None;
         self.thought_phase = None;
@@ -165,10 +194,59 @@ impl AppState {
         self.pods = AgentPod::default_project_pods();
     }
 
+    pub fn switch_session(&mut self, session_id: String) {
+        if let Some(ref root) = self.project_root {
+            self.active_session = session_id.clone();
+            if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&session_id, root) {
+                self.messages = turns
+                    .into_iter()
+                    .map(|t| ChatMessage {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        role: if t.role == "user" {
+                            MessageRole::User
+                        } else {
+                            MessageRole::Assistant
+                        },
+                        text: t.content,
+                        files: Vec::new(),
+                    })
+                    .collect();
+            } else {
+                self.messages.clear();
+            }
+        }
+    }
+
+    pub fn create_new_session(&mut self) {
+        if let Some(ref root) = self.project_root {
+            let new_id = format!("session-{}", uuid::Uuid::new_v4().to_string().chars().take(6).collect::<String>());
+            let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&[], &new_id, root);
+            self.sessions.insert(0, new_id.clone());
+            self.active_session = new_id;
+            self.messages.clear();
+        }
+    }
+
+    pub fn delete_session(&mut self, session_id: &str) {
+        if let Some(ref root) = self.project_root {
+            let _ = uneven_core::infrastructure::llm::history_manager::delete_history_from_disk(session_id, root);
+            self.sessions.retain(|s| s != session_id);
+            if self.active_session == session_id {
+                if let Some(next_id) = self.sessions.first().cloned() {
+                    self.switch_session(next_id);
+                } else {
+                    self.create_new_session();
+                }
+            }
+        }
+    }
+
     pub fn close_project(&mut self) {
         self.project_root = None;
         self.active_project = None;
         self.messages.clear();
+        self.sessions.clear();
+        self.active_session = String::new();
         self.pod_histories.clear();
         self.pending_patch = None;
         self.thought_phase = None;

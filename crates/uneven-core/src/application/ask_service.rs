@@ -1,5 +1,8 @@
 use super::context_assembler::ContextAssembler;
 use super::think_service::run_single_turn;
+use crate::infrastructure::llm::history_manager::{
+    get_project_files_map, optimize_context, BrainTurn,
+};
 use crate::infrastructure::llm::init as init_llm;
 use crate::infrastructure::security::laws;
 use crate::infrastructure::security::SafetyGuard;
@@ -16,9 +19,8 @@ pub struct AskResult {
 
 /// Executes a single-turn contextual question answering inquiry (`ask`).
 /// 
-/// Unlike `execute_thought_loop`, this does NOT run the 3-turn reflective critic audit,
-/// avoiding unnecessary token consumption when the user only seeks code explanation,
-/// architectural guidance, or general technical conversation.
+/// Leverages the interactive shell's optimize_context engine for token-efficient
+/// system laws injection, workspace file map tracking, and persistent session memory.
 pub async fn execute_ask(
     question: &str,
     files: &[String],
@@ -26,6 +28,7 @@ pub async fn execute_ask(
     root: &Path,
     provider_opt: Option<&str>,
     model_opt: Option<&str>,
+    mut history: Option<&mut Vec<BrainTurn>>,
 ) -> Result<AskResult> {
     // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();
@@ -72,16 +75,36 @@ pub async fn execute_ask(
         laws::get_context("ask")
     );
 
-    let prompt = format!(
+    let raw_prompt = format!(
         "## CODEBASE CONTEXT\n{}\n\n## USER QUESTION\n{}",
         context, question
     );
 
-    // 5. Execute single inference turn
+    // 5. Optimize Context (Using the exact same engine as interactive shell)
+    let prompt = if let Some(ref mut hist) = history {
+        let files_map = get_project_files_map(config, root);
+        optimize_context(hist, &raw_prompt, &system_instructions, Some(&files_map))
+    } else {
+        raw_prompt
+    };
+
+    // 6. Execute inference turn
     let raw_response = run_single_turn(&prompt, &system_instructions, &brain, threads, max_context).await?;
 
-    // 6. Sanitize response with Security Guard
+    // 7. Sanitize response with Security Guard
     let sanitized_response = safety.sanitize_response(&raw_response);
+
+    // 8. Update conversation history
+    if let Some(ref mut hist) = history {
+        hist.push(BrainTurn {
+            role: "user".to_string(),
+            content: question.to_string(),
+        });
+        hist.push(BrainTurn {
+            role: "assistant".to_string(),
+            content: sanitized_response.clone(),
+        });
+    }
 
     Ok(AskResult {
         response: sanitized_response,

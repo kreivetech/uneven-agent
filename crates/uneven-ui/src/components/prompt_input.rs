@@ -136,6 +136,9 @@ fn submit_prompt(
                 // ─── Direct Ask / Q&A Pipeline (Single Turn) ──────────────
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
 
+                let sess_id = state.read().active_session.clone();
+                let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
+
                 let ask_res = execute_ask(
                     &effective_task_to_run,
                     &files_to_run,
@@ -143,6 +146,7 @@ fn submit_prompt(
                     &root,
                     None,
                     None,
+                    Some(&mut history_turns),
                 )
                 .await;
 
@@ -150,6 +154,8 @@ fn submit_prompt(
 
                 match ask_res {
                     Ok(result) => {
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+
                         state.write().thought_phase = None;
                         state.write().push_active_message(ChatMessage {
                             id: uuid::Uuid::new_v4().to_string(),

@@ -115,3 +115,100 @@ pub fn optimize_context<T: HistoryItem>(
         format!("{}{}", prefix, prompt)
     }
 }
+
+use crate::infrastructure::knowledge::scanner::ProjectScanner;
+use crate::UnevenConfig;
+use std::path::Path;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct BrainTurn {
+    pub role: String,
+    pub content: String,
+}
+
+impl HistoryItem for BrainTurn {
+    fn get_role(&self) -> &str {
+        &self.role
+    }
+    fn get_content(&self) -> &str {
+        &self.content
+    }
+    fn set_content(&mut self, content: String) {
+        self.content = content;
+    }
+}
+
+pub fn get_project_files_map(config: &UnevenConfig, root: &Path) -> String {
+    let dirs = config
+        .knowledge
+        .as_ref()
+        .and_then(|k| k.dirs.clone())
+        .unwrap_or_else(|| vec![".".to_string()]);
+    let scanner = ProjectScanner::new(root);
+    let mut files = scanner.scan(dirs).unwrap_or_default();
+
+    if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
+        for f in extra_files {
+            let normalized_f = f.replace('\\', "/");
+            let abs_path = root.join(&normalized_f);
+            if abs_path.exists() && abs_path.is_file() {
+                files.push(normalized_f);
+            }
+        }
+        files.sort();
+        files.dedup();
+    }
+    files.join("\n")
+}
+
+pub fn save_history_to_disk(
+    history: &[BrainTurn],
+    session_id: &str,
+    root: &Path,
+) -> std::io::Result<()> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let _ = std::fs::create_dir_all(&history_cache_dir);
+
+    if let Ok(json) = serde_json::to_string_pretty(&history) {
+        let history_file = history_cache_dir.join(format!("{}.json", session_id));
+        std::fs::write(&history_file, json)?;
+    }
+    Ok(())
+}
+
+pub fn get_history_from_disk(session_id: &str, root: &Path) -> Option<Vec<BrainTurn>> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let history_file = history_cache_dir.join(format!("{}.json", session_id));
+    if let Ok(json) = std::fs::read_to_string(&history_file) {
+        serde_json::from_str(&json).ok()
+    } else {
+        None
+    }
+}
+
+pub fn list_project_sessions(root: &Path) -> Vec<String> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let mut sessions = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&history_cache_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    sessions.push(stem.to_string());
+                }
+            }
+        }
+    }
+    sessions.sort();
+    sessions
+}
+
+pub fn delete_history_from_disk(session_id: &str, root: &Path) -> std::io::Result<()> {
+    let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
+    let history_file = history_cache_dir.join(format!("{}.json", session_id));
+    if history_file.exists() {
+        std::fs::remove_file(history_file)?;
+    }
+    Ok(())
+}
+

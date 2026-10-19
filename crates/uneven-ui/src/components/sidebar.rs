@@ -73,26 +73,51 @@ pub fn Sidebar() -> Element {
 
                                             // Sub-items (sessions) only shown for active project
                                             if is_active {
-                                                div { class: "flex flex-col pl-4 pt-1 pb-1 gap-0.5",
+                                                div { class: "flex flex-col pl-3 pt-1.5 pb-1 gap-1 border-l border-[#202020] ml-3 mt-1",
+                                                    // Header row for conversations with "+" button
+                                                    div { class: "flex items-center justify-between px-1 text-[10px] font-mono text-neutral-500",
+                                                        span { "Chats" }
+                                                        button {
+                                                            class: "hover:text-white text-neutral-400 p-0.5 rounded cursor-pointer transition-colors text-xs font-mono",
+                                                            title: "Start new conversation (+)",
+                                                            onclick: move |_| {
+                                                                state.write().create_new_session();
+                                                            },
+                                                            "+"
+                                                        }
+                                                    }
+
                                                     for sess in &sessions {
                                                         {
                                                             let is_sess_active = sess == &active_session;
                                                             let sess_name = sess.clone();
                                                             let sess_click = sess.clone();
+                                                            let sess_del = sess.clone();
 
                                                             rsx! {
-                                                                button {
+                                                                div {
                                                                     key: "{sess}",
                                                                     class: if is_sess_active {
-                                                                        "w-full text-left px-2 py-1 rounded text-[11px] font-mono text-neutral-200 bg-[#222222] transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                                        "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-200 bg-[#1e1e1e] border border-[#2e2e2e] transition-colors flex items-center justify-between cursor-pointer"
                                                                     } else {
-                                                                        "w-full text-left px-2 py-1 rounded text-[11px] font-mono text-neutral-500 hover:text-neutral-300 transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                                        "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-500 hover:text-neutral-300 hover:bg-[#141414] transition-colors flex items-center justify-between cursor-pointer"
                                                                     },
                                                                     onclick: move |_| {
-                                                                        state.write().active_session = sess_click.clone();
+                                                                        state.write().switch_session(sess_click.clone());
                                                                     },
-                                                                    span { class: "text-[8px] text-neutral-600", "•" }
-                                                                    span { "{sess_name}" }
+                                                                    div { class: "flex items-center gap-1.5 truncate flex-1",
+                                                                        span { class: if is_sess_active { "text-emerald-400 text-[8px]" } else { "text-neutral-600 text-[8px]" }, "•" }
+                                                                        span { class: "truncate", "{sess_name}" }
+                                                                    }
+                                                                    button {
+                                                                        class: "text-neutral-600 hover:text-rose-400 text-[10px] ml-1 opacity-0 group-hover/sess:opacity-100 transition-opacity p-0.5 cursor-pointer",
+                                                                        title: "Delete conversation",
+                                                                        onclick: move |e| {
+                                                                            e.stop_propagation();
+                                                                            state.write().delete_session(&sess_del);
+                                                                        },
+                                                                        "✕"
+                                                                    }
                                                                 }
                                                             }
                                                         }

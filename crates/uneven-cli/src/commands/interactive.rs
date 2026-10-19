@@ -1,7 +1,6 @@
 use anyhow::Result;
 use console::style;
 use std::fs;
-use std::path::Path;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,17 +26,11 @@ use super::context_assembler::ContextAssembler;
 use super::think;
 
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct BrainTurn {
-    pub role: String,
-    pub content: String,
-}
-
-impl uneven_core::infrastructure::llm::history_manager::HistoryItem for BrainTurn {
-    fn get_role(&self) -> &str { &self.role }
-    fn get_content(&self) -> &str { &self.content }
-    fn set_content(&mut self, content: String) { self.content = content; }
-}
+#[allow(unused_imports)]
+pub use uneven_core::infrastructure::llm::history_manager::{
+    delete_history_from_disk, get_history_from_disk, get_project_files_map,
+    list_project_sessions, save_history_to_disk, BrainTurn,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ShellAction {
@@ -613,26 +606,6 @@ pub async fn classify(
     (final_intent, String::new(), 0)
 }
 
-pub(crate) fn get_project_files_map(config: &UnevenConfig, root: &std::path::Path) -> String {
-    let dirs = config.knowledge.as_ref()
-        .and_then(|k| k.dirs.clone())
-        .unwrap_or_else(|| vec![".".to_string()]);
-    let scanner = ProjectScanner::new(root);
-    let mut files = scanner.scan(dirs.clone()).unwrap_or_default();
-
-    if let Some(extra_files) = config.knowledge.as_ref().and_then(|k| k.files.clone()) {
-        for f in extra_files {
-            let normalized_f = f.replace('\\', "/");
-            let abs_path = root.join(&normalized_f);
-            if abs_path.exists() && abs_path.is_file() {
-                files.push(normalized_f);
-            }
-        }
-        files.sort();
-        files.dedup();
-    }
-    files.join("\n")
-}
 
 fn print_formatted_content(text: &str, formatter: &mut crate::ui::TerminalMarkdownFormatter) -> std::io::Result<()> {
     let parts: Vec<&str> = text.split('\n').collect();
@@ -987,35 +960,6 @@ fn print_shell_help() {
     println!();
     println!("{}", d("  Tip: all CLI subcommands still work directly (uneven watch, etc.)"));
     println!();
-}
-
-pub fn save_history_to_disk(
-    history: &[BrainTurn],
-    session_id: &str,
-    root: &Path,
-) -> std::io::Result<()> {
-    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(root);
-
-    match serde_json::to_string_pretty(&history) {
-        Ok(json) => {
-            let history_file = history_cache_dir.join(format!("{}.json", session_id));
-            std::fs::write(&history_file, json)?;
-        }
-        Err(_) => {
-            println!("Failed to save history to disk");
-        }
-    }
-    Ok(())
-}
-
-pub fn get_history_from_disk(session_id: &str, root: &Path) -> Option<Vec<BrainTurn>> {
-    let history_cache_dir = uneven_core::infrastructure::utils::paths::project_cache_dir(root);
-    let history_file = history_cache_dir.join(format!("{}.json", session_id));
-    if let Ok(json) = std::fs::read_to_string(&history_file) {
-        serde_json::from_str(&json).ok()
-    } else {
-        None
-    }
 }
 
 pub async fn run() -> Result<()> {
