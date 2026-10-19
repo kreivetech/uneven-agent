@@ -13,7 +13,10 @@ fn submit_prompt(
     mut attached_files: Signal<Vec<String>>,
 ) {
     let task = prompt_text.read().trim().to_string();
-    if task.is_empty() || state.read().is_reasoning {
+    if task.is_empty()
+        || state.read().is_reasoning
+        || task.len() > uneven_core::infrastructure::translation::MAX_ALLOWED_PROMPT_CHARS
+    {
         return;
     }
 
@@ -361,6 +364,11 @@ pub fn PromptInput() -> Element {
     let auto_translate = state.read().auto_translate_to_en;
     let selected_val = format!("{}:{}", current_provider, current_model);
 
+    let max_chars = uneven_core::infrastructure::translation::MAX_ALLOWED_PROMPT_CHARS;
+    let char_count = prompt_text.read().len();
+    let is_overflow = char_count > max_chars;
+    let is_approaching_limit = char_count > (max_chars * 85 / 100);
+
     let placeholder_text = if is_busy {
         if is_multi_agent {
             "Prime Supervisor orchestrating multi-agent pipeline...".to_string()
@@ -629,6 +637,17 @@ pub fn PromptInput() -> Element {
                 }
             }
 
+            // Warning Banner if prompt exceeds max length
+            if is_overflow {
+                div { class: "flex items-center justify-between gap-2 px-3 py-1.5 text-xs font-mono rounded-lg bg-rose-950/80 border border-rose-800 text-rose-300",
+                    div { class: "flex items-center gap-1.5",
+                        span { "⚠️" }
+                        span { "Prompt length ({char_count}/{max_chars}) exceeds limit. Please use the 📎 button to attach code files directly." }
+                    }
+                    span { class: "text-rose-400 font-bold shrink-0", "+{char_count - max_chars} chars" }
+                }
+            }
+
             // Main Prompt Input Row
             div { class: "flex items-center gap-2",
                 // Text Input
@@ -645,6 +664,18 @@ pub fn PromptInput() -> Element {
                     }
                 }
 
+                // Live Character Counter Badge
+                span {
+                    class: if is_overflow {
+                        "text-[10px] font-mono text-rose-400 font-bold px-1 shrink-0"
+                    } else if is_approaching_limit {
+                        "text-[10px] font-mono text-amber-400 font-semibold px-1 shrink-0"
+                    } else {
+                        "text-[10px] font-mono text-neutral-500 px-1 shrink-0"
+                    },
+                    "{char_count}/{max_chars}"
+                }
+
                 // Submit Button
                 button {
                     class: if is_multi_agent {
@@ -652,7 +683,7 @@ pub fn PromptInput() -> Element {
                     } else {
                         "px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:hover:bg-cyan-600 text-white rounded-lg text-xs font-semibold tracking-wide transition-all flex items-center gap-2 cursor-pointer shrink-0 active:scale-95"
                     },
-                    disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty(),
+                    disabled: is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
                     onclick: move |_| submit_prompt(state, prompt_text, attached_files),
                     if is_busy {
                         span { class: "w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" }
