@@ -1,6 +1,8 @@
 use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
 use dioxus::prelude::*;
 use std::time::Instant;
+use uneven_core::application::ask_service::execute_ask;
+use uneven_core::application::intent_service::{classify_user_intent, UserIntent};
 use uneven_core::application::multi_agent_service::{
     execute_multi_agent_workflow, SupervisorEvent,
 };
@@ -112,229 +114,298 @@ fn submit_prompt(
             task_to_run.clone()
         };
 
-        if is_multi_agent {
-            // ─── Multi-Agent Supervisor Pipeline ───────────────────────
-            let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<SupervisorEvent>(32);
-            let mut state_for_events = state;
+        // Shell Intent Classification: Determine whether user prompt is a Q&A inquiry or code mutation task
+        let detected_intent = classify_user_intent(&task_to_run, &config).await;
 
-            spawn(async move {
-                while let Some(evt) = event_rx.recv().await {
-                    match evt {
-                        SupervisorEvent::PlanningStarted => {
-                            state_for_events.write().active_subagent_info =
-                                Some("👑 Prime: Devising Strategy".to_string());
-                            state_for_events.write().thought_phase =
-                                Some(ThoughtPhase::ResolvingContext);
-                        }
-                        SupervisorEvent::PlanCreated {
-                            total_subtasks,
-                            strategy,
-                            subtasks,
-                        } => {
-                            let mut plan_desc = format!(
-                                "👑 **Prime Supervisor Architecture Plan**\n\n**Strategy:** {}\n\n**Delegated Pipeline ({} subtasks)**:\n",
-                                strategy, total_subtasks
-                            );
-                            for sub in subtasks {
-                                plan_desc.push_str(&format!(
-                                    "- **Worker #{}**: {} (target: `{}`)\n",
-                                    sub.index,
-                                    sub.title,
-                                    sub.target_files.join(", ")
-                                ));
+        match detected_intent {
+            UserIntent::Ask => {
+                // ─── Direct Ask / Q&A Pipeline (Single Turn) ──────────────
+                state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+
+                let ask_res = execute_ask(
+                    &effective_task_to_run,
+                    &files_to_run,
+                    &config,
+                    &root,
+                    None,
+                    None,
+                )
+                .await;
+
+                let elapsed = start_time.elapsed();
+
+                match ask_res {
+                    Ok(result) => {
+                        state.write().thought_phase = None;
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: result.response,
+                            files: Vec::new(),
+                        });
+                        state.write().telemetry = TelemetryData {
+                            tokens_used: 0,
+                            prompt_tokens: 0,
+                            completion_tokens: 0,
+                            cost: 0.0,
+                            saved: 0.0,
+                            elapsed,
+                        };
+
+                        let current_pod_id = state.read().active_pod_id.clone();
+                        if let Some(ref pid) = current_pod_id {
+                            let mut s = state.write();
+                            if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                p.status = uneven_core::domain::pod::PodStatus::Completed;
+                                p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
                             }
-                            state_for_events.write().push_active_message(ChatMessage {
+                        }
+                    }
+                    Err(err) => {
+                        state.write().thought_phase = None;
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: format!("⚠️ Error answering question: {}", err),
+                            files: Vec::new(),
+                        });
+
+                        let current_pod_id = state.read().active_pod_id.clone();
+                        if let Some(ref pid) = current_pod_id {
+                            let mut s = state.write();
+                            if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                p.status = uneven_core::domain::pod::PodStatus::Failed;
+                            }
+                        }
+                    }
+                }
+            }
+            UserIntent::Think => {
+                if is_multi_agent {
+                    // ─── Multi-Agent Supervisor Pipeline ───────────────────────
+                    let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<SupervisorEvent>(32);
+                    let mut state_for_events = state;
+
+                    spawn(async move {
+                        while let Some(evt) = event_rx.recv().await {
+                            match evt {
+                                SupervisorEvent::PlanningStarted => {
+                                    state_for_events.write().active_subagent_info =
+                                        Some("👑 Prime: Devising Strategy".to_string());
+                                    state_for_events.write().thought_phase =
+                                        Some(ThoughtPhase::ResolvingContext);
+                                }
+                                SupervisorEvent::PlanCreated {
+                                    total_subtasks,
+                                    strategy,
+                                    subtasks,
+                                } => {
+                                    let mut plan_desc = format!(
+                                        "👑 **Prime Supervisor Architecture Plan**\n\n**Strategy:** {}\n\n**Delegated Pipeline ({} subtasks)**:\n",
+                                        strategy, total_subtasks
+                                    );
+                                    for sub in subtasks {
+                                        plan_desc.push_str(&format!(
+                                            "- **Worker #{}**: {} (target: `{}`)\n",
+                                            sub.index,
+                                            sub.title,
+                                            sub.target_files.join(", ")
+                                        ));
+                                    }
+                                    state_for_events.write().push_active_message(ChatMessage {
+                                        id: uuid::Uuid::new_v4().to_string(),
+                                        role: MessageRole::Assistant,
+                                        text: plan_desc,
+                                        files: Vec::new(),
+                                    });
+                                }
+                                SupervisorEvent::SubagentStarted {
+                                    subagent_idx,
+                                    total,
+                                    title,
+                                    ..
+                                } => {
+                                    state_for_events.write().active_subagent_info =
+                                        Some(format!("Worker #{}/{} [{}]", subagent_idx, total, title));
+                                    state_for_events.write().thought_phase =
+                                        Some(ThoughtPhase::ResolvingContext);
+                                }
+                                SupervisorEvent::SubagentPhase { phase, .. } => {
+                                    state_for_events.write().thought_phase = Some(phase);
+                                }
+                                SupervisorEvent::EvaluatingSubagent { subagent_idx } => {
+                                    state_for_events.write().active_subagent_info =
+                                        Some(format!("👑 Prime: Evaluating Worker #{}", subagent_idx));
+                                    state_for_events.write().thought_phase = Some(ThoughtPhase::Auditing);
+                                }
+                                SupervisorEvent::SubagentCompleted {
+                                    subagent_idx,
+                                    patches_generated,
+                                    summary,
+                                } => {
+                                    let report = format!(
+                                        "⚙️ **Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
+                                        subagent_idx, patches_generated, summary
+                                    );
+                                    state_for_events.write().push_active_message(ChatMessage {
+                                        id: uuid::Uuid::new_v4().to_string(),
+                                        role: MessageRole::Assistant,
+                                        text: report,
+                                        files: Vec::new(),
+                                    });
+                                }
+                                SupervisorEvent::AllCompleted {
+                                    final_summary,
+                                    file_object,
+                                } => {
+                                    state_for_events.write().pending_patch = file_object;
+                                    state_for_events.write().active_subagent_info = None;
+                                    state_for_events.write().thought_phase = None;
+                                    state_for_events.write().push_active_message(ChatMessage {
+                                        id: uuid::Uuid::new_v4().to_string(),
+                                        role: MessageRole::Assistant,
+                                        text: format!("🏁 **Pipeline Complete:** {}", final_summary),
+                                        files: Vec::new(),
+                                    });
+
+                                    let current_pod_id = state_for_events.read().active_pod_id.clone();
+                                    if let Some(ref pid) = current_pod_id {
+                                        let mut s = state_for_events.write();
+                                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                            p.status = uneven_core::domain::pod::PodStatus::Completed;
+                                            p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                                        }
+                                    }
+                                }
+                                SupervisorEvent::Failed {
+                                    subagent_idx,
+                                    reason,
+                                } => {
+                                    let err_text = match subagent_idx {
+                                        Some(idx) => {
+                                            format!("⚠️ Worker #{} encountered an issue: {}", idx, reason)
+                                        }
+                                        None => format!("⚠️ Supervisor planning error: {}", reason),
+                                    };
+                                    state_for_events.write().push_active_message(ChatMessage {
+                                        id: uuid::Uuid::new_v4().to_string(),
+                                        role: MessageRole::Assistant,
+                                        text: err_text,
+                                        files: Vec::new(),
+                                    });
+
+                                    let current_pod_id = state_for_events.read().active_pod_id.clone();
+                                    if let Some(ref pid) = current_pod_id {
+                                        let mut s = state_for_events.write();
+                                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
+                                            p.status = uneven_core::domain::pod::PodStatus::Failed;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                    let on_event = move |evt: SupervisorEvent| {
+                        let _ = event_tx.try_send(evt);
+                    };
+
+                    let multi_res = execute_multi_agent_workflow(
+                        &effective_task_to_run,
+                        &files_to_run,
+                        &config,
+                        &root,
+                        None,
+                        None,
+                        Some(on_event),
+                    )
+                    .await;
+
+                    let elapsed = start_time.elapsed();
+                    if multi_res.is_ok() {
+                        state.write().telemetry = TelemetryData {
+                            tokens_used: 0,
+                            prompt_tokens: 0,
+                            completion_tokens: 0,
+                            cost: 0.0,
+                            saved: 0.0,
+                            elapsed,
+                        };
+                    }
+                } else {
+                    // ─── Standard Single-Agent Think Pipeline ──────────────────
+                    let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
+                    let mut state_for_phase = state;
+                    spawn(async move {
+                        while let Some(phase) = phase_rx.recv().await {
+                            state_for_phase.write().thought_phase = Some(phase);
+                        }
+                    });
+
+                    let on_phase = move |phase: ThoughtPhase| {
+                        let _ = phase_tx.try_send(phase);
+                    };
+
+                    let think_res = execute_thought_loop(
+                        &effective_task_to_run,
+                        &files_to_run,
+                        &config,
+                        &root,
+                        None,
+                        None,
+                        Some(on_phase),
+                    )
+                    .await;
+
+                    let elapsed = start_time.elapsed();
+
+                    match think_res {
+                        Ok(result) => {
+                            let final_ans = result.final_response.clone();
+                            let pending_patch = result.file_object.clone();
+
+                            state.write().thought_result = Some(result);
+                            state.write().pending_patch = pending_patch;
+                            state.write().telemetry = TelemetryData {
+                                tokens_used: 0,
+                                prompt_tokens: 0,
+                                completion_tokens: 0,
+                                cost: 0.0,
+                                saved: 0.0,
+                                elapsed,
+                            };
+
+                            state.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
-                                text: plan_desc,
-                                files: Vec::new(),
-                            });
-                        }
-                        SupervisorEvent::SubagentStarted {
-                            subagent_idx,
-                            total,
-                            title,
-                            ..
-                        } => {
-                            state_for_events.write().active_subagent_info =
-                                Some(format!("Worker #{}/{} [{}]", subagent_idx, total, title));
-                            state_for_events.write().thought_phase =
-                                Some(ThoughtPhase::ResolvingContext);
-                        }
-                        SupervisorEvent::SubagentPhase { phase, .. } => {
-                            state_for_events.write().thought_phase = Some(phase);
-                        }
-                        SupervisorEvent::EvaluatingSubagent { subagent_idx } => {
-                            state_for_events.write().active_subagent_info =
-                                Some(format!("👑 Prime: Evaluating Worker #{}", subagent_idx));
-                            state_for_events.write().thought_phase = Some(ThoughtPhase::Auditing);
-                        }
-                        SupervisorEvent::SubagentCompleted {
-                            subagent_idx,
-                            patches_generated,
-                            summary,
-                        } => {
-                            let report = format!(
-                                "⚙️ **Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
-                                subagent_idx, patches_generated, summary
-                            );
-                            state_for_events.write().push_active_message(ChatMessage {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                role: MessageRole::Assistant,
-                                text: report,
-                                files: Vec::new(),
-                            });
-                        }
-                        SupervisorEvent::AllCompleted {
-                            final_summary,
-                            file_object,
-                        } => {
-                            state_for_events.write().pending_patch = file_object;
-                            state_for_events.write().active_subagent_info = None;
-                            state_for_events.write().thought_phase = None;
-                            state_for_events.write().push_active_message(ChatMessage {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                role: MessageRole::Assistant,
-                                text: format!("🏁 **Pipeline Complete:** {}", final_summary),
+                                text: final_ans,
                                 files: Vec::new(),
                             });
 
-                            let current_pod_id = state_for_events.read().active_pod_id.clone();
+                            let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {
-                                let mut s = state_for_events.write();
+                                let mut s = state.write();
                                 if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
                                     p.status = uneven_core::domain::pod::PodStatus::Completed;
                                     p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
                                 }
                             }
                         }
-                        SupervisorEvent::Failed {
-                            subagent_idx,
-                            reason,
-                        } => {
-                            let err_text = match subagent_idx {
-                                Some(idx) => {
-                                    format!("⚠️ Worker #{} encountered an issue: {}", idx, reason)
-                                }
-                                None => format!("⚠️ Supervisor planning error: {}", reason),
-                            };
-                            state_for_events.write().push_active_message(ChatMessage {
+                        Err(err) => {
+                            state.write().push_active_message(ChatMessage {
                                 id: uuid::Uuid::new_v4().to_string(),
                                 role: MessageRole::Assistant,
-                                text: err_text,
+                                text: format!("⚠️ Thought loop encountered an error: {}", err),
                                 files: Vec::new(),
                             });
 
-                            let current_pod_id = state_for_events.read().active_pod_id.clone();
+                            let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {
-                                let mut s = state_for_events.write();
+                                let mut s = state.write();
                                 if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
                                     p.status = uneven_core::domain::pod::PodStatus::Failed;
                                 }
                             }
-                        }
-                    }
-                }
-            });
-
-            let on_event = move |evt: SupervisorEvent| {
-                let _ = event_tx.try_send(evt);
-            };
-
-            let multi_res = execute_multi_agent_workflow(
-                &effective_task_to_run,
-                &files_to_run,
-                &config,
-                &root,
-                None,
-                None,
-                Some(on_event),
-            )
-            .await;
-
-            let elapsed = start_time.elapsed();
-            if multi_res.is_ok() {
-                state.write().telemetry = TelemetryData {
-                    tokens_used: 0,
-                    prompt_tokens: 0,
-                    completion_tokens: 0,
-                    cost: 0.0,
-                    saved: 0.0,
-                    elapsed,
-                };
-            }
-        } else {
-            // ─── Standard Single-Agent Think Pipeline ──────────────────
-            let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
-            let mut state_for_phase = state;
-            spawn(async move {
-                while let Some(phase) = phase_rx.recv().await {
-                    state_for_phase.write().thought_phase = Some(phase);
-                }
-            });
-
-            let on_phase = move |phase: ThoughtPhase| {
-                let _ = phase_tx.try_send(phase);
-            };
-
-            let think_res = execute_thought_loop(
-                &effective_task_to_run,
-                &files_to_run,
-                &config,
-                &root,
-                None,
-                None,
-                Some(on_phase),
-            )
-            .await;
-
-            let elapsed = start_time.elapsed();
-
-            match think_res {
-                Ok(result) => {
-                    let final_ans = result.final_response.clone();
-                    let pending_patch = result.file_object.clone();
-
-                    state.write().thought_result = Some(result);
-                    state.write().pending_patch = pending_patch;
-                    state.write().telemetry = TelemetryData {
-                        tokens_used: 0,
-                        prompt_tokens: 0,
-                        completion_tokens: 0,
-                        cost: 0.0,
-                        saved: 0.0,
-                        elapsed,
-                    };
-
-                    state.write().push_active_message(ChatMessage {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        role: MessageRole::Assistant,
-                        text: final_ans,
-                        files: Vec::new(),
-                    });
-
-                    let current_pod_id = state.read().active_pod_id.clone();
-                    if let Some(ref pid) = current_pod_id {
-                        let mut s = state.write();
-                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                            p.status = uneven_core::domain::pod::PodStatus::Completed;
-                            p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
-                        }
-                    }
-                }
-                Err(err) => {
-                    state.write().push_active_message(ChatMessage {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        role: MessageRole::Assistant,
-                        text: format!("⚠️ Thought loop encountered an error: {}", err),
-                        files: Vec::new(),
-                    });
-
-                    let current_pod_id = state.read().active_pod_id.clone();
-                    if let Some(ref pid) = current_pod_id {
-                        let mut s = state.write();
-                        if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                            p.status = uneven_core::domain::pod::PodStatus::Failed;
                         }
                     }
                 }
@@ -687,13 +758,13 @@ pub fn PromptInput() -> Element {
                     onclick: move |_| submit_prompt(state, prompt_text, attached_files),
                     if is_busy {
                         span { class: "w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" }
-                        span { if is_multi_agent { "Orchestrating..." } else { "Thinking..." } }
+                        span { if is_multi_agent { "Orchestrating..." } else { "Processing..." } }
                     } else if is_multi_agent {
                         span { "🤖" }
                         span { "Run Pipeline" }
                     } else {
                         span { "⚡" }
-                        span { "Think & Run" }
+                        span { "Send" }
                     }
                 }
             }
