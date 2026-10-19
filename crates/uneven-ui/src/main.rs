@@ -14,6 +14,17 @@ const MAIN_CSS: Asset = asset!("/assets/main.css");
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 fn main() {
+    #[cfg(feature = "desktop")]
+    {
+        use crate::utils::window::desktop_window::{create_fullscreen_config, get_monitor_dimensions};
+
+        let dims = get_monitor_dimensions();
+        println!("🚀 Launching Uneven IDE (Target Screen: {}x{}) in maximized window...", dims.width, dims.height);
+
+        let cfg = create_fullscreen_config("Uneven");
+        dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
+    }
+    #[cfg(not(feature = "desktop"))]
     dioxus::launch(App);
 }
 
