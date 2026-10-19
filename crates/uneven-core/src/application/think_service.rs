@@ -317,8 +317,8 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
     let synthesis_prompt = format!(
         "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n\
         Produce the FINAL, flawless response for the user in clean Markdown:\n\
-        1. Brief Assessment & Intent Confirmation (mirroring the user's language).\n\
-        2. Pre-Flight Assurance Summary (highlighting how Anti-Drift, Security, and DRY requirements were verified).\n\
+        1. Human-Facing Overview & Explanations: Formulate in the user's primary language (e.g. Portuguese) so the developer can effortlessly read the proposal summary, assessment, and intent confirmation.\n\
+        2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
         3. Structured File Actions (in exact Markdown format for Askf: ### File: path, Action: edit, SEARCH/REPLACE blocks).\n\
         4. Call-to-Action requesting confirmation to apply changes to disk.",
         task, context_block, draft_response, critic_findings

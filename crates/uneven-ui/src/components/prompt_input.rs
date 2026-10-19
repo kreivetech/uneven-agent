@@ -102,6 +102,13 @@ fn submit_prompt(
             return;
         }
 
+        // If Auto-Translate is enabled, translate user prompt to English using DuckDuckGo for token economy
+        let effective_task_to_run = if state.read().auto_translate_to_en {
+            uneven_core::infrastructure::translation::translate_prompt_to_english(&task_to_run).await
+        } else {
+            task_to_run.clone()
+        };
+
         if is_multi_agent {
             // ─── Multi-Agent Supervisor Pipeline ───────────────────────
             let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<SupervisorEvent>(32);
@@ -232,7 +239,7 @@ fn submit_prompt(
             };
 
             let multi_res = execute_multi_agent_workflow(
-                &task_to_run,
+                &effective_task_to_run,
                 &files_to_run,
                 &config,
                 &root,
@@ -268,7 +275,7 @@ fn submit_prompt(
             };
 
             let think_res = execute_thought_loop(
-                &task_to_run,
+                &effective_task_to_run,
                 &files_to_run,
                 &config,
                 &root,
@@ -351,6 +358,7 @@ pub fn PromptInput() -> Element {
     let active_pod = state.read().active_pod().cloned();
     let current_provider = state.read().active_provider.clone();
     let current_model = state.read().active_model.clone();
+    let auto_translate = state.read().auto_translate_to_en;
     let selected_val = format!("{}:{}", current_provider, current_model);
 
     let placeholder_text = if is_busy {
@@ -517,6 +525,26 @@ pub fn PromptInput() -> Element {
                         span { "Multi-Agent" }
                         if is_multi_agent {
                             span { class: "w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" }
+                        }
+                    }
+
+                    // Auto-Translate Toggle Button (Token Economy via DuckDuckGo)
+                    button {
+                        class: if auto_translate {
+                            "px-2.5 py-1 text-xs font-mono font-medium rounded-lg bg-teal-950/70 border border-teal-700 text-teal-300 shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
+                        } else {
+                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800/50 flex items-center gap-1.5 cursor-pointer transition-all"
+                        },
+                        disabled: is_busy,
+                        title: "Translate user prompt to English using DuckDuckGo to maximize token economy and code precision",
+                        onclick: move |_| {
+                            let current = state.read().auto_translate_to_en;
+                            state.write().auto_translate_to_en = !current;
+                        },
+                        span { "🌐" }
+                        span { if auto_translate { "EN Tokens: On" } else { "EN Tokens: Off" } }
+                        if auto_translate {
+                            span { class: "w-1.5 h-1.5 rounded-full bg-teal-400" }
                         }
                     }
 

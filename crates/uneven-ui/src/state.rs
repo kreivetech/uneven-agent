@@ -45,6 +45,7 @@ pub struct AppState {
     pub pods: Vec<AgentPod>,
     pub active_pod_id: Option<String>,
     pub pod_histories: HashMap<String, Vec<ChatMessage>>,
+    pub auto_translate_to_en: bool,
 }
 
 impl AppState {
@@ -93,6 +94,7 @@ impl Default for AppState {
             pods: AgentPod::default_project_pods(),
             active_pod_id: None,
             pod_histories: HashMap::new(),
+            auto_translate_to_en: true,
         }
     }
 }
