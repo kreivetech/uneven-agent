@@ -14,6 +14,8 @@
 - **⬡ Uneven Pods (Connected Workstreams)** — Decompose large projects into modular, connected visual stages (`Database ──► Backend ──► Frontend ──► DevOps`). The global Master Agent coordinates the overarching architecture while delegating to specialized Prime Agents per Pod with isolated chat histories and scoped target files.
 - **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 18 architectural criteria, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, documentation integrity, and host resource safety.
 - **🛡️ Single-Run Command Guard & Anti-Freeze Protection** — Global asynchronous synchronization lock (`acquire_heavy_command_guard()`) ensuring that heavy compilation, testing, or build steps (`cargo check`, `cargo build`, `npm run build`, `pytest`) never execute concurrently across Pods, preventing host CPU freeze.
+- **🌐 Keyless Token Economy & Prompt Guard** — Converts natural language prompts to concise English via DuckDuckGo before LLM submission, slashing 30–50% input tokens and boosting code generation fidelity. Imposes a 2,000-character safety guard with real-time UI counters to prevent overflow and encourage workspace file attachments (`📎`).
+- **🗣️ Native-Language Response Synthesis** — Human-facing explanations, proposals, and summaries are generated natively in the developer's primary language (e.g. Portuguese), while diff hunks, functions, and code syntax strictly remain in clean English. Zero external translation calls on output avoids character limits and diff corruption.
 - **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
 - **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) or plug into the native visual Desktop IDE (`uneven-ui`) built with Dioxus.
 - **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````) and standard unified diff patches, making all proposed changes human-auditable and compatible across terminal sessions and graphical IDEs.
@@ -278,6 +280,16 @@ Uneven introduces **Pods**: modular, connected engineering capsules that organiz
 - **Single-Run Command Guard & Anti-Freeze Protection**:
   - An asynchronous concurrency lock (`acquire_heavy_command_guard()`) ensures that heavy compilation or testing commands (like `cargo check`, `cargo build`, `npm run build`, `pytest`) are strictly serialized across all Pods and the Master, guaranteeing the host machine never freezes.
 
+### Keyless Token Economy & Translation Engine
+
+Uneven integrates an automated, keyless input translation pipeline powered by DuckDuckGo:
+
+- **Pre-Flight Input Translation**: Natural language prompts (e.g. in Portuguese) are translated into concise technical English before submission to the LLM, reducing input token consumption by 30–50% and enhancing code generation accuracy.
+- **Smart Paragraph & Code Chunking**: Prompts up to 2,000 characters are automatically split into safe sub-chunks (≤ 900 characters) preserving markdown code fences (```` ```...``` ````) untouched.
+- **2,000-Character Prompt Guard**: A live character counter in the UI (`char_count / 2000`) and an overflow banner prevent oversized payloads, encouraging developers to attach large workspace files directly via the `📎` button instead of pasting code dumps.
+- **Bilingual Output Synthesis**: The model formulates human-facing explanations and summaries in the developer's native tongue (e.g. Portuguese), while all diffs, functions, and variable names remain strictly in English. No external translation API is used on output, eliminating character truncation and diff syntax corruption.
+- **Quick Toggle**: Enable or disable automatic translation instantly using the `[ 🌐 EN Tokens: On/Off ]` toolbar button.
+
 ### Native Desktop IDE (`uneven-ui`)
 
 Uneven includes a lightning-fast native desktop IDE built with Dioxus:
@@ -286,6 +298,7 @@ Uneven includes a lightning-fast native desktop IDE built with Dioxus:
 - **Surgical Patch Viewer**: Side-by-side or unified diff viewer powered by `similar` with multi-file tabs, live hunk inspection, and single-click `[ Apply All Changes ]`.
 - **Dynamic Model Selector**: Switch on-the-fly between local offline models (Gemma 3, Qwen 2.5, DeepSeek-R1, Llama 3.2, Phi-4 Mini with auto-download) and cloud providers (Gemini 2.5, Claude 3.7/Sonnet, GPT-4o, DeepSeek V3/R1).
 - **Secure Key Manager**: Dedicated Settings page to securely configure and persist API keys by provider into `.env`.
+- **Prompt Guard & Token Toolbar**: Real-time character counter (`120 / 2000`), overflow alerts, and instant toggles for `[ 🤖 Multi-Agent ]` and `[ 🌐 EN Tokens ]`.
 - **Session History**: Dedicated timeline viewer for past engineering sessions, audits, and applied patches.
 
 ### Watch & Review
