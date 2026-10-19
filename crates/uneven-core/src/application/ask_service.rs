@@ -28,7 +28,31 @@ pub async fn execute_ask(
     root: &Path,
     provider_opt: Option<&str>,
     model_opt: Option<&str>,
+    history: Option<&mut Vec<BrainTurn>>,
+) -> Result<AskResult> {
+    execute_ask_with_system(
+        question,
+        files,
+        config,
+        root,
+        provider_opt,
+        model_opt,
+        history,
+        None,
+    )
+    .await
+}
+
+/// Executes a single-turn contextual question answering inquiry (`ask`) with optional custom system laws.
+pub async fn execute_ask_with_system(
+    question: &str,
+    files: &[String],
+    config: &UnevenConfig,
+    root: &Path,
+    provider_opt: Option<&str>,
+    model_opt: Option<&str>,
     mut history: Option<&mut Vec<BrainTurn>>,
+    system_override: Option<&str>,
 ) -> Result<AskResult> {
     // 1. Safety Guard Validation (Shield)
     let safety = SafetyGuard::new();
@@ -68,11 +92,15 @@ pub async fn execute_ask(
         .unwrap_or_else(|_| "(No relevant codebase context found)\n\n".to_string());
 
     // 4. Instructions & Prompt with Native Bilingual Protocol
+    let base_law = system_override
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| laws::get_context("ask"));
+
     let system_instructions = format!(
         "{}\n\n[COMMUNICATION DISCIPLINE]:\n\
         1. Human-Facing Response: Deliver all explanations, reasoning, and conceptual walkthroughs naturally in the user's primary language (e.g. Portuguese if asked in Portuguese).\n\
         2. Technical Precision: All code keywords, variable names, functions, structs, and file paths MUST strictly remain in English.",
-        laws::get_context("ask")
+        base_law
     );
 
     let raw_prompt = format!(

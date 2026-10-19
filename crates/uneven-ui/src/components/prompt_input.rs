@@ -1,14 +1,16 @@
 use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
 use dioxus::prelude::*;
 use std::time::Instant;
-use uneven_core::application::ask_service::execute_ask;
+use uneven_core::application::ask_service::execute_ask_with_system;
 use uneven_core::application::multi_agent_service::{
     execute_multi_agent_workflow, SupervisorEvent,
 };
 use uneven_core::application::shell_classifier::{
     classify_shell_intent, ShellAction,
 };
-use uneven_core::application::think_service::{execute_thought_loop, ThoughtPhase};
+use uneven_core::application::think_service::{
+    execute_thought_loop_with_system, ThoughtPhase,
+};
 use uneven_core::infrastructure::llm::history_manager::BrainTurn;
 use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_downloaded};
 use uneven_core::infrastructure::patch::{apply_file_actions, PatchActionKind};
@@ -37,11 +39,7 @@ fn submit_prompt(
             } else {
                 attached.clone()
             };
-            let enriched_task = format!(
-                "[POD CONTEXT: {} (Prime: {})]\nDomain Objective: {}\n\nUser Instruction:\n{}",
-                pod.title, pod.prime_name, pod.instructions, task
-            );
-            (enriched_task, files, pod.multi_agent_enabled || s.multi_agent_mode)
+            (task.clone(), files, pod.multi_agent_enabled || s.multi_agent_mode)
         } else {
             (task.clone(), attached.clone(), s.multi_agent_mode)
         }
@@ -132,7 +130,15 @@ fn submit_prompt(
             task_to_run.clone()
         };
 
-        let sess_id = state.read().active_session.clone();
+        let active_pod_opt = state.read().active_pod().cloned();
+        let sess_id = if let Some(ref p) = active_pod_opt {
+            format!("{}_{}", state.read().active_session, p.id)
+        } else {
+            state.read().active_session.clone()
+        };
+        let pod_ask_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context("ask", p));
+        let pod_think_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context("think", p));
+
         let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
         let files_map = uneven_core::infrastructure::llm::history_manager::get_project_files_map(&config, &root);
 
@@ -157,7 +163,7 @@ fn submit_prompt(
                     files_to_run.clone()
                 };
 
-                let ask_res = execute_ask(
+                let ask_res = execute_ask_with_system(
                     &effective_task_to_run,
                     &ask_target_files,
                     &config,
@@ -165,6 +171,7 @@ fn submit_prompt(
                     None,
                     None,
                     Some(&mut history_turns),
+                    pod_ask_override.as_deref(),
                 )
                 .await;
 
@@ -361,7 +368,7 @@ fn submit_prompt(
                     });
                     let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                 } else {
-                    let ask_res = execute_ask(
+                    let ask_res = execute_ask_with_system(
                         &effective_task_to_run,
                         &files_to_run,
                         &config,
@@ -369,6 +376,7 @@ fn submit_prompt(
                         None,
                         None,
                         Some(&mut history_turns),
+                        pod_ask_override.as_deref(),
                     )
                     .await;
 
@@ -567,7 +575,7 @@ fn submit_prompt(
                         let _ = phase_tx.try_send(phase);
                     };
 
-                    let think_res = execute_thought_loop(
+                    let think_res = execute_thought_loop_with_system(
                         &effective_task_to_run,
                         &files_to_run,
                         &config,
@@ -575,6 +583,7 @@ fn submit_prompt(
                         None,
                         None,
                         Some(on_phase),
+                        pod_think_override.as_deref(),
                     )
                     .await;
 
@@ -750,7 +759,7 @@ pub fn PromptInput() -> Element {
                             div {
                                 class: "px-3 py-2 hover:bg-[#222222] text-neutral-300 hover:text-white cursor-pointer flex items-center justify-between border-b border-[#222222]",
                                 onclick: move |_| {
-                                    state.write().active_pod_id = None;
+                                    state.write().select_pod(None);
                                     show_agent_dropdown.set(false);
                                 },
                                 span { "Master Agent" }
@@ -770,7 +779,7 @@ pub fn PromptInput() -> Element {
                                             key: "{pid}",
                                             class: "px-3 py-2 hover:bg-[#222222] text-neutral-300 hover:text-white cursor-pointer flex items-center justify-between",
                                             onclick: move |_| {
-                                                state.write().active_pod_id = Some(pid.clone());
+                                                state.write().select_pod(Some(pid.clone()));
                                                 show_agent_dropdown.set(false);
                                             },
                                             span { "{ptitle}" }

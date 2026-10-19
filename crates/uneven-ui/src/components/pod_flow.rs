@@ -31,9 +31,9 @@ pub fn PodFlow() -> Element {
                                 is_active: is_active,
                                 on_select: move |id: String| {
                                     if state.read().active_pod_id.as_ref() == Some(&id) {
-                                        state.write().active_pod_id = None;
+                                        state.write().select_pod(None);
                                     } else {
-                                        state.write().active_pod_id = Some(id);
+                                        state.write().select_pod(Some(id));
                                     }
                                 },
                             }

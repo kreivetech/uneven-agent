@@ -653,6 +653,50 @@ pub fn get_agent_protocols() -> String {
     AGENT_RULES.to_string()
 }
 
+/// Returns specialized context law for an Agent Pod enforcing strict domain focus and boundary isolation.
+pub fn get_pod_context(base_command: &str, pod: &crate::domain::pod::AgentPod) -> String {
+    let base = get_context(base_command);
+    let target_files = if pod.target_files.is_empty() {
+        "Domain-specific files across the project".to_string()
+    } else {
+        pod.target_files.join(", ")
+    };
+
+    let pod_instructions = format!(
+        r#"
+================================================================================
+CRITICAL SYSTEM LAW — POD DOMAIN SPECIALIZATION & BOUNDARY ISOLATION
+================================================================================
+You are the designated Prime Specialist for this Agent Pod:
+- **POD TITLE**: {title}
+- **PRIME SPECIALIST IDENTITY**: {prime_name} ({prime_role})
+- **EXCLUSIVE DOMAIN OBJECTIVE**: {instructions}
+- **PRIMARY TARGET SCOPE / FILES**: {target_files}
+
+## MANDATORY BOUNDARY ENFORCEMENT & LAYER ISOLATION RULES (NON-NEGOTIABLE):
+1. **STRICT DOMAIN SCOPE**:
+   - You MUST focus EXCLUSIVELY on your assigned domain layer ({title}).
+   - You are authorized to create, inspect, and modify files strictly within your domain scope.
+   - You have FULL ACCESS to the `PROJECT FILES MAP` to understand cross-module interfaces, imports, and architectural dependencies.
+
+2. **ZERO UNRELATED MUTATIONS (LAYER DRIFT STRICTLY PROHIBITED)**:
+   - You are STRICTLY FORBIDDEN from modifying or mutating code in other application layers outside your scope (for example: if you are the Database/Data Pod, you must NEVER modify services, controllers, frontend views, or deployment configs).
+   - If a change in your domain requires corresponding changes in another layer (e.g. adding a new table column that a service needs to consume), you MUST specify the required interface changes in your conversational explanation as an architectural advisory note for that responsible layer/pod, BUT DO NOT touch or patch those foreign files yourself.
+
+3. **MINIMAL FOOTPRINT & ARCHITECTURAL COHESION**:
+   - Apply only the most cohesive, modular, and minimal additions or modifications required to fulfill the user's objective within this Pod's technical boundaries.
+================================================================================
+"#,
+        title = pod.title,
+        prime_name = pod.prime_name,
+        prime_role = pod.prime_role,
+        instructions = pod.instructions,
+        target_files = target_files
+    );
+
+    format!("{}\n\n{}", pod_instructions.trim(), base)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

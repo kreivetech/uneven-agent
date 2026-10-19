@@ -138,7 +138,35 @@ pub async fn execute_thought_loop<F>(
     root: &Path,
     provider_opt: Option<&str>,
     model_opt: Option<&str>,
+    progress_callback: Option<F>,
+) -> Result<ThoughtResult>
+where
+    F: FnMut(ThoughtPhase) + Send + Sync,
+{
+    execute_thought_loop_with_system(
+        task,
+        files,
+        config,
+        root,
+        provider_opt,
+        model_opt,
+        progress_callback,
+        None,
+    )
+    .await
+}
+
+/// Executes a full 3-turn reflective reasoning loop with optional custom system laws:
+/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (17-point audit) ➔ Turn 3: Synthesis
+pub async fn execute_thought_loop_with_system<F>(
+    task: &str,
+    files: &[String],
+    config: &UnevenConfig,
+    root: &Path,
+    provider_opt: Option<&str>,
+    model_opt: Option<&str>,
     mut progress_callback: Option<F>,
+    system_override: Option<&str>,
 ) -> Result<ThoughtResult>
 where
     F: FnMut(ThoughtPhase) + Send + Sync,
@@ -247,9 +275,13 @@ where
         cb(ThoughtPhase::Drafting);
     }
 
+    let base_law = system_override
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| laws::get_context("think"));
+
     let draft_system = format!(
         "{}\n\n[PHASE: DRAFTING - Produce an initial concrete solution, architecture plan, and preliminary diffs.]",
-        laws::get_context("think")
+        base_law
     );
     let draft_prompt = format!(
         "{}\nUser Request: {}\n\nFormulate a preliminary solution plan and the necessary code changes.",
@@ -311,7 +343,7 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
 
     let synthesis_system = format!(
         "{}\n\n[PHASE: FINAL SYNTHESIS - Eliminate all issues flagged by the Critic. Deliver the final proposal and structured Markdown patches.]",
-        laws::get_context("think")
+        base_law
     );
 
     let synthesis_prompt = format!(

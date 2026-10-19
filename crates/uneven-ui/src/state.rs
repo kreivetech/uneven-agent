@@ -109,9 +109,65 @@ impl AppState {
         self.pods.iter().find(|p| &p.id == pod_id)
     }
 
+    pub fn active_session_key(&self) -> String {
+        if let Some(ref pid) = self.active_pod_id {
+            format!("{}_{}", self.active_session, pid)
+        } else {
+            self.active_session.clone()
+        }
+    }
+
+    pub fn select_pod(&mut self, pod_id: Option<String>) {
+        self.active_pod_id = pod_id;
+        if let Some(ref pid) = self.active_pod_id {
+            if !self.pod_histories.contains_key(pid) {
+                if let Some(ref root) = self.project_root {
+                    let key = self.active_session_key();
+                    if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&key, root) {
+                        let msgs = turns
+                            .into_iter()
+                            .map(|t| ChatMessage {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                role: if t.role == "user" {
+                                    MessageRole::User
+                                } else {
+                                    MessageRole::Assistant
+                                },
+                                text: t.content,
+                                files: Vec::new(),
+                            })
+                            .collect();
+                        self.pod_histories.insert(pid.clone(), msgs);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn active_messages(&self) -> Vec<ChatMessage> {
         if let Some(ref id) = self.active_pod_id {
-            self.pod_histories.get(id).cloned().unwrap_or_default()
+            if let Some(msgs) = self.pod_histories.get(id) {
+                return msgs.clone();
+            }
+            if let Some(ref root) = self.project_root {
+                let key = self.active_session_key();
+                if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&key, root) {
+                    return turns
+                        .into_iter()
+                        .map(|t| ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: if t.role == "user" {
+                                MessageRole::User
+                            } else {
+                                MessageRole::Assistant
+                            },
+                            text: t.content,
+                            files: Vec::new(),
+                        })
+                        .collect();
+                }
+            }
+            Vec::new()
         } else {
             self.messages.clone()
         }
@@ -197,6 +253,8 @@ impl AppState {
     pub fn switch_session(&mut self, session_id: String) {
         if let Some(ref root) = self.project_root {
             self.active_session = session_id.clone();
+            self.active_pod_id = None;
+            self.pod_histories.clear();
             if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&session_id, root) {
                 self.messages = turns
                     .into_iter()
@@ -223,6 +281,8 @@ impl AppState {
             let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&[], &new_id, root);
             self.sessions.insert(0, new_id.clone());
             self.active_session = new_id;
+            self.active_pod_id = None;
+            self.pod_histories.clear();
             self.messages.clear();
         }
     }
