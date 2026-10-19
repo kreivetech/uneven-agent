@@ -308,6 +308,13 @@ impl UnevenConfig {
         } else {
             brain.temperature = 0.2;
         }
+
+        let real_cap = crate::infrastructure::llm::get_default_max_output_tokens(&brain.provider, &brain.model);
+        if brain.max_tokens <= 2048 {
+            brain.max_tokens = real_cap;
+        } else {
+            brain.max_tokens = brain.max_tokens.max(real_cap);
+        }
         
         brain
     }

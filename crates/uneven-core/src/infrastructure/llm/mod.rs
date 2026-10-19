@@ -71,6 +71,46 @@ pub struct InferParams {
     pub history: Option<Vec<(String, String)>>,
 }
 
+/// Returns the true native maximum output tokens supported by each provider and model.
+pub fn get_default_max_output_tokens(provider: &str, model: &str) -> usize {
+    let p = provider.to_lowercase();
+    let m = model.to_lowercase();
+    match p.as_str() {
+        "gemini" => {
+            if m.contains("2.5") || m.contains("2.0") || m.contains("3.5") {
+                65536
+            } else {
+                8192
+            }
+        }
+        "anthropic" | "claude" => {
+            if m.contains("3-7") || m.contains("3.7") || m.contains("4") {
+                64000
+            } else if m.contains("3-5") || m.contains("3.5") {
+                8192
+            } else {
+                4096
+            }
+        }
+        "openai" => {
+            if m.contains("o1") || m.contains("o3") {
+                100000
+            } else if m.contains("gpt-4o") || m.contains("gpt-5") {
+                16384
+            } else {
+                4096
+            }
+        }
+        "deepseek" => 8192,
+        "groq" => 8192,
+        "mistral" => 8192,
+        "ollama" => 8192,
+        "local" => 4096,
+        _ => 8192,
+    }
+}
+
+
 /// Initialize LLM module.
 ///
 /// Only initializes the embedding model and the main local model when `provider == "local"`.

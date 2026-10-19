@@ -832,11 +832,24 @@ fn build_gemini_request(
         Some(temperature)
     };
 
+    let model_cap = super::get_default_max_output_tokens("gemini", model);
+    let mut final_max_tokens = if max_tokens == 0 || max_tokens <= 2048 {
+        model_cap
+    } else {
+        max_tokens.max(model_cap)
+    };
+
+    if let Some(ref tc) = thinking_config {
+        if let Some(b) = tc.thinking_budget {
+            final_max_tokens = final_max_tokens.max((b as usize) + 8192);
+        }
+    }
+
     GeminiRequest {
         system_instruction,
         contents,
         generation_config: GeminiGenerationConfig {
-            max_output_tokens: max_tokens,
+            max_output_tokens: final_max_tokens,
             temperature: final_temperature,
             thinking_config,
         },
@@ -978,7 +991,12 @@ fn build_claude_request(
 
     let effort = get_active_reasoning_effort();
     let mut thinking = None;
-    let mut final_max_tokens = max_tokens;
+    let model_cap = super::get_default_max_output_tokens("claude", model);
+    let mut final_max_tokens = if max_tokens == 0 || max_tokens <= 2048 {
+        model_cap
+    } else {
+        max_tokens.max(model_cap)
+    };
 
     // Claude 4 models (opus-4, sonnet-4, haiku-4) do not accept temperature.
     // Also suppress temperature when extended thinking is enabled.
@@ -1000,9 +1018,7 @@ fn build_claude_request(
                 thinking_type: "enabled".to_string(),
                 budget_tokens: b,
             });
-            if final_max_tokens <= b {
-                final_max_tokens = b + 2048;
-            }
+            final_max_tokens = final_max_tokens.max(b + 8192);
             // Extended thinking always requires temperature to be suppressed.
             final_temperature = None;
         }
@@ -1054,11 +1070,17 @@ fn build_openai_request(
 
     let effort = get_active_reasoning_effort();
     let has_effort = effort.is_some();
+    let model_cap = super::get_default_max_output_tokens("openai", model);
+    let final_max_tokens = if max_tokens == 0 || max_tokens <= 2048 {
+        model_cap
+    } else {
+        max_tokens.max(model_cap)
+    };
 
     OpenAiRequest {
         model: model.to_string(),
         messages,
-        max_completion_tokens: Some(max_tokens),
+        max_completion_tokens: Some(final_max_tokens),
         temperature: if has_effort { None } else { Some(temperature) },
         stream,
         reasoning_effort: effort,
@@ -1098,10 +1120,17 @@ fn build_openai_compat_request(
         content: prompt.to_string(),
     });
 
+    let model_cap = super::get_default_max_output_tokens("compat", model);
+    let final_max_tokens = if max_tokens == 0 || max_tokens <= 2048 {
+        model_cap
+    } else {
+        max_tokens.max(model_cap)
+    };
+
     OpenAiCompatRequest {
         model: model.to_string(),
         messages,
-        max_tokens: Some(max_tokens),
+        max_tokens: Some(final_max_tokens),
         temperature: Some(temperature),
         stream,
     }

@@ -107,6 +107,10 @@ fn submit_prompt(
         // Align brain configuration with currently selected model in UI state
         config.brain.provider = state.read().active_provider.clone();
         config.brain.model = state.read().active_model.clone();
+        config.brain.max_tokens = uneven_core::infrastructure::llm::get_default_max_output_tokens(
+            &config.brain.provider,
+            &config.brain.model,
+        );
 
         // If a local GGUF model is selected, verify/download files if missing
         if config.brain.provider == "local"
@@ -823,10 +827,13 @@ pub fn PromptInput() -> Element {
         "Master Agent".to_string()
     };
 
+    let line_count = prompt_text.read().split('\n').count().max(1);
+    let textarea_rows = line_count.clamp(1, 8);
+
     rsx! {
-        div { class: "w-full max-w-4xl mx-auto flex flex-col bg-[#121212] border border-[#222222] rounded-2xl p-4 shadow-2xl relative select-none mb-2",
+        div { class: "w-full max-w-4xl mx-auto flex flex-col bg-[#121212] border border-[#222222] rounded-2xl px-3.5 py-2.5 shadow-2xl relative select-none mb-2",
             // Top Row: Agent Selector Pill (Left) & Subtle "+" File Attachment (Right)
-            div { class: "flex items-center justify-between pb-2.5 mb-1 relative",
+            div { class: "flex items-center justify-between pb-1.5 mb-0.5 relative",
                 // Agent Context Switcher Pill
                 div { class: "relative flex items-center gap-1.5",
                     div {
@@ -978,7 +985,8 @@ pub fn PromptInput() -> Element {
 
             // Main Input Textarea
             textarea {
-                class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-1 min-h-[64px] max-h-48 leading-relaxed scrollbar-none",
+                class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-0.5 leading-snug scrollbar-none transition-all",
+                rows: "{textarea_rows}",
                 placeholder: "{placeholder_text}",
                 disabled: !has_project || is_busy || downloading_model.read().is_some(),
                 value: "{prompt_text}",
@@ -992,7 +1000,7 @@ pub fn PromptInput() -> Element {
             }
 
             // Bottom Controls Row: Model Selector Pill, Multi-Agent Toggle, Char Count, Send Button
-            div { class: "flex items-center justify-between pt-3 border-t border-[#1e1e1e] mt-1 relative flex-wrap gap-2",
+            div { class: "flex items-center justify-between pt-2 border-t border-[#1c1c1c] mt-1 relative flex-wrap gap-2",
                 // Left Controls: Model Trigger Pill & Multi-Agent Toggle
                 div { class: "flex items-center gap-2 relative",
                     // Model Selection Pill: > Gemini 2.5 Flash • Medium ▾
