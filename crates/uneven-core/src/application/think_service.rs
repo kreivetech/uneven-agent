@@ -18,6 +18,7 @@ pub enum ThoughtPhase {
     ResolvingContext,
     Drafting,
     Auditing,
+    VerifyingIntegrity,
     Synthesizing,
     Completed,
 }
@@ -28,6 +29,7 @@ pub struct ThoughtResult {
     pub final_response: String,
     pub draft_response: String,
     pub critic_findings: String,
+    pub integrity_findings: String,
     pub file_object: Option<FileObject>,
 }
 
@@ -129,8 +131,8 @@ pub async fn run_single_turn(
     }
 }
 
-/// Executes a full 3-turn reflective reasoning loop:
-/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (17-point audit) ➔ Turn 3: Synthesis
+/// Executes a full 4-turn reflective reasoning loop:
+/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (18-point audit) ➔ Turn 3: Scope & Code Integrity ➔ Turn 4: Synthesis
 pub async fn execute_thought_loop<F>(
     task: &str,
     files: &[String],
@@ -156,8 +158,8 @@ where
     .await
 }
 
-/// Executes a full 3-turn reflective reasoning loop with optional custom system laws:
-/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (17-point audit) ➔ Turn 3: Synthesis
+/// Executes a full 4-turn reflective reasoning loop with optional custom system laws:
+/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (18-point audit) ➔ Turn 3: Scope & Code Integrity ➔ Turn 4: Synthesis
 pub async fn execute_thought_loop_with_system<F>(
     task: &str,
     files: &[String],
@@ -335,19 +337,62 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
         .map_err(|e| anyhow::anyhow!("Critic audit phase failed: {}", e))?;
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // TURN 3: Synthesis & Final Assured Patch
+    // TURN 3: Scope & Code Integrity Guard (Anti-Regression & Anti-Hallucination)
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::VerifyingIntegrity);
+    }
+
+    let integrity_system = r#"
+You are the Scope & Code Integrity Auditor.
+Your responsibility is to ensure the proposed solution is strictly aligned with the user request, avoiding accidental collateral damage, unintentional file overwrites, and unrequested code additions.
+
+Evaluate the solution draft against these 3 calibration checkpoints:
+
+1. Operation Proportionality (create vs. edit):
+   - If files are marked for creation (`Action: create`), verify they are genuinely new files and not existing codebase files unintentionally being overwritten from scratch.
+   - If existing code is removed or replaced, verify the removal is directly required to fulfill the user's request.
+   - If a file already exists in the workspace, verify changes use surgical edits rather than destructive full-file replacement, unless explicit file rewrite was requested.
+
+2. Collateral Damage & Invariant Preservation:
+   - Ensure all existing functions, endpoints, classes, imports, and business logic UNRELATED to the request remain fully preserved.
+   - Forbid lazy placeholder comments (e.g. "// ... rest of existing code unchanged ...") that would truncate real code upon patch application.
+
+3. Scope Economy (Anti-Bloat & Anti-Drift):
+   - The solution must implement ONLY what was requested.
+   - Do NOT introduce unrequested helper libraries, speculative design patterns, or tangential refactorings.
+
+If the proposal is balanced, safe, and surgically accurate, output:
+VERDICT: ALIGNED
+
+If any collateral damage, accidental truncation, or unrequested rewrite is detected, output:
+VERDICT: CORRECTION_REQUIRED
+Followed by specific, concise instructions detailing what existing code must be preserved intact and where surgical edits must be applied.
+"#;
+
+    let integrity_prompt = format!(
+        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Proposed Solution Draft:\n{}\n\n### Critic Audit Findings:\n{}\n\nPerform the 3-point Scope & Code Integrity Check and provide your verdict.",
+        task, context_block, draft_response, critic_findings
+    );
+
+    let integrity_findings = run_single_turn(&integrity_prompt, integrity_system, &brain, threads, max_context)
+        .await
+        .map_err(|e| anyhow::anyhow!("Integrity verification phase failed: {}", e))?;
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // TURN 4: Synthesis & Final Assured Patch
     // ─────────────────────────────────────────────────────────────────────────────
     if let Some(ref mut cb) = progress_callback {
         cb(ThoughtPhase::Synthesizing);
     }
 
     let synthesis_system = format!(
-        "{}\n\n[PHASE: FINAL SYNTHESIS - Eliminate all issues flagged by the Critic. Deliver the final proposal and structured Markdown patches.]",
+        "{}\n\n[PHASE: FINAL SYNTHESIS - Eliminate all issues flagged by the Critic and enforce Scope & Code Integrity. Deliver the final proposal and structured Markdown patches.]",
         base_law
     );
 
     let synthesis_prompt = format!(
-        "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n\
+        "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
         Produce the FINAL, flawless response for the user in clean Markdown:\n\
         1. Human-Facing Overview & Explanations: Formulate in the user's primary language (e.g. Portuguese) so the developer can effortlessly read the proposal summary, assessment, and intent confirmation.\n\
         2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
@@ -355,8 +400,9 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
            - For NEW files, use 'Action: create' followed by the complete file content in a code block.\n\
            - For EXISTING files, use 'Action: edit' with concise <<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE blocks.\n\
            - Never use 'Action: edit' on files that do not exist yet; use 'Action: create' instead.\n\
+           - Strictly adhere to Scope & Code Integrity Directives: preserve all existing unrelated code intact without truncation.\n\
         4. Call-to-Action requesting confirmation to apply changes to disk.",
-        task, context_block, draft_response, critic_findings
+        task, context_block, draft_response, critic_findings, integrity_findings
     );
 
     let final_answer = run_single_turn(&synthesis_prompt, &synthesis_system, &brain, threads, max_context)
@@ -385,6 +431,7 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
         final_response: display_proposal,
         draft_response,
         critic_findings,
+        integrity_findings,
         file_object: parsed_file_obj,
     })
 }

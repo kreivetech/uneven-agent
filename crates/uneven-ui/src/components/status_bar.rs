@@ -19,13 +19,16 @@ pub fn StatusBar() -> Element {
             "Resolving Context..."
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Drafting) => {
-            "Drafting Solution [1/3]..."
+            "Drafting Solution [1/4]..."
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Auditing) => {
-            "17-Point Critic Audit [2/3]..."
+            "18-Point Critic Audit [2/4]..."
+        }
+        Some(uneven_core::application::think_service::ThoughtPhase::VerifyingIntegrity) => {
+            "Scope & Code Integrity [3/4]..."
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Synthesizing) => {
-            "Synthesizing Patches [3/3]..."
+            "Synthesizing Patches [4/4]..."
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Completed) => "Done",
         None => "Idle",

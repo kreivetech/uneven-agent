@@ -64,21 +64,28 @@ pub async fn run(
         ThoughtPhase::Drafting => {
             spinner_clone.set_message(format!(
                 "{} {}",
-                style("[1/3]").bold().cyan(),
+                style("[1/4]").bold().cyan(),
                 style("Drafting initial technical solution...").dim()
             ));
         }
         ThoughtPhase::Auditing => {
             spinner_clone.set_message(format!(
                 "{} {}",
-                style("[2/3]").bold().yellow(),
-                style("Auditing against 17-point checklist (Anti-Drift, Security, DRY)...").dim()
+                style("[2/4]").bold().yellow(),
+                style("Auditing against 18-point checklist (Anti-Drift, Security, DRY)...").dim()
+            ));
+        }
+        ThoughtPhase::VerifyingIntegrity => {
+            spinner_clone.set_message(format!(
+                "{} {}",
+                style("[3/4]").bold().magenta(),
+                style("Verifying scope & code integrity (Anti-Regression & Proportionality)...").dim()
             ));
         }
         ThoughtPhase::Synthesizing => {
             spinner_clone.set_message(format!(
                 "{} {}",
-                style("[3/3]").bold().green(),
+                style("[4/4]").bold().green(),
                 style("Synthesizing minimal-footprint patch and finalizing proposal...").dim()
             ));
         }

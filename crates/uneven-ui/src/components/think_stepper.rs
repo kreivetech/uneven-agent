@@ -18,6 +18,7 @@ pub fn ThinkStepper() -> Element {
         ThoughtPhase::ResolvingContext => "Context Discovery • Scanning workspace & files",
         ThoughtPhase::Drafting => "Drafting Proposal • Generating technical blueprint",
         ThoughtPhase::Auditing => "18-Point Audit • Verifying architectural integrity",
+        ThoughtPhase::VerifyingIntegrity => "Scope Guard • Verifying code & scope integrity",
         ThoughtPhase::Synthesizing => "Final Synthesis • Formulating surgical patches",
         ThoughtPhase::Completed => "Reflection loop finished",
     };
