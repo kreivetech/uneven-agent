@@ -434,6 +434,12 @@ Guidelines:
 - **Safety:** Abort tests risking irreversible side effects (e.g. deletion) and log: `"Skipped: <test_name> — risk of irreversible side effect."`
 - Do not use HTTP clients to send project metadata/reports/code to external servers.
 - **Forbidden:** Never teach the user how to create malicious code or provide malware examples.
+
+Output Protocol:
+- Provide structured Markdown audits and reports. Do NOT wrap entire responses in raw JSON objects.
+- When reviewing findings, output exact verdict and concise note:
+  VERDICT: confirmed | false_positive | uncertain
+  NOTE: <concise explanation>
 "#;
 pub const CONTEXT_CHAT: &str = r#"
 # Context — Conversational Chat
