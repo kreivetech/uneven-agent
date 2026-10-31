@@ -30,18 +30,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             prebuild: linux-x64
             features: ""
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             prebuild: linux-x64-cuda
             features: "cuda"
             cuda: true
 
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: aarch64-unknown-linux-gnu
             prebuild: linux-arm64
             features: ""
@@ -155,7 +155,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
-          key: ${{ matrix.prebuild }}-${{ matrix.features }}
+          key: ${{ matrix.prebuild }}
 
       - name: Build native CLI binary
         shell: bash
@@ -289,7 +289,7 @@ jobs:
   # ── Package and Publish Release to Private Releases Repo ──────────────────────
   release:
     name: Publish Release to Private Repo
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [build]
     timeout-minutes: 20
 

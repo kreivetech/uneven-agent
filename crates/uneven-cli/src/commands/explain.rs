@@ -69,7 +69,7 @@ mod win32 {
         pub dwHighDateTime: u32,
     }
 
-    extern "system" {
+    unsafe extern "system" {
         pub fn GlobalMemoryStatusEx(lpBuffer: *mut MEMORYSTATUSEX) -> i32;
         pub fn GetSystemTimes(
             lpIdleTime: *mut FILETIME,
@@ -94,7 +94,7 @@ mod macos {
         pub cpu_ticks: [u32; 4],
     }
 
-    extern "C" {
+    unsafe extern "C" {
         pub fn mach_host_self() -> u32;
         pub fn host_statistics(
             host_priv: u32,
