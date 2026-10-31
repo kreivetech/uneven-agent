@@ -29,7 +29,7 @@ pub async fn init() -> Result<(), UnevenError> {
     let bin_path = get_store_path(STORE_BIN);
     if bin_path.exists() {
         match tokio::fs::read(&bin_path).await {
-            Ok(bytes) => match bincode::deserialize::<VectorStoreState>(&bytes) {
+            Ok(bytes) => match postcard::from_bytes::<VectorStoreState>(&bytes) {
                 Ok(loaded) => {
                     let n = loaded.documents.len();
                     *store = loaded;
@@ -289,8 +289,8 @@ mod tests {
 }
 
 async fn write_binary(store: &VectorStoreState) -> Result<(), UnevenError> {
-    let bytes = bincode::serialize(store)
-        .map_err(|e| UnevenError::RetrievalError(format!("Bincode serialize: {e}")))?;
+    let bytes = postcard::to_stdvec(store)
+        .map_err(|e| UnevenError::RetrievalError(format!("Postcard serialize: {e}")))?;
     let bin_path = get_store_path(STORE_BIN);
     let tmp = format!("{}.tmp", bin_path.display());
     tokio::fs::write(&tmp, &bytes).await

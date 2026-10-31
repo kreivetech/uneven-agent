@@ -134,7 +134,7 @@ pub async fn init() -> Result<(), UnevenError> {
                 embeddings: HashMap<String, Vec<f32>>,
                 documents:  HashMap<String, StoredDocument>,
             }
-            if let Ok(old) = bincode::deserialize::<BincodeStore>(&bytes) {
+            if let Ok(old) = postcard::from_bytes::<BincodeStore>(&bytes) {
                 let n = old.embeddings.len();
                 {
                     let HnswStore { index, meta } = &mut *store;
@@ -257,7 +257,7 @@ async fn try_load_hnsw(store: &mut HnswStore) -> Result<usize, UnevenError> {
     let meta_path = get_store_path(STORE_META_BIN);
     let meta_bytes = tokio::fs::read(&meta_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("read meta: {e}")))?;
-    let meta = bincode::deserialize::<StoreMeta>(&meta_bytes)
+    let meta = postcard::from_bytes::<StoreMeta>(&meta_bytes)
         .map_err(|e| UnevenError::RetrievalError(format!("deserialize meta: {e}")))?;
     let n = meta.documents.len();
 
@@ -287,8 +287,8 @@ async fn write_hnsw(store: &HnswStore) -> Result<(), UnevenError> {
     tokio::fs::rename(&usearch_tmp, &usearch_path).await
         .map_err(|e| UnevenError::RetrievalError(format!("rename usearch: {e}")))?;
 
-    let meta_bytes = bincode::serialize(&store.meta)
-        .map_err(|e| UnevenError::RetrievalError(format!("bincode serialize meta: {e}")))?;
+    let meta_bytes = postcard::to_stdvec(&store.meta)
+        .map_err(|e| UnevenError::RetrievalError(format!("postcard serialize meta: {e}")))?;
     let meta_path = get_store_path(STORE_META_BIN);
     let tmp = format!("{}.tmp", meta_path.display());
     tokio::fs::write(&tmp, &meta_bytes).await
