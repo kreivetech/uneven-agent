@@ -4569,6 +4569,7 @@ pub(crate) async fn run_and_format_web_search(query: &str, project_root: &std::p
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uneven_core::domain::actions::extract_action_response as extract_json;
 
 
     #[test]

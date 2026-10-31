@@ -104,28 +104,29 @@ pub fn is_approval_intent(input: &str) -> bool {
     }
 
     let first = words[0];
-    if matches!(
-        first,
-        "askf"
-            | "apply"
-            | "aplica"
-            | "aplicar"
-            | "aplique"
-            | "aprova"
-            | "aprovar"
-            | "aprove"
-            | "aprovei"
-            | "aprovado"
-            | "confirma"
-            | "confirmar"
-            | "confirme"
-            | "confirmo"
-            | "confirmado"
-            | "sim"
-            | "yes"
-            | "ok"
-            | "okay"
-    ) {
+    if (words.len() == 1 && first == "askf")
+        || matches!(
+            first,
+            "apply"
+                | "aplica"
+                | "aplicar"
+                | "aplique"
+                | "aprova"
+                | "aprovar"
+                | "aprove"
+                | "aprovei"
+                | "aprovado"
+                | "confirma"
+                | "confirmar"
+                | "confirme"
+                | "confirmo"
+                | "confirmado"
+                | "sim"
+                | "yes"
+                | "ok"
+                | "okay"
+        )
+    {
         return true;
     }
 

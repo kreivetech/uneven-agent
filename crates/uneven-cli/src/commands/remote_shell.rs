@@ -50,55 +50,6 @@ fn extract_file_path(input: &str) -> Option<String> {
     re.captures(input).map(|c| c[1].to_string())
 }
 
-fn looks_like_question(input: &str) -> bool {
-    let trimmed = input.trim();
-    if trimmed.ends_with('?') {
-        return true;
-    }
-    let starters = [
-        "what ",
-        "how ",
-        "why ",
-        "when ",
-        "where ",
-        "who ",
-        "which ",
-        "is ",
-        "are ",
-        "does ",
-        "do ",
-        "can ",
-        "could ",
-        "should ",
-        "would ",
-        "will ",
-        "o que ",
-        "como ",
-        "por que ",
-        "porque ",
-        "quando ",
-        "onde ",
-        "quem ",
-        "qual ",
-        "quais ",
-        "é ",
-        "são ",
-        "será ",
-        "existe ",
-        "tem ",
-        "há ",
-        "qué ",
-        "cómo ",
-        "por qué ",
-        "cuándo ",
-        "dónde ",
-        "quién ",
-        "cuál ",
-    ];
-    let low = trimmed.to_lowercase();
-    starters.iter().any(|s| low.starts_with(s))
-}
-
 fn classify_intent(raw: &str) -> ClassifiedIntent {
     let input = raw.trim();
     let low = input.to_lowercase();
@@ -217,19 +168,19 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
-    if uneven_core::application::shell_classifier::is_approval_intent(input) {
-        return ClassifiedIntent {
-            action: "askf".to_string(),
-            args: vec!["apply".to_string()],
-            is_async: false,
-        };
-    }
-
     if first == "askf" || first == "dde" {
         let task = input.strip_prefix(first).unwrap_or("").trim().to_string();
         return ClassifiedIntent {
             action: "askf".to_string(),
             args: if task.is_empty() { vec![] } else { vec![task] },
+            is_async: false,
+        };
+    }
+
+    if uneven_core::application::shell_classifier::is_approval_intent(input) {
+        return ClassifiedIntent {
+            action: "askf".to_string(),
+            args: vec!["apply".to_string()],
             is_async: false,
         };
     }
@@ -243,7 +194,16 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
             };
         }
 
-    if looks_like_question(input) {
+    if first == "ask" {
+        let question = input.strip_prefix(first).unwrap_or("").trim().to_string();
+        return ClassifiedIntent {
+            action: "ask".to_string(),
+            args: if question.is_empty() { vec![] } else { vec![question] },
+            is_async: false,
+        };
+    }
+
+    if input.trim().ends_with('?') {
         return ClassifiedIntent {
             action: "ask".to_string(),
             args: vec![input.to_string()],
