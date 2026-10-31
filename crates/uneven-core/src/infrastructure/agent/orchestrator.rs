@@ -194,7 +194,7 @@ impl AgentOrchestrator {
                 use sha2::{Sha256, Digest};
                 let mut hasher = Sha256::new();
                 hasher.update(content.as_bytes());
-                format!("{:x}", hasher.finalize())
+                hasher.finalize().into_iter().map(|b| format!("{:02x}", b)).collect()
             } else {
                 String::new()
             };

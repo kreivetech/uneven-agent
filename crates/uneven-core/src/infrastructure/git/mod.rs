@@ -36,8 +36,8 @@ pub fn get_history(repo_path: &str, limit: usize) -> Result<Vec<GitCommit>, Unev
         .filter_map(|id| {
             let id = id.ok()?;
             let commit = repo.find_commit(id).ok()?;
-            let author = commit.author().name()?.to_string();
-            let message = commit.message()?.trim().to_string();
+            let author = commit.author().name().ok()?.to_string();
+            let message = commit.message().ok()?.trim().to_string();
             
             Some(GitCommit {
                 id: id.to_string(),
@@ -99,7 +99,7 @@ pub fn get_status(repo_path: &str) -> Result<Vec<String>, UnevenError> {
         .map_err(|e| UnevenError::GitError(format!("Failed to get statuses: {}", e)))?;
     
     let files = statuses.iter()
-        .filter_map(|entry| entry.path().map(|p| p.to_string()))
+        .filter_map(|entry| entry.path().ok().map(|p| p.to_string()))
         .collect();
     
     Ok(files)

@@ -73,7 +73,7 @@ pub fn project_hash<P: AsRef<Path>>(project_root: P) -> String {
         .unwrap_or_else(|_| path_ref.to_path_buf());
     let mut hasher = Sha256::new();
     hasher.update(abs_path.to_string_lossy().as_bytes());
-    let hex = format!("{:x}", hasher.finalize());
+    let hex: String = hasher.finalize().into_iter().map(|b| format!("{:02x}", b)).collect();
     hex[..16].to_string()
 }
 
