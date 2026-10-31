@@ -231,7 +231,7 @@ pub async fn run(
         if !super::license::check_pro() && schema.len() > 5 {
             anyhow::bail!("\n  [UE-01000005] Table analysis limit exceeded. Free license allows analyzing up to 5 tables. Please upgrade to Pro for unlimited use.\n");
         }
-        let schema_text = format_schema_for_ai(&schema);
+        let schema_text = format_schema_for_ai(&schema, &security);
         let prompt_rules = build_prompt_rules(&security, &system_instructions);
 
         let sql_prompt = build_sql_gen_prompt(db_type, &schema_text, prompt_str, &prompt_rules);
@@ -242,6 +242,23 @@ pub async fn run(
 
         if generated.cannot_generate {
             println!("\n  ✗ Could not generate query: {}", generated.explanation);
+            return Ok(());
+        }
+
+        println!("  Generated SQL:");
+        print_sql_box(&generated.sql);
+
+        // Security Protocol (laws.rs & analyze.md): Never execute queries without user permission
+        print!(
+            "{}",
+            crate::ui::truecolor("  Confirm execution? [Y/n] > ", 255, 255, 0)
+        );
+        std::io::stdout().flush()?;
+        let mut confirm = String::new();
+        std::io::stdin().read_line(&mut confirm)?;
+        let trimmed_confirm = confirm.trim().to_lowercase();
+        if trimmed_confirm == "n" || trimmed_confirm == "no" {
+            println!("  Execution cancelled by user.");
             return Ok(());
         }
 
@@ -404,7 +421,7 @@ pub async fn run(
 
     print_schema(&schema);
 
-    let suggestions = suggest_analyses(&schema, &config, &system_instructions, threads).await?;
+    let suggestions = suggest_analyses(&schema, &config, &system_instructions, threads, &security).await?;
     if !suggestions.is_empty() {
         println!(
             "{}",
@@ -462,7 +479,7 @@ pub async fn run(
         query_index += 1;
         println!("  Generating SQL...");
 
-        let schema_text = format_schema_for_ai(&schema);
+        let schema_text = format_schema_for_ai(&schema, &security);
         let prompt_rules = build_prompt_rules(&security, &system_instructions);
 
         let mut loop_params = InferParams {
@@ -743,7 +760,7 @@ pub async fn run(
     Ok(())
 }
 
-fn format_schema_for_suggestion(schema: &[TableSchema]) -> String {
+fn format_schema_for_suggestion(schema: &[TableSchema], security: &SecurityContext) -> String {
     let limit = schema.len().min(20);
     schema[..limit]
         .iter()
@@ -751,6 +768,7 @@ fn format_schema_for_suggestion(schema: &[TableSchema]) -> String {
             let cols = t
                 .columns
                 .iter()
+                .filter(|c| !security.is_blocked_column(&c.name))
                 .map(|c| c.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -760,7 +778,7 @@ fn format_schema_for_suggestion(schema: &[TableSchema]) -> String {
         .join("\n")
 }
 
-fn format_schema_for_ai(schema: &[TableSchema]) -> String {
+fn format_schema_for_ai(schema: &[TableSchema], security: &SecurityContext) -> String {
     if schema.is_empty() {
         return "No tables available".to_string();
     }
@@ -770,16 +788,20 @@ fn format_schema_for_ai(schema: &[TableSchema]) -> String {
     let details: Vec<String> = tables
         .iter()
         .map(|t| {
+            // Strictly exclude sensitive / blocked columns from the AI's schema representation
             let cols = t
                 .columns
                 .iter()
+                .filter(|c| !security.is_blocked_column(&c.name))
                 .map(|c| c.name.as_str())
                 .collect::<Vec<_>>()
                 .join(",");
+
             let fks_str = if let Some(ref fks) = t.foreign_keys {
                 if !fks.is_empty() {
                     let fks_mapped = fks
                         .iter()
+                        .filter(|fk| !security.is_blocked_column(&fk.column))
                         .map(|fk| {
                             format!(
                                 "{}->{}.{}",
@@ -788,16 +810,26 @@ fn format_schema_for_ai(schema: &[TableSchema]) -> String {
                         })
                         .collect::<Vec<_>>()
                         .join(", ");
-                    format!(" | RELATIONSHIPS: {}", fks_mapped)
+                    if !fks_mapped.is_empty() {
+                        format!(" | RELATIONSHIPS: {}", fks_mapped)
+                    } else {
+                        "".to_string()
+                    }
                 } else {
                     "".to_string()
                 }
             } else {
                 "".to_string()
             };
+
             let samples_str = if let Some(ref samples) = t.samples {
                 if !samples.is_empty() {
-                    format!(" | SAMPLE: {}", format_samples_for_ai(samples))
+                    let formatted_samples = format_samples_for_ai(samples, security);
+                    if !formatted_samples.is_empty() {
+                        format!(" | SAMPLE: {}", formatted_samples)
+                    } else {
+                        "".to_string()
+                    }
                 } else {
                     "".to_string()
                 }
@@ -814,30 +846,33 @@ fn format_schema_for_ai(schema: &[TableSchema]) -> String {
     )
 }
 
-fn format_samples_for_ai(samples: &[Value]) -> String {
+fn format_samples_for_ai(samples: &[Value], security: &SecurityContext) -> String {
     if samples.is_empty() {
         return "".to_string();
     }
     let first = &samples[0];
     if let Value::Object(map) = first {
         map.iter()
+            .filter(|(k, _)| !security.is_blocked_column(k))
             .map(|(k, v)| {
                 let val_str = match v {
-                    Value::String(s) => {
-                        if s.len() > 30 {
-                            format!("{}...", &s[..30])
-                        } else {
-                            s.clone()
-                        }
-                    }
+                    Value::String(s) => s.clone(),
                     _ => v.to_string(),
                 };
-                format!("{}={}", k, val_str)
+                let masked = security.mask_value(k, &val_str);
+                let display_val = if masked == "***REDACTED***" {
+                    "***REDACTED***".to_string()
+                } else if masked.len() > 30 {
+                    format!("{}...", &masked[..30])
+                } else {
+                    masked
+                };
+                format!("{}={}", k, display_val)
             })
             .collect::<Vec<_>>()
             .join("|")
     } else {
-        first.to_string()
+        "".to_string()
     }
 }
 
@@ -1013,7 +1048,7 @@ async fn run_batch_dashboard(
             }
         };
 
-        let schema_text = format_schema_for_ai(&single_schema);
+        let schema_text = format_schema_for_ai(&single_schema, security);
         let system_instructions = laws::get_context("analyze");
         let prompt_rules = build_prompt_rules(security, &system_instructions);
 
@@ -1146,11 +1181,12 @@ async fn suggest_analyses(
     config: &uneven_core::domain::UnevenConfig,
     system_instructions: &str,
     threads: u32,
+    security: &SecurityContext,
 ) -> Result<Vec<String>> {
     if schema.is_empty() {
         return Ok(vec![]);
     }
-    let schema_text = format_schema_for_suggestion(schema);
+    let schema_text = format_schema_for_suggestion(schema, security);
     let prompt = build_analysis_prompt(&schema_text);
 
     let brain = config.get_brain_for_command("analyze");

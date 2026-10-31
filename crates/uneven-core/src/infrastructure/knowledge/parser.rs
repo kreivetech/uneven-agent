@@ -1,4 +1,5 @@
 use serde::{Serialize, Deserialize};
+use crate::infrastructure::patch::clean_code_fence;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -16,15 +17,18 @@ impl ResponseParser {
     pub fn parse(content: &str) -> GeneratedQuery {
         let text = content.trim();
 
-        // 1. Try JSON parsing first (Cloud Native Mode)
+        // 1. Try JSON parsing first ONLY if the root object explicitly contains "sql" or "cannotGenerate"
         if let Some(start) = text.find('{')
             && let Some(end) = text.rfind('}')
-                && start < end
-                    && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end]) {
-                        return Self::from_json(json);
-                    }
+            && start < end
+            && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text[start..=end])
+            && json.is_object()
+            && (json.get("sql").is_some() || json.get("cannotGenerate").is_some())
+        {
+            return Self::from_json(json);
+        }
 
-        // 2. Text Parsing (Local / Snatchy)
+        // 2. Text / Markdown Parsing
         Self::from_text(text)
     }
 
@@ -77,44 +81,137 @@ impl ResponseParser {
             };
         }
 
-        let report_re = regex::Regex::new(r"(?i)REPORT:").unwrap();
-        let explanation_re = regex::Regex::new(r"(?i)EXPLANATION:").unwrap();
-        let visual_re = regex::Regex::new(r"(?i)VISUAL:").unwrap();
-
-        let parts: Vec<&str> = report_re.split(text).collect();
-        let (main_part, executive_report) = if parts.len() > 1 {
-            (parts[0], parts[1..].join(" ").trim().to_string())
-        } else {
-            (text, String::new())
-        };
-
-        let parts: Vec<&str> = explanation_re.split(main_part).collect();
-        let (sql_and_visuals, explanation) = if parts.len() > 1 {
-            (parts[0], parts[1..].join(" ").trim().to_string())
-        } else {
-            (main_part, "Query generated from schema context".to_string())
-        };
-
-        let parts: Vec<&str> = visual_re.split(sql_and_visuals).collect();
-        let (sql_part, visual_parts) = if parts.len() > 1 {
-            (parts[0], parts[1..].join(" ").trim().to_string())
-        } else {
-            (sql_and_visuals, String::new())
-        };
-
-        // Clean SQL
-        let sql_fence_re = regex::Regex::new(r"(?i)```sql\n?|```").unwrap();
-        let mut sql = sql_fence_re.replace_all(sql_part, "").trim().to_string();
-        
-        let start_re = regex::Regex::new(r"(?i)\b(SELECT|WITH|PRAGMA)\b").unwrap();
-        if let Some(m) = start_re.find(&sql) {
-            sql = sql[m.start()..].trim().to_string();
+        #[derive(PartialEq)]
+        enum Section {
+            None,
+            Explanation,
+            Report,
+            Visual,
         }
 
-        let visual_suggestions = Self::parse_visual_text(&visual_parts);
+        let mut current_section = Section::None;
+        let mut explanation_lines = Vec::new();
+        let mut report_lines = Vec::new();
+        let mut visual_lines = Vec::new();
+        let mut sql = String::new();
+
+        let lines: Vec<&str> = text.lines().collect();
+        let mut i = 0;
+
+        while i < lines.len() {
+            let line = lines[i];
+            let trimmed = line.trim();
+
+            // 1. Code blocks (extract ```sql or standard code fence)
+            if trimmed.starts_with("```") {
+                let mut block_lines = Vec::new();
+                i += 1;
+                while i < lines.len() && !lines[i].trim().starts_with("```") {
+                    block_lines.push(lines[i]);
+                    i += 1;
+                }
+                let code_content = block_lines.join("\n").trim().to_string();
+                let upper = code_content.to_uppercase();
+                if sql.is_empty()
+                    && (upper.contains("SELECT") || upper.contains("WITH") || upper.contains("PRAGMA"))
+                {
+                    sql = code_content;
+                }
+                if i < lines.len() {
+                    i += 1;
+                }
+                continue;
+            }
+
+            // 2. Section detection (using line-by-line inspection like askf)
+            let lower = trimmed.to_lowercase();
+            if lower.starts_with("### explanation")
+                || lower.starts_with("## explanation")
+                || lower.starts_with("**explanation")
+                || lower.starts_with("explanation:")
+            {
+                current_section = Section::Explanation;
+                if let Some((_, rest)) = line.split_once(':') {
+                    let r = rest.trim();
+                    if !r.is_empty() && !r.starts_with('*') {
+                        explanation_lines.push(r);
+                    }
+                }
+                i += 1;
+                continue;
+            }
+
+            if lower.starts_with("### report")
+                || lower.starts_with("## report")
+                || lower.starts_with("**report")
+                || lower.starts_with("report:")
+            {
+                current_section = Section::Report;
+                if let Some((_, rest)) = line.split_once(':') {
+                    let r = rest.trim();
+                    if !r.is_empty() && !r.starts_with('*') {
+                        report_lines.push(r);
+                    }
+                }
+                i += 1;
+                continue;
+            }
+
+            if lower.starts_with("### visual")
+                || lower.starts_with("## visual")
+                || lower.starts_with("**visual")
+                || lower.starts_with("visual:")
+            {
+                current_section = Section::Visual;
+                if let Some((_, rest)) = line.split_once(':') {
+                    let r = rest.trim();
+                    if !r.is_empty() && !r.starts_with('*') {
+                        visual_lines.push(r);
+                    }
+                }
+                i += 1;
+                continue;
+            }
+
+            // 3. Accumulate lines based on current section
+            match current_section {
+                Section::Explanation => explanation_lines.push(line),
+                Section::Report => report_lines.push(line),
+                Section::Visual => visual_lines.push(line),
+                Section::None => {
+                    let upper = trimmed.to_uppercase();
+                    if !sql.is_empty()
+                        || upper.starts_with("SELECT ")
+                        || upper.starts_with("WITH ")
+                        || upper.starts_with("PRAGMA ")
+                    {
+                        sql.push_str(line);
+                        sql.push('\n');
+                    }
+                }
+            }
+
+            i += 1;
+        }
+
+        let mut final_sql = clean_code_fence(&sql).trim().to_string();
+        let start_re = regex::Regex::new(r"(?i)\b(SELECT|WITH|PRAGMA)\b").unwrap();
+        if let Some(m) = start_re.find(&final_sql) {
+            final_sql = final_sql[m.start()..].trim().to_string();
+        }
+
+        let explanation = if explanation_lines.is_empty() {
+            "Query generated from schema context".to_string()
+        } else {
+            explanation_lines.join("\n").trim().to_string()
+        };
+
+        let executive_report = report_lines.join("\n").trim().to_string();
+        let visual_text = visual_lines.join("\n").trim().to_string();
+        let visual_suggestions = Self::parse_visual_text(&visual_text);
 
         GeneratedQuery {
-            sql,
+            sql: final_sql,
             explanation,
             executive_report,
             cannot_generate: false,
@@ -268,5 +365,56 @@ impl ResponseParser {
         }
 
         Some(serde_json::Value::Object(map))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_markdown_sql_response() {
+        let md = r#"
+```sql
+SELECT department, COUNT(*) as count, SUM(salary) as total_salary
+FROM employees
+GROUP BY department
+ORDER BY total_salary DESC
+LIMIT 10;
+```
+
+### EXPLANATION
+This query aggregates total salary and employee count per department.
+
+### REPORT
+Department level financial summary for quarterly planning.
+
+### VISUAL
+title=Department Salaries | layout=[{"type":"chart","config":{"chartType":"bar","labelCol":"department","valueCols":["total_salary"]}}] | colors=#10b981,#3b82f6
+"#;
+
+        let parsed = ResponseParser::parse(md);
+        assert!(!parsed.cannot_generate);
+        assert!(parsed.sql.starts_with("SELECT department"));
+        assert!(parsed.sql.contains("GROUP BY department"));
+        assert!(parsed.explanation.contains("This query aggregates"));
+        assert!(parsed.executive_report.contains("Department level financial"));
+        assert!(parsed.visual_suggestions.is_some());
+    }
+
+    #[test]
+    fn test_parse_cannot_generate() {
+        let text = "CANNOT_GENERATE Table does not exist in schema.";
+        let parsed = ResponseParser::parse(text);
+        assert!(parsed.cannot_generate);
+        assert!(parsed.explanation.contains("Table does not exist"));
+    }
+
+    #[test]
+    fn test_parse_security_blocked() {
+        let text = "SECURITY_BLOCKED";
+        let parsed = ResponseParser::parse(text);
+        assert!(parsed.cannot_generate);
+        assert!(parsed.explanation.contains("blocked by security policy"));
     }
 }

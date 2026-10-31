@@ -24,7 +24,7 @@ pub fn build_sql_gen_prompt(
         "You are an expert SQL analyst. Generate a SELECT query for the following request.\n\n\
          Database type: {}\n\n\
          Schema (sensitive columns have already been removed — do not reference any column not listed here). \n\
-         Note: Each table includes a \"SAMPLE\" string showing a real row behavior (col=val|col=val) to help you understand the data format and content:\n\
+         Note: Each table includes a \"SAMPLE\" string showing masked sample row behavior (col=val|col=val) to help you understand the data format and content:\n\
          {}\n\n\
          User request: \"{}\"\n\n\
          {}\n\n\
@@ -34,15 +34,17 @@ pub fn build_sql_gen_prompt(
          - If the request is ambiguous, make reasonable assumptions and note them.\n\
          - If you cannot generate a valid query for this schema, respond with exactly: CANNOT_GENERATE followed by a one-sentence explanation.\n\
          - If the request violates any SECURITY RULE, respond with exactly: SECURITY_BLOCKED\n\n\
-         STRICT OUTPUT FORMAT:\n\
-         You MUST format your response as follows. Do NOT write any conversational text outside these sections.\n\n\
-         [Your valid SQL query here]\n\n\
-         VISUAL:\n\
-         title=<Report Title> | layout=[{{ \"type\": \"card\", \"config\": {{ \"title\": \"Total Users\", \"metricCol\": \"count\", \"icon\": \"users\", \"colSpan\": 3 }} }}, {{ \"type\": \"chart\", \"config\": {{ \"chartType\": \"bar\", \"title\": \"Salaries by Dept\", \"labelCol\": \"dept_name\", \"valueCols\": [\"total_salary\"], \"colSpan\": 9, \"height\": 300 }} }}] | colors=<#primary,#accent,#bg,#text>\n\n\
+         STRICT OUTPUT FORMAT (MARKDOWN):\n\
+         Output your response strictly using Markdown. Place the SQL query inside a ```sql code block. Do NOT write conversational filler outside these sections.\n\n\
+         ```sql\n\
+         SELECT ...\n\
+         ```\n\n\
          EXPLANATION:\n\
          A very brief technical explanation (one sentence).\n\n\
          REPORT:\n\
          A high-level executive report of what this query will uncover.\n\n\
+         VISUAL:\n\
+         title=<Report Title> | layout=[{{ \"type\": \"card\", \"config\": {{ \"title\": \"Total Users\", \"metricCol\": \"count\", \"icon\": \"users\", \"colSpan\": 3 }} }}, {{ \"type\": \"chart\", \"config\": {{ \"chartType\": \"bar\", \"title\": \"Salaries by Dept\", \"labelCol\": \"dept_name\", \"valueCols\": [\"total_salary\"], \"colSpan\": 9, \"height\": 300 }} }}] | colors=<#primary,#accent,#bg,#text>\n\n\
          - VISUALS RULE: ALWAYS use the exact column names from your SQL query in \"metricCol\", \"labelCol\", and \"valueCols\".\n\
          - COLOR RULE: Translate user style requests into hex codes: [primary, accent, background, text].\n\
          - Standard Executive Window: 12 columns width. Use \"colSpan\" (1-12) to balance the grid.\n\

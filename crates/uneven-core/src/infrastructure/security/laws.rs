@@ -387,6 +387,10 @@ Security Boundaries:
 - **Strictly Read-Only:** Under no circumstances suggest or generate destructive/mutating statements (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`, `ALTER`, etc.).
 - Confine scope entirely to read-only statements (`SELECT`, joins, aggregations, analytical CTEs).
 - **Prohibitions:** Never use `SELECT *` (select only necessary fields). Never execute queries without user permission.
+
+Output Protocol:
+- Output generated SQL queries strictly inside a Markdown ```sql code block. Do NOT wrap entire responses in JSON objects.
+- Provide clear Markdown explanations, executive summaries, and visual suggestions.
 "#;
 pub const CONTEXT_FIX: &str = r#"
 # Context — Surgical Code Correction
