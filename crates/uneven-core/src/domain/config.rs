@@ -1,6 +1,8 @@
 use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use catfive::{schema, string, number, Validator};
+use crate::domain::UnevenError;
 
 pub static PROJECT_ROOT: OnceLock<String> = OnceLock::new();
 
@@ -317,5 +319,87 @@ impl UnevenConfig {
         }
         
         brain
+    }
+
+    pub fn validate_schema(&self) -> Result<(), UnevenError> {
+        let brain_schema = schema::<BrainConfig>()
+            .field("provider", |b| &b.provider, string().min(1))
+            .field("model", |b| &b.model, string().min(1))
+            .field("temperature", |b| &b.temperature, number().min(0.0).max(2.0));
+
+        brain_schema.validate(&self.brain)
+            .map_err(|e| UnevenError::ConfigError(format!("Invalid brain config: {:?}", e)))?;
+
+        if let Some(ref brains) = self.brains {
+            for b in brains {
+                brain_schema.validate(b)
+                    .map_err(|e| UnevenError::ConfigError(format!("Invalid secondary brain config: {:?}", e)))?;
+            }
+        }
+
+        if let Some(ref rs) = self.remote_shell {
+            let rs_schema = schema::<RemoteShellConfig>()
+                .field("port", |r| &r.port, number().min(1).max(65535));
+            rs_schema.validate(rs)
+                .map_err(|e| UnevenError::ConfigError(format!("Invalid remote shell config: {:?}", e)))?;
+        }
+
+        if let Some(ref notif) = self.notifications {
+            if let Some(ref url) = notif.webhook_url {
+                string().url().validate(url)
+                    .map_err(|e| UnevenError::ConfigError(format!("Invalid notifications webhook_url: {:?}", e)))?;
+            }
+        }
+
+        if let Some(ref knowledge) = self.knowledge {
+            if let Some(ref urls) = knowledge.urls {
+                let url_val = string().url();
+                for u in urls {
+                    url_val.validate(u)
+                        .map_err(|e| UnevenError::ConfigError(format!("Invalid knowledge url '{}': {:?}", u, e)))?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_uneven_config_schema_validation() {
+        let mut config = UnevenConfig::default();
+        config.brain.provider = "gemini".to_string();
+        config.brain.model = "gemini-2.5-pro".to_string();
+        config.brain.temperature = 0.5;
+
+        assert!(config.validate_schema().is_ok());
+
+        // Invalid temperature out of bounds
+        config.brain.temperature = 5.0;
+        assert!(config.validate_schema().is_err());
+
+        // Invalid empty provider
+        config.brain.temperature = 0.5;
+        config.brain.provider = "".to_string();
+        assert!(config.validate_schema().is_err());
+
+        // Invalid webhook url
+        config.brain.provider = "gemini".to_string();
+        config.notifications = Some(NotificationsConfig {
+            webhook_url: Some("not-a-valid-url".to_string()),
+            ..Default::default()
+        });
+        assert!(config.validate_schema().is_err());
+
+        // Valid webhook url
+        config.notifications = Some(NotificationsConfig {
+            webhook_url: Some("https://hooks.slack.com/services/test".to_string()),
+            ..Default::default()
+        });
+        assert!(config.validate_schema().is_ok());
     }
 }

@@ -1,6 +1,7 @@
 use crate::routes::Route;
 use crate::state::AppState;
 use crate::utils::env_manager::{load_provider_keys, save_provider_keys, KNOWN_KEY_VARS};
+use catfive::{string, Validator};
 use dioxus::prelude::*;
 use std::collections::HashMap;
 
@@ -133,6 +134,17 @@ pub fn SettingsPage() -> Element {
                         onclick: move |_| {
                             let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             let current_map = provider_keys.read().clone();
+
+                            // Validate non-empty keys with Catfive
+                            let key_validator = string().min(8).block(" \t\r\n");
+                            for (var, val) in current_map.iter() {
+                                let trimmed = val.trim();
+                                if !trimmed.is_empty() && key_validator.validate(trimmed).is_err() {
+                                    save_status.set(Some(format!("Valor inválido para {}: deve ter no mínimo 8 caracteres e sem espaços.", var)));
+                                    return;
+                                }
+                            }
+
                             match save_provider_keys(&cur_root, &current_map) {
                                 Ok(_) => save_status.set(Some("Chaves de API salvas com sucesso no .env e ativadas!".to_string())),
                                 Err(e) => save_status.set(Some(format!("Falha ao salvar chaves: {}", e))),

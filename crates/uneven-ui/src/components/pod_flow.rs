@@ -1,4 +1,5 @@
 use crate::state::AppState;
+use catfive::{string, Validator};
 use dioxus::prelude::*;
 use uneven_core::domain::pod::{AgentPod, PodCategory, PodStatus};
 
@@ -122,7 +123,8 @@ fn CreatePodBar(on_close: EventHandler<()>) -> Element {
 
     let handle_create = move |_| {
         let t = title();
-        if t.trim().is_empty() {
+        let title_val = string().min(2).max(64);
+        if title_val.validate(t.trim()).is_err() {
             return;
         }
 

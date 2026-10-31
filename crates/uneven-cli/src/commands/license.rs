@@ -1,5 +1,6 @@
 use anyhow::{Result, anyhow};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use catfive::{schema, string, number, Validator};
 use console::style;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -154,8 +155,12 @@ pub fn clear_license() {
 // ─── Key Verification ────────────────────────────────────────────────────────
 
 pub fn parse_key(key: &str) -> Result<KeyPayload, &'static str> {
+    if string().starts_with("UNVN-").validate(key).is_err() {
+        return Err("malformed");
+    }
+
     let parts: Vec<&str> = key.split('-').collect();
-    if parts.len() < 4 || parts[0] != "UNVN" {
+    if parts.len() < 4 {
         return Err("malformed");
     }
 
@@ -172,12 +177,17 @@ pub fn parse_key(key: &str) -> Result<KeyPayload, &'static str> {
     let payload_str = String::from_utf8(bytes).map_err(|_| "malformed")?;
     let payload: KeyPayload = serde_json::from_str(&payload_str).map_err(|_| "malformed")?;
 
-    if payload.id.is_empty() || payload.seats < 1 {
-        return Err("malformed");
-    }
+    let payload_validator = schema::<KeyPayload>()
+        .field("id", |p| &p.id, string().min(1))
+        .field("tier", |p| &p.tier, string().in_list(&["pro", "team"]))
+        .field("seats", |p| &p.seats, number().min(1));
 
-    if payload.tier != "pro" && payload.tier != "team" {
-        return Err("unknown_tier");
+    if let Err(errs) = payload_validator.validate(&payload) {
+        let err_str = format!("{:?}", errs);
+        if err_str.contains("tier") {
+            return Err("unknown_tier");
+        }
+        return Err("malformed");
     }
 
     let now = chrono::Utc::now().timestamp();
@@ -603,5 +613,23 @@ mod tests {
 
             unsafe { std::env::remove_var("UNEVEN_TEST_HOME") };
         }
+    }
+
+    #[test]
+    fn test_parse_key_catfive() {
+        assert_eq!(parse_key("INVALID-KEY").unwrap_err(), "malformed");
+        assert_eq!(parse_key("UNVN-PART1").unwrap_err(), "malformed");
+
+        // Create a valid payload
+        let valid_json = r#"{"id":"lic-123","tier":"pro","seats":2,"issued":1000,"expires":9999999999,"eh":"sig"}"#;
+        let b64 = URL_SAFE_NO_PAD.encode(valid_json.as_bytes());
+        let valid_key = format!("UNVN-v1-{}-SIG", b64);
+        assert!(parse_key(&valid_key).is_ok());
+
+        // Unknown tier rejected by Catfive schema
+        let unknown_json = r#"{"id":"lic-123","tier":"unsupported","seats":2,"issued":1000,"expires":9999999999,"eh":"sig"}"#;
+        let b64_unknown = URL_SAFE_NO_PAD.encode(unknown_json.as_bytes());
+        let unknown_key = format!("UNVN-v1-{}-SIG", b64_unknown);
+        assert_eq!(parse_key(&unknown_key).unwrap_err(), "unknown_tier");
     }
 }

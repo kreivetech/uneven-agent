@@ -13,6 +13,7 @@ uneven-core = { path = "../uneven-core" }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+catfive = { version = "0.2.0", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 similar = "3"
 rfd = "0.15"

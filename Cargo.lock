@@ -1360,6 +1360,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "catfive"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd8ec333ab6d460de15263eda20155b2e03518e3c2ac61a4020279fa6c2526e6"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "cbc"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10971,6 +10980,7 @@ version = "2.0.13"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "catfive",
  "chrono",
  "clap",
  "console 0.15.11",
@@ -11007,6 +11017,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "catfive",
  "chrono",
  "csv",
  "futures",
@@ -11050,6 +11061,7 @@ dependencies = [
 name = "uneven-ui"
 version = "2.0.13"
 dependencies = [
+ "catfive",
  "dioxus",
  "rfd 0.15.4",
  "serde",

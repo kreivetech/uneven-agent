@@ -5,6 +5,7 @@
 
 use regex::Regex;
 use once_cell::sync::Lazy;
+use catfive::{string, Validator};
 
 /// Default list of column names that should always be redacted.
 pub const BLOCKED_COLUMNS: &[&str] = &[
@@ -29,13 +30,19 @@ static RE_SENSITIVE_VALUES: Lazy<Vec<Regex>> = Lazy::new(|| {
         
         // AWS Access Keys
         Regex::new(r"^AKIA[0-9A-Z]{16}$").unwrap(),
-        
-        // Brazilian CPF
-        Regex::new(r"^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$").unwrap(),
-        
-        // Credit card numbers (basic 13-19 digits)
-        Regex::new(r"^(?:\d[ -]?){13,19}$").unwrap(),
     ]
+});
+
+static CPF_VALIDATOR: Lazy<catfive::string::StringValidator> = Lazy::new(|| {
+    string().spek("[CPF]")
+});
+
+static CNPJ_VALIDATOR: Lazy<catfive::string::StringValidator> = Lazy::new(|| {
+    string().spek("[CNPJ]")
+});
+
+static LUHN_VALIDATOR: Lazy<catfive::string::StringValidator> = Lazy::new(|| {
+    string().spek("[LUHN]")
 });
 
 /// Returns true if the column name matches a blocked pattern.
@@ -57,7 +64,22 @@ pub fn is_sensitive_value(value: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
-    RE_SENSITIVE_VALUES.iter().any(|re| re.is_match(trimmed))
+    if RE_SENSITIVE_VALUES.iter().any(|re| re.is_match(trimmed)) {
+        return true;
+    }
+
+    // Brazilian CPF and CNPJ validation via Catfive
+    if CPF_VALIDATOR.validate(trimmed).is_ok() || CNPJ_VALIDATOR.validate(trimmed).is_ok() {
+        return true;
+    }
+
+    // Credit card / LUHN algorithm check via Catfive
+    let digits_only: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits_only.len() >= 13 && digits_only.len() <= 19 && LUHN_VALIDATOR.validate(digits_only.as_str()).is_ok() {
+        return true;
+    }
+
+    false
 }
 
 pub struct SecurityContext {
@@ -207,8 +229,10 @@ mod tests {
     fn test_value_masking() {
         // JWT example
         assert!(is_sensitive_value("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"));
-        // CPF example
-        assert!(is_sensitive_value("123.456.789-01"));
+        // Valid CPF (modulo 11 check digits)
+        assert!(is_sensitive_value("123.456.789-09"));
+        // Invalid CPF / fake repeated digits rejected by Catfive (prevents false positives)
+        assert!(!is_sensitive_value("111.111.111-11"));
         assert!(!is_sensitive_value("normal text"));
     }
 
@@ -216,6 +240,6 @@ mod tests {
     fn test_mask_value_logic() {
         assert_eq!(mask_value("email", "test@test.com"), "test@test.com");
         assert_eq!(mask_value("password", "123456"), "***REDACTED***");
-        assert_eq!(mask_value("data", "123.456.789-01"), "***REDACTED***");
+        assert_eq!(mask_value("data", "123.456.789-09"), "***REDACTED***");
     }
 }
