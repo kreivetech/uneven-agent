@@ -18,11 +18,11 @@
 - **🌐 Keyless Token Economy & Prompt Guard** — Converts natural language prompts to concise English via DuckDuckGo before LLM submission, slashing 30–50% input tokens and boosting code generation fidelity. Imposes a 2,000-character safety guard with real-time UI counters to prevent overflow and encourage workspace file attachments (`📎`).
 - **🗣️ Native-Language Response Synthesis** — Human-facing explanations, proposals, and summaries are generated natively in the developer's primary language (e.g. Portuguese), while diff hunks, functions, and code syntax strictly remain in clean English. Zero external translation calls on output avoids character limits and diff corruption.
 - **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
-- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) or plug into the native visual Desktop IDE (`uneven-ui`) built with Dioxus.
-- **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````) and standard unified diff patches, making all proposed changes human-auditable and compatible across terminal sessions and graphical IDEs.
-- **⚡ High-Efficiency Intelligence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning and code synthesis.
-- **🔄 Three-Cache Auto-Recovery** — Automatically retrieves missing files requested by the LLM during conversation while avoiding infinite loops and redundant I/O via a three-layered caching architecture.
-- **📊 Autonomous Business Intelligence** — Generate interactive queries and dashboards in a single prompt with stateful conversational refinement and dynamic 3-layer data protection.
+- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) with full autonomous agent capabilities. A native visual Desktop IDE (`uneven-ui`) built with Dioxus is currently in active development / technical preview.
+- **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````, ```` ```sql ````) and standard unified diff patches without fragile raw JSON envelopes, making all proposed changes human-auditable and reliable across AI models.
+- **🛡️ DevSecOps & Anti-False Positive Pentesting (`pentest`)** — Automated security audit pipeline with test/fixture heuristic awareness, multi-level semantic LLM review to eliminate false alarms, cryptographic scope signing, and CycloneDX 1.4 SBOM generation.
+- **📊 Blind Autonomous Business Intelligence (`analyze`)** — Generate interactive queries and dashboards in a single prompt with strict column redaction, Catfive sample data masking, and mandatory user permission prior to any SQL execution.
+- **⚡ High-Efficiency Intelligence & Postcard Persistence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning and code synthesis, backed by ultra-compact binary persistence powered by `postcard`.
 - **📶 Remote Intelligence Hub** — Securely integrate with external tools (such as IDE extensions and remote frontends) via a Remote Shell API, supporting stateful in-process conversational chat sessions and stateless command execution.
 - **🛡️ Enterprise Brand-Neutrality** — All internal system instructions are brand-neutral and customizable, allowing easy integration into white-labeled developer copilots.
 - **🔍 Keyless Web Search & Sitemap Caching** — Enables the agent to query DuckDuckGo and Wikipedia on-demand for coding documentation or API help, while automatically crawling and caching domain sitemaps in the background.
@@ -39,7 +39,7 @@
 | `think` — deep reasoning & 18-point audit | ✅ | ✅ |
 | `pods` — Connected Workstreams Pipeline | ✅ | ✅ |
 | `multi-agent` — Hierarchical Prime & Subagents | ✅ | ✅ |
-| Native Desktop Cockpit (`uneven-ui`) | ✅ | ✅ |
+| Native Desktop Cockpit (`uneven-ui`) | *(Preview)* | *(Preview)* |
 | `index` — index knowledge base | ✅ | ✅ |
 | `explain` — explain any file | ✅ | ✅ |
 | `docs` — generate documentation | ✅ | ✅ |
