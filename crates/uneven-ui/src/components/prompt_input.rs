@@ -404,7 +404,7 @@ fn submit_prompt(
             ShellAction::CreatePod => {
                 let raw_pod_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
                 let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
-                let title = parts.get(0).copied().unwrap_or("Custom Pod");
+                let title = parts.first().copied().unwrap_or("Custom Pod");
                 let role = parts.get(1).copied();
                 let instructions = parts.get(2).copied();
                 let target_files = if !intent.paths.is_empty() {
@@ -453,7 +453,7 @@ fn submit_prompt(
             ShellAction::DispatchPod => {
                 let raw_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
                 let parts: Vec<&str> = raw_spec.split('|').map(|s| s.trim()).collect();
-                let target = parts.get(0).copied().unwrap_or("database");
+                let target = parts.first().copied().unwrap_or("database");
                 let mission = parts.get(1).copied().unwrap_or(&raw_spec);
 
                 // Update pod status to Running in UI state
@@ -1160,13 +1160,12 @@ pub fn PromptInput() -> Element {
                                                     state.write().active_provider = p_str.clone();
                                                     state.write().active_model = m_str.clone();
 
-                                                    if let Some(ref root) = state.read().project_root {
-                                                        if let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(root) {
+                                                    if let Some(ref root) = state.read().project_root
+                                                        && let Ok(mut cfg) = uneven_core::infrastructure::config::loader::load_config(root) {
                                                             cfg.brain.provider = p_str.clone();
                                                             cfg.brain.model = m_str.clone();
                                                             let _ = uneven_core::infrastructure::config::loader::save_config(root, &cfg);
                                                         }
-                                                    }
 
                                                     if p_str == "local" && !is_local_model_downloaded(&m_str) {
                                                         downloading_model.set(Some(m_str.clone()));

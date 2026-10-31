@@ -199,9 +199,9 @@ pub fn parse_markdown_blocks(content: &str) -> Vec<MarkdownBlock> {
 
         // 5. Numbered item: "1. ", "2. ", etc.
         let mut is_numbered = false;
-        if let Some(dot_idx) = trimmed.find('.') {
-            if dot_idx > 0 && dot_idx <= 4 && trimmed[..dot_idx].chars().all(|c| c.is_ascii_digit()) {
-                if let Some(rest) = trimmed[dot_idx + 1..].strip_prefix(' ') {
+        if let Some(dot_idx) = trimmed.find('.')
+            && dot_idx > 0 && dot_idx <= 4 && trimmed[..dot_idx].chars().all(|c| c.is_ascii_digit())
+                && let Some(rest) = trimmed[dot_idx + 1..].strip_prefix(' ') {
                     let num = trimmed[..dot_idx].to_string();
                     let spans = parse_inline_spans(rest.trim_start());
                     blocks.push(MarkdownBlock::NumberedItem {
@@ -211,8 +211,6 @@ pub fn parse_markdown_blocks(content: &str) -> Vec<MarkdownBlock> {
                     is_numbered = true;
                     i += 1;
                 }
-            }
-        }
         if is_numbered {
             continue;
         }

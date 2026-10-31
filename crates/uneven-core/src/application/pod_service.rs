@@ -119,11 +119,9 @@ where
         match think_res {
             Ok(result) => {
                 // Save generated file actions to disk as pending patch
-                if let Some(ref fo) = result.file_object {
-                    if !fo.patch.is_empty() {
-                        let _ = history_manager::save_pending_patch_to_disk(fo, session_id, root);
-                        let _ = history_manager::save_pending_patch_to_disk(fo, "default", root);
-                    }
+                if let Some(fo) = result.file_object.as_ref().filter(|fo| !fo.patch.is_empty()) {
+                    let _ = history_manager::save_pending_patch_to_disk(fo, session_id, root);
+                    let _ = history_manager::save_pending_patch_to_disk(fo, "default", root);
                 }
 
                 // Build structured handoff report

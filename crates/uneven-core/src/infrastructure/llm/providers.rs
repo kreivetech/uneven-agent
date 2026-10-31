@@ -839,10 +839,8 @@ fn build_gemini_request(
         max_tokens.max(model_cap)
     };
 
-    if let Some(ref tc) = thinking_config {
-        if let Some(b) = tc.thinking_budget {
-            final_max_tokens = final_max_tokens.max((b as usize) + 8192);
-        }
+    if let Some(b) = thinking_config.as_ref().and_then(|tc| tc.thinking_budget) {
+        final_max_tokens = final_max_tokens.max((b as usize) + 8192);
     }
 
     GeminiRequest {

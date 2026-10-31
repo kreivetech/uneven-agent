@@ -160,12 +160,12 @@ impl PodHandoffReport {
             }
 
             if in_contracts && (trimmed.starts_with('-') || trimmed.starts_with('*')) {
-                let item = trimmed.trim_start_matches(|c| c == '-' || c == '*' || c == ' ').trim();
+                let item = trimmed.trim_start_matches(['-', '*', ' ']).trim();
                 if !item.is_empty() && item.len() < 250 {
                     exported_contracts.push(item.to_string());
                 }
             } else if in_advisory && (trimmed.starts_with('-') || trimmed.starts_with('*')) {
-                let item = trimmed.trim_start_matches(|c| c == '-' || c == '*' || c == ' ').trim();
+                let item = trimmed.trim_start_matches(['-', '*', ' ']).trim();
                 if !item.is_empty() && item.len() < 300 {
                     advisory_notes.push(item.to_string());
                 }
@@ -341,7 +341,7 @@ impl AgentPod {
         }
         let pods_file = dir.join("pods.json");
         let json = serde_json::to_string_pretty(pods)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            .map_err(std::io::Error::other)?;
         std::fs::write(pods_file, json)
     }
 }

@@ -60,10 +60,8 @@ impl DuckDuckGoTranslator {
             .ok()?;
 
         // 1. Try header
-        if let Some(h) = resp.headers().get("x-vqd-4") {
-            if let Ok(v) = h.to_str() {
-                return Some(v.to_string());
-            }
+        if let Some(v) = resp.headers().get("x-vqd-4").and_then(|h| h.to_str().ok()) {
+            return Some(v.to_string());
         }
 
         // 2. Try HTML body regex
@@ -117,11 +115,11 @@ impl DuckDuckGoTranslator {
             r.clone()
         };
 
-        if vqd.is_none() {
-            if let Some(new_vqd) = self.fetch_vqd().await {
-                *self.cached_vqd.write().await = Some(new_vqd.clone());
-                vqd = Some(new_vqd);
-            }
+        if vqd.is_none()
+            && let Some(new_vqd) = self.fetch_vqd().await
+        {
+            *self.cached_vqd.write().await = Some(new_vqd.clone());
+            vqd = Some(new_vqd);
         }
 
         let Some(current_vqd) = vqd else {
@@ -146,12 +144,11 @@ impl DuckDuckGoTranslator {
 
         if let Ok(resp) = req.send().await {
             if resp.status().is_success() {
-                if let Ok(payload) = resp.json::<TranslationResponse>().await {
-                    if let Some(translated) = payload.translated {
-                        if !translated.trim().is_empty() {
-                            return translated;
-                        }
-                    }
+                if let Ok(payload) = resp.json::<TranslationResponse>().await
+                    && let Some(translated) = payload.translated
+                    && !translated.trim().is_empty()
+                {
+                    return translated;
                 }
             } else {
                 *self.cached_vqd.write().await = None;

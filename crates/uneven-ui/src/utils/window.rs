@@ -23,19 +23,15 @@ pub mod desktop_window {
             if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
                 for entry in entries.flatten() {
                     let modes_path = entry.path().join("modes");
-                    if modes_path.exists() {
-                        if let Ok(content) = std::fs::read_to_string(modes_path) {
-                            if let Some(first_line) = content.lines().next() {
-                                if let Some((w, h)) = first_line.split_once('x') {
-                                    if let (Ok(parsed_w), Ok(parsed_h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
+                    if modes_path.exists()
+                        && let Ok(content) = std::fs::read_to_string(modes_path)
+                            && let Some(first_line) = content.lines().next()
+                                && let Some((w, h)) = first_line.split_once('x')
+                                    && let (Ok(parsed_w), Ok(parsed_h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
                                         dims.width = parsed_w;
                                         dims.height = parsed_h;
                                         return dims;
                                     }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -46,15 +42,13 @@ pub mod desktop_window {
                     if line.contains(" connected") && line.contains("+") {
                         // e.g. "eDP-1 connected primary 1920x1080+0+0"
                         for part in line.split_whitespace() {
-                            if let Some((res, _)) = part.split_once('+') {
-                                if let Some((w, h)) = res.split_once('x') {
-                                    if let (Ok(pw), Ok(ph)) = (w.parse::<u32>(), h.parse::<u32>()) {
+                            if let Some((res, _)) = part.split_once('+')
+                                && let Some((w, h)) = res.split_once('x')
+                                    && let (Ok(pw), Ok(ph)) = (w.parse::<u32>(), h.parse::<u32>()) {
                                         dims.width = pw;
                                         dims.height = ph;
                                         return dims;
                                     }
-                                }
-                            }
                         }
                     }
                 }

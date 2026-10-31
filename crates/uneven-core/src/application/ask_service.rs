@@ -44,6 +44,7 @@ pub async fn execute_ask(
 }
 
 /// Executes a single-turn contextual question answering inquiry (`ask`) with optional custom system laws.
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_ask_with_system(
     question: &str,
     files: &[String],

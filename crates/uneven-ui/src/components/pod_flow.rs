@@ -118,8 +118,8 @@ fn PodCard(
 #[component]
 fn CreatePodBar(on_close: EventHandler<()>) -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut title = use_signal(|| String::new());
-    let mut prime_role = use_signal(|| String::new());
+    let mut title = use_signal(String::new);
+    let mut prime_role = use_signal(String::new);
 
     let handle_create = move |_| {
         let t = title();

@@ -3749,7 +3749,7 @@ pub async fn run() -> Result<()> {
             ShellAction::CreatePod => {
                 let raw_pod_spec = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
                 let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
-                let title = parts.get(0).copied().unwrap_or("Custom Pod");
+                let title = parts.first().copied().unwrap_or("Custom Pod");
                 let role = parts.get(1).copied();
                 let instructions = parts.get(2).copied();
 
@@ -3780,7 +3780,7 @@ pub async fn run() -> Result<()> {
             ShellAction::DispatchPod => {
                 let raw_spec = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
                 let parts: Vec<&str> = raw_spec.split('|').map(|s| s.trim()).collect();
-                let target = parts.get(0).copied().unwrap_or("database");
+                let target = parts.first().copied().unwrap_or("database");
                 let mission = parts.get(1).copied().unwrap_or(&raw_spec);
 
                 println!(
@@ -3807,15 +3807,13 @@ pub async fn run() -> Result<()> {
                             role: "assistant".to_string(),
                             content: outcome.summary_message,
                         });
-                        if let Some(fo) = outcome.file_object {
-                            if !fo.patch.is_empty() {
-                                println!(
-                                    "  {} Staged patch mutations ready ({} file(s)). Applying to disk...",
-                                    ui::green("✓"),
-                                    fo.patch.len()
-                                );
-                                askf::file_action(&root, &fo);
-                            }
+                        if let Some(fo) = outcome.file_object.filter(|fo| !fo.patch.is_empty()) {
+                            println!(
+                                "  {} Staged patch mutations ready ({} file(s)). Applying to disk...",
+                                ui::green("✓"),
+                                fo.patch.len()
+                            );
+                            askf::file_action(&root, &fo);
                         }
                     }
                     Err(e) => {

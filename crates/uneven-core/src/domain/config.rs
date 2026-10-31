@@ -344,20 +344,16 @@ impl UnevenConfig {
                 .map_err(|e| UnevenError::ConfigError(format!("Invalid remote shell config: {:?}", e)))?;
         }
 
-        if let Some(ref notif) = self.notifications {
-            if let Some(ref url) = notif.webhook_url {
-                string().url().validate(url)
-                    .map_err(|e| UnevenError::ConfigError(format!("Invalid notifications webhook_url: {:?}", e)))?;
-            }
+        if let Some(url) = self.notifications.as_ref().and_then(|n| n.webhook_url.as_ref()) {
+            string().url().validate(url)
+                .map_err(|e| UnevenError::ConfigError(format!("Invalid notifications webhook_url: {:?}", e)))?;
         }
 
-        if let Some(ref knowledge) = self.knowledge {
-            if let Some(ref urls) = knowledge.urls {
-                let url_val = string().url();
-                for u in urls {
-                    url_val.validate(u)
-                        .map_err(|e| UnevenError::ConfigError(format!("Invalid knowledge url '{}': {:?}", u, e)))?;
-                }
+        if let Some(urls) = self.knowledge.as_ref().and_then(|k| k.urls.as_ref()) {
+            let url_val = string().url();
+            for u in urls {
+                url_val.validate(u)
+                    .map_err(|e| UnevenError::ConfigError(format!("Invalid knowledge url '{}': {:?}", u, e)))?;
             }
         }
 

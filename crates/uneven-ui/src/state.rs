@@ -36,32 +36,28 @@ pub struct ProjectInfo {
 }
 
 fn get_config_dir() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("XDG_CONFIG_HOME") {
-        if !p.is_empty() {
+    if let Ok(p) = std::env::var("XDG_CONFIG_HOME")
+        && !p.is_empty() {
             return Some(PathBuf::from(p));
         }
-    }
-    if let Ok(p) = std::env::var("HOME") {
-        if !p.is_empty() {
+    if let Ok(p) = std::env::var("HOME")
+        && !p.is_empty() {
             return Some(PathBuf::from(p).join(".config"));
         }
-    }
-    if let Ok(p) = std::env::var("APPDATA") {
-        if !p.is_empty() {
+    if let Ok(p) = std::env::var("APPDATA")
+        && !p.is_empty() {
             return Some(PathBuf::from(p));
         }
-    }
     None
 }
 
 pub fn load_recent_projects() -> Vec<ProjectInfo> {
     if let Some(cfg) = get_config_dir() {
         let file = cfg.join("uneven").join("recent_projects.json");
-        if let Ok(data) = std::fs::read_to_string(&file) {
-            if let Ok(list) = serde_json::from_str::<Vec<ProjectInfo>>(&data) {
+        if let Ok(data) = std::fs::read_to_string(&file)
+            && let Ok(list) = serde_json::from_str::<Vec<ProjectInfo>>(&data) {
                 return list.into_iter().filter(|p| p.path.exists()).collect();
             }
-        }
     }
     Vec::new()
 }
@@ -120,9 +116,9 @@ impl AppState {
 
     pub fn select_pod(&mut self, pod_id: Option<String>) {
         self.active_pod_id = pod_id;
-        if let Some(ref pid) = self.active_pod_id {
-            if !self.pod_histories.contains_key(pid) {
-                if let Some(ref root) = self.project_root {
+        if let Some(ref pid) = self.active_pod_id
+            && !self.pod_histories.contains_key(pid)
+                && let Some(ref root) = self.project_root {
                     let key = self.active_session_key();
                     if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&key, root) {
                         let msgs = turns
@@ -141,8 +137,6 @@ impl AppState {
                         self.pod_histories.insert(pid.clone(), msgs);
                     }
                 }
-            }
-        }
     }
 
     pub fn active_messages(&self) -> Vec<ChatMessage> {
@@ -319,11 +313,10 @@ impl AppState {
     pub fn remove_recent_project(&mut self, path: &std::path::Path) {
         self.recent_projects.retain(|p| p.path != path);
         save_recent_projects(&self.recent_projects);
-        if let Some(ref cur) = self.active_project {
-            if cur.path == path {
+        if let Some(ref cur) = self.active_project
+            && cur.path == path {
                 self.close_project();
             }
-        }
     }
 }
 

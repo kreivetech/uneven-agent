@@ -297,7 +297,7 @@ pub fn convert_search_replace_to_unified_diff(search: &str, replace: &str) -> St
 
     let mut diff = Vec::new();
 
-    let ctx_pre_start = if prefix_len > 2 { prefix_len - 2 } else { 0 };
+    let ctx_pre_start = prefix_len.saturating_sub(2);
     for line in &search_lines[ctx_pre_start..prefix_len] {
         diff.push(format!("  {}", line));
     }

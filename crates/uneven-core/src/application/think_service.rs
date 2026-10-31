@@ -160,6 +160,7 @@ where
 
 /// Executes a full 4-turn reflective reasoning loop with optional custom system laws:
 /// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (18-point audit) ➔ Turn 3: Scope & Code Integrity ➔ Turn 4: Synthesis
+#[allow(clippy::too_many_arguments)]
 pub async fn execute_thought_loop_with_system<F>(
     task: &str,
     files: &[String],
