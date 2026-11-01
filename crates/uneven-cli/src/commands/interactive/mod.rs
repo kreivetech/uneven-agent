@@ -181,8 +181,7 @@ pub async fn run() -> Result<()> {
         });
     }
 
-    // set history limit and session id based on brain provider
-    let history_limit = if config.brain.provider == "local" { 8 } else { 14 };
+    // Session id based on brain provider
     let mut last_session_id: Option<String> = None;
 
     // set threads and project name based on brain local config
@@ -450,7 +449,8 @@ pub async fn run() -> Result<()> {
             // Get session_id from input
             let raw_id = trimmed.strip_prefix("/id").unwrap_or("").to_string();
 
-            if let Some(loaded_history) = get_history_from_disk(&raw_id, &root) {
+            if let Some(mut loaded_history) = get_history_from_disk(&raw_id, &root) {
+                uneven_core::application::ContextCompactorService::auto_compact(&mut loaded_history);
                 history = loaded_history;
                 last_session_id = Some(raw_id);
                 println!(" ✓ History received successfully!");
@@ -687,11 +687,9 @@ pub async fn run() -> Result<()> {
             (intent, msg)
         };
 
-        // Add the user's command to the history
+        // Add the user's command to the history and auto-compact context
         history.push(BrainTurn { role: "user".to_string(), content: trimmed.to_string() });
-        if history.len() > history_limit {
-            history.drain(0..history.len() - history_limit);
-        }
+        uneven_core::application::ContextCompactorService::auto_compact(&mut history);
 
         // Handle the classified intent
         if intent.action == ShellAction::Exit {
@@ -717,9 +715,7 @@ pub async fn run() -> Result<()> {
             );
             println!();
             history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
-            if history.len() > history_limit {
-                history.drain(0..history.len() - history_limit);
-            }
+            uneven_core::application::ContextCompactorService::auto_compact(&mut history);
         }
 
         // Execute the command and handle the result
@@ -821,9 +817,7 @@ pub async fn run() -> Result<()> {
                                     role: "assistant".to_string(),
                                     content: answer,
                                 });
-                                if history.len() > history_limit {
-                                    history.drain(0..history.len() - history_limit);
-                                }
+                                uneven_core::application::ContextCompactorService::auto_compact(&mut history);
                             }
                             0
                         }
@@ -883,9 +877,7 @@ pub async fn run() -> Result<()> {
                             role: "assistant".to_string(),
                             content: "Applied proposed file patches to disk successfully.".to_string(),
                         });
-                        if history.len() > history_limit {
-                            history.drain(0..history.len() - history_limit);
-                        }
+                        uneven_core::application::ContextCompactorService::auto_compact(&mut history);
 
                         0
                 } else if is_approval {
@@ -917,9 +909,7 @@ pub async fn run() -> Result<()> {
                                         role: "assistant".to_string(),
                                         content: answer,
                                     });
-                                    if history.len() > history_limit {
-                                        history.drain(0..history.len() - history_limit);
-                                    }
+                                    uneven_core::application::ContextCompactorService::auto_compact(&mut history);
                                 }
                                 0
                             }
@@ -947,9 +937,7 @@ pub async fn run() -> Result<()> {
                                     role: "assistant".to_string(),
                                     content: answer,
                                 });
-                                if history.len() > history_limit {
-                                    history.drain(0..history.len() - history_limit);
-                                }
+                                uneven_core::application::ContextCompactorService::auto_compact(&mut history);
                             }
                             0
                         }

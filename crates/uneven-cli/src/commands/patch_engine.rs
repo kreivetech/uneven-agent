@@ -205,8 +205,6 @@ pub async fn run(
         history: None,
     };
 
-    let start_time = std::time::Instant::now();
-
     let res = match infer_with_params_streaming(&prompt, &params, move |_token| {}).await {
         Ok(r) => {
             spinner.finish_and_clear();

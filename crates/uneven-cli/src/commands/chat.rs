@@ -235,9 +235,12 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
 
         history.push(("user".to_string(), prompt_to_use));
         history.push(("assistant".to_string(), answer));
-        if history.len() > MAX_HISTORY_TURNS {
-            history.splice(0..history.len() - MAX_HISTORY_TURNS, std::iter::empty());
-        }
+        let mut turns: Vec<uneven_core::infrastructure::llm::history_manager::BrainTurn> = history
+            .iter()
+            .map(|(r, c)| uneven_core::infrastructure::llm::history_manager::BrainTurn { role: r.clone(), content: c.clone() })
+            .collect();
+        uneven_core::application::ContextCompactorService::auto_compact(&mut turns);
+        history = turns.into_iter().map(|t| (t.role, t.content)).collect();
     }
 
     // Stop guardian thread

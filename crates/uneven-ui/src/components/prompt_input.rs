@@ -241,6 +241,7 @@ fn submit_prompt(
         let pod_think_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context("think", p));
 
         let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
+        uneven_core::application::ContextCompactorService::auto_compact(&mut history_turns);
         let files_map = uneven_core::infrastructure::llm::history_manager::get_project_files_map(&config, &root);
 
         // ─── Shell Intent Classifier (Using laws::get_context("shell") & files_map) ───

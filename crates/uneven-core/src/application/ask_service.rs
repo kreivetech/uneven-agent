@@ -109,8 +109,9 @@ pub async fn execute_ask_with_system(
         context, question
     );
 
-    // 5. Optimize Context (Using the exact same engine as interactive shell)
+    // 5. Optimize Context (Auto-compact history if needed and eliminate redundant laws/maps)
     let prompt = if let Some(ref mut hist) = history {
+        crate::application::ContextCompactorService::auto_compact(hist);
         let files_map = get_project_files_map(config, root);
         optimize_context(hist, &raw_prompt, &system_instructions, Some(&files_map))
     } else {

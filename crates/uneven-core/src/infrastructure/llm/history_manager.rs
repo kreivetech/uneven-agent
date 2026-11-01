@@ -167,10 +167,13 @@ pub fn save_history_to_disk(
     session_id: &str,
     root: &Path,
 ) -> std::io::Result<()> {
+    let mut history_buf = history.to_vec();
+    crate::application::ContextCompactorService::auto_compact(&mut history_buf);
+
     let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
     let _ = std::fs::create_dir_all(&history_cache_dir);
 
-    if let Ok(json) = serde_json::to_string_pretty(&history) {
+    if let Ok(json) = serde_json::to_string_pretty(&history_buf) {
         let history_file = history_cache_dir.join(format!("{}.json", session_id));
         std::fs::write(&history_file, json)?;
     }
