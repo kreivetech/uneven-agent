@@ -752,8 +752,10 @@ pub async fn run() -> Result<()> {
                 spawn_subcommand(&["index"]).await.unwrap_or(1)
             }
             ShellAction::Scan => {
-                println!("{}", truecolor("\n  ↳ Scanning for vulnerabilities and malicious patterns…\n", 107, 122, 150));
-                spawn_subcommand(&["scan"]).await.unwrap_or(1)
+                let target_dir = intent.file.as_deref().unwrap_or(".");
+                println!("{}", truecolor(&format!("\n  ↳ Running Snatchy security scan on '{}'…\n", target_dir), 107, 122, 150));
+                let _ = crate::commands::scan::run(target_dir.to_string(), false, false).await;
+                0
             }
             ShellAction::Watch => {
                 println!("{}", truecolor("\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n", 107, 122, 150));

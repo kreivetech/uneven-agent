@@ -5,6 +5,7 @@ pub mod engine_service;
 pub mod model_routing;
 pub mod multi_agent_service;
 pub mod pod_service;
+pub mod scan_service;
 pub mod shell_classifier;
 pub mod think_service;
 
@@ -17,6 +18,9 @@ pub use multi_agent_service::{
     execute_multi_agent_workflow, MultiAgentResult, SubtaskSpec, SupervisorEvent,
 };
 pub use pod_service::{dispatch_pod_mission, PodMissionOutcome};
+pub use scan_service::{
+    CategoryGroup, DepVulnerability, ScanResult, ScanService, ScanSummary,
+};
 pub use shell_classifier::{
     classify_intent, classify_shell_intent, classify_with_brain, extract_file_path, json_to_intent,
     tokenize_shell_input, ClassifiedIntent, ShellAction,
