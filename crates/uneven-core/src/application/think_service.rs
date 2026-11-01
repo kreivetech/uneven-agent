@@ -434,12 +434,11 @@ Followed by specific, concise instructions detailing what existing code must be 
         Produce the FINAL, flawless response for the user in clean Markdown:\n\
         1. Human-Facing Overview & Explanations: Formulate in the user's primary language (e.g. Portuguese) so the developer can effortlessly read the proposal summary, assessment, and intent confirmation.\n\
         2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
-        3. Structured File Actions (for disk mutation):\n\
-           - For NEW files, use 'Action: create' followed by the complete file content in a code block.\n\
-           - For EXISTING files, use 'Action: edit' with concise <<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE blocks.\n\
-           - Never use 'Action: edit' on files that do not exist yet; use 'Action: create' instead.\n\
-           - Strictly adhere to Scope & Code Integrity Directives: preserve all existing unrelated code intact without truncation.\n\
-        4. Call-to-Action requesting confirmation to apply changes to disk.",
+        3. Adaptive Code Mutation & Presentation Strategy:\n\
+           - For micro-mutations (1 file fix/addition) or when executing an approved plan or autonomous command (/go): output exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) without truncation.\n\
+           - For medium/large multi-file architecture tasks without prior approval: present the Architectural Blueprint and impacted files map first without premature massive diffs, and request confirmation.\n\
+           - For pure conceptual Q&A: do not output any file actions.\n\
+        4. Call-to-Action requesting confirmation to apply changes to disk (when appropriate).",
         task, context_block, draft_response, critic_findings, integrity_findings
     );
 

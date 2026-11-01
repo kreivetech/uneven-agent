@@ -3229,8 +3229,49 @@ pub async fn run() -> Result<()> {
 
                         0
                 } else if is_approval {
-                    println!("\n  {}\n", console::style("No pending patch or proposal found to apply.").yellow());
-                    0
+                    let last_assistant_msg = history.iter().rev().find(|t| t.role == "assistant" && !t.content.trim().is_empty());
+                    if let Some(turn) = last_assistant_msg {
+                        println!(
+                            "{} {}",
+                            truecolor("  › ", 100, 200, 255),
+                            truecolor("Plan approved. Generating and applying file actions…", 107, 122, 150)
+                        );
+                        let execution_prompt = format!(
+                            "Execute the following approved implementation plan by generating the concrete file patches:\n\n{}",
+                            turn.content
+                        );
+                        match think::run(execution_prompt, intent.paths.clone(), None, None).await {
+                            Ok(answer) => {
+                                if !answer.is_empty() {
+                                    if let Some(file_obj) = patch_engine::file_object(&answer, &session_id)
+                                        && !file_obj.patch.is_empty() {
+                                            println!(
+                                                "{} {}",
+                                                truecolor("  › ", 168, 200, 255),
+                                                truecolor("Applying file actions to disk:", 107, 122, 150)
+                                            );
+                                            patch_engine::file_action(&root, &file_obj);
+                                            println!();
+                                    }
+                                    history.push(BrainTurn {
+                                        role: "assistant".to_string(),
+                                        content: answer,
+                                    });
+                                    if history.len() > history_limit {
+                                        history.drain(0..history.len() - history_limit);
+                                    }
+                                }
+                                0
+                            }
+                            Err(e) => {
+                                println!("{}", style(format!("  Failed to execute approved plan: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
+                                1
+                            }
+                        }
+                    } else {
+                        println!("\n  {}\n", console::style("No pending patch or proposal found to apply.").yellow());
+                        0
+                    }
                 } else if !task.is_empty() {
                     // 2. If no approved proposal was found in history, invoke the think engine first
                     // to inspect context, perform the 17-point self-critique, and present the structured proposal.

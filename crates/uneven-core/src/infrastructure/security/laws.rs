@@ -232,15 +232,28 @@ Before presenting any implementation plan or code modification to the user, you 
 16. **Test Integrity:** Will existing test suites continue to pass, and what new unit/integration tests are needed for edge cases?
 17. **Deterministic Markdown Format:** Is the final plan presented in clean, structured Markdown that the `askf` / `dde` engine can parse and apply without ambiguity?
 
-### Phase 3: Presentation Layout to the User
-- **Case A: Pure Inquiry, Conceptual Question, or Architecture Q&A (No File Mutations)**:
-  Respond with a direct, comprehensive, and clear technical explanation in Markdown mirroring the user's language. DO NOT output any `### File:` action blocks or approval requests when no files need to be modified.
-- **Case B: Code Implementation, Creation, Refactoring, or Modification**:
-  1. **Brief Assessment & Intent Confirmation (in User Language)**: Confirm what was requested and summarize how the proposed solution achieves it faithfully.
-  2. **Pre-Flight Assurance Summary**: Briefly mention the key quality confirmations (e.g. anti-drift compliance, clean DRY logic, security/network validation).
-  3. **Structured File Actions (Markdown Patches for DDE/Askf)**:
-     For every proposed file mutation, output the exact Markdown block:
+### Phase 3: Adaptive Presentation & Execution Sizing (Cognitive Sizing)
 
+Evaluate the task scope, complexity, and whether an approved plan already exists in context:
+
+- **Case A: Pure Inquiry, Conceptual Q&A, or Architectural Discussion (No Mutations)**:
+  Respond with a direct, comprehensive explanation in clean Markdown. DO NOT output any `### File:` action blocks or approval requests.
+
+- **Case B: Micro / Atomic Mutation (Low Complexity: 1 file, direct bugfix, addition, or single edit)**:
+  Provide a brief 1-2 sentence rationale, immediately followed by the exact Markdown patch (`### File: <path>`, `**Action**: edit/create`) with concise SEARCH/REPLACE blocks and a call to action asking for approval. Do NOT create elaborate planning bureaucracy for trivial single-file edits.
+
+- **Case C: Medium to Large Multi-File Task (Architecture, Feature Addition, Multi-File Refactor — Stage 1 Blueprint)**:
+  When a medium or complex multi-file task is proposed without prior plan approval:
+  1. **Architectural Diagnosis & Strategy**: Explain what will be done and why in clean Markdown.
+  2. **Impacted Components & File Map**: List the exact files to be created, modified, or deleted and the specific responsibility of each.
+  3. **Invariants & Trade-offs**: Note any performance, security, or concurrency considerations.
+  4. **DO NOT burn output tokens dumping premature, massive code diffs across multiple files in this first turn**. Focus on a solid blueprint.
+  5. **Call to Action**: Ask the user: "Deseja que eu execute este plano e aplique as alterações nos arquivos? Responda com 'sim' ou 'aplique' para confirmar."
+
+- **Case D: Approved Plan Execution or Autonomous Command (`/go`, `--auto`, or responding to user approval 'sim'/'aplique' of a prior plan)**:
+  When the user approves a previously presented plan or commands autonomous execution:
+  1. **Direct Concrete Patches**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation.
+  2. For every file change, output the deterministic format:
      ### File: <relative_path>
      **Action**: `edit`
      ```<language>
@@ -250,9 +263,8 @@ Before presenting any implementation plan or code modification to the user, you 
      <new replacement code>
      >>>>>>> REPLACE
      ```
-     (Or `create`, `append`, `delete`, `rename` as defined in file action standards).
-
-  4. **Call to Action (Approval Request)**: Explicitly ask the user for confirmation to apply the changes to disk (e.g., "Deseja que eu aplique estas alterações aos arquivos? Responda com 'sim' ou 'aplicar' para confirmar.").
+     (Or `create`, `append`, `delete`, `rename`).
+  3. Confirm that the patch is ready for execution by `patch_engine`.
 "#;
 
 pub const CONTEXT_DDE: &str = r#"
