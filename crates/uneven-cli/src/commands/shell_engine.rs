@@ -172,12 +172,12 @@ pub async fn handle_chat_message(
             session_history.and_then(|h| {
                 h.iter().rev()
                     .find(|(role, content)| role == "assistant" && !content.is_empty())
-                    .and_then(|(_, content)| super::askf::file_object(content, session_id))
+                    .and_then(|(_, content)| super::patch_engine::file_object(content, session_id))
             })
         };
 
         if let Some(file_obj) = file_obj && !file_obj.patch.is_empty() {
-            super::askf::file_action(&root, &file_obj);
+            super::patch_engine::file_action(&root, &file_obj);
             let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(session_id, &root);
             let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
 
@@ -457,9 +457,9 @@ pub async fn handle_chat_message(
     if is_dde {
         let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(session_id, &root)
             .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
-        let file_obj = pending.or_else(|| super::askf::file_object(&final_raw_response_content, session_id));
+        let file_obj = pending.or_else(|| super::patch_engine::file_object(&final_raw_response_content, session_id));
         if let Some(file_obj) = file_obj && !file_obj.patch.is_empty() {
-            super::askf::file_action(&root, &file_obj);
+            super::patch_engine::file_action(&root, &file_obj);
             let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(session_id, &root);
             let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk("default", &root);
         }

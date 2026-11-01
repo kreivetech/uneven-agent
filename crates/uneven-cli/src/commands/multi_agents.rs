@@ -225,7 +225,7 @@ pub async fn run(
 
             // 3. Build prompts and run inference
             let user_content = format!("{}\nUser request: {}", context, current_task_desc);
-            let prompt = crate::commands::askf::build_prompt(&user_content, session_id);
+            let prompt = crate::commands::patch_engine::build_prompt(&user_content, session_id);
 
             let params = InferParams {
                 model: askf_brain.model.clone(),
@@ -357,7 +357,7 @@ pub async fn run(
             };
 
             // Parse generated file actions using the JSON schema
-            let file_obj_opt = crate::commands::askf::file_object(&res.content, session_id);
+            let file_obj_opt = crate::commands::patch_engine::file_object(&res.content, session_id);
 
             if let Some(file_obj) = file_obj_opt {
                 let patches_count = file_obj.patch.len();
@@ -394,7 +394,7 @@ pub async fn run(
                         truecolor("  › ", 168, 200, 255),
                         truecolor("Applying file actions:", 107, 122, 150)
                     );
-                    let action_results = crate::commands::askf::file_action(&root, &file_obj);
+                    let action_results = crate::commands::patch_engine::file_action(&root, &file_obj);
                     println!();
 
                     let failed_patches: Vec<String> = action_results

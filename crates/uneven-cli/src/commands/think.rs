@@ -1,4 +1,4 @@
-use super::askf;
+use super::patch_engine;
 use super::resource_guardian::ResourceGuardian;
 use anyhow::Result;
 use console::style;
@@ -141,7 +141,7 @@ pub async fn run(
             print!(
                 "{} {} [y/N]: ",
                 crate::ui::truecolor("  ›", 100, 200, 255),
-                crate::ui::truecolor_bold("Would you like to apply these changes to disk via askf?", 230, 235, 245)
+                crate::ui::truecolor_bold("Would you like to apply these changes to disk?", 230, 235, 245)
             );
             let _ = std::io::stdout().flush();
 
@@ -154,7 +154,7 @@ pub async fn run(
                         crate::ui::truecolor("  › ", 168, 200, 255),
                         crate::ui::truecolor("Applying file actions:", 107, 122, 150)
                     );
-                    askf::file_action(&root, file_obj);
+                    patch_engine::file_action(&root, file_obj);
                     let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(
                         &file_obj.session_id,
                         &root,

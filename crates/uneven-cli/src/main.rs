@@ -85,9 +85,9 @@ enum Commands {
         model: Option<String>,
     },
 
-    /// Ask anything about your project
+    /// Ask anything about your project or request a code task
     Ask {
-        /// The question to ask
+        /// Question or task to investigate and plan
         question: String,
 
         /// AI provider
@@ -160,7 +160,8 @@ enum Commands {
         model: Option<String>,
     },
 
-    /// Create or edit files based on a task
+    /// Create or edit files based on a task (alias to ask)
+    #[command(hide = true)]
     Askf {
         /// Task description
         task: String,
@@ -543,7 +544,7 @@ async fn main() -> Result<()> {
             task,
             provider,
             model,
-        }) => commands::askf::run(task, provider, model, None).await,
+        }) => commands::ask::run(task, provider, model).await,
         Some(Commands::Think {
             task,
             files,

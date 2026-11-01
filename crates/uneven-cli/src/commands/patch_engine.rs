@@ -104,6 +104,7 @@ pub fn file_action(root: &Path, file_obj: &FileObject) -> Vec<PatchActionResult>
     results
 }
 
+#[allow(dead_code)]
 pub async fn run(
     task: String,
     provider_opt: Option<String>,
@@ -284,6 +285,7 @@ pub async fn run(
     Ok(())
 }
 
+#[allow(dead_code)]
 fn format_duration(d: std::time::Duration) -> String {
     let secs_f = d.as_secs_f64();
     if secs_f < 1.0 {

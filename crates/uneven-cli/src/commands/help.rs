@@ -55,8 +55,7 @@ pub async fn run() -> Result<()> {
     println!("{}", d("    --skip-large                   Automatically skip files exceeding limit"));
     println!("{}", d("    --max-file-size <mb>           Specify maximum indexable file size (default: 2MB)"));
     println!("{}", w("chat", "Start a direct, raw chat session with the AI brain"));
-    println!("{}", w("ask \"<question>\"", "Ask plain English questions about your code"));
-    println!("{}", w("askf \"<task>\"", "Instruct Uneven to surgically write, edit or create files"));
+    println!("{}", w("ask \"<task or question>\"", "Deep reasoning, code investigation, and pre-flight implementation planning"));
     println!("{}", w("docs <file> [symbol]", "Generate Markdown or JSDoc documentation for code symbols"));
     println!("{}", d("    --format md|jsdoc              Choose output format (default: md)"));
     println!("{}", d("    --out <path>                   Save generated documentation to specific file"));

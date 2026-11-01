@@ -19,7 +19,7 @@ use uneven_core::UnevenConfig;
 use crate::ui::{self, truecolor, truecolor_bold};
 use super::explain;
 use super::docs;
-use super::askf;
+use super::patch_engine;
 use super::review;
 use super::resource_guardian::ResourceGuardian;
 use super::think;
@@ -3379,7 +3379,7 @@ pub async fn run() -> Result<()> {
                     } else {
                         &message
                     };
-                    askf::file_object(candidate, &session_id)
+                    patch_engine::file_object(candidate, &session_id)
                 };
 
                 if let Some(file_obj) = candidate_file_obj
@@ -3389,7 +3389,7 @@ pub async fn run() -> Result<()> {
                             truecolor("  › ", 168, 200, 255),
                             truecolor("Applying file actions:", 107, 122, 150)
                         );
-                        askf::file_action(&root, &file_obj);
+                        patch_engine::file_action(&root, &file_obj);
                         println!();
 
                         let _ = uneven_core::infrastructure::llm::history_manager::clear_pending_patch_from_disk(&session_id, &root);
@@ -3633,7 +3633,7 @@ pub async fn run() -> Result<()> {
                                 ui::green("✓"),
                                 fo.patch.len()
                             );
-                            askf::file_action(&root, &fo);
+                            patch_engine::file_action(&root, &fo);
                         }
                     }
                     Err(e) => {
@@ -3823,17 +3823,17 @@ pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Op
         root.join(p)
     };
 
-    let norm_path = super::askf::normalize_path(&abs_path);
+    let norm_path = super::patch_engine::normalize_path(&abs_path);
     let config = loader::load_config(root).ok();
     let ext_project = config.as_ref()
         .and_then(|c| c.knowledge.as_ref())
         .and_then(|k| k.external_project.as_ref())
         .map(std::path::PathBuf::from);
 
-    let mut is_safe = norm_path.starts_with(super::askf::normalize_path(root));
+    let mut is_safe = norm_path.starts_with(super::patch_engine::normalize_path(root));
     if !is_safe
         && let Some(ref ext) = ext_project
-            && norm_path.starts_with(super::askf::normalize_path(ext)) {
+            && norm_path.starts_with(super::patch_engine::normalize_path(ext)) {
                 is_safe = true;
             }
 
