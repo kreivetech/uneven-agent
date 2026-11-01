@@ -2,6 +2,7 @@ pub mod ask_service;
 pub mod command_guard;
 pub mod context_assembler;
 pub mod engine_service;
+pub mod model_routing;
 pub mod multi_agent_service;
 pub mod pod_service;
 pub mod shell_classifier;
@@ -11,6 +12,7 @@ pub use ask_service::{execute_ask, execute_ask_with_system, AskResult};
 pub use command_guard::*;
 pub use context_assembler::ContextAssembler;
 pub use engine_service::UnevenEngine;
+pub use model_routing::{allocate_brains, match_model_string, parse_multi_brains};
 pub use multi_agent_service::{
     execute_multi_agent_workflow, MultiAgentResult, SubtaskSpec, SupervisorEvent,
 };
