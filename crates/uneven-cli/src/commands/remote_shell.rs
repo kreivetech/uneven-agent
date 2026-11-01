@@ -159,7 +159,7 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
         };
     }
 
-    if first == "think" || first == "plan" {
+    if first == "think" || first == "plan" || first == "ask" {
         let task = input.strip_prefix(first).unwrap_or("").trim().to_string();
         return ClassifiedIntent {
             action: "think".to_string(),
@@ -194,24 +194,7 @@ fn classify_intent(raw: &str) -> ClassifiedIntent {
             };
         }
 
-    if first == "ask" {
-        let question = input.strip_prefix(first).unwrap_or("").trim().to_string();
-        return ClassifiedIntent {
-            action: "ask".to_string(),
-            args: if question.is_empty() { vec![] } else { vec![question] },
-            is_async: false,
-        };
-    }
-
-    if input.trim().ends_with('?') {
-        return ClassifiedIntent {
-            action: "ask".to_string(),
-            args: vec![input.to_string()],
-            is_async: false,
-        };
-    }
-
-    // Default: route general coding tasks to `think` synchronously to run reflection,
+    // Default: route general coding tasks and inquiries to `think` synchronously to run reflection,
     // audit questions, and generate markdown patch plans instead of blindly executing disk mutations.
     ClassifiedIntent {
         action: "think".to_string(),
@@ -1162,7 +1145,7 @@ mod tests {
         assert!(!code_intent.is_async);
 
         let question_intent = classify_intent("como funciona o rate limiting?");
-        assert_eq!(question_intent.action, "ask");
+        assert_eq!(question_intent.action, "think");
         assert_eq!(question_intent.args, vec!["como funciona o rate limiting?"]);
         assert!(!question_intent.is_async);
     }

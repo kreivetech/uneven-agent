@@ -22,7 +22,6 @@ use super::docs;
 use super::askf;
 use super::review;
 use super::resource_guardian::ResourceGuardian;
-use super::context_assembler::ContextAssembler;
 use super::think;
 
 
@@ -138,24 +137,24 @@ pub async fn classify(
         && let Some((mut intent, message, tokens)) = classify_with_brain(input, history, files_map, config, external_files).await {
             classify_spinner.finish_and_clear();
 
-            // If the brain did not provide a clear intent, fall back to asking
-            if intent.action == ShellAction::Unknown || intent.action == ShellAction::None {
-                intent.action = ShellAction::Ask;
-                intent.question = Some(input.to_string());
+            // If the brain did not provide a clear intent or classified as ask, route to think
+            if intent.action == ShellAction::Unknown || intent.action == ShellAction::None || intent.action == ShellAction::Ask {
+                intent.action = ShellAction::Think;
+                intent.task = Some(input.to_string());
             }
             return (intent, message, tokens);
         }
 
     classify_spinner.finish_and_clear();
 
-    // If the brain did not provide a clear intent, fall back to asking
-    let final_intent = if quick.action == ShellAction::Unknown {
+    // If no clear intent, fall back to think engine
+    let final_intent = if quick.action == ShellAction::Unknown || quick.action == ShellAction::Ask {
         ClassifiedIntent {
-            action: ShellAction::Ask,
-            question: Some(input.to_string()),
+            action: ShellAction::Think,
+            task: Some(input.to_string()),
             confidence: "high".to_string(),
             file: None,
-            task: None,
+            question: None,
             commit: None,
             from: None,
             staged: false,
@@ -2949,23 +2948,7 @@ pub async fn run() -> Result<()> {
                 "help" => {
                     intent.action = ShellAction::Help;
                 }
-                "ask" => {
-                    intent.action = ShellAction::Ask;
-                    let raw_args = trimmed.strip_prefix("ask").unwrap_or("").trim();
-                    let question = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
-                        || (raw_args.starts_with('\'') && raw_args.ends_with('\''))
-                    {
-                        if raw_args.len() >= 2 {
-                            &raw_args[1..raw_args.len() - 1]
-                        } else {
-                            raw_args
-                        }
-                    } else {
-                        raw_args
-                    };
-                    intent.question = Some(question.to_string());
-                }
-                "think" | "plan" => {
+                "ask" | "think" | "plan" => {
                     intent.action = ShellAction::Think;
                     let raw_args = trimmed.strip_prefix(cmd.as_str()).unwrap_or("").trim();
                     let task = if (raw_args.starts_with('"') && raw_args.ends_with('"'))
@@ -3344,170 +3327,7 @@ pub async fn run() -> Result<()> {
                     1
                 }
             }
-            ShellAction::Ask => {
-                // Ask a question about the given file or directory
-                let question = match intent.question {
-                    Some(q) => q,
-                    None => "".to_string(),
-                };
-                if !question.is_empty() {
-                    if let Err(err) = safety.validate_intent(&question) {
-                        println!("\n{} {}", truecolor_bold("⚠️ [SECURITY POLICY]:", 255, 107, 53), err);
-                        1
-                    } else {
-                        println!();
-                        let context_frames = [
-                            format!("{} {}", style("⠋").cyan(), style("Looking up context.  ").dim()),
-                            format!("{} {}", style("⠙").cyan(), style("Looking up context.. ").dim()),
-                            format!("{} {}", style("⠹").cyan(), style("Looking up context...")),
-                            format!("{} {}", style("⠸").cyan(), style("Looking up context.  ").dim()),
-                            format!("{} {}", style("⠼").cyan(), style("Looking up context.. ").dim()),
-                            format!("{} {}", style("⠴").cyan(), style("Looking up context...")),
-                            format!("{} {}", style("⠦").cyan(), style("Looking up context.  ").dim()),
-                            format!("{} {}", style("⠧").cyan(), style("Looking up context.. ").dim()),
-                            format!("{} {}", style("⠇").cyan(), style("Looking up context...")),
-                            format!("{} {}", style("⠏").cyan(), style("Looking up context.  ").dim()),
-                        ];
-                        let context_frames_ref: Vec<&str> = context_frames.iter().map(|s| s.as_str()).collect();
-
-                        let context_spinner = ProgressBar::new_spinner();
-                        context_spinner.set_style(
-                            ProgressStyle::default_spinner()
-                                .tick_strings(&context_frames_ref)
-                                .template("  ↳ {spinner}").unwrap(),
-                        );
-                        context_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
-
-                        let ask_brain = config.get_brain_for_command("ask");
-                        let context = ContextAssembler::assemble(&question, &config, &ask_brain, &root, Some(intent.paths.clone()), &history).await
-                            .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
-
-                        context_spinner.finish_and_clear();
-
-                        // Cache 2 (loaded_files) and Cache 3 (file_content_cache) initialization
-                        let mut loaded_files = parse_loaded_files_from_context(&context);
-                        let mut file_content_cache = std::collections::HashMap::new();
-                        for path in &loaded_files {
-                            if let Some(formatted) = load_and_format_file(&root, path) {
-                                file_content_cache.insert(path.clone(), formatted);
-                            }
-                        }
-
-                        let mut attempts = 3;
-                        let mut force_answer = false;
-                        let base_system_instructions = laws::get_context("ask");
-                        let chat_brain = config.get_brain_for_command("chat");
-                        let mut exit_code = 0;
-
-                        while attempts > 0 {
-                            let mut context_block = String::new();
-                            context_block.push_str("## RELEVANT CONTEXT (KNOWLEDGE MAP)\n\n");
-                            if file_content_cache.is_empty() {
-                                context_block.push_str("(No relevant context found or identified)\n\n");
-                            } else {
-                                for content in file_content_cache.values() {
-                                    context_block.push_str(content);
-                                }
-                            }
-
-                            let user_content = format!("{}\nQuestion: {}", context_block, question);
-
-                            let system_instructions = if force_answer {
-                                format!(
-                                    "{}\n\n[SYSTEM WARNING: You already have access to the files: {:?}. \
-                                    Do NOT request any more files using [NEED_FILE]. Answer the question now using ONLY the current context.]",
-                                    base_system_instructions,
-                                    loaded_files
-                                )
-                            } else {
-                                base_system_instructions.clone()
-                            };
-
-                            match run_inference_streaming(
-                                &user_content,
-                                &system_instructions,
-                                &config,
-                                &chat_brain,
-                                classifier_tokens,
-                                elapsed_classify,
-                                total_session_tokens.clone(),
-                                Some(&mut history)
-                            ).await {
-                                Ok(mut answer) => {
-                                    let sanitized = safety.sanitize_response(&answer);
-                                    if sanitized != answer {
-                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
-                                        answer = sanitized;
-                                    }
-
-                                    let requested_files = parse_all_need_file_tags(&answer);
-                                    let requested_searches = parse_all_web_search_tags(&answer);
-                                    let requested_urls = parse_all_web_url_tags(&answer);
-
-                                    if requested_files.is_empty() && requested_searches.is_empty() && requested_urls.is_empty() {
-                                        history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                        if history.len() > history_limit {
-                                            history.drain(0..history.len() - history_limit);
-                                        }
-                                        exit_code = 0;
-                                        break;
-                                    }
-
-                                    let new_files: std::collections::HashSet<String> = requested_files.difference(&loaded_files).cloned().collect();
-                                    let new_searches: std::collections::HashSet<String> = requested_searches.difference(&loaded_files).cloned().collect();
-                                    let new_urls: std::collections::HashSet<String> = requested_urls.difference(&loaded_files).cloned().collect();
-
-                                    if new_files.is_empty() && new_searches.is_empty() && new_urls.is_empty() {
-                                        // Loop detected: model only requested files it already had
-                                        clear_last_response_block(&answer);
-                                        force_answer = true;
-                                        attempts = 1;
-                                        continue;
-                                    }
-
-                                    // Clear the printed [NEED_FILE: ...] response before loading message
-                                    clear_last_response_block(&answer);
-
-                                    println!();
-                                    for path in &new_files {
-                                        println!("  ↳ Loading additional file: {}...", path);
-                                        if let Some(formatted) = load_and_format_file(&root, path) {
-                                            file_content_cache.insert(path.clone(), formatted);
-                                            loaded_files.insert(path.clone());
-                                        }
-                                    }
-                                    for query in &new_searches {
-                                        println!("  ↳ 🔍 Searching the web for: \"{}\"...", query);
-                                        if let Some(formatted) = run_and_format_web_search(query, &root).await {
-                                            file_content_cache.insert(format!("web_search_{}", query), formatted);
-                                            loaded_files.insert(query.clone());
-                                        }
-                                    }
-                                    for url in &new_urls {
-                                        println!("  ↳ 🌐 Scraping website content: {}...", url);
-                                        if let Some(formatted) = load_and_format_web_page(url).await {
-                                            file_content_cache.insert(format!("web_url_{}", url), formatted);
-                                            loaded_files.insert(url.clone());
-                                        }
-                                    }
-                                    println!();
-
-                                    attempts -= 1;
-                                }
-                                Err(e) => {
-                                    println!("{}", style(format!("  Failed to answer: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
-                                    exit_code = 1;
-                                    break;
-                                }
-                            }
-                        }
-                        exit_code
-                    }
-                } else {
-                    1
-                }
-            }
-            ShellAction::Think => {
+            ShellAction::Ask | ShellAction::Think => {
                 let task = intent.task.or(intent.question).unwrap_or_default();
                 if !task.is_empty() {
                     match think::run(task, intent.paths, None, None).await {
@@ -3995,17 +3815,6 @@ async fn execute_terminal_command_streaming(cmd: &str) -> (bool, String) {
     (success, final_output)
 }
 
-fn parse_loaded_files_from_context(context: &str) -> std::collections::HashSet<String> {
-    let mut files = std::collections::HashSet::new();
-    for line in context.lines() {
-        if line.starts_with("**File: ") && line.ends_with("**") {
-            let file = &line[8..line.len() - 2];
-            files.insert(file.trim().to_string());
-        }
-    }
-    files
-}
-
 pub(crate) fn load_and_format_file(root: &std::path::Path, rel_path: &str) -> Option<String> {
     let p = std::path::Path::new(rel_path);
     let abs_path = if p.is_absolute() {
@@ -4374,15 +4183,6 @@ fn allocate_brains(
     }
 }
 
-fn clear_last_response_block(content: &str) {
-    let mut lines_count = 4; // surrounding lines: header, empty-line, done, tokens info
-    lines_count += content.chars().filter(|&c| c == '\n').count();
-    for _ in 0..=lines_count {
-        print!("\x1b[1A\x1b[2K");
-    }
-    let _ = std::io::stdout().flush();
-}
-
 async fn ensure_local_model_files(model: &str) -> Result<(), String> {
     let global_models_dir = uneven_core::infrastructure::utils::paths::global_models_dir();
     let gguf_path = global_models_dir.join(format!("{}.gguf", model));
@@ -4615,16 +4415,16 @@ mod tests {
 
     #[test]
     fn test_classify_intent_fallback() {
-        // Natural language query without prefix -> Ask
+        // Natural language query without prefix -> Think (reasoning, investigation, and code proposals)
         let ask_intent = classify_intent("como configurar o banco?");
-        assert_eq!(ask_intent.action, ShellAction::Ask);
-        assert_eq!(ask_intent.question, Some("como configurar o banco?".to_string()));
+        assert_eq!(ask_intent.action, ShellAction::Think);
+        assert_eq!(ask_intent.task, Some("como configurar o banco?".to_string()));
 
         let ask_ola = classify_intent("ola");
-        assert_eq!(ask_ola.action, ShellAction::Ask);
+        assert_eq!(ask_ola.action, ShellAction::Think);
 
         let ask_natural = classify_intent("crie uma rota de autenticação com jwt");
-        assert_eq!(ask_natural.action, ShellAction::Ask);
+        assert_eq!(ask_natural.action, ShellAction::Think);
 
         // With askf prefix -> Askf
         let askf_intent = classify_intent("askf crie uma rota de autenticação com jwt");

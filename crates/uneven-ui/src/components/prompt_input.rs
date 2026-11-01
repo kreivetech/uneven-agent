@@ -252,7 +252,7 @@ fn submit_prompt(
         let mut effective_multi_agent = is_multi_agent;
 
         match intent.action {
-            ShellAction::Ask | ShellAction::Explain | ShellAction::Docs | ShellAction::Review => {
+            ShellAction::Explain | ShellAction::Docs | ShellAction::Review => {
                 // ─── Direct Ask / Q&A Pipeline (Single Turn) ──────────────
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
 
@@ -374,7 +374,7 @@ fn submit_prompt(
                     run_think_pipeline = true;
                 }
             }
-            ShellAction::Think => {
+            ShellAction::Think | ShellAction::Ask => {
                 run_think_pipeline = true;
             }
             ShellAction::MultiAgents => {

@@ -316,7 +316,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         return intent;
     }
 
-    if first == "think" || first == "plan" {
+    if first == "think" || first == "plan" || first == "ask" {
         intent.action = ShellAction::Think;
         intent.confidence = "high".to_string();
         let task_content = input.strip_prefix(&tokens[0]).unwrap_or(input).trim().to_string();
@@ -334,9 +334,9 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         return intent;
     }
 
-    intent.action = ShellAction::Ask;
+    intent.action = ShellAction::Think;
     intent.confidence = "high".to_string();
-    intent.question = Some(input.to_string());
+    intent.task = Some(input.to_string());
 
     intent
 }
@@ -390,17 +390,13 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
             intent.action = ShellAction::DispatchPod;
             intent.task = args.first().cloned();
         }
-        "think" | "plan" => {
+        "think" | "plan" | "ask" => {
             intent.action = ShellAction::Think;
             intent.task = args.first().cloned();
         }
         "multi_agents" | "multi-agents" | "multi_agent" => {
             intent.action = ShellAction::MultiAgents;
             intent.tasks = Some(args.clone());
-        }
-        "ask" => {
-            intent.action = ShellAction::Ask;
-            intent.question = args.first().cloned();
         }
         "review" => {
             intent.action = ShellAction::Review;
@@ -573,20 +569,20 @@ pub async fn classify_shell_intent(
         && let Some((mut intent, message, tokens)) =
             classify_with_brain(input, history, files_map, config, external_files).await
     {
-        if intent.action == ShellAction::Unknown || intent.action == ShellAction::None {
-            intent.action = ShellAction::Ask;
-            intent.question = Some(input.to_string());
+        if intent.action == ShellAction::Unknown || intent.action == ShellAction::None || intent.action == ShellAction::Ask {
+            intent.action = ShellAction::Think;
+            intent.task = Some(input.to_string());
         }
         return (intent, message, tokens);
     }
 
-    let final_intent = if quick.action == ShellAction::Unknown {
+    let final_intent = if quick.action == ShellAction::Unknown || quick.action == ShellAction::Ask {
         ClassifiedIntent {
-            action: ShellAction::Ask,
-            question: Some(input.to_string()),
+            action: ShellAction::Think,
+            task: Some(input.to_string()),
             confidence: "high".to_string(),
             file: None,
-            task: None,
+            question: None,
             commit: None,
             from: None,
             staged: false,
