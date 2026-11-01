@@ -243,6 +243,9 @@ pub struct TerminalMarkdownFormatter {
     pub heading_active: bool,
     pub line_start: bool,
     pub pending_hashes: usize,
+    pub in_inline_code: bool,
+    pub in_code_block: bool,
+    pub pending_backticks: usize,
 }
 
 impl TerminalMarkdownFormatter {
@@ -253,6 +256,9 @@ impl TerminalMarkdownFormatter {
             heading_active: false,
             line_start: true,
             pending_hashes: 0,
+            in_inline_code: false,
+            in_code_block: false,
+            pending_backticks: 0,
         }
     }
 
@@ -266,21 +272,69 @@ impl TerminalMarkdownFormatter {
                     result.push_str("\x1b[0m");
                     self.heading_active = false;
                 }
+                if self.in_inline_code {
+                    result.push_str("\x1b[0m");
+                    self.in_inline_code = false;
+                }
                 result.push('\n');
                 self.line_start = true;
                 self.pending_hashes = 0;
+                self.pending_backticks = 0;
                 continue;
             }
 
-            if self.line_start {
+            // Code block delimiter check (```)
+            if c == '`' {
+                self.pending_backticks += 1;
+                if self.pending_backticks == 3 {
+                    self.in_code_block = !self.in_code_block;
+                    self.pending_backticks = 0;
+                    if self.in_code_block {
+                        // Dracula Code Block: soft flat styling without box borders
+                        result.push_str("\x1b[38;2;248;248;242m");
+                    } else {
+                        result.push_str("\x1b[0m");
+                    }
+                    continue;
+                }
+                // Check if inline code toggle
+                if !self.in_code_block && chars.peek() != Some(&'`') {
+                    if self.pending_backticks == 1 {
+                        self.in_inline_code = !self.in_inline_code;
+                        self.pending_backticks = 0;
+                        if self.in_inline_code {
+                            // Dracula Inline Code: selection bg with green text
+                            result.push_str("\x1b[48;2;68;71;90m\x1b[38;2;80;250;123m ");
+                        } else {
+                            result.push_str(" \x1b[0m");
+                        }
+                        continue;
+                    }
+                }
+                continue;
+            } else if self.pending_backticks > 0 {
+                for _ in 0..self.pending_backticks {
+                    result.push('`');
+                }
+                self.pending_backticks = 0;
+            }
+
+            if self.line_start && !self.in_code_block {
                 if c == '#' {
                     self.pending_hashes += 1;
                     continue;
                 } else if c == ' ' && self.pending_hashes > 0 {
                     self.heading_active = true;
                     self.line_start = false;
+                    let hashes = self.pending_hashes;
                     self.pending_hashes = 0;
-                    result.push_str("\x1b[1;36m"); // Cyan Bold
+                    // Dracula Headings Hierarchy: clean typography without decorative symbols
+                    match hashes {
+                        1 => result.push_str("\x1b[1;38;2;189;147;249m"), // H1: Dracula Purple Bold
+                        2 => result.push_str("\x1b[1;38;2;139;233;253m"), // H2: Dracula Cyan Bold
+                        3 => result.push_str("\x1b[1;38;2;80;250;123m"),  // H3: Dracula Green Bold
+                        _ => result.push_str("\x1b[1;38;2;255;184;108m"), // H4+: Dracula Orange Bold
+                    }
                     continue;
                 } else {
                     for _ in 0..self.pending_hashes {
@@ -291,7 +345,8 @@ impl TerminalMarkdownFormatter {
                 }
             }
 
-            if c == '*' {
+            // Bold formatting with **
+            if c == '*' && !self.in_code_block && !self.in_inline_code {
                 if self.pending_star {
                     self.bold_active = !self.bold_active;
                     self.pending_star = false;
@@ -300,18 +355,16 @@ impl TerminalMarkdownFormatter {
                     } else {
                         result.push_str("\x1b[22m");
                     }
-                } else {
-                    if chars.peek() == Some(&'*') {
-                        chars.next();
-                        self.bold_active = !self.bold_active;
-                        if self.bold_active {
-                            result.push_str("\x1b[1m");
-                        } else {
-                            result.push_str("\x1b[22m");
-                        }
+                } else if chars.peek() == Some(&'*') {
+                    chars.next();
+                    self.bold_active = !self.bold_active;
+                    if self.bold_active {
+                        result.push_str("\x1b[1m");
                     } else {
-                        self.pending_star = true;
+                        result.push_str("\x1b[22m");
                     }
+                } else {
+                    self.pending_star = true;
                 }
             } else {
                 if self.pending_star {
@@ -349,16 +402,44 @@ mod tests {
     fn test_terminal_markdown_formatter_heading() {
         let mut formatter = TerminalMarkdownFormatter::new();
 
-        // Heading detection
+        // H1 detection (Dracula Purple)
+        assert_eq!(
+            formatter.process_token("# Main Title"),
+            "\x1b[1;38;2;189;147;249mMain Title"
+        );
+        assert_eq!(
+            formatter.process_token("\n"),
+            "\x1b[0m\n"
+        );
+
+        // H2 detection (Dracula Cyan)
         assert_eq!(
             formatter.process_token("## Heading Title"),
-            "\x1b[1;36mHeading Title"
+            "\x1b[1;38;2;139;233;253mHeading Title"
         );
 
         // Heading reset on newline
         assert_eq!(
             formatter.process_token("\nNormal text"),
             "\x1b[0m\nNormal text"
+        );
+    }
+
+    #[test]
+    fn test_terminal_markdown_formatter_code() {
+        let mut formatter = TerminalMarkdownFormatter::new();
+
+        // Inline code (Dracula Selection bg + Green fg with terminal pill padding)
+        assert_eq!(
+            formatter.process_token("Use `cargo run` here"),
+            "Use \x1b[48;2;68;71;90m\x1b[38;2;80;250;123m cargo run \x1b[0m here"
+        );
+
+        // Code block toggle (no contour box borders, just clean dracula styling)
+        let mut formatter2 = TerminalMarkdownFormatter::new();
+        assert_eq!(
+            formatter2.process_token("```rust\nlet x = 1;\n```"),
+            "\x1b[38;2;248;248;242mrust\nlet x = 1;\n\x1b[0m"
         );
     }
 }

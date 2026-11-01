@@ -129,8 +129,9 @@ pub fn parse_inline_spans(line: &str) -> Vec<InlineSpan> {
 }
 
 pub fn parse_markdown_blocks(content: &str) -> Vec<MarkdownBlock> {
+    let sanitized = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(content);
     let mut blocks = Vec::new();
-    let lines: Vec<&str> = content.lines().collect();
+    let lines: Vec<&str> = sanitized.lines().collect();
     let mut i = 0;
 
     while i < lines.len() {
@@ -238,7 +239,7 @@ fn InlineSpansView(spans: Vec<InlineSpan>) -> Element {
                 InlineSpan::Code(s) => rsx! {
                     code {
                         key: "{idx}",
-                        class: "px-1.5 py-0.5 mx-0.5 rounded bg-[#1e1e1e] border border-[#2e2e2e] text-[12px] font-mono text-emerald-400 select-text",
+                        class: "px-1.5 py-0.5 mx-0.5 rounded bg-[#44475a] text-[12px] font-mono text-[#50fa7b] select-text font-medium",
                         "{s}"
                     }
                 },
@@ -262,28 +263,28 @@ pub fn MarkdownView(content: String) -> Element {
                         1 => rsx! {
                             h2 {
                                 key: "h_{idx}",
-                                class: "text-base font-bold text-neutral-100 mt-3 mb-1.5 tracking-tight font-sans",
+                                class: "text-base font-bold text-[#bd93f9] mt-3 mb-1.5 tracking-tight font-sans",
                                 "{text}"
                             }
                         },
                         2 => rsx! {
                             h3 {
                                 key: "h_{idx}",
-                                class: "text-sm font-semibold text-neutral-100 mt-2.5 mb-1 tracking-tight font-sans",
+                                class: "text-sm font-semibold text-[#8be9fd] mt-2.5 mb-1 tracking-tight font-sans",
                                 "{text}"
                             }
                         },
                         3 => rsx! {
                             h4 {
                                 key: "h_{idx}",
-                                class: "text-[13px] font-semibold text-neutral-200 mt-2 mb-0.5 tracking-tight font-sans",
+                                class: "text-[13px] font-semibold text-[#50fa7b] mt-2 mb-0.5 tracking-tight font-sans",
                                 "{text}"
                             }
                         },
                         _ => rsx! {
                             h5 {
                                 key: "h_{idx}",
-                                class: "text-xs font-semibold text-neutral-300 mt-1.5 mb-0.5 tracking-tight font-sans",
+                                class: "text-xs font-semibold text-[#ffb86c] mt-1.5 mb-0.5 tracking-tight font-sans",
                                 "{text}"
                             }
                         },
@@ -295,7 +296,7 @@ pub fn MarkdownView(content: String) -> Element {
                     },
                     MarkdownBlock::BulletItem(spans) => rsx! {
                         div { key: "b_{idx}", class: "flex items-start gap-2 my-0.5 pl-1 leading-relaxed",
-                            span { class: "text-neutral-500 select-none text-xs mt-0.5", "•" }
+                            span { class: "text-[#ff79c6] select-none text-xs mt-0.5", "•" }
                             div { class: "flex-1",
                                 InlineSpansView { spans }
                             }
@@ -303,7 +304,7 @@ pub fn MarkdownView(content: String) -> Element {
                     },
                     MarkdownBlock::NumberedItem { number, spans } => rsx! {
                         div { key: "n_{idx}", class: "flex items-start gap-2 my-0.5 pl-1 leading-relaxed",
-                            span { class: "text-neutral-500 font-mono text-xs select-none min-w-[18px]", "{number}." }
+                            span { class: "text-[#8be9fd] font-mono text-xs select-none min-w-[18px]", "{number}." }
                             div { class: "flex-1",
                                 InlineSpansView { spans }
                             }
@@ -312,21 +313,21 @@ pub fn MarkdownView(content: String) -> Element {
                     MarkdownBlock::CodeBlock { lang, code } => rsx! {
                         div {
                             key: "c_{idx}",
-                            class: "my-2 rounded-xl bg-[#0c0c0c] border border-[#242424] overflow-hidden select-text shadow-sm",
+                            class: "my-2 rounded-xl bg-[#282a36] overflow-hidden select-text shadow-sm",
                             if !lang.is_empty() {
-                                div { class: "px-3 py-1 bg-[#141414] border-b border-[#222222] flex items-center justify-between text-[10px] font-mono text-neutral-400 uppercase tracking-wider select-none",
+                                div { class: "px-3 py-1 bg-[#21222c] flex items-center justify-between text-[10px] font-mono text-[#ff79c6] uppercase tracking-wider select-none font-semibold",
                                     span { "{lang}" }
                                 }
                             }
-                            pre { class: "p-3 overflow-x-auto text-xs font-mono text-neutral-200 leading-relaxed scrollbar-thin",
+                            pre { class: "p-3 overflow-x-auto text-xs font-mono text-[#f8f8f2] leading-relaxed scrollbar-thin",
                                 if lang == "diff" {
                                     for (l_idx, line) in code.lines().enumerate() {
                                         if line.starts_with('+') {
-                                            div { key: "dl_{l_idx}", class: "text-emerald-400 bg-emerald-950/20 px-1 -mx-1 rounded-sm", "{line}" }
+                                            div { key: "dl_{l_idx}", class: "text-[#50fa7b] bg-[#50fa7b]/10 px-1 -mx-1 rounded-sm", "{line}" }
                                         } else if line.starts_with('-') {
-                                            div { key: "dl_{l_idx}", class: "text-rose-400 bg-rose-950/20 px-1 -mx-1 rounded-sm", "{line}" }
+                                            div { key: "dl_{l_idx}", class: "text-[#ff5555] bg-[#ff5555]/10 px-1 -mx-1 rounded-sm", "{line}" }
                                         } else {
-                                            div { key: "dl_{l_idx}", class: "text-neutral-400", "{line}" }
+                                            div { key: "dl_{l_idx}", class: "text-[#f8f8f2]/70", "{line}" }
                                         }
                                     }
                                 } else {
@@ -368,5 +369,30 @@ mod tests {
         assert!(matches!(&blocks[2], MarkdownBlock::EmptyLine));
         assert!(matches!(&blocks[3], MarkdownBlock::BulletItem(_)));
         assert!(matches!(&blocks[4], MarkdownBlock::BulletItem(_)));
+    }
+
+    #[test]
+    fn test_parse_markdown_blocks_strips_patch_markers() {
+        let doc = "Antes\n<<<<<<< SEARCH\nfoo\n=======\nbar\n>>>>>>> REPLACE\nDepois";
+        let blocks = parse_markdown_blocks(doc);
+
+        // Raw search conflict block was replaced with clean replacement ("bar")
+        let rendered: Vec<String> = blocks
+            .into_iter()
+            .filter_map(|b| match b {
+                MarkdownBlock::Paragraph(spans) => Some(
+                    spans
+                        .into_iter()
+                        .map(|s| match s {
+                            InlineSpan::Text(t) => t,
+                            _ => String::new(),
+                        })
+                        .collect::<String>(),
+                ),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(rendered, vec!["Antes", "bar", "Depois"]);
     }
 }

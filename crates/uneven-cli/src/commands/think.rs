@@ -116,8 +116,12 @@ pub async fn run(
     println!("{}", crate::ui::dim("  └─ Plan & Assured Patch"));
     crate::ui::blank();
 
+    let display_answer =
+        uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(
+            &final_answer,
+        );
     let mut renderer = crate::ui::StreamRenderer::new();
-    for line in final_answer.lines() {
+    for line in display_answer.lines() {
         renderer.push(&format!("{}\n", line));
     }
     crate::ui::blank();
