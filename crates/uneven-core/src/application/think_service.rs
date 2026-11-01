@@ -215,15 +215,6 @@ where
     let mut file_content_cache = HashMap::new();
     let mut loaded_skills: HashSet<String> = HashSet::new();
 
-    // Pre-detect skills from task intent
-    let lower_task = task.to_lowercase();
-    if lower_task.contains("explain") || lower_task.contains("explique") || lower_task.contains("arquitetura") || lower_task.contains("architecture") || lower_task.contains("fluxo") {
-        loaded_skills.insert("explain".to_string());
-    }
-    if lower_task.contains("doc") || lower_task.contains("document") || lower_task.contains("documente") || lower_task.contains("docstring") {
-        loaded_skills.insert("docs".to_string());
-    }
-
     for f in files {
         if let Some(formatted) = read_workspace_file(root, f) {
             loaded_files.insert(f.clone());
@@ -246,9 +237,15 @@ where
             }
         }
 
+        let available_skills_summary = crate::domain::skills::list_builtin_skills()
+            .iter()
+            .map(|(name, desc)| format!("- `{}`: {}", name, desc))
+            .collect::<Vec<_>>()
+            .join("\n");
+
         let scout_prompt = format!(
-            "{}\nUser Request: {}\n\nIf you need additional workspace files to design the solution, emit [NEED_FILE: path]. If you need specialized domain guidelines (e.g. explain, docs), emit [USE_SKILL: name]. Otherwise output READY.",
-            current_map, task
+            "{}\nUser Request: {}\n\nAvailable Specialized Skills:\n{}\n\nIf you need additional workspace files, emit [NEED_FILE: path]. If you need specialized domain guidelines, emit [USE_SKILL: name]. Otherwise output READY.",
+            current_map, task, available_skills_summary
         );
 
         let scout_system = "You are a senior engineer scouting workspace files and specialized skills. Output only [NEED_FILE: path] or [USE_SKILL: name] tags or READY.";
