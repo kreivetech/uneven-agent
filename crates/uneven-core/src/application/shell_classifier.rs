@@ -10,6 +10,7 @@ pub enum ShellAction {
     Index,
     Scan,
     Pentest,
+    Zeroday,
     Watch,
     Ask,
     Think,
@@ -237,6 +238,15 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         }
         return intent;
     }
+    if first == "zeroday" || first == "zero-day" || first == "/zeroday" {
+        intent.action = ShellAction::Zeroday;
+        intent.confidence = "high".to_string();
+        let payload = tokens[1..].join(" ");
+        if !payload.is_empty() {
+            intent.task = Some(payload);
+        }
+        return intent;
+    }
     if first == "watch" {
         intent.action = ShellAction::Watch;
         intent.confidence = "high".to_string();
@@ -349,6 +359,10 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
         "scan" => intent.action = ShellAction::Scan,
         "pentest" => {
             intent.action = ShellAction::Pentest;
+            intent.task = args.first().cloned();
+        }
+        "zeroday" | "zero-day" | "zero_day" => {
+            intent.action = ShellAction::Zeroday;
             intent.task = args.first().cloned();
         }
         "watch" => intent.action = ShellAction::Watch,
@@ -566,6 +580,16 @@ mod tests {
         let intent_active = classify_intent("pentest active");
         assert_eq!(intent_active.action, ShellAction::Pentest);
         assert_eq!(intent_active.task.as_deref(), Some("active"));
+    }
+
+    #[test]
+    fn test_classify_intent_zeroday() {
+        let intent = classify_intent("zeroday");
+        assert_eq!(intent.action, ShellAction::Zeroday);
+
+        let intent_slash = classify_intent("/zeroday --report html");
+        assert_eq!(intent_slash.action, ShellAction::Zeroday);
+        assert_eq!(intent_slash.task.as_deref(), Some("--report html"));
     }
 
     #[test]

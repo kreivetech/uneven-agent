@@ -451,6 +451,73 @@ fn submit_prompt(
                     }
                 }
             }
+            ShellAction::Zeroday => {
+                state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+                let dir_override = intent.task.as_deref().and_then(|t| {
+                    let cleaned = t.trim();
+                    if cleaned.is_empty() || cleaned.starts_with("--") {
+                        None
+                    } else {
+                        Some(vec![cleaned.to_string()])
+                    }
+                });
+
+                let config_clone = config.clone();
+                let root_clone = root.clone();
+
+                let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<String>(16);
+                let mut state_for_phase = state;
+                spawn(async move {
+                    while let Some(_phase) = phase_rx.recv().await {
+                        state_for_phase.write().thought_phase = Some(ThoughtPhase::Auditing);
+                    }
+                });
+
+                let on_progress = move |msg: &str| {
+                    let _ = phase_tx.try_send(msg.to_string());
+                };
+
+                let zd_res = uneven_core::application::ZerodayService::run_zeroday_scan(
+                    &root_clone,
+                    dir_override,
+                    &config_clone,
+                    true,
+                    Some(on_progress),
+                )
+                .await;
+
+                state.write().thought_phase = None;
+
+                match zd_res {
+                    Ok(res) => {
+                        let chat_summary = res.to_chat_summary();
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: chat_summary.clone(),
+                            files: Vec::new(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "user".to_string(),
+                            content: task_to_run.clone(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: chat_summary,
+                        });
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                    }
+                    Err(e) => {
+                        let err_msg = format!("❌ **Zero-day scan execution failed:** {}", e);
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: err_msg,
+                            files: Vec::new(),
+                        });
+                    }
+                }
+            }
             ShellAction::CreatePod => {
                 let existing_pods = state.read().pods.clone();
                 let mut pod_list_md = String::new();

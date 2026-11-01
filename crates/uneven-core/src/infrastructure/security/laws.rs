@@ -175,6 +175,20 @@ paths: <relative_path1, relative_path2>
   - `args: "<static|active>"`
   - Conversational message confirming the pentest launch.
 
+### `zeroday` (Zero-Day Vulnerability & Taint Flow Analysis)
+- **PURPOSE**: Deep taint flow tracing and AST pattern analysis to discover unknown zero-day vulnerabilities, untrusted input paths propagating to sensitive sinks, and complex logical flaws.
+- **CAPABILITIES**:
+  * Taint Analysis: Tracing user input sources to dangerous sinks (command execution, SQL, file descriptors, deserialization).
+  * AST Pattern Matching: Identifying risky zero-day idioms across project source files.
+  * AI-powered Review: Reviewing findings via LLM to eliminate false positives.
+  * Reporting: Generates exportable Markdown and HTML zero-day reports.
+- **WHEN TO ROUTE HERE**:
+  1. User asks to look for zero-days, taint flows, unknown vulnerability paths, or zero-day security audits (e.g., "zeroday", "scan for zero days", "trace taint flows", "run zeroday audit").
+- **OUTPUT SPECIFICATION**:
+  - `command: zeroday`
+  - `args: "<optional_directory>"`
+  - Conversational message confirming the zero-day scan launch.
+
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.
 - `undo`: Reverting recent file changes using back-ups or git history.

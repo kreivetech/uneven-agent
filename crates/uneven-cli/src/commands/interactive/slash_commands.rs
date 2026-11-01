@@ -495,15 +495,13 @@ pub async fn handle_slash_command(
                 }
                 "/zeroday" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
-                    let subcommand_args = if !payload.is_empty() {
-                        let mut args_vec = vec!["zeroday"];
-                        args_vec.extend(payload.split_whitespace());
-                        args_vec
+                    let dir_arg = if !payload.is_empty() {
+                        Some(payload.to_string())
                     } else {
-                        vec!["zeroday"]
+                        None
                     };
                     println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
-                    let _ = spawn_subcommand(&subcommand_args).await;
+                    let _ = crate::commands::zeroday::run(dir_arg, None).await;
                     return SlashOutcome::Handled;
                 }
                 "/fix" => {
@@ -1543,7 +1541,7 @@ pub async fn handle_slash_command(
                         }
                         Some(5) => {
                             println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
-                            let _ = spawn_subcommand(&["zeroday"]).await;
+                            let _ = crate::commands::zeroday::run(None, None).await;
                         }
                         Some(6) => {
                             let mut temp_watch = config.watch.clone().unwrap_or_default();
