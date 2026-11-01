@@ -1,3 +1,4 @@
+pub mod file_editor;
 pub mod file_tree;
 pub mod layout;
 pub mod markdown_view;
@@ -10,6 +11,8 @@ pub mod sidebar;
 pub mod status_bar;
 pub mod think_stepper;
 
+#[allow(unused_imports)]
+pub use file_editor::FileEditor;
 #[allow(unused_imports)]
 pub use file_tree::FileTree;
 pub use layout::AppLayout;

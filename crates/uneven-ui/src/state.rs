@@ -99,6 +99,15 @@ pub struct AppState {
     pub show_agent_dropdown: bool,
     pub show_patch_viewer: bool,
     pub attached_files: Vec<String>,
+    pub active_file_view: Option<ActiveFileView>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActiveFileView {
+    pub rel_path: String,
+    pub content: String,
+    pub is_modified: bool,
+    pub is_editing: bool,
 }
 
 impl AppState {
@@ -124,6 +133,51 @@ impl AppState {
     pub fn remove_attached_file(&mut self, index: usize) {
         if index < self.attached_files.len() {
             self.attached_files.remove(index);
+        }
+    }
+
+    pub fn open_file_view(&mut self, rel_path: String) {
+        if let Some(ref root) = self.project_root {
+            let full_path = root.join(&rel_path);
+            if let Ok(content) = std::fs::read_to_string(&full_path) {
+                self.active_file_view = Some(ActiveFileView {
+                    rel_path,
+                    content,
+                    is_modified: false,
+                    is_editing: false,
+                });
+            }
+        }
+    }
+
+    pub fn close_file_view(&mut self) {
+        self.active_file_view = None;
+    }
+
+    pub fn update_file_content(&mut self, new_content: String) {
+        if let Some(ref mut f) = self.active_file_view {
+            f.content = new_content;
+            f.is_modified = true;
+        }
+    }
+
+    pub fn toggle_file_editing(&mut self) {
+        if let Some(ref mut f) = self.active_file_view {
+            f.is_editing = !f.is_editing;
+        }
+    }
+
+    pub fn save_active_file(&mut self) -> Result<(), String> {
+        if let (Some(root), Some(file_view)) = (&self.project_root, &self.active_file_view) {
+            let full_path = root.join(&file_view.rel_path);
+            std::fs::write(&full_path, &file_view.content)
+                .map_err(|e| format!("Failed to save file: {}", e))?;
+            if let Some(ref mut f) = self.active_file_view {
+                f.is_modified = false;
+            }
+            Ok(())
+        } else {
+            Err("No active file or project root".to_string())
         }
     }
 
@@ -406,6 +460,7 @@ impl Default for AppState {
             show_model_modal: false,
             show_agent_dropdown: false,
             attached_files: Vec::new(),
+            active_file_view: None,
         }
     }
 }

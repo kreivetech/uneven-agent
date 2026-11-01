@@ -74,31 +74,38 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
         entry.name.clone()
     };
 
+    let is_viewing = state
+        .read()
+        .active_file_view
+        .as_ref()
+        .map(|v| v.rel_path == rel_path)
+        .unwrap_or(false);
     let is_attached = !entry.is_dir && state.read().attached_files.contains(&rel_path);
 
     let rel_click = rel_path.clone();
+    let rel_attach = rel_path.clone();
 
     rsx! {
         div { class: "flex flex-col select-none",
             div {
-                class: if is_attached {
-                    "group flex items-center gap-1.5 py-1 px-1.5 rounded bg-cyan-950/30 border border-cyan-800/40 text-cyan-200 cursor-pointer text-[11px] font-mono transition-colors"
+                class: if is_viewing {
+                    "group flex items-center gap-1.5 py-1 px-1.5 rounded bg-cyan-950/60 border border-cyan-700/60 text-white cursor-pointer text-[11px] font-mono transition-colors shadow-sm"
+                } else if is_attached {
+                    "group flex items-center gap-1.5 py-1 px-1.5 rounded bg-neutral-900 border border-neutral-700 text-cyan-300 cursor-pointer text-[11px] font-mono transition-colors"
                 } else {
                     "group flex items-center gap-1.5 py-1 px-1.5 rounded hover:bg-neutral-800/60 text-neutral-300 hover:text-white cursor-pointer text-[11px] font-mono transition-colors"
                 },
                 style: "padding-left: {padding_left};",
                 title: if entry.is_dir {
                     "Toggle folder"
-                } else if is_attached {
-                    "Already attached to prompt context"
                 } else {
-                    "Click to attach to prompt context"
+                    "Click to view/edit file"
                 },
                 onclick: move |_| {
                     if entry.is_dir {
                         is_open.toggle();
                     } else {
-                        state.write().attach_file(rel_click.clone());
+                        state.write().open_file_view(rel_click.clone());
                     }
                 },
 
@@ -151,10 +158,27 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
                     span { class: "text-[8px] text-neutral-600 group-hover:text-neutral-400 ml-auto font-mono",
                         if *is_open.read() { "▼" } else { "▶" }
                     }
-                } else if is_attached {
-                    span { class: "text-[10px] text-cyan-400 ml-auto", "✓" }
                 } else {
-                    span { class: "text-[10px] text-neutral-600 opacity-0 group-hover:opacity-100 transition-opacity ml-auto", "+" }
+                    button {
+                        class: if is_attached {
+                            "text-[10px] text-cyan-400 p-0.5 rounded hover:bg-cyan-900/40 ml-auto cursor-pointer"
+                        } else {
+                            "text-[10px] text-neutral-500 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-neutral-700 ml-auto cursor-pointer"
+                        },
+                        title: if is_attached { "Remove from prompt context" } else { "Attach to prompt context (+)" },
+                        onclick: move |e| {
+                            e.stop_propagation();
+                            if is_attached {
+                                let pos = state.read().attached_files.iter().position(|f| f == &rel_attach);
+                                if let Some(p) = pos {
+                                    state.write().remove_attached_file(p);
+                                }
+                            } else {
+                                state.write().attach_file(rel_attach.clone());
+                            }
+                        },
+                        if is_attached { "✓" } else { "+" }
+                    }
                 }
             }
 
