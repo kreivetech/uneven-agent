@@ -449,11 +449,14 @@ Followed by specific, concise instructions detailing what existing code must be 
     // 6. Sanitize response with Security Guard
     let sanitized_answer = safety.sanitize_response(&final_answer);
 
-    // 7. Parse patch objects if present
+    // 7. Autonomously provision any specialized pods created by the AI
+    let _ = crate::domain::pod::AgentPod::process_autonomous_pod_creations(root, &sanitized_answer);
+
+    // 8. Parse patch objects if present
     let session_id = uuid::Uuid::new_v4().to_string();
     let parsed_file_obj = file_object(&sanitized_answer, &session_id);
 
-    // 8. Clean chat proposal for human readability (strips internal skill tags and replaces machine SEARCH/REPLACE blocks with clean diffs)
+    // 9. Clean chat proposal for human readability (strips internal skill tags and replaces machine SEARCH/REPLACE blocks with clean diffs)
     let clean_output = crate::domain::skills::strip_use_skill_tags(&sanitized_answer);
     let display_proposal = if parsed_file_obj.is_some() {
         clean_chat_proposal(&clean_output)

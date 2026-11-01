@@ -344,4 +344,106 @@ impl AgentPod {
             .map_err(std::io::Error::other)?;
         std::fs::write(pods_file, json)
     }
+
+    /// Extracts autonomous `[CREATE_POD: ...]` tags emitted by the AI.
+    /// Format: `[CREATE_POD: Title | Role | Instructions | File1, File2]`
+    pub fn parse_create_pod_tags(text: &str) -> Vec<Self> {
+        let mut pods = Vec::new();
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("[CREATE_POD:") {
+                let inner = rest.trim_end_matches(']').trim();
+                let parts: Vec<&str> = inner.split('|').map(|s| s.trim()).collect();
+                if let Some(title) = parts.first() {
+                    if title.is_empty() {
+                        continue;
+                    }
+                    let role = parts.get(1).copied();
+                    let instructions = parts.get(2).copied();
+                    let target_files = parts
+                        .get(3)
+                        .map(|files_str| {
+                            files_str
+                                .split(',')
+                                .map(|f| f.trim().to_string())
+                                .filter(|f| !f.is_empty())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+
+                    pods.push(Self::create_new(title, role, target_files, instructions));
+                }
+            }
+        }
+        pods
+    }
+
+    /// Autonomously processes any `[CREATE_POD: ...]` tags emitted by the AI in its response,
+    /// persisting newly instantiated pods to `.uneven/pods.json`.
+    pub fn process_autonomous_pod_creations(root: &std::path::Path, text: &str) -> Vec<Self> {
+        let new_pods = Self::parse_create_pod_tags(text);
+        if new_pods.is_empty() {
+            return Vec::new();
+        }
+
+        let mut current_pods = Self::load_project_pods(root);
+        let mut added = Vec::new();
+
+        for new_p in new_pods {
+            // Avoid creating duplicate pods with identical titles
+            if !current_pods.iter().any(|p| p.title.eq_ignore_ascii_case(&new_p.title)) {
+                current_pods.push(new_p.clone());
+                added.push(new_p);
+            }
+        }
+
+        if !added.is_empty() {
+            let _ = Self::save_project_pods(root, &current_pods);
+        }
+
+        added
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_parse_create_pod_tags() {
+        let text = r#"
+Arquitetura identificada:
+[CREATE_POD: Auth & Security | Lead Security Specialist | Gerenciar JWT e autenticação | src/auth.rs, src/jwt.rs]
+[CREATE_POD: Payments | Payment Architect | Processar stripe e webhooks | src/pay.rs]
+Plano final pronto.
+"#;
+        let pods = AgentPod::parse_create_pod_tags(text);
+        assert_eq!(pods.len(), 2);
+        assert_eq!(pods[0].title, "Auth & Security");
+        assert_eq!(pods[0].prime_role, "Lead Security Specialist");
+        assert_eq!(pods[0].target_files, vec!["src/auth.rs", "src/jwt.rs"]);
+        assert_eq!(pods[0].category, PodCategory::Auth);
+
+        assert_eq!(pods[1].title, "Payments");
+        assert_eq!(pods[1].target_files, vec!["src/pay.rs"]);
+    }
+
+    #[test]
+    fn test_process_autonomous_pod_creations() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+
+        let text = "[CREATE_POD: Analytics | Data Analyst | Rastrear métricas | src/metrics.rs]";
+        let created = AgentPod::process_autonomous_pod_creations(root, text);
+        assert_eq!(created.len(), 1);
+        assert_eq!(created[0].title, "Analytics");
+
+        let loaded = AgentPod::load_project_pods(root);
+        assert!(loaded.iter().any(|p| p.title == "Analytics"));
+
+        // Running again should not create duplicate
+        let created_again = AgentPod::process_autonomous_pod_creations(root, text);
+        assert!(created_again.is_empty());
+    }
 }

@@ -262,6 +262,12 @@ impl TerminalMarkdownFormatter {
         }
     }
 
+    /// Formats a complete markdown string with ANSI Dracula styling.
+    pub fn format(text: &str) -> String {
+        let mut formatter = Self::new();
+        formatter.process_token(text)
+    }
+
     pub fn process_token(&mut self, token: &str) -> String {
         let mut result = String::new();
         let mut chars = token.chars().peekable();

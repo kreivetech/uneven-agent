@@ -328,41 +328,25 @@ fn submit_prompt(
                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
             }
             ShellAction::CreatePod => {
-                let raw_pod_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
-                let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
-                let title = parts.first().copied().unwrap_or("Custom Pod");
-                let role = parts.get(1).copied();
-                let instructions = parts.get(2).copied();
-                let target_files = if !intent.paths.is_empty() {
-                    intent.paths.clone()
-                } else {
-                    files_to_run.clone()
-                };
+                let existing_pods = state.read().pods.clone();
+                let mut pod_list_md = String::new();
+                for p in &existing_pods {
+                    pod_list_md.push_str(&format!("- **{}** (`{}`): {}\n", p.title, p.prime_name, p.instructions));
+                }
 
-                let new_pod = uneven_core::domain::pod::AgentPod::create_new(
-                    title,
-                    role,
-                    target_files.clone(),
-                    instructions,
+                let reply = format!(
+                    "⚠️ **Agent Pods são orquestrados e instanciados autonomamente pela IA.**\n\n\
+                    A criação manual pelo usuário foi desativada. O motor de raciocínio da IA provisiona e gerencia novos Pods automaticamente conforme a complexidade arquitetural do projeto.\n\n\
+                    **Pods Registrados no Projeto:**\n{}",
+                    if pod_list_md.is_empty() { "Nenhum pod registrado no momento.".to_string() } else { pod_list_md }
                 );
 
-                state.write().pods.push(new_pod.clone());
-                let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &state.read().pods);
                 state.write().show_pods = true;
-
-                let confirmation_text = format!(
-                    "✨ **New Agent Pod instantiated:** `{}`\n- **Prime Specialist**: {}\n- **Scope**: {}\n- **Target Files**: {}",
-                    new_pod.title,
-                    new_pod.prime_name,
-                    new_pod.instructions,
-                    if target_files.is_empty() { "Entire Project".to_string() } else { target_files.join(", ") }
-                );
-
                 state.write().thought_phase = None;
                 state.write().push_active_message(ChatMessage {
                     id: uuid::Uuid::new_v4().to_string(),
                     role: MessageRole::Assistant,
-                    text: confirmation_text.clone(),
+                    text: reply.clone(),
                     files: Vec::new(),
                 });
 
@@ -372,7 +356,7 @@ fn submit_prompt(
                 });
                 history_turns.push(BrainTurn {
                     role: "assistant".to_string(),
-                    content: confirmation_text,
+                    content: reply,
                 });
                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
             }
@@ -737,12 +721,16 @@ fn submit_prompt(
                             });
                             let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
 
+                            // Reload pods in state so any autonomously created pods or updated statuses immediately appear
+                            state.write().pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+
                             let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {
                                 let mut s = state.write();
                                 if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
                                     p.status = uneven_core::domain::pod::PodStatus::Completed;
                                     p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
+                                    let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &s.pods);
                                 }
                             }
                         }

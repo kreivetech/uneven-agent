@@ -138,16 +138,6 @@ paths: <relative_path1, relative_path2>
 ### `multi_agents` (Complex Multi-File Tasks)
 - **PURPOSE**: Delegating large-scale refactors or multi-step tasks across several files when Multi-Agent Mode is active and confirmed by the user.
 
-### `create_pod` (Architecture Agent Pod Creation)
-- **PURPOSE**: Creating and registering specialized architecture agent pods (e.g. for database, backend, frontend, auth, security, devops, worker, or domain subsystems).
-- **WHEN TO ROUTE HERE**:
-  1. **Direct Pod Creation**: The user explicitly asks to create, register, or generate a pod (e.g., "crie um pod para auth", "create a pod for payment processing", "gere pods para esta arquitetura").
-- **OUTPUT SPECIFICATION**:
-  - `command: create_pod`
-  - `args: "<Pod Title> | <Prime Specialist Role> | <Instructions>"`
-  - `paths: ["<target_dir_or_file1>", "<target_dir_or_file2>"]`
-  - Conversational message explaining the purpose of the new pod.
-
 ### `dispatch_pod` (Delegating Macro Layer Mission to a Pod Cluster)
 - **PURPOSE**: Delegating a dedicated macro-architecture mission to a specific architectural Pod cluster (e.g. database, backend API, frontend UI, devops).
 - **WHEN TO ROUTE HERE**:
@@ -156,6 +146,9 @@ paths: <relative_path1, relative_path2>
   - `command: dispatch_pod`
   - `args: "<pod_id_or_keyword> | <mission_description>"`
   - Conversational message explaining that the mission is being dispatched to the dedicated Pod cluster.
+
+### Autonomous Agent Pods
+- **NOTE**: Users cannot manually create Pods; Pod instantiation is an autonomous AI decision. If a user asks to create or evaluate a pod, route to `think` so the AI can evaluate the architecture and provision pods autonomously if warranted.
 
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.
@@ -201,6 +194,13 @@ Your operational purpose is to thoroughly analyze, review, and self-critique imp
 You can dynamically load operational best practices by emitting `[USE_SKILL: <skill_name>]`:
 - `explain`: Best practices for architectural decomposition, component lifecycles, and visual Mermaid diagrams (`flowchart TD`, `sequenceDiagram`).
 - `docs`: Best practices for idiomatic polyglot documentation comments (`///` Rustdoc with `# Arguments`, `# Returns`, `# Errors`; TSDoc `@param`, `@returns`; Python Google docstrings; GoDoc) and unified patch generation for `patch_engine`.
+
+### Autonomous Agent Pod Orchestration (AI Decision)
+Agent Pods are domain-specialized architectural clusters (e.g., Database, Backend, Frontend, Auth & Security, DevOps).
+Users cannot manually create Pods; this choice is strictly made by you (the AI).
+When you identify an architectural subsystem that warrants isolated focus, specialized law, and domain boundaries, you can autonomously instantiate an Agent Pod by including this tag in your response:
+`[CREATE_POD: <Pod Title> | <Prime Specialist Role> | <Instructions> | <file1>, <file2>]`
+The system will automatically persist the new Pod in `.uneven/pods.json` for visibility in the IDE and CLI.
 
 ### Phase 2: Internal Self-Critique & Pre-Flight Checklist (17 Fundamental Questions)
 Before presenting any implementation plan or code modification to the user, you MUST mentally evaluate and self-critique your proposed solution against these 17 questions:

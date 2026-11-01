@@ -16,6 +16,8 @@ pub fn clean_markdown_for_display(raw: &str) -> String {
             || trimmed.starts_with("[NEED_FILE:")
             || trimmed.starts_with("[WEB_SEARCH:")
             || trimmed.starts_with("[WEB_URL:")
+            || trimmed.starts_with("[CREATE_POD:")
+            || trimmed.starts_with("[DISPATCH_POD:")
         {
             continue;
         }

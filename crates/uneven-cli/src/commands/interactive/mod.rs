@@ -1098,33 +1098,28 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::CreatePod => {
-                let raw_pod_spec = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
-                let parts: Vec<&str> = raw_pod_spec.split('|').map(|s| s.trim()).collect();
-                let title = parts.first().copied().unwrap_or("Custom Pod");
-                let role = parts.get(1).copied();
-                let instructions = parts.get(2).copied();
-
-                let mut pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
-                let new_pod = uneven_core::domain::pod::AgentPod::create_new(
-                    title,
-                    role,
-                    intent.paths.clone(),
-                    instructions,
-                );
-                pods.push(new_pod.clone());
-                let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &pods);
-
                 println!(
-                    "\n  {} Agent Pod instantiated: {} [Prime: {}]\n     Scope: {} | Saved to .uneven/pods.json\n",
-                    ui::green("✓"),
-                    style(&new_pod.title).bold(),
-                    style(&new_pod.prime_name).dim(),
-                    style(&new_pod.instructions).dim()
+                    "\n  {} Agent Pods são orquestrados e instanciados autonomamente pela IA.\n     A criação manual foi desativada. O motor Think instancia e provisiona novos pods conforme a arquitetura.\n",
+                    style("ℹ").yellow()
                 );
+
+                let pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+                println!("  {}", style("Pods Registrados no Projeto:").bold());
+                for p in &pods {
+                    println!(
+                        "  {} {} {} [Prime: {}]\n     Scope: {}",
+                        p.category.icon(),
+                        style(&p.title).bold(),
+                        p.status.badge_class(),
+                        style(&p.prime_name).dim(),
+                        style(&p.instructions).dim()
+                    );
+                }
+                println!();
 
                 history.push(BrainTurn {
                     role: "assistant".to_string(),
-                    content: format!("Created agent pod `{}` (Prime: {}) in .uneven/pods.json", new_pod.title, new_pod.prime_name),
+                    content: "Agent Pods são orquestrados e instanciados autonomamente pela IA. A criação manual pelo usuário foi desativada.".to_string(),
                 });
                 0
             }
@@ -1142,18 +1137,70 @@ pub async fn run() -> Result<()> {
                 );
 
                 let sess_id = interactive_session_id.clone();
+                let spinner = ProgressBar::new_spinner();
+                spinner.set_style(
+                    ProgressStyle::default_spinner()
+                        .tick_strings(&["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"])
+                        .template("  {spinner} {msg}")
+                        .unwrap(),
+                );
+                spinner.enable_steady_tick(std::time::Duration::from_millis(100));
+
+                let spinner_clone = spinner.clone();
+                let on_phase = move |phase: uneven_core::application::ThoughtPhase| match phase {
+                    uneven_core::application::ThoughtPhase::ResolvingContext => {
+                        spinner_clone.set_message("Analyzing pod context…");
+                    }
+                    uneven_core::application::ThoughtPhase::Drafting => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[1/4]").bold().cyan(),
+                            style("Drafting pod solution…").dim()
+                        ));
+                    }
+                    uneven_core::application::ThoughtPhase::Auditing => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[2/4]").bold().yellow(),
+                            style("Auditing domain boundaries & security…").dim()
+                        ));
+                    }
+                    uneven_core::application::ThoughtPhase::VerifyingIntegrity => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[3/4]").bold().magenta(),
+                            style("Verifying layer isolation & integrity…").dim()
+                        ));
+                    }
+                    uneven_core::application::ThoughtPhase::Synthesizing => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[4/4]").bold().green(),
+                            style("Synthesizing pod handoff…").dim()
+                        ));
+                    }
+                    uneven_core::application::ThoughtPhase::Completed => {
+                        spinner_clone.set_message("Pod mission complete.");
+                    }
+                };
+
                 let outcome_res = uneven_core::application::dispatch_pod_mission(
                     target,
                     mission,
                     &config,
                     &root,
                     &sess_id,
-                    None::<fn(uneven_core::application::ThoughtPhase)>,
+                    Some(on_phase),
                 ).await;
+
+                spinner.finish_and_clear();
 
                 match outcome_res {
                     Ok(outcome) => {
-                        println!("\n{}\n", outcome.summary_message);
+                        let cleaned = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(&outcome.summary_message);
+                        let formatted = ui::TerminalMarkdownFormatter::format(&cleaned);
+                        println!("\n{}\n", formatted);
+
                         history.push(BrainTurn {
                             role: "assistant".to_string(),
                             content: outcome.summary_message,
