@@ -81,7 +81,6 @@ fn get_defaults() -> UnevenConfig {
             masked_columns: vec![],
             report_redactions: Some(true),
         },
-        remote_shell: None,
         proactive: Some(crate::domain::config::ProactiveConfig {
             enabled: Some(true),
             auto_fix: Some(true),

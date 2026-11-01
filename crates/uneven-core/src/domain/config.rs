@@ -209,39 +209,6 @@ pub struct NotificationsConfig {
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct RemoteShellHttpsConfig {
-    pub cert: String,
-    pub key: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteShellRateLimit {
-    #[serde(alias = "requests_per_minute")]
-    pub requests_per_minute: Option<u32>,
-    pub burst: Option<u32>,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteShellCors {
-    #[serde(alias = "allowed_origins")]
-    pub allowed_origins: Option<Vec<String>>,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RemoteShellConfig {
-    pub port: u16,
-    pub secret: Option<String>,
-    pub https: Option<RemoteShellHttpsConfig>,
-    #[serde(alias = "rate_limit")]
-    pub rate_limit: Option<RemoteShellRateLimit>,
-    pub cors: Option<RemoteShellCors>,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
 pub struct DataSecurityConfig {
     pub mask: Option<Vec<String>>,
     pub block: Option<Vec<String>>,
@@ -280,8 +247,6 @@ pub struct UnevenConfig {
     pub notifications: Option<NotificationsConfig>,
     #[serde(default)]
     pub security: DataSecurityConfig,
-    #[serde(alias = "remote_shell")]
-    pub remote_shell: Option<RemoteShellConfig>,
     pub proactive: Option<ProactiveConfig>,
     pub zeroday: Option<ZeroDayConfig>,
     pub skills: Option<String>,
@@ -335,13 +300,6 @@ impl UnevenConfig {
                 brain_schema.validate(b)
                     .map_err(|e| UnevenError::ConfigError(format!("Invalid secondary brain config: {:?}", e)))?;
             }
-        }
-
-        if let Some(ref rs) = self.remote_shell {
-            let rs_schema = schema::<RemoteShellConfig>()
-                .field("port", |r| &r.port, number().min(1).max(65535));
-            rs_schema.validate(rs)
-                .map_err(|e| UnevenError::ConfigError(format!("Invalid remote shell config: {:?}", e)))?;
         }
 
         if let Some(url) = self.notifications.as_ref().and_then(|n| n.webhook_url.as_ref()) {

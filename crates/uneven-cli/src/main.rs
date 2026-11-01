@@ -391,9 +391,6 @@ enum Commands {
         github: bool,
     },
 
-    /// Start a local HTTP/HTTPS server
-    RemoteShell,
-
     /// Show activity log
     Log,
 
@@ -626,7 +623,6 @@ async fn main() -> Result<()> {
             )
             .await
         }
-        Some(Commands::RemoteShell) => commands::remote_shell::run().await,
         Some(Commands::Log) => commands::log::run().await,
         Some(Commands::Reset) => commands::reset::run().await,
         Some(Commands::License { subcmd }) => match subcmd {
