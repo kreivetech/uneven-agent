@@ -9,6 +9,7 @@ pub mod pod_service;
 pub mod scan_service;
 pub mod shell_classifier;
 pub mod think_service;
+pub mod token_quota_service;
 pub mod zeroday_service;
 
 pub use ask_service::{execute_ask, execute_ask_with_system, AskResult};
@@ -31,6 +32,7 @@ pub use shell_classifier::{
 pub use think_service::{
     execute_thought_loop, execute_thought_loop_with_system, ThoughtPhase, ThoughtResult,
 };
+pub use token_quota_service::{TokenQuotaMetrics, TokenQuotaService};
 pub use zeroday_service::{ZerodayResult, ZerodayService, ZerodaySummaryCounts};
 
 

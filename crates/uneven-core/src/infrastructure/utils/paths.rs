@@ -16,6 +16,38 @@ pub fn global_bin_dir() -> PathBuf {
     global_uneven_dir().join("bin")
 }
 
+pub fn binary_root_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            if parent.file_name().and_then(|n| n.to_str()) == Some("deps") {
+                if let Some(target_dir) = parent.parent() {
+                    return target_dir.to_path_buf();
+                }
+            }
+            return parent.to_path_buf();
+        }
+    }
+    global_bin_dir()
+}
+
+pub fn global_stats_path() -> PathBuf {
+    let bin_dir = binary_root_dir();
+    let stats_candidate = bin_dir.join("stats.json");
+    if stats_candidate.exists() {
+        return stats_candidate;
+    }
+    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&stats_candidate) {
+        drop(f);
+        return stats_candidate;
+    }
+    // Fallback to global ~/.uneven/stats.json
+    let fallback = global_uneven_dir().join("stats.json");
+    if let Some(parent) = fallback.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    fallback
+}
+
 pub fn global_models_dir() -> PathBuf {
     let old_dir = global_bin_dir();
     let new_dir = old_dir.join("models");

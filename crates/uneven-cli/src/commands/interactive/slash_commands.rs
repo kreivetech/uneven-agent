@@ -1162,7 +1162,7 @@ pub async fn handle_slash_command(
                     }
                     return SlashOutcome::Handled;
                 }
-                "/stats" | "/cost" => {
+                "/stats" | "/cost" | "/tokens" | "/usage" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                     if !payload.is_empty() {
                         let mut stats = uneven_core::infrastructure::llm::pricing::load_stats(&root);
@@ -1197,7 +1197,7 @@ pub async fn handle_slash_command(
                         "/effort     Reasoning Effort Settings",
                         "/dir        External Project Path",
                         "/agents     Multi-Agent Settings",
-                        "/stats      Token Usage Stats",
+                        "/tokens     Token Usage & Quotas",
                         "ESC         Cancel / Exit",
                     ];
 
@@ -1987,7 +1987,7 @@ pub async fn handle_slash_command(
                     }
                 }
                 _ => {
-                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents, /stats\n", style("✗").red());
+                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
                     return SlashOutcome::Unknown;
                 }
             }

@@ -217,7 +217,6 @@ pub async fn run(
             return Err(e.into());
         }
     };
-    let elapsed = start_time.elapsed();
 
     // Response Censorship Check
     let answer = safety.sanitize_response(&res.content);
@@ -259,28 +258,6 @@ pub async fn run(
         );
         println!();
     }
-
-    let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
-        &res.model,
-        res.prompt_tokens,
-        res.completion_tokens,
-    );
-    println!(
-        "{}",
-        truecolor(
-            &format!(
-                "  [Tokens used: {} | Time: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                res.tokens_used,
-                format_duration(elapsed),
-                cost,
-                saved
-            ),
-            107,
-            122,
-            150
-        )
-    );
-    println!();
 
     Ok(())
 }

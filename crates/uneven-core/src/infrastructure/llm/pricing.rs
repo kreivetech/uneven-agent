@@ -176,8 +176,8 @@ pub fn get_comparison_rates() -> (f64, f64) {
     (15.00 / 1_000_000.0, 75.00 / 1_000_000.0)
 }
 
-pub fn load_stats(project_root: &Path) -> SessionStats {
-    let stats_path = project_root.join(".uneven").join("stats.json");
+pub fn load_global_stats() -> SessionStats {
+    let stats_path = crate::infrastructure::utils::paths::global_stats_path();
     if stats_path.exists()
         && let Ok(content) = fs::read_to_string(&stats_path)
             && let Ok(stats) = serde_json::from_str::<SessionStats>(&content) {
@@ -186,17 +186,34 @@ pub fn load_stats(project_root: &Path) -> SessionStats {
     SessionStats::default()
 }
 
-pub fn save_stats(project_root: &Path, stats: &SessionStats) -> Result<(), std::io::Error> {
-    let uneven_dir = project_root.join(".uneven");
-    fs::create_dir_all(&uneven_dir)?;
-    let stats_path = uneven_dir.join("stats.json");
+pub fn save_global_stats(stats: &SessionStats) -> Result<(), std::io::Error> {
+    let stats_path = crate::infrastructure::utils::paths::global_stats_path();
+    if let Some(parent) = stats_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
     let content = serde_json::to_string_pretty(stats)?;
     fs::write(stats_path, content)?;
     Ok(())
 }
 
+pub fn load_stats(_project_root: &Path) -> SessionStats {
+    load_global_stats()
+}
+
+pub fn save_stats(_project_root: &Path, stats: &SessionStats) -> Result<(), std::io::Error> {
+    save_global_stats(stats)
+}
+
 pub fn register_call(
-    project_root: &Path,
+    _project_root: &Path,
+    model: &str,
+    prompt_tokens: usize,
+    completion_tokens: usize,
+) -> (f64, f64) {
+    register_global_call(model, prompt_tokens, completion_tokens)
+}
+
+pub fn register_global_call(
     model: &str,
     prompt_tokens: usize,
     completion_tokens: usize,
@@ -208,7 +225,7 @@ pub fn register_call(
     let comp_cost = (prompt_tokens as f64 * comp_in) + (completion_tokens as f64 * comp_out);
     let saved = comp_cost - cost;
 
-    let mut stats = load_stats(project_root);
+    let mut stats = load_global_stats();
     
     let new_stat = CallStat {
         timestamp: Local::now().to_rfc3339(),
@@ -223,8 +240,8 @@ pub fn register_call(
     stats.total_saved += new_stat.saved;
     stats.history.push(new_stat);
 
-    // Safely save history
-    let _ = save_stats(project_root, &stats);
+    // Safely save history globally
+    let _ = save_global_stats(&stats);
 
     (cost, saved)
 }

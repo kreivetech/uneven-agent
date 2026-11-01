@@ -1,6 +1,7 @@
 use crate::state::AppState;
-use crate::utils::formatters::{format_duration, format_number, format_usd};
+use crate::utils::formatters::format_duration;
 use dioxus::prelude::*;
+use uneven_core::application::TokenQuotaService;
 
 #[component]
 pub fn StatusBar() -> Element {
@@ -8,6 +9,7 @@ pub fn StatusBar() -> Element {
     let current_state = state.read();
 
     let telemetry = &current_state.telemetry;
+    let quota = TokenQuotaService::get_quota_metrics();
     let provider = if current_state.active_provider == "default" {
         "Auto (Smart Routing)"
     } else {
@@ -55,24 +57,22 @@ pub fn StatusBar() -> Element {
                 }
             }
 
-            // Right: Telemetry metrics
+            // Right: Telemetry & Quota metrics
             div { class: "flex items-center gap-4 text-[10px]",
-                if telemetry.tokens_used > 0 {
+                if quota.monthly_tokens > 0 {
                     div { class: "flex items-center gap-1",
-                        span { class: "text-neutral-500", "Tokens:" }
-                        span { class: "text-neutral-300", "{format_number(telemetry.tokens_used)}" }
+                        span { class: "text-neutral-500", "Quota:" }
+                        span { class: "text-emerald-400 font-medium", "{quota.monthly_percent:.1}%" }
+                    }
+                    div { class: "flex items-center gap-1",
+                        span { class: "text-neutral-500", "Turn (5h):" }
+                        span { class: "text-neutral-300", "{quota.turn_5h_percent:.1}%" }
                     }
                 }
-                if telemetry.cost > 0.0 {
-                    div { class: "flex items-center gap-1 text-emerald-400",
-                        span { class: "text-neutral-500", "Cost:" }
-                        span { "{format_usd(telemetry.cost)}" }
-                    }
-                }
-                if telemetry.saved > 0.0 {
+                if quota.optimization_savings_percent > 0.0 {
                     div { class: "flex items-center gap-1 text-cyan-400",
                         span { class: "text-neutral-500", "Saved:" }
-                        span { "{format_usd(telemetry.saved)}" }
+                        span { "+{quota.optimization_savings_percent:.1}%" }
                     }
                 }
                 if telemetry.elapsed.as_millis() > 0 {

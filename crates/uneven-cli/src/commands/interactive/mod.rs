@@ -275,20 +275,12 @@ pub async fn run() -> Result<()> {
         }
     }
 
-    // initialize total session tokens for tracking
-    let total_session_tokens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let total_session_tokens_ctrlc = total_session_tokens.clone();
-
-    // spawn a task to handle Ctrl+C signal for session token tracking
+    // spawn a task to handle Ctrl+C signal
     tokio::spawn(async move {
         loop {
             let _ = tokio::signal::ctrl_c().await;
             if !SUBPROCESS_RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
-                let total = total_session_tokens_ctrlc.load(std::sync::atomic::Ordering::Relaxed);
                 restore_terminal_ui();
-                if total > 0 {
-                    println!("\n{}", truecolor(&format!("  [Total tokens used in this session: {}]", total), 107, 122, 150));
-                }
                 println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
                 {
                     use std::io::Write;
@@ -441,10 +433,6 @@ pub async fn run() -> Result<()> {
                 }
                 Err("interrupted") => {
                     restore_terminal_ui();
-                    let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
-                    if total > 0 {
-                        println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
-                    }
                     println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
                     std::process::exit(0);
                 }
@@ -575,9 +563,6 @@ pub async fn run() -> Result<()> {
             "exit" | "quit" | "help" | "ask" | "askf" | "think" | "plan" | "explain" | "docs"
         ) || is_approval;
 
-        let mut classifier_tokens = 0;
-        let mut elapsed_classify = std::time::Duration::from_secs(0);
-
         // Classify the command and arguments
         let (intent, message) = if is_inline_cmd {
             let mut intent = ClassifiedIntent {
@@ -698,12 +683,7 @@ pub async fn run() -> Result<()> {
 
             // Classify the command and arguments
             let files_map = files.join("\n");
-            let start_classify = std::time::Instant::now();
-            let (intent, msg, tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
-
-            elapsed_classify = start_classify.elapsed();
-            classifier_tokens = tokens;
-            total_session_tokens.fetch_add(tokens, std::sync::atomic::Ordering::Relaxed);
+            let (intent, msg, _tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
             (intent, msg)
         };
 
@@ -735,7 +715,6 @@ pub async fn run() -> Result<()> {
                 truecolor(label, 168, 200, 255),
                 truecolor(&message, 232, 237, 245)
             );
-            println!("{}", truecolor(&format!("     [Tokens used: {} | Time: {}]", classifier_tokens, format_duration(elapsed_classify)), 107, 122, 150));
             println!();
             history.push(BrainTurn { role: "assistant".to_string(), content: message.clone() });
             if history.len() > history_limit {
@@ -1260,12 +1239,8 @@ pub async fn run() -> Result<()> {
 
     }
 
-    // Restore terminal UI and show session summary
+    // Restore terminal UI
     restore_terminal_ui();
-    let total = total_session_tokens.load(std::sync::atomic::Ordering::Relaxed);
-    if total > 0 {
-        println!("{}", truecolor(&format!("\n  [Total tokens used in this session: {}]", total), 107, 122, 150));
-    }
     println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
     {
         use std::io::Write;

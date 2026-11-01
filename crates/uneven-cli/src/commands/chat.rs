@@ -206,7 +206,7 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
             answer.push_str(&token);
         }
 
-        let result = inference_handle.await??;
+        let _result = inference_handle.await??;
 
         let turn_label = history.len() / 2 + 1;
         let remaining = MAX_HISTORY_TURNS.saturating_sub(history.len() + 2);
@@ -231,23 +231,6 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
             answer = sanitized_answer;
         }
 
-        let (cost, saved) = uneven_core::infrastructure::llm::pricing::calculate_cost_and_saved(
-            &result.model,
-            result.prompt_tokens,
-            result.completion_tokens,
-        );
-        println!(
-            "{}",
-            truecolor(
-                &format!(
-                    "  [Tokens used: {} | Cost: ${:.5} | Saved: ${:.5}]",
-                    result.tokens_used, cost, saved
-                ),
-                107,
-                122,
-                150
-            )
-        );
         println!();
 
         history.push(("user".to_string(), prompt_to_use));
