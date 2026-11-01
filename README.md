@@ -13,6 +13,8 @@
 
 - **⬡ Uneven Pods (Dedicated Architectural Clusters)** — Unlike ephemeral multi-agents that resolve small ad-hoc subtasks, Pods are persistent, dedicated clusters assigned to an entire software layer (e.g. *Database & Schema*, *Backend API & Logic*, *Frontend UI & Client*, *DevOps*). Pods execute large macro-missions powered by the reflective 3-turn `think` loop under strict domain-isolation laws (`get_pod_context`), preventing layer drift. Completed missions emit a structured `PodHandoffReport` with exported public contracts and sister-layer requirements, allowing the Master Agent to orchestrate and chain orders across clusters automatically without requiring manual pod switching.
 - **🧠 Reflection & Self-Critique Engine (`think`)** — Deep 3-turn actor-critic reasoning loop that audits code proposals against 18 architectural criteria, guaranteeing logic fidelity (anti-drift), cyclomatic complexity limits, documentation integrity, and host resource safety.
+- **🎯 Adaptive Cognitive Sizing & Reactive Plan Execution** — Automatically scales output strategy based on task complexity: conceptual queries output clean markdown explanations (Case A); atomic single-file edits generate immediate patches with confirmation requests (Case B); complex multi-file architectural tasks present a blueprint first to save token budget without premature diff truncation (Case C); approving a proposal with natural confirmations (*"sim"*, *"aplique"*, *"proceed"*) or `/go` dedicates 100% token budget to generate and apply complete file patches to disk (Case D).
+- **🛠️ Dynamic Operational Skills (`[USE_SKILL: name]`)** — Skills such as `explain` and `docs` are operational engineering standards invoked autonomously by the model without rigid personas, clashing biases, or dead weight in system prompts.
 - **🛡️ Single-Run Command Guard & Anti-Freeze Protection** — Global asynchronous synchronization lock (`acquire_heavy_command_guard()`) ensuring that heavy compilation, testing, or build steps (`cargo check`, `cargo build`, `npm run build`, `pytest`) never execute concurrently across Pods, preventing host CPU freeze.
 - **⚡ Cognitive Harness Over Model Size** — By wrapping the model with strict domain laws, self-critique audits, real-time `PROJECT_FILES_MAP` context, and inter-cluster handoffs, Uneven makes *any* model (from local 1B–3B offline GGUFs running on CPU to frontier cloud models) execute with the discipline and accuracy of a senior software engineer.
 - **🌐 Keyless Token Economy & Prompt Guard** — Converts natural language prompts to concise English via DuckDuckGo before LLM submission, slashing 30–50% input tokens and boosting code generation fidelity. Imposes a 2,000-character safety guard with real-time UI counters to prevent overflow and encourage workspace file attachments (`📎`).
@@ -259,7 +261,11 @@ uneven think "refactor auth layer"       # Multi-turn 18-point self-critique & d
 uneven askf "create a login endpoint"    # AI creates/edits files (with automatic rollback & backup)
 ```
 
-> **Hierarchy of Mutation:** Uneven enforces architectural planning before mutation. In both the interactive shell and remote shell, coding and refactoring tasks automatically route to `think` first for pre-flight context inspection, 18-point self-critique, and declarative diff proposals. Disk execution (`askf` / `dde`) only occurs with explicit user confirmation.
+> **Hierarchy of Mutation & Adaptive Sizing:** Uneven enforces cognitive sizing before mutation:
+> - **Case A (Inquiry / Q&A):** Clean markdown technical explanations with no file mutations.
+> - **Case B (Micro / Atomic):** Immediate patch generation with concise search/replace blocks for single-file fixes.
+> - **Case C (Medium / Complex Multi-File):** Comprehensive architectural blueprint and component map first, preserving output tokens without premature truncated diffs.
+> - **Case D (Approved Execution / Autonomous):** Responding naturally with *"sim"*, *"aplique"*, or running with `/go` allocates 100% of the token budget to concrete diff patches and automatically applies them to disk.
 
 ### Uneven Pods (Dedicated Architectural Clusters & Connected Workstreams)
 
