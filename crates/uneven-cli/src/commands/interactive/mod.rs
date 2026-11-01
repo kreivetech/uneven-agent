@@ -501,8 +501,6 @@ pub async fn run() -> Result<()> {
                 | "chat"
                 | "autofix"
                 | "analyze"
-                | "pentest"
-                | "scan"
                 | "test"
                 | "undo"
                 | "restore"
@@ -755,6 +753,13 @@ pub async fn run() -> Result<()> {
                 let target_dir = intent.file.as_deref().unwrap_or(".");
                 println!("{}", truecolor(&format!("\n  ↳ Running Snatchy security scan on '{}'…\n", target_dir), 107, 122, 150));
                 let _ = crate::commands::scan::run(target_dir.to_string(), false, false).await;
+                0
+            }
+            ShellAction::Pentest => {
+                let is_active = intent.task.as_deref().map(|t| t.contains("active")).unwrap_or(false);
+                let mode_str = if is_active { "active" } else { "static" };
+                println!("{}", truecolor(&format!("\n  ↳ Running Snatchy pentest audit ({})…\n", mode_str), 107, 122, 150));
+                let _ = crate::commands::pentest::run(mode_str.to_string(), None, false, None, None).await;
                 0
             }
             ShellAction::Watch => {
@@ -1101,12 +1106,12 @@ pub async fn run() -> Result<()> {
             }
             ShellAction::CreatePod => {
                 println!(
-                    "\n  {} Agent Pods são orquestrados e instanciados autonomamente pela IA.\n     A criação manual foi desativada. O motor Think instancia e provisiona novos pods conforme a arquitetura.\n",
+                    "\n  {} Agent Pods are autonomously orchestrated and instantiated by AI.\n     Manual creation has been disabled. The Think engine instantiates and provisions new pods according to architecture.\n",
                     style("ℹ").yellow()
                 );
 
                 let pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
-                println!("  {}", style("Pods Registrados no Projeto:").bold());
+                println!("  {}", style("Registered Project Pods:").bold());
                 for p in &pods {
                     println!(
                         "  {} {} {} [Prime: {}]\n     Scope: {}",
@@ -1121,7 +1126,7 @@ pub async fn run() -> Result<()> {
 
                 history.push(BrainTurn {
                     role: "assistant".to_string(),
-                    content: "Agent Pods são orquestrados e instanciados autonomamente pela IA. A criação manual pelo usuário foi desativada.".to_string(),
+                    content: "Agent Pods are autonomously orchestrated and instantiated by AI. Manual creation has been disabled.".to_string(),
                 });
                 0
             }

@@ -42,20 +42,20 @@ use uneven_core::domain::config::UnevenConfig;
     #[test]
     fn test_classify_intent_fallback() {
         // Natural language query without prefix -> Think (reasoning, investigation, and code proposals)
-        let ask_intent = classify_intent("como configurar o banco?");
+        let ask_intent = classify_intent("how to configure the database?");
         assert_eq!(ask_intent.action, ShellAction::Think);
-        assert_eq!(ask_intent.task, Some("como configurar o banco?".to_string()));
+        assert_eq!(ask_intent.task, Some("how to configure the database?".to_string()));
 
-        let ask_ola = classify_intent("ola");
+        let ask_ola = classify_intent("hello");
         assert_eq!(ask_ola.action, ShellAction::Think);
 
-        let ask_natural = classify_intent("crie uma rota de autenticação com jwt");
+        let ask_natural = classify_intent("create an authentication route with jwt");
         assert_eq!(ask_natural.action, ShellAction::Think);
 
         // With askf prefix -> Askf
-        let askf_intent = classify_intent("askf crie uma rota de autenticação com jwt");
+        let askf_intent = classify_intent("askf create an authentication route with jwt");
         assert_eq!(askf_intent.action, ShellAction::Askf);
-        assert_eq!(askf_intent.task, Some("crie uma rota de autenticação com jwt".to_string()));
+        assert_eq!(askf_intent.task, Some("create an authentication route with jwt".to_string()));
     }
 
     #[test]
@@ -73,18 +73,18 @@ use uneven_core::domain::config::UnevenConfig;
     #[test]
     fn test_parse_analyze_input() {
         // Pure prompt without flags
-        let parsed = parse_analyze_input("como está o faturamento?");
+        let parsed = parse_analyze_input("how is the revenue?");
         assert_eq!(
             parsed,
             vec![
                 "analyze".to_string(),
                 "--prompt".to_string(),
-                "como está o faturamento?".to_string()
+                "how is the revenue?".to_string()
             ]
         );
 
         // Mixed flags and prompt
-        let parsed_mixed = parse_analyze_input("qual tabela tem mais registros --theme light --report html");
+        let parsed_mixed = parse_analyze_input("which table has more records --theme light --report html");
         assert_eq!(
             parsed_mixed,
             vec![
@@ -94,7 +94,7 @@ use uneven_core::domain::config::UnevenConfig;
                 "--report".to_string(),
                 "html".to_string(),
                 "--prompt".to_string(),
-                "qual tabela tem mais registros".to_string()
+                "which table has more records".to_string()
             ]
         );
 

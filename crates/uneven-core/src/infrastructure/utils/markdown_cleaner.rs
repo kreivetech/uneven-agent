@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn test_clean_search_replace_markers() {
-        let raw = r#"Aqui está a solução proposta:
+        let raw = r#"Here is the proposed solution:
 
 ### File: src/main.rs
 **Action**: `edit`
@@ -108,7 +108,7 @@ fn new_func() {
 >>>>>>> REPLACE
 ```
 
-Tudo pronto para aplicar."#;
+Ready to apply."#;
 
         let cleaned = clean_markdown_for_display(raw);
         assert!(!cleaned.contains("<<<<<<< SEARCH"));
@@ -116,39 +116,39 @@ Tudo pronto para aplicar."#;
         assert!(!cleaned.contains(">>>>>>> REPLACE"));
         assert!(!cleaned.contains("fn old_func()"));
         assert!(cleaned.contains("fn new_func()"));
-        assert!(cleaned.contains("Aqui está a solução proposta:"));
-        assert!(cleaned.contains("Tudo pronto para aplicar."));
+        assert!(cleaned.contains("Here is the proposed solution:"));
+        assert!(cleaned.contains("Ready to apply."));
     }
 
     #[test]
     fn test_clean_search_replace_markers_outside_code_blocks() {
-        let raw = "Antes\n<<<<<<< SEARCH\nfoo\n=======\nbar\n>>>>>>> REPLACE\nDepois";
+        let raw = "Before\n<<<<<<< SEARCH\nfoo\n=======\nbar\n>>>>>>> REPLACE\nAfter";
         let cleaned = clean_markdown_for_display(raw);
         assert!(!cleaned.contains("SEARCH"));
         assert!(!cleaned.contains("foo"));
-        assert!(cleaned.contains("Antes"));
+        assert!(cleaned.contains("Before"));
         assert!(cleaned.contains("bar"));
-        assert!(cleaned.contains("Depois"));
+        assert!(cleaned.contains("After"));
     }
 
     #[test]
     fn test_clean_internal_tags() {
         let raw = r#"[USE_SKILL: explain]
 [NEED_FILE: src/lib.rs]
-Explicando o módulo:
-- Detalhe 1
-- Detalhe 2"#;
+Explaining the module:
+- Detail 1
+- Detail 2"#;
 
         let cleaned = clean_markdown_for_display(raw);
         assert!(!cleaned.contains("[USE_SKILL:"));
         assert!(!cleaned.contains("[NEED_FILE:"));
-        assert!(cleaned.contains("Explicando o módulo:"));
-        assert!(cleaned.contains("- Detalhe 1"));
+        assert!(cleaned.contains("Explaining the module:"));
+        assert!(cleaned.contains("- Detail 1"));
     }
 
     #[test]
     fn test_preserve_normal_code_blocks() {
-        let raw = r#"Exemplo de código:
+        let raw = r#"Code example:
 ```json
 {
   "name": "uneven",

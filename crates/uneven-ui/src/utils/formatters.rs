@@ -69,13 +69,13 @@ mod tests {
 
     #[test]
     fn test_strip_markdown_markers() {
-        let input = "### Título\nIsto é **muito importante** e __relevante__.\n#### Subtítulo";
+        let input = "### Title\nThis is **very important** and __relevant__.\n#### Subtitle";
         let cleaned = strip_markdown_markers(input);
         assert!(!cleaned.contains("###"));
         assert!(!cleaned.contains("####"));
         assert!(!cleaned.contains("**"));
         assert!(!cleaned.contains("__"));
-        assert!(cleaned.contains("Título"));
-        assert!(cleaned.contains("muito importante"));
+        assert!(cleaned.contains("Title"));
+        assert!(cleaned.contains("very important"));
     }
 }

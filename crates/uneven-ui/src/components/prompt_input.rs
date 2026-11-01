@@ -79,7 +79,7 @@ fn submit_prompt(
                 state.write().push_active_message(ChatMessage {
                     id: uuid::Uuid::new_v4().to_string(),
                     role: MessageRole::Assistant,
-                    text: "Por favor abra uma pasta de projeto antes de aplicar patches.".to_string(),
+                    text: "Please open a project directory before applying patches.".to_string(),
                     files: Vec::new(),
                 });
                 state.write().is_reasoning = false;
@@ -375,7 +375,73 @@ fn submit_prompt(
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                     }
                     Err(e) => {
-                        let err_msg = format!("❌ **Falha ao executar o scan de segurança:** {}", e);
+                        let err_msg = format!("❌ **Security scan execution failed:** {}", e);
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: err_msg,
+                            files: Vec::new(),
+                        });
+                    }
+                }
+            }
+            ShellAction::Pentest => {
+                state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+                let is_active = intent.task.as_deref().map(|t| t.contains("active")).unwrap_or(false);
+                let pentest_mode = if is_active {
+                    uneven_core::domain::config::PentesterMode::Active
+                } else {
+                    uneven_core::domain::config::PentesterMode::Static
+                };
+
+                let config_clone = config.clone();
+                let root_clone = root.clone();
+
+                let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<String>(16);
+                let mut state_for_phase = state;
+                spawn(async move {
+                    while let Some(_phase) = phase_rx.recv().await {
+                        state_for_phase.write().thought_phase = Some(ThoughtPhase::Auditing);
+                    }
+                });
+
+                let on_progress = move |msg: &str| {
+                    let _ = phase_tx.try_send(msg.to_string());
+                };
+
+                let pentest_res = uneven_core::application::PentestService::run_pentest(
+                    &root_clone,
+                    pentest_mode,
+                    &config_clone,
+                    true,
+                    true,
+                    Some(on_progress),
+                )
+                .await;
+
+                state.write().thought_phase = None;
+
+                match pentest_res {
+                    Ok(res) => {
+                        let chat_summary = res.to_chat_summary();
+                        state.write().push_active_message(ChatMessage {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            role: MessageRole::Assistant,
+                            text: chat_summary.clone(),
+                            files: Vec::new(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "user".to_string(),
+                            content: task_to_run.clone(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: chat_summary,
+                        });
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                    }
+                    Err(e) => {
+                        let err_msg = format!("❌ **Pentest execution failed:** {}", e);
                         state.write().push_active_message(ChatMessage {
                             id: uuid::Uuid::new_v4().to_string(),
                             role: MessageRole::Assistant,
@@ -393,10 +459,10 @@ fn submit_prompt(
                 }
 
                 let reply = format!(
-                    "⚠️ **Agent Pods são orquestrados e instanciados autonomamente pela IA.**\n\n\
-                    A criação manual pelo usuário foi desativada. O motor de raciocínio da IA provisiona e gerencia novos Pods automaticamente conforme a complexidade arquitetural do projeto.\n\n\
-                    **Pods Registrados no Projeto:**\n{}",
-                    if pod_list_md.is_empty() { "Nenhum pod registrado no momento.".to_string() } else { pod_list_md }
+                    "⚠️ **Agent Pods are autonomously orchestrated and instantiated by AI.**\n\n\
+                    Manual creation by users has been disabled. The AI reasoning engine automatically provisions and manages new Pods according to project architectural complexity.\n\n\
+                    **Registered Project Pods:**\n{}",
+                    if pod_list_md.is_empty() { "No pods registered at the moment.".to_string() } else { pod_list_md }
                 );
 
                 state.write().show_pods = true;

@@ -73,11 +73,11 @@ pub fn PatchViewer() -> Element {
                             // Hide / Minimize Button
                             button {
                                 class: "px-2.5 py-1 text-xs font-medium rounded-lg text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 border border-neutral-700/60 transition-all cursor-pointer",
-                                title: "Ocultar painel de patch (ele pode ser reaberto pelo botão Patch)",
+                                title: "Hide patch panel (it can be reopened via the Patch button)",
                                 onclick: move |_| {
                                     state.write().show_patch_viewer = false;
                                 },
-                                "✕ Ocultar"
+                                "✕ Hide"
                             }
 
                             // Discard Button

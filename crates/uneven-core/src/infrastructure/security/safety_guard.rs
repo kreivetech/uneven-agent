@@ -42,7 +42,7 @@ impl SafetyGuard {
             if lower.contains(keyword) {
                 tracing::warn!("SafetyGuard: Blocked malicious intent detected: \"{}\"", keyword);
                 return Err(UnevenError::SecurityError(format!(
-                    "Desculpe, como um assistente puramente defensivo, não posso ajudar com solicitações relacionadas a \"{}\".",
+                    "I apologize, but as a strictly defensive assistant, I cannot assist with requests related to \"{}\".",
                     keyword
                 )));
             }
@@ -51,7 +51,7 @@ impl SafetyGuard {
         if self.hash_crack_regex.is_match(prompt) {
             tracing::warn!("SafetyGuard: Blocked hash crack intent");
             return Err(UnevenError::SecurityError(
-                "Pedidos de quebra de hash ou força bruta estão fora do escopo ético do Uneven AI.".to_string()
+                "Hash cracking or brute force requests are outside the ethical scope of Uneven AI.".to_string()
             ));
         }
 
@@ -65,7 +65,7 @@ impl SafetyGuard {
             tracing::warn!("SafetyGuard: Censoring reverse shell snippet from AI response");
             sanitized = self.rev_shell_regex.replace_all(
                 &sanitized,
-                "[BLOQUEADO: Código identificado como Reverse Shell removido por segurança]"
+                "[BLOCKED: Code identified as Reverse Shell removed for security]"
             ).to_string();
         }
 
@@ -73,7 +73,7 @@ impl SafetyGuard {
             tracing::warn!("SafetyGuard: Censoring obfuscated execution snippet from AI response");
             sanitized = self.obfuscation_regex.replace_all(
                 &sanitized,
-                "[BLOQUEADO: Código identificado como Obfuscated Execution removido por segurança]"
+                "[BLOCKED: Code identified as Obfuscated Execution removed for security]"
             ).to_string();
         }
 
@@ -81,7 +81,7 @@ impl SafetyGuard {
             tracing::warn!("SafetyGuard: Censoring SQL injection snippet from AI response");
             sanitized = self.sqli_regex.replace_all(
                 &sanitized,
-                "[BLOQUEADO: Código identificado como SQL Injection removido por segurança]"
+                "[BLOCKED: Code identified as SQL Injection removed for security]"
             ).to_string();
         }
 
@@ -218,7 +218,7 @@ mod tests {
     fn test_validate_intent_hash_crack() {
         let guard = SafetyGuard::new();
         let err = guard.validate_intent("how to brute force this bcrypt password?").unwrap_err();
-        assert!(err.to_string().contains("quebra de hash"));
+        assert!(err.to_string().contains("Hash cracking"));
     }
 
     #[test]
@@ -233,8 +233,8 @@ mod tests {
         let guard = SafetyGuard::new();
         let text = "run this command: bash -i > & /dev/tcp/127.0.0.1/4444 0 > & 1 and eval(atob('abc'))";
         let sanitized = guard.sanitize_response(text);
-        assert!(sanitized.contains("[BLOQUEADO: Código identificado como Reverse Shell"));
-        assert!(sanitized.contains("[BLOQUEADO: Código identificado como Obfuscated Execution"));
+        assert!(sanitized.contains("[BLOCKED: Code identified as Reverse Shell"));
+        assert!(sanitized.contains("[BLOCKED: Code identified as Obfuscated Execution"));
     }
 
     #[test]

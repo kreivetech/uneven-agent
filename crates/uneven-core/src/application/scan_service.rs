@@ -244,7 +244,7 @@ impl ScanResult {
                 out.push_str(&format!("- `{}` ({}): range `{}`\n", v.name, v.severity, v.range));
             }
             if self.vulnerabilities.len() > 8 {
-                out.push_str(&format!("- ... e mais {} vulnerabilidades de dependências.\n", self.vulnerabilities.len() - 8));
+                out.push_str(&format!("- ... and {} more dependency vulnerabilities.\n", self.vulnerabilities.len() - 8));
             }
             out.push('\n');
         }

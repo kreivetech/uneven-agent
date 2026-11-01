@@ -141,7 +141,7 @@ paths: <relative_path1, relative_path2>
 ### `dispatch_pod` (Delegating Macro Layer Mission to a Pod Cluster)
 - **PURPOSE**: Delegating a dedicated macro-architecture mission to a specific architectural Pod cluster (e.g. database, backend API, frontend UI, devops).
 - **WHEN TO ROUTE HERE**:
-  1. **Pod Order / Delegation**: The user or master assigns an order or mission to a specific architectural layer/pod (e.g., "mande o pod de banco criar o schema de autenticação", "ordene ao pod de backend implementar as rotas", "execute no pod de frontend as telas", "delegue para o pod de dados").
+  1. **Pod Order / Delegation**: The user or master assigns an order or mission to a specific architectural layer/pod (e.g., "have the database pod create the authentication schema", "order the backend pod to implement routes", "execute frontend views in the frontend pod", "delegate to the data pod").
 - **OUTPUT SPECIFICATION**:
   - `command: dispatch_pod`
   - `args: "<pod_id_or_keyword> | <mission_description>"`
@@ -157,11 +157,23 @@ paths: <relative_path1, relative_path2>
   * Scans for exposed hardcoded secrets and API keys.
   * Audits supply chain and dependency CVEs (`npm audit`).
 - **WHEN TO ROUTE HERE**:
-  1. User asks to scan, audit security, check for malware, or inspect vulnerabilities (e.g. "scan", "verifique a segurança", "procure por malware", "tem vulnerabilidade no projeto?").
+  1. User asks to scan, audit security, check for malware, or inspect vulnerabilities (e.g. "scan", "audit security", "check for malware", "are there vulnerabilities in the project?").
 - **OUTPUT SPECIFICATION**:
   - `command: scan`
   - `file: "<target_directory_or_root>"`
   - Conversational message confirming the security audit launch.
+
+### `pentest` (Deep Security Pentest Audit & Dynamic Probing)
+- **PURPOSE**: Penetration testing audit over project code, dependencies, and authorized network targets.
+- **CAPABILITIES**:
+  * Static Pentest Mode (`static`): Deep OWASP top 10 vulnerability checks, SQLi/XSS/RCE taint analysis, secret leak audits, and CycloneDX 1.4 SBOM generation without network traffic.
+  * Active Pentest Mode (`active`): Dynamic port scanning, service probing, and authorized fuzzing against legally signed target hosts.
+- **WHEN TO ROUTE HERE**:
+  1. User asks for pentest, penetration testing, security audit, or target testing (e.g., "pentest", "run a pentest", "execute a penetration test", "pentest active").
+- **OUTPUT SPECIFICATION**:
+  - `command: pentest`
+  - `args: "<static|active>"`
+  - Conversational message confirming the pentest launch.
 
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.
@@ -263,9 +275,9 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
   2. **Impacted Components & File Map**: List the exact files to be created, modified, or deleted and the specific responsibility of each.
   3. **Invariants & Trade-offs**: Note any performance, security, or concurrency considerations.
   4. **DO NOT burn output tokens dumping premature, massive code diffs across multiple files in this first turn**. Focus on a solid blueprint.
-  5. **Call to Action**: Ask the user: "Deseja que eu execute este plano e aplique as alterações nos arquivos? Responda com 'sim' ou 'aplique' para confirmar."
+  5. **Call to Action**: Ask the user: "Would you like me to execute this plan and apply the changes to the files? Reply with 'yes' or 'apply' to confirm."
 
-- **Case D: Approved Plan Execution or Autonomous Command (`/go`, `--auto`, or responding to user approval 'sim'/'aplique' of a prior plan)**:
+- **Case D: Approved Plan Execution or Autonomous Command (`/go`, `--auto`, or responding to user approval 'yes'/'apply' of a prior plan)**:
   When the user approves a previously presented plan or commands autonomous execution:
   1. **Direct Concrete Patches**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation.
   2. For every file change, output the deterministic format:

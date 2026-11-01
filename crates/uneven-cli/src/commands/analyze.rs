@@ -630,7 +630,7 @@ pub async fn run(
                 println!("{}", crate::ui::truecolor("  ℹ Dashboard theme customization requires a Pro license. Generating using default dark theme...", 168, 200, 255));
                 ("dark".to_string(), None)
             } else {
-                print!("{}", crate::ui::truecolor("\n  [Visual] Como deseja o visual do relatório? (Enter para usar o padrão) > ", 168, 200, 255));
+                print!("{}", crate::ui::truecolor("\n  [Visual] How would you like the report theme? (Enter for default) > ", 168, 200, 255));
                 std::io::stdout().flush()?;
                 let mut style_prompt = String::new();
                 std::io::stdin().read_line(&mut style_prompt)?;
@@ -640,7 +640,7 @@ pub async fn run(
                 let mut final_suggestions = generated.visual_suggestions.clone();
 
                 if !style_prompt.is_empty() {
-                    println!("  Extraindo customização visual...");
+                    println!("  Extracting visual customization...");
                     let custom_style_prompt =
                         build_style_extraction_prompt(&style_prompt, &columns);
                     let style_params = InferParams {

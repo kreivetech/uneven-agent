@@ -352,7 +352,7 @@ pub fn clean_chat_proposal(response: &str) -> String {
             } else if lower.contains("delete") {
                 current_action = "delete".to_string();
                 if let Some(ref path) = current_file {
-                    cleaned_lines.push(format!("#### 🗑️ `{}` *(Exclusão)*", path));
+                    cleaned_lines.push(format!("#### 🗑️ `{}` *(Deleted)*", path));
                     current_file = None;
                 }
             } else if lower.contains("rename") {
@@ -1092,7 +1092,7 @@ pub struct User {
 
     #[test]
     fn test_clean_chat_proposal_formatting() {
-        let raw = r#"Aqui está a proposta:
+        let raw = r#"Here is the proposal:
 
 ### File: src/main.rs
 Action: edit
@@ -1104,7 +1104,7 @@ Action: edit
 >>>>>>> REPLACE
 ```
 
-Tudo pronto!"#;
+All set!"#;
 
         let cleaned = clean_chat_proposal(raw);
         assert!(!cleaned.contains("<<<<<<< SEARCH"));
@@ -1114,6 +1114,6 @@ Tudo pronto!"#;
         assert!(cleaned.contains("```diff"));
         assert!(cleaned.contains("-     println!(\"old\");"));
         assert!(cleaned.contains("+     println!(\"new\");"));
-        assert!(cleaned.contains("Tudo pronto!"));
+        assert!(cleaned.contains("All set!"));
     }
 }

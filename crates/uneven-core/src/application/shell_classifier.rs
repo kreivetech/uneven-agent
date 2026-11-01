@@ -9,6 +9,7 @@ use crate::UnevenConfig;
 pub enum ShellAction {
     Index,
     Scan,
+    Pentest,
     Watch,
     Ask,
     Think,
@@ -227,6 +228,15 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         intent.confidence = "high".to_string();
         return intent;
     }
+    if first == "pentest" {
+        intent.action = ShellAction::Pentest;
+        intent.confidence = "high".to_string();
+        let payload = tokens[1..].join(" ");
+        if !payload.is_empty() {
+            intent.task = Some(payload);
+        }
+        return intent;
+    }
     if first == "watch" {
         intent.action = ShellAction::Watch;
         intent.confidence = "high".to_string();
@@ -337,6 +347,10 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
     match command.as_str() {
         "index" => intent.action = ShellAction::Index,
         "scan" => intent.action = ShellAction::Scan,
+        "pentest" => {
+            intent.action = ShellAction::Pentest;
+            intent.task = args.first().cloned();
+        }
         "watch" => intent.action = ShellAction::Watch,
         "log" => intent.action = ShellAction::Log,
         "undo" => intent.action = ShellAction::Undo,
@@ -497,6 +511,7 @@ pub async fn classify_shell_intent(
             | ShellAction::Undo
             | ShellAction::Index
             | ShellAction::Scan
+            | ShellAction::Pentest
             | ShellAction::Watch
             | ShellAction::Askf
     );
@@ -542,6 +557,16 @@ pub async fn classify_shell_intent(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_classify_intent_pentest() {
+        let intent = classify_intent("pentest");
+        assert_eq!(intent.action, ShellAction::Pentest);
+
+        let intent_active = classify_intent("pentest active");
+        assert_eq!(intent_active.action, ShellAction::Pentest);
+        assert_eq!(intent_active.task.as_deref(), Some("active"));
+    }
 
     #[test]
     fn test_is_approval_intent() {

@@ -413,10 +413,10 @@ mod tests {
     #[test]
     fn test_parse_create_pod_tags() {
         let text = r#"
-Arquitetura identificada:
-[CREATE_POD: Auth & Security | Lead Security Specialist | Gerenciar JWT e autenticação | src/auth.rs, src/jwt.rs]
-[CREATE_POD: Payments | Payment Architect | Processar stripe e webhooks | src/pay.rs]
-Plano final pronto.
+Architecture identified:
+[CREATE_POD: Auth & Security | Lead Security Specialist | Manage JWT and authentication | src/auth.rs, src/jwt.rs]
+[CREATE_POD: Payments | Payment Architect | Process stripe and webhooks | src/pay.rs]
+Final plan ready.
 "#;
         let pods = AgentPod::parse_create_pod_tags(text);
         assert_eq!(pods.len(), 2);
@@ -434,7 +434,7 @@ Plano final pronto.
         let temp = tempdir().unwrap();
         let root = temp.path();
 
-        let text = "[CREATE_POD: Analytics | Data Analyst | Rastrear métricas | src/metrics.rs]";
+        let text = "[CREATE_POD: Analytics | Data Analyst | Track metrics | src/metrics.rs]";
         let created = AgentPod::process_autonomous_pod_creations(root, text);
         assert_eq!(created.len(), 1);
         assert_eq!(created[0].title, "Analytics");

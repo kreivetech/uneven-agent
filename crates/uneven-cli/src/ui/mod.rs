@@ -1,30 +1,30 @@
 use console::style;
 use std::io::Write;
 
-// ─── Cores do Tema (Tokens de Design do Uneven) ───────────────────────────────
+// ─── Theme Colors (Uneven Design Tokens) ───────────────────────────────────────
 
 pub fn accent(s: &str) -> String {
-    truecolor(s, 168, 200, 255) // #a8c8ff - azul gelo / acento primário
+    truecolor(s, 168, 200, 255) // #a8c8ff - ice blue / primary accent
 }
 
 pub fn bright(s: &str) -> String {
-    truecolor(s, 208, 232, 255) // #d0e8ff - destaque brilhante
+    truecolor(s, 208, 232, 255) // #d0e8ff - bright highlight
 }
 
 pub fn crystal(s: &str) -> String {
-    truecolor(s, 232, 237, 245) // #e8edf5 - texto primário
+    truecolor(s, 232, 237, 245) // #e8edf5 - primary text
 }
 
 pub fn dim(s: &str) -> String {
-    truecolor(s, 107, 122, 150) // #6b7a96 - cinza muted / descrições
+    truecolor(s, 107, 122, 150) // #6b7a96 - muted gray / descriptions
 }
 
 pub fn green(s: &str) -> String {
-    truecolor(s, 0, 255, 140) // #00ff8c - sucesso
+    truecolor(s, 0, 255, 140) // #00ff8c - success
 }
 
 pub fn rust(s: &str) -> String {
-    truecolor(s, 255, 107, 53) // #ff6b35 - avisos / erros
+    truecolor(s, 255, 107, 53) // #ff6b35 - warnings / errors
 }
 
 #[allow(dead_code)]
@@ -36,7 +36,7 @@ pub fn accent_bold(s: &str) -> String {
     truecolor_bold(s, 168, 200, 255)
 }
 
-// ─── Utilitários de Alinhamento ───────────────────────────────────────────────
+// ─── Alignment Utilities ──────────────────────────────────────────────────────
 
 pub fn pad(str: &str, total: usize) -> String {
     let clean = console::strip_ansi_codes(str);
@@ -61,10 +61,10 @@ pub fn center(str: &str, total: usize) -> String {
     }
 }
 
-// ─── Componentes Visuais do CLI ───────────────────────────────────────────────
+// ─── Visual CLI Components ────────────────────────────────────────────────────
 
 #[allow(dead_code)]
-const W: usize = 52; // Largura interna do box de diálogo
+const W: usize = 52; // Internal dialog box width
 
 pub fn box_header(version: &str) {
     let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗚 𝗘 𝗡 𝗧   v{}  ◈", version);
@@ -127,7 +127,7 @@ pub fn cmd_line(cmd: &str, desc: &str) {
     println!("     {} {}", accent(&padded), dim(desc));
 }
 
-// ─── Funções Legadas (Compatibilidade) ────────────────────────────────────────
+// ─── Legacy Functions (Compatibility) ────────────────────────────────────────
 
 #[allow(dead_code)]
 pub fn print_info(msg: &str) {

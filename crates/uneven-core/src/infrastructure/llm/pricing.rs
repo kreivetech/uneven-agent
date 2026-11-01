@@ -172,7 +172,7 @@ pub fn get_model_rates(model_id: &str) -> (f64, f64) {
 }
 
 pub fn get_comparison_rates() -> (f64, f64) {
-    // Tarifas do GPT-5.5 (Flagship) usada para comparação de economia
+    // GPT-5.5 (Flagship) pricing used for cost comparison
     (15.00 / 1_000_000.0, 75.00 / 1_000_000.0)
 }
 
@@ -223,7 +223,7 @@ pub fn register_call(
     stats.total_saved += new_stat.saved;
     stats.history.push(new_stat);
 
-    // Salva o histórico com segurança
+    // Safely save history
     let _ = save_stats(project_root, &stats);
 
     (cost, saved)

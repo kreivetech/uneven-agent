@@ -77,10 +77,10 @@ pub fn SettingsPage() -> Element {
                 div {
                     h1 { class: "text-lg font-bold tracking-tight text-neutral-100 flex items-center gap-2",
                         span { class: "text-neutral-400", "⚙" }
-                        "Configurações"
+                        "Settings"
                     }
                     p { class: "text-xs text-neutral-400 mt-1",
-                        "Gerencie as chaves de API dos provedores. As credenciais são salvas no arquivo .env do projeto."
+                        "Manage provider API keys. Credentials are saved in the project's .env file."
                     }
                 }
 
@@ -90,16 +90,16 @@ pub fn SettingsPage() -> Element {
                         onclick: move |_| {
                             let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             provider_keys.set(load_provider_keys(&cur_root));
-                            save_status.set(Some("Configurações recarregadas do .env.".to_string()));
+                            save_status.set(Some("Settings reloaded from .env.".to_string()));
                         },
                         span { "↻" }
-                        "Recarregar"
+                        "Reload"
                     }
 
                     Link {
                         to: Route::CockpitPage {},
                         class: "w-8 h-8 rounded-lg bg-[#161616] hover:bg-[#242424] border border-[#2a2a2a] hover:border-neutral-600 text-neutral-400 hover:text-white flex items-center justify-center text-sm font-semibold transition-all cursor-pointer shadow-sm active:scale-95",
-                        title: "Voltar para o Chat",
+                        title: "Back to Chat",
                         "✕"
                     }
                 }
@@ -122,10 +122,10 @@ pub fn SettingsPage() -> Element {
                 div { class: "flex items-center justify-between border-b border-[#1c1c1c] pb-3 flex-wrap gap-2",
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            "Chaves de Provedores de IA"
+                            "AI Provider API Keys"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5 font-mono",
-                            "Arquivo: {root.join(\".env\").display()}"
+                            "File: {root.join(\".env\").display()}"
                         }
                     }
 
@@ -140,17 +140,17 @@ pub fn SettingsPage() -> Element {
                             for (var, val) in current_map.iter() {
                                 let trimmed = val.trim();
                                 if !trimmed.is_empty() && key_validator.validate(trimmed).is_err() {
-                                    save_status.set(Some(format!("Valor inválido para {}: deve ter no mínimo 8 caracteres e sem espaços.", var)));
+                                    save_status.set(Some(format!("Invalid value for {}: must be at least 8 characters with no spaces.", var)));
                                     return;
                                 }
                             }
 
                             match save_provider_keys(&cur_root, &current_map) {
-                                Ok(_) => save_status.set(Some("Chaves de API salvas com sucesso no .env e ativadas!".to_string())),
-                                Err(e) => save_status.set(Some(format!("Falha ao salvar chaves: {}", e))),
+                                Ok(_) => save_status.set(Some("API keys successfully saved to .env and activated!".to_string())),
+                                Err(e) => save_status.set(Some(format!("Failed to save keys: {}", e))),
                             }
                         },
-                        "Salvar Chaves"
+                        "Save Keys"
                     }
                 }
 
