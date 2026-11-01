@@ -31,7 +31,7 @@ pub const SHELL_LAW: &str = r#"
 {{ skills }}
 ### DECLARATIVE ACTION TEMPLATE
 ```shell-action
-command: <create_pod|index|scan|watch|review|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|watch|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -86,7 +86,7 @@ Any text, conversational reply, or explanation for the user MUST be placed outsi
 
 ## Action Block Format
 ```shell-action
-command: <create_pod|index|scan|watch|review|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|watch|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -131,9 +131,6 @@ paths: <relative_path1, relative_path2>
 - **WHEN TO ROUTE HERE**:
   1. **Direct Security Requests**: Auditing, checking for security risks, scanning for malware, or inspecting for vulnerabilities (e.g., "run a security scan on the project", "check for vulnerabilities").
   2. **Post-Refactor Audits**: Following major security-sensitive code changes when an immediate integrity or vulnerability check is requested.
-
-### `review` (Git Diff & Code Review Analysis)
-- **PURPOSE**: Reviewing uncommitted code changes (`git diff`), checking code quality, identifying potential regressions, or analyzing staged files before a commit.
 
 ### `run_cmd` (Terminal Execution & Code Discovery)
 - **PURPOSE**: Execute specific commands in the terminal, especially local quick-search tools (`grep`, `rg`, `find`) to locate: code symbols, functions, classes, variables, or execute compilation and testing commands, Git commands, and others as needed. Note: To reduce token consumption and avoid having to read files in their entirety, use search commands whenever possible. When running build commands, be mindful of the user's hardware by leaving one thread free.
@@ -436,20 +433,6 @@ Your exclusive purpose in this flow is to explain provided code logic and archit
 - Do not make suggestions for corrections, just explain.
 - Do not make changes to the code.
 "#;
-pub const CONTEXT_REVIEW: &str = r#"
-# Context — REVIEW Command
-
-You are a senior software engineer agent.
-Your exclusive purpose in this flow is to perform rigorous code reviews on provided diffs or commits.
-
-- You must review and respond strictly in the user's preferred language (the language they used to query you). Only the suggested code snippets and code comments themselves should be in English.
-- Keep the review comments clean, direct, and free of unnecessary introductory text, boilerplate headers, or generic lists.
-- Point out security flaws, performance bottlenecks, and deviations from best practices.
-- Be objective and constructive, always providing a suggestion for correction or improvement.
-- Keep answers highly technical, direct, and without fluff.
-- Recommend guard clauses (e.g. `if (!condition) return;`) to eliminate deeply nested conditionals.
-- Instruct the user to write clean, cohesive, and readable code, respecting standard language nomenclature and design patterns applicable to the specific programming language being reviewed.
-"#;
 pub const AGENT_RULES: &str = r#"
 # Uneven Agent — Integration and Guidelines for External Agents
 
@@ -505,7 +488,6 @@ pub fn get_context(command: &str) -> String {
         "ci" => CONTEXT_CI.to_string(),
         "docs" => CONTEXT_DOCS.to_string(),
         "explain" => CONTEXT_EXPLAIN.to_string(),
-        "review" => CONTEXT_REVIEW.to_string(),
         "shell" => CONTEXT_SHELL.to_string(),
         _ => CONTEXT_ASK.to_string(),
     };

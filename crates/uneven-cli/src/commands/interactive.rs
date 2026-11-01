@@ -20,7 +20,6 @@ use crate::ui::{self, truecolor, truecolor_bold};
 use super::explain;
 use super::docs;
 use super::patch_engine;
-use super::review;
 use super::resource_guardian::ResourceGuardian;
 use super::think;
 
@@ -484,7 +483,6 @@ fn get_hint(action: &ShellAction) -> Option<&'static str> {
         ShellAction::Scan => Some("Scan complete. Use \"watch\" to monitor errors in real time."),
         ShellAction::Watch => Some("Watcher stopped. Back to interactive mode."),
         ShellAction::Explain => Some("Want more detail? Ask a question or try \"docs <file>\"."),
-        ShellAction::Review => Some("Review done. Use \"watch\" to catch live errors or \"undo\" to revert the last fix."),
         ShellAction::Docs => Some("Tip: use --out docs/<file>.md via CLI to save output to a file."),
         ShellAction::Undo => Some("Fix reverted. The code is back to its previous state."),
         _ => None,
@@ -515,7 +513,6 @@ fn print_shell_help() {
     w("\"scan\"", "Check for vulnerabilities and malware");
     w("\"watch\"", "Monitor terminal errors and fix them automatically");
     w("\"explain src/app.ts\"", "Explain a file in plain English");
-    w("\"review my last commit\"", "AI code review of the latest commit");
     w("\"docs src/utils.ts\"", "Generate Markdown API documentation");
     w("\"create a login endpoint\"", "Create or edit files for a given task");
     w("\"<any question>\"", "Ask anything about the project");
@@ -2836,7 +2833,6 @@ pub async fn run() -> Result<()> {
                 | "chat"
                 | "autofix"
                 | "analyze"
-                | "review"
                 | "pentest"
                 | "scan"
                 | "test"
@@ -2844,7 +2840,6 @@ pub async fn run() -> Result<()> {
                 | "restore"
                 | "diff"
                 | "ci"
-                | "remote-shell"
                 | "log"
                 | "reset"
                 | "license"
@@ -2871,7 +2866,6 @@ pub async fn run() -> Result<()> {
                 "chat" => "Starting chat mode…",
                 "autofix" => "Starting proactive autofix service…",
                 "analyze" => "Running database analysis and BI generation…",
-                "review" => "Running code review…",
                 "pentest" => "Running security pentest…",
                 "scan" => "Scanning for vulnerabilities and malicious patterns…",
                 "test" => "Running project tests…",
@@ -2879,7 +2873,6 @@ pub async fn run() -> Result<()> {
                 "restore" => "Restoring file snapshot…",
                 "diff" => "Reviewing pending fix suggestions…",
                 "ci" => "Running CI pipeline…",
-                "remote-shell" => "Starting remote shell server…",
                 "log" => "Loading activity log…",
                 "reset" => "Clearing memory and starting fresh…",
                 "license" => "Managing Uneven license…",
@@ -2898,7 +2891,6 @@ pub async fn run() -> Result<()> {
                     "index" => Some("Project indexed. Try \"scan\" or ask anything about your code."),
                     "scan" => Some("Scan complete. Use \"watch\" to monitor errors in real time."),
                     "watch" => Some("Watcher stopped. Back to interactive mode."),
-                    "review" => Some("Review done. Use \"watch\" to catch live errors or \"undo\" to revert the last fix."),
                     "undo" => Some("Fix reverted. The code is back to its previous state."),
                     _ => None,
                 };
@@ -3122,100 +3114,6 @@ pub async fn run() -> Result<()> {
             }
             ShellAction::None => {
                 0
-            }
-            ShellAction::Review => {
-                let diff_res = review::get_git_diff(
-                    intent.from.clone(),
-                    intent.commit.clone(),
-                    intent.staged,
-                    intent.base.clone(),
-                    intent.paths.clone(),
-                );
-
-                match diff_res {
-                    Err(e) => {
-                        let sanitized = crate::errors::sanitize_error_msg(&e.to_string());
-                        println!("\n{}", style(format!("  Failed to load git diff: {}", sanitized)).red());
-                        1
-                    }
-                    Ok((diff, diff_label, stats)) => {
-                        if diff.trim().is_empty() {
-                            println!(
-                                "\n{}",
-                                style("  [UE-03000003] ⚠ No changes found in diff — nothing to review.").yellow()
-                            );
-                            0
-                        } else {
-                            println!(
-                                "\n{} {}  {} file{}, {} / {}",
-                                style("✓").green().bold(),
-                                style(format!("Diff loaded: {}", diff_label)).bold(),
-                                stats.files_changed,
-                                if stats.files_changed != 1 { "s" } else { "" },
-                                style(format!("+{}", stats.lines_added)).green(),
-                                style(format!("-{}", stats.lines_removed)).red()
-                            );
-
-                            let review_brain = config.get_brain_for_command("review");
-                            println!();
-                            println!(
-                                "{}",
-                                style(format!(
-                                    "  ┌─ Code Review  [{}/{}]",
-                                    review_brain.provider, review_brain.model
-                                ))
-                                .dim()
-                            );
-                            print!("  │\n  │  ");
-                            std::io::stdout().flush().unwrap();
-
-                            let prompt = review::build_review_prompt(&diff, "");
-                            let system_instructions = laws::get_context("review");
-
-                            match run_inference_streaming(
-                                &prompt,
-                                &system_instructions,
-                                &config,
-                                &review_brain,
-                                classifier_tokens,
-                                elapsed_classify,
-                                total_session_tokens.clone(),
-                                Some(&mut history),
-                            )
-                            .await
-                            {
-                                Ok(mut answer) => {
-                                    let sanitized = safety.sanitize_response(&answer);
-                                    if sanitized != answer {
-                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
-                                        answer = sanitized;
-                                    }
-                                    history.push(BrainTurn {
-                                        role: "assistant".to_string(),
-                                        content: answer.clone(),
-                                    });
-                                    if history.len() > history_limit {
-                                        history.drain(0..history.len() - history_limit);
-                                    }
-
-                                    if intent.report
-                                        && let Err(e) = save_review_report(&root, &diff_label, &stats, &review_brain, &answer) {
-                                            println!(
-                                                "\n  {}",
-                                                style(format!("Failed to save report: {}", e)).red()
-                                            );
-                                        }
-
-                                    0
-                                }
-                                Err(e) => {
-                                    println!("\n{}", style(format!("  Failed to run review: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
-                                    1
-                                }
-                            }
-                        }
-                    }
-                }
             }
             ShellAction::Explain => {
                 // Explain the given file or directory
@@ -3651,7 +3549,7 @@ pub async fn run() -> Result<()> {
                     "\n{} {}\n{}{}",
                     truecolor("  Not sure what you meant. ", 255, 235, 59),
                     truecolor("I can help with:", 107, 122, 150),
-                    truecolor("  index · scan · watch · explain <file> · review · docs <file>\n", 107, 122, 150),
+                    truecolor("  index · scan · watch · explain <file> · docs <file>\n", 107, 122, 150),
                     truecolor("  questions about your project · log · undo · help · exit\n", 107, 122, 150)
                 );
                 1
@@ -3694,37 +3592,6 @@ fn restore_terminal_ui() {
         print!("\x1b[{};1H", rows - 3);
         let _ = std::io::stdout().flush();
     }
-}
-
-fn save_review_report(
-    root: &std::path::Path,
-    diff_label: &str,
-    stats: &review::DiffStats,
-    brain: &uneven_core::domain::config::BrainConfig,
-    review_text: &str,
-) -> Result<()> {
-    let reports_dir = root.join(".uneven").join("reports").join("reviews");
-    std::fs::create_dir_all(&reports_dir)?;
-    let date_str = chrono::Utc::now().to_rfc3339().replace(':', "-");
-    let report_path = reports_dir.join(format!("review-{}.md", date_str));
-
-    let header = format!(
-        "# Code Review — {}\n**Date:** {}\n**Files:** {}  **+{}** / **-{}**\n**Model:** {}/{}\n\n---\n\n",
-        diff_label,
-        chrono::Utc::now().to_rfc3339(),
-        stats.files_changed,
-        stats.lines_added,
-        stats.lines_removed,
-        brain.provider,
-        brain.model
-    );
-
-    std::fs::write(&report_path, header + review_text)?;
-    println!(
-        "\n  {}",
-        style(format!("Report saved: {}", report_path.to_string_lossy())).cyan()
-    );
-    Ok(())
 }
 
 fn log_command_execution(root: &std::path::Path, config: &UnevenConfig, cmd: &str, summary: &str, status: &str) {
@@ -4011,7 +3878,7 @@ fn parse_multi_brains(trimmed_args: &str) -> Result<Vec<(Option<String>, String,
     }
 
     let command_keywords = vec![
-        "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "review", "chat", "analyze", "zeroday"
+        "explain", "explan", "pentest", "scan", "watch", "autofix", "ask", "askf", "docs", "chat", "analyze", "zeroday"
     ];
     let provider_keywords = vec![
         "gemini", "gpt", "claude", "opus", "sonnet", "haiku", "deepseek", "mistral", "groq", "ollama", "llama", "qwen"
@@ -4153,7 +4020,7 @@ fn allocate_brains(
                 let best_id = sorted_brains[0].id.clone().unwrap_or_default();
                 let fast_id = sorted_brains[1].id.clone().unwrap_or_default();
 
-                for cmd in &["askf", "watch", "autofix", "pentest", "review", "scan", "zeroday"] {
+                for cmd in &["askf", "watch", "autofix", "pentest", "scan", "zeroday"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
                 for cmd in &["ask", "explain", "docs", "chat", "analyze"] {
@@ -4167,7 +4034,7 @@ fn allocate_brains(
                 for cmd in &["askf", "watch", "autofix"] {
                     routing_map.insert(cmd.to_string(), best_id.clone());
                 }
-                for cmd in &["pentest", "review", "scan", "zeroday"] {
+                for cmd in &["pentest", "scan", "zeroday"] {
                     routing_map.insert(cmd.to_string(), mid_id.clone());
                 }
                 for cmd in &["ask", "explain", "docs", "chat", "analyze"] {
@@ -4399,18 +4266,12 @@ mod tests {
     #[test]
     fn test_classify_intent_review() {
         let review1 = classify_intent("review --commit abc1234");
-        assert_eq!(review1.action, ShellAction::Review);
-        assert_eq!(review1.commit, Some("abc1234".to_string()));
+        assert_eq!(review1.action, ShellAction::Think);
+        assert_eq!(review1.task, Some("--commit abc1234".to_string()));
 
-        let review2 = classify_intent("review --from main --staged");
-        assert_eq!(review2.action, ShellAction::Review);
-        assert_eq!(review2.from, Some("main".to_string()));
-        assert!(review2.staged);
-
-        let review3 = classify_intent("review --base main src/main.rs src/utils.rs");
-        assert_eq!(review3.action, ShellAction::Review);
-        assert_eq!(review3.base, Some("main".to_string()));
-        assert_eq!(review3.paths, vec!["src/main.rs".to_string(), "src/utils.rs".to_string()]);
+        let review2 = classify_intent("review");
+        assert_eq!(review2.action, ShellAction::Think);
+        assert_eq!(review2.task, Some("review changes".to_string()));
     }
 
     #[test]
@@ -4560,7 +4421,6 @@ mod tests {
         assert_eq!(brains.len(), 3);
 
         assert_eq!(config.get_brain_for_command("watch").id.unwrap(), "claude-claude-opus-4");
-        assert_eq!(config.get_brain_for_command("review").id.unwrap(), "openai-gpt-5.5");
         assert_eq!(config.get_brain_for_command("explain").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("chat").id.unwrap(), "gemini-gemini-3.5-flash");
         assert_eq!(config.get_brain_for_command("analyze").id.unwrap(), "gemini-gemini-3.5-flash");

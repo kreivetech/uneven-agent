@@ -12,7 +12,6 @@ pub mod patch_engine;
 #[allow(unused_imports)]
 pub use patch_engine as askf;
 pub mod analyze;
-pub mod review;
 pub mod pentest;
 pub mod scan;
 pub mod test;

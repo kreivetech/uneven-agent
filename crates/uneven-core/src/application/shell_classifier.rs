@@ -14,7 +14,6 @@ pub enum ShellAction {
     Think,
     Askf,
     Explain,
-    Review,
     Docs,
     Log,
     Undo,
@@ -251,39 +250,14 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     }
 
     if first == "review" {
-        intent.action = ShellAction::Review;
+        intent.action = ShellAction::Think;
         intent.confidence = "high".to_string();
-        let mut i = 1;
-        while i < tokens.len() {
-            let tok = &tokens[i];
-            if tok == "--commit" && i + 1 < tokens.len() {
-                intent.commit = Some(tokens[i + 1].clone());
-                i += 2;
-            } else if tok == "--from" && i + 1 < tokens.len() {
-                intent.from = Some(tokens[i + 1].clone());
-                i += 2;
-            } else if tok == "--base" && i + 1 < tokens.len() {
-                intent.base = Some(tokens[i + 1].clone());
-                i += 2;
-            } else if tok == "--staged" {
-                intent.staged = true;
-                i += 1;
-            } else if tok == "-r" || tok == "--report" {
-                intent.report = true;
-                i += 1;
-            } else if tok == "--" {
-                i += 1;
-                while i < tokens.len() {
-                    intent.paths.push(tokens[i].clone());
-                    i += 1;
-                }
-            } else {
-                if !tok.starts_with('-') {
-                    intent.paths.push(tok.clone());
-                }
-                i += 1;
-            }
-        }
+        let payload = tokens[1..].join(" ");
+        intent.task = if payload.is_empty() {
+            Some("review changes".to_string())
+        } else {
+            Some(payload)
+        };
         return intent;
     }
 
@@ -390,46 +364,13 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
             intent.action = ShellAction::DispatchPod;
             intent.task = args.first().cloned();
         }
-        "think" | "plan" | "ask" => {
+        "think" | "plan" | "ask" | "review" => {
             intent.action = ShellAction::Think;
             intent.task = args.first().cloned();
         }
         "multi_agents" | "multi-agents" | "multi_agent" => {
             intent.action = ShellAction::MultiAgents;
             intent.tasks = Some(args.clone());
-        }
-        "review" => {
-            intent.action = ShellAction::Review;
-            let mut i = 0;
-            while i < args.len() {
-                if args[i] == "--commit" && i + 1 < args.len() {
-                    intent.commit = Some(args[i + 1].clone());
-                    i += 2;
-                } else if args[i] == "--from" && i + 1 < args.len() {
-                    intent.from = Some(args[i + 1].clone());
-                    i += 2;
-                } else if args[i] == "--base" && i + 1 < args.len() {
-                    intent.base = Some(args[i + 1].clone());
-                    i += 2;
-                } else if args[i] == "--staged" {
-                    intent.staged = true;
-                    i += 1;
-                } else if args[i] == "-r" || args[i] == "--report" {
-                    intent.report = true;
-                    i += 1;
-                } else if args[i] == "--" {
-                    i += 1;
-                    while i < args.len() {
-                        intent.paths.push(args[i].clone());
-                        i += 1;
-                    }
-                } else {
-                    if !args[i].starts_with('-') {
-                        intent.paths.push(args[i].clone());
-                    }
-                    i += 1;
-                }
-            }
         }
         "run_cmd" | "run" | "exec" => {
             intent.action = ShellAction::RunCmd;

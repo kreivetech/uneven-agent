@@ -228,45 +228,6 @@ enum Commands {
         model: Option<String>,
     },
 
-    /// AI code review over a git diff
-    Review {
-        /// Review ref range
-        #[arg(long, value_name = "ref")]
-        from: Option<String>,
-
-        /// Review specific commit
-        #[arg(long, value_name = "hash")]
-        commit: Option<String>,
-
-        /// Review staged only
-        #[arg(long)]
-        staged: bool,
-
-        /// Save review as Markdown
-        #[arg(short, long)]
-        report: bool,
-
-        /// Extra context
-        #[arg(long, value_name = "text")]
-        context: Option<String>,
-
-        /// AI provider
-        #[arg(long, value_name = "name")]
-        provider: Option<String>,
-
-        /// AI model name
-        #[arg(long, value_name = "name")]
-        model: Option<String>,
-
-        /// Base branch to compare against (e.g. main)
-        #[arg(long, value_name = "branch")]
-        base: Option<String>,
-
-        /// Files or directories to review (optional)
-        #[arg(value_name = "path")]
-        paths: Vec<String>,
-    },
-
     /// Scan source code for security vulnerabilities (2 static scans per 6h limit on Free tier, active requires Team)
     Pentest {
         /// Mode: static or active
@@ -569,22 +530,6 @@ async fn main() -> Result<()> {
                 clear_cache,
                 provider,
                 model,
-            )
-            .await
-        }
-        Some(Commands::Review {
-            from,
-            commit,
-            staged,
-            report,
-            context,
-            provider,
-            model,
-            base,
-            paths,
-        }) => {
-            commands::review::run(
-                from, commit, staged, report, context, provider, model, base, paths,
             )
             .await
         }
