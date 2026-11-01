@@ -260,6 +260,10 @@ enum Commands {
         /// Generate report (md, html, both)
         #[arg(short, long, value_name = "format")]
         report: Option<String>,
+
+        /// Run deep multi-turn autonomous taint tracing with Think reasoning
+        #[arg(long)]
+        deep: bool,
     },
 
     /// Detect malicious patterns and compromised npm packages (2 executions per 6h limit on Free tier)
@@ -540,7 +544,7 @@ async fn main() -> Result<()> {
             provider,
             model,
         }) => commands::pentest::run(mode, report, declare_scope, provider, model).await,
-        Some(Commands::Zeroday { dir, report }) => commands::zeroday::run(dir, report).await,
+        Some(Commands::Zeroday { dir, report, deep }) => commands::zeroday::run(dir, report, deep).await,
         Some(Commands::Scan { dir, report, json }) => commands::scan::run(dir, report, json).await,
         Some(Commands::Test { file }) => commands::test::run(file).await,
         Some(Commands::Undo { commit, list }) => commands::undo::run(commit, list).await,

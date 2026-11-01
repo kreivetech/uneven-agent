@@ -6,7 +6,7 @@ use uneven_core::application::{ZerodayResult, ZerodayService};
 use uneven_core::infrastructure::config::loader;
 use uneven_core::infrastructure::pentester::Severity;
 
-pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
+pub async fn run(dir: Option<String>, report: Option<String>, deep: bool) -> Result<()> {
     // 1. License Check (Requires Team Plan)
     license::require_team()?;
 
@@ -15,7 +15,12 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
 
     // 2. Setup Progress Spinner
     let pb = ProgressBar::new_spinner();
-    pb.set_message("Running Zero-Day static analysis and taint tracking...");
+    let initial_msg = if deep {
+        "Starting autonomous Think Zero-Day audit and multi-file taint tracing..."
+    } else {
+        "Running Zero-Day static analysis and taint tracking..."
+    };
+    pb.set_message(initial_msg);
     pb.enable_steady_tick(std::time::Duration::from_millis(100));
 
     let pb_clone = pb.clone();
@@ -32,6 +37,7 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
         dir_override,
         &config,
         generate_reports,
+        deep,
         Some(on_progress),
     )
     .await?;
@@ -84,6 +90,9 @@ pub async fn run(dir: Option<String>, report: Option<String>) -> Result<()> {
                 f.description,
                 f.recommendation
             );
+            if let Some(ref trail) = f.match_content {
+                println!("    {} {}", style("Taint Trail:").bold().yellow(), style(trail).cyan());
+            }
             if let Some(ref note) = f.llm_note {
                 println!("    {} {}", style("AI Review Note:").bold().blue(), note);
             }

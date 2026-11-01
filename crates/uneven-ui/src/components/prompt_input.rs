@@ -453,12 +453,13 @@ fn submit_prompt(
             }
             ShellAction::Zeroday => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+                let is_deep = intent.task.as_deref().map(|t| t.contains("deep")).unwrap_or(false);
                 let dir_override = intent.task.as_deref().and_then(|t| {
-                    let cleaned = t.trim();
+                    let cleaned = t.replace("--deep", "").trim().to_string();
                     if cleaned.is_empty() || cleaned.starts_with("--") {
                         None
                     } else {
-                        Some(vec![cleaned.to_string()])
+                        Some(vec![cleaned])
                     }
                 });
 
@@ -482,6 +483,7 @@ fn submit_prompt(
                     dir_override,
                     &config_clone,
                     true,
+                    is_deep,
                     Some(on_progress),
                 )
                 .await;

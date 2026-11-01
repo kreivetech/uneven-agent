@@ -24,11 +24,29 @@ When documenting code:
 - Preservation: Do NOT alter existing logic, implementation code, or function signatures. Only add or refine documentation comments.
 "#;
 
+pub const SKILL_ZERODAY_AUDIT: &str = r#"### Operational Standards — Autonomous Zero-Day Vulnerability & Taint Flow Audit
+When conducting an autonomous zero-day and deep taint flow investigation:
+- Source-to-Sink Taint Tracing: Methodically trace untrusted entry vectors (HTTP bodies/query, URL parameters, headers, WebSockets, CLI flags, file uploads, deserialization streams) down to critical execution sinks (`std::process::Command`, raw SQL queries, dynamic eval, reflection, unconstrained filesystem operations, IPC, memory transmutations).
+- Multi-File Context Resolution: Use `[NEED_FILE: <path>]` whenever an input crosses component boundaries (controller -> service -> helper -> repository) to trace the end-to-end payload lifecycle. Never assume a helper or middleware sanitizes without inspecting its source code.
+- Sanitization & Logic Bypass:
+  * Check if regex sanitizers are anchored (`^...$`), handle multiline inputs, or allow bypass through encodings or null bytes.
+  * Check for race conditions (TOCTOU) in file, database, or state management operations.
+  * Check for prototype pollution, object injection, or unsafe deserialization.
+  * Verify authorization and permission barriers on every state-mutating operation.
+- Directive Output Protocol:
+  When a definitive zero-day vulnerability or high-risk unvalidated flow is confirmed, emit a structured directive tag:
+  `[ZERODAY_FINDING: <severity> | <finding_type> | <file:line> | <description> | <recommendation> | <taint_trail>]`
+  * Allowed Severities: Critical, High, Medium, Low.
+  * Taint Trail: Concise arrow-separated propagation path (e.g., `src/api.rs:45 (req.query) -> src/query.rs:12 (raw SQL)`).
+- Defensive Remediation: For every confirmed flaw, provide actionable, minimal, safe code remediation guidance adhering to the principle of least privilege.
+"#;
+
 /// Returns the operational instructions for a built-in skill by name.
 pub fn get_builtin_skill(name: &str) -> Option<&'static str> {
     match name.trim().to_lowercase().as_str() {
         "explain" | "architecture" | "flow" => Some(SKILL_EXPLAIN),
         "docs" | "doc" | "document" | "documentation" => Some(SKILL_DOCS),
+        "zeroday" | "zeroday_audit" | "taint" | "vulnerability" => Some(SKILL_ZERODAY_AUDIT),
         _ => None,
     }
 }
@@ -38,6 +56,7 @@ pub fn list_builtin_skills() -> &'static [(&'static str, &'static str)] {
     &[
         ("explain", "Standards for architectural decomposition, component lifecycles, and visual Mermaid diagrams."),
         ("docs", "Standards for idiomatic polyglot API documentation & in-place docstrings (Rustdoc, TSDoc, Python, Go) via unified patch."),
+        ("zeroday", "Autonomous standards for deep multi-file taint tracing, sanitization bypass analysis, and zero-day vulnerability discovery."),
     ]
 }
 
@@ -84,6 +103,8 @@ mod tests {
         assert!(get_builtin_skill("explain").is_some());
         assert!(get_builtin_skill("docs").is_some());
         assert!(get_builtin_skill("DOCS").is_some());
+        assert!(get_builtin_skill("zeroday").is_some());
+        assert!(get_builtin_skill("taint").is_some());
         assert!(get_builtin_skill("unknown_skill").is_none());
     }
 

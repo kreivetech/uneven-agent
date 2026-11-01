@@ -763,9 +763,13 @@ pub async fn run() -> Result<()> {
                 0
             }
             ShellAction::Zeroday => {
-                let target_dir = intent.task.clone().or_else(|| intent.file.clone());
-                println!("{}", truecolor("\n  ↳ Running Snatchy zero-day vulnerability & taint scan…\n", 107, 122, 150));
-                let _ = crate::commands::zeroday::run(target_dir, None).await;
+                let is_deep = intent.task.as_deref().map(|t| t.contains("deep")).unwrap_or(false);
+                let target_dir = intent.task.clone().or_else(|| intent.file.clone())
+                    .map(|t| t.replace("--deep", "").trim().to_string())
+                    .filter(|t| !t.is_empty());
+                let mode_label = if is_deep { "deep autonomous Think audit" } else { "taint scan" };
+                println!("{}", truecolor(&format!("\n  ↳ Running Snatchy zero-day vulnerability {}…\n", mode_label), 107, 122, 150));
+                let _ = crate::commands::zeroday::run(target_dir, None, is_deep).await;
                 0
             }
             ShellAction::Watch => {

@@ -495,13 +495,16 @@ pub async fn handle_slash_command(
                 }
                 "/zeroday" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
-                    let dir_arg = if !payload.is_empty() {
-                        Some(payload.to_string())
+                    let is_deep = payload.contains("--deep");
+                    let clean_payload = payload.replace("--deep", "").trim().to_string();
+                    let dir_arg = if !clean_payload.is_empty() {
+                        Some(clean_payload)
                     } else {
                         None
                     };
-                    println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
-                    let _ = crate::commands::zeroday::run(dir_arg, None).await;
+                    let mode_label = if is_deep { "deep autonomous Think audit" } else { "scan" };
+                    println!("{}", truecolor(&format!("\n  ↳ Scanning project files for custom zero-day vulnerability flows ({})... \n", mode_label), 107, 122, 150));
+                    let _ = crate::commands::zeroday::run(dir_arg, None, is_deep).await;
                     return SlashOutcome::Handled;
                 }
                 "/fix" => {
@@ -1541,7 +1544,7 @@ pub async fn handle_slash_command(
                         }
                         Some(5) => {
                             println!("{}", truecolor("\n  ↳ Scanning project files for custom zero-day vulnerability flows…\n", 107, 122, 150));
-                            let _ = crate::commands::zeroday::run(None, None).await;
+                            let _ = crate::commands::zeroday::run(None, None, false).await;
                         }
                         Some(6) => {
                             let mut temp_watch = config.watch.clone().unwrap_or_default();
