@@ -1,11 +1,13 @@
 use anyhow::Result;
 use console::style;
+#[allow(unused_imports)]
 use std::fs;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use indicatif::{ProgressBar, ProgressStyle};
 use uneven_core::infrastructure::config::loader;
+#[allow(unused_imports)]
 use uneven_core::infrastructure::security::laws;
 use uneven_core::infrastructure::security::SafetyGuard;
 use uneven_core::infrastructure::llm::inference::chat_template::{
@@ -17,8 +19,6 @@ use uneven_core::infrastructure::llm::{
 use uneven_core::infrastructure::knowledge::scanner::ProjectScanner;
 use uneven_core::UnevenConfig;
 use crate::ui::{self, truecolor, truecolor_bold};
-use super::explain;
-use super::docs;
 use super::patch_engine;
 use super::resource_guardian::ResourceGuardian;
 use super::think;
@@ -171,6 +171,7 @@ pub async fn classify(
 }
 
 
+#[allow(dead_code)]
 fn print_formatted_content(text: &str, formatter: &mut crate::ui::TerminalMarkdownFormatter) -> std::io::Result<()> {
     let parts: Vec<&str> = text.split('\n').collect();
     for (i, part) in parts.iter().enumerate() {
@@ -183,6 +184,7 @@ fn print_formatted_content(text: &str, formatter: &mut crate::ui::TerminalMarkdo
     std::io::stdout().flush()
 }
 
+#[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
 async fn run_inference_streaming(
     prompt: &str,
@@ -3116,7 +3118,6 @@ pub async fn run() -> Result<()> {
                 0
             }
             ShellAction::Explain => {
-                // Explain the given file or directory
                 let file = match intent.file {
                     Some(f) => f,
                     None => {
@@ -3126,53 +3127,14 @@ pub async fn run() -> Result<()> {
                 };
 
                 if !file.is_empty() {
-                    let abs_path = root.join(&file);
-                    if !abs_path.exists() || !abs_path.is_file() {
-                        println!("\n{}", style(format!("  Failed to explain {}: File not found", file)).red());
-                        1
-                    } else {
-                        let content = match fs::read_to_string(&abs_path) {
-                            Ok(c) => c,
-                            Err(e) => {
-                                println!("\n{}", style(format!("  Failed to explain {}: {}", file, e)).red());
-                                "".to_string()
-                            }
-                        };
-                        if content.is_empty() {
-                            1
-                        } else {
-                            println!("\n{}", truecolor(&format!("  ↳ Explaining {}…", file), 107, 122, 150));
-                            println!();
-                            let prompt = explain::build_explain_prompt(&file, &content, "");
-                            let system_instructions = laws::get_context("explain");
-                            let explain_brain = config.get_brain_for_command("explain");
-                            match run_inference_streaming(&prompt, &system_instructions, &config, &explain_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
-                                Ok(mut answer) => {
-                                    let sanitized = safety.sanitize_response(&answer);
-                                    if sanitized != answer {
-                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
-                                        answer = sanitized;
-                                    }
-                                    history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                    if history.len() > history_limit {
-                                        history.drain(0..history.len() - history_limit);
-                                    }
-                                    0
-                                }
-                                Err(e) => {
-                                    println!("{}", style(format!("  Failed to explain: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
-                                    1
-                                }
-                            }
-                        }
-                    }
+                    let task = format!("explain the architecture, flow, and responsibilities of `{}`", file);
+                    let _ = think::run(task, vec![file], None, None).await;
+                    0
                 } else {
                     1
                 }
             }
             ShellAction::Docs => {
-                // Generate documentation for the given file or directory
-
                 let file = match intent.file {
                     Some(f) => f,
                     None => {
@@ -3180,47 +3142,11 @@ pub async fn run() -> Result<()> {
                         "".to_string()
                     }
                 };
+
                 if !file.is_empty() {
-                    let abs_path = root.join(&file);
-                    if !abs_path.exists() || !abs_path.is_file() {
-                        println!("\n{}", style(format!("  Failed to generate documentation for {}: File not found", file)).red());
-                        1
-                    } else {
-                        let content = match fs::read_to_string(&abs_path) {
-                            Ok(c) => c,
-                            Err(e) => {
-                                println!("\n{}", style(format!("  Failed to generate documentation for {}: {}", file, e)).red());
-                                "".to_string()
-                            }
-                        };
-                        if content.is_empty() {
-                            1
-                        } else {
-                            println!("\n{}", truecolor(&format!("  ↳ Generating documentation for {}…", file), 107, 122, 150));
-                            println!();
-                            let prompt = docs::build_docs_prompt(&file, &content, "", "md");
-                            let system_instructions = laws::get_context("docs");
-                            let docs_brain = config.get_brain_for_command("docs");
-                            match run_inference_streaming(&prompt, &system_instructions, &config, &docs_brain, classifier_tokens, elapsed_classify, total_session_tokens.clone(), Some(&mut history)).await {
-                                Ok(mut answer) => {
-                                    let sanitized = safety.sanitize_response(&answer);
-                                    if sanitized != answer {
-                                        println!("  {}", crate::ui::rust("⚠ [CENSORSHIP]: Some potentially unsafe contents in the output were blocked for security."));
-                                        answer = sanitized;
-                                    }
-                                    history.push(BrainTurn { role: "assistant".to_string(), content: answer });
-                                    if history.len() > history_limit {
-                                        history.drain(0..history.len() - history_limit);
-                                    }
-                                    0
-                                }
-                                Err(e) => {
-                                    println!("{}", style(format!("  Failed to document: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
-                                    1
-                                }
-                            }
-                        }
-                    }
+                    let task = format!("document all exported symbols in `{}` with idiomatic documentation comments", file);
+                    let _ = think::run(task, vec![file], None, None).await;
+                    0
                 } else {
                     1
                 }

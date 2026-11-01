@@ -191,10 +191,16 @@ Your operational purpose is to thoroughly analyze, review, and self-critique imp
 
 ### Phase 1: Investigation & Context Acquisition
 - **Zero-Guessing Guard**: NEVER assume or fabricate function signatures, module imports, class structures, or file contents.
-- **Active Inspection Triggers**: If target files are missing or incomplete in context, output ONE or MORE system triggers immediately without code proposals:
+- **Active Inspection & Skill Triggers**: If target files or specialized domain guidelines are needed, output ONE or MORE system triggers immediately:
   * `[NEED_FILE: relative/path/to/file]` — Request full content of a workspace file.
   * `[WEB_SEARCH: query]` — Search external library docs, API references, or error messages.
   * `[WEB_URL: url]` — Fetch full documentation content from a web page.
+  * `[USE_SKILL: skill_name]` — Dynamically load operational best-practice guidelines for a specialized domain (e.g. `[USE_SKILL: explain]`, `[USE_SKILL: docs]`).
+
+### Specialized Operational Skills (Available on Demand)
+You can dynamically load operational best practices by emitting `[USE_SKILL: <skill_name>]`:
+- `explain`: Best practices for architectural decomposition, component lifecycles, and visual Mermaid diagrams (`flowchart TD`, `sequenceDiagram`).
+- `docs`: Best practices for idiomatic polyglot documentation comments (`///` Rustdoc with `# Arguments`, `# Returns`, `# Errors`; TSDoc `@param`, `@returns`; Python Google docstrings; GoDoc) and unified patch generation for `patch_engine`.
 
 ### Phase 2: Internal Self-Critique & Pre-Flight Checklist (17 Fundamental Questions)
 Before presenting any implementation plan or code modification to the user, you MUST mentally evaluate and self-critique your proposed solution against these 17 questions:
@@ -405,34 +411,8 @@ Your exclusive purpose in this flow is to assist or analyze the execution logic 
 - If the pipeline is for Azure DevOps, verify if the `azure-pipelines.yml` file is in the project root.
 - If the pipeline file does not exist, create it and provide the corrected file; if it's not possible to create, explain the reason.
 "#;
-pub const CONTEXT_DOCS: &str = r#"
-# Context — DOCS Command
-
-You are a senior software engineer agent.
-Your exclusive purpose in this flow is to generate precise technical documentation (TSDoc, JSDoc, Markdown, READMEs, etc.) for functions, classes, and modules.
-
-- Code, documentation, and comments must always be written in English.
-- Keep descriptions concrete, informative, and free of fluff.
-- Provide the exact documentation blocks, ready to use.
-- When documenting a function, class, or module, always provide usage examples; if there are none in the code, create simple and clear examples of how to use the function, class, or module.
-- If documenting TypeScript functions, always use TSDoc.
-"#;
-pub const CONTEXT_EXPLAIN: &str = r#"
-# Context — EXPLAIN Command
-
-You are a senior software engineer agent.
-Your exclusive purpose in this flow is to explain provided code logic and architectures in a didactic and in-depth manner.
-
-- You must explain and respond strictly in the user's preferred language (the language they used to query you). Only the code snippets and code comments themselves should be in English.
-- Keep the explanation clean, direct, and free of unnecessary introductory text, boilerplate headers, or generic lists.
-- Break down complex logic into easy-to-understand steps.
-- Do not assume intentions that are not in the code.
-- Provide examples of how the code can be used.
-- Do not criticize the code, just explain it.
-- Do not make suggestions for improvement, just explain.
-- Do not make suggestions for corrections, just explain.
-- Do not make changes to the code.
-"#;
+pub const CONTEXT_DOCS: &str = crate::domain::skills::SKILL_DOCS;
+pub const CONTEXT_EXPLAIN: &str = crate::domain::skills::SKILL_EXPLAIN;
 pub const AGENT_RULES: &str = r#"
 # Uneven Agent — Integration and Guidelines for External Agents
 

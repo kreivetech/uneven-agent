@@ -252,80 +252,6 @@ fn submit_prompt(
         let mut effective_multi_agent = is_multi_agent;
 
         match intent.action {
-            ShellAction::Explain | ShellAction::Docs => {
-                // ─── Direct Ask / Q&A Pipeline (Single Turn) ──────────────
-                state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
-
-                let ask_target_files = if !intent.paths.is_empty() {
-                    intent.paths.clone()
-                } else if let Some(ref f) = intent.file {
-                    vec![f.clone()]
-                } else {
-                    files_to_run.clone()
-                };
-
-                let ask_res = execute_ask_with_system(
-                    &effective_task_to_run,
-                    &ask_target_files,
-                    &config,
-                    &root,
-                    None,
-                    None,
-                    Some(&mut history_turns),
-                    pod_ask_override.as_deref(),
-                )
-                .await;
-
-                let elapsed = start_time.elapsed();
-
-                match ask_res {
-                    Ok(result) => {
-                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
-
-                        state.write().thought_phase = None;
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: result.response,
-                            files: Vec::new(),
-                        });
-                        state.write().telemetry = TelemetryData {
-                            tokens_used: 0,
-                            prompt_tokens: 0,
-                            completion_tokens: 0,
-                            cost: 0.0,
-                            saved: 0.0,
-                            elapsed,
-                        };
-
-                        let current_pod_id = state.read().active_pod_id.clone();
-                        if let Some(ref pid) = current_pod_id {
-                            let mut s = state.write();
-                            if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                                p.status = uneven_core::domain::pod::PodStatus::Completed;
-                                p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        state.write().thought_phase = None;
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: format!("⚠️ Error answering question: {}", err),
-                            files: Vec::new(),
-                        });
-
-                        let current_pod_id = state.read().active_pod_id.clone();
-                        if let Some(ref pid) = current_pod_id {
-                            let mut s = state.write();
-                            if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                                p.status = uneven_core::domain::pod::PodStatus::Failed;
-                            }
-                        }
-                    }
-                }
-            }
             ShellAction::Askf => {
                 let maybe_pending = state.read().pending_patch.clone();
                 if let Some(file_obj) = maybe_pending {
@@ -374,7 +300,7 @@ fn submit_prompt(
                     run_think_pipeline = true;
                 }
             }
-            ShellAction::Think | ShellAction::Ask => {
+            ShellAction::Think | ShellAction::Ask | ShellAction::Explain | ShellAction::Docs => {
                 run_think_pipeline = true;
             }
             ShellAction::MultiAgents => {

@@ -213,6 +213,16 @@ where
     // 5. Context Resolution Loop (Iteratively read workspace files requested via [NEED_FILE])
     let mut loaded_files = HashSet::new();
     let mut file_content_cache = HashMap::new();
+    let mut loaded_skills: HashSet<String> = HashSet::new();
+
+    // Pre-detect skills from task intent
+    let lower_task = task.to_lowercase();
+    if lower_task.contains("explain") || lower_task.contains("explique") || lower_task.contains("arquitetura") || lower_task.contains("architecture") || lower_task.contains("fluxo") {
+        loaded_skills.insert("explain".to_string());
+    }
+    if lower_task.contains("doc") || lower_task.contains("document") || lower_task.contains("documente") || lower_task.contains("docstring") {
+        loaded_skills.insert("docs".to_string());
+    }
 
     for f in files {
         if let Some(formatted) = read_workspace_file(root, f) {
@@ -237,12 +247,15 @@ where
         }
 
         let scout_prompt = format!(
-            "{}\nUser Request: {}\n\nIf you need additional workspace files to design the solution, emit [NEED_FILE: path]. Otherwise output READY.",
+            "{}\nUser Request: {}\n\nIf you need additional workspace files to design the solution, emit [NEED_FILE: path]. If you need specialized domain guidelines (e.g. explain, docs), emit [USE_SKILL: name]. Otherwise output READY.",
             current_map, task
         );
 
-        let scout_system = "You are a senior engineer scouting workspace files. Output only [NEED_FILE: path] tags or READY.";
+        let scout_system = "You are a senior engineer scouting workspace files and specialized skills. Output only [NEED_FILE: path] or [USE_SKILL: name] tags or READY.";
         if let Ok(scout_resp) = run_single_turn(&scout_prompt, scout_system, &brain, threads, max_context).await {
+            let needed_skills = crate::domain::skills::parse_use_skill_tags(&scout_resp);
+            loaded_skills.extend(needed_skills);
+
             let needed = parse_need_file_tags(&scout_resp);
             let new_files: HashSet<String> = needed.difference(&loaded_files).cloned().collect();
             if new_files.is_empty() {
@@ -271,6 +284,18 @@ where
         }
     }
 
+    // Assemble operational skill guidelines if any were activated
+    let mut skill_guidelines = String::new();
+    for skill_name in &loaded_skills {
+        if let Some(instructions) = crate::domain::skills::get_builtin_skill(skill_name) {
+            skill_guidelines.push_str(&format!(
+                "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
+                skill_name.to_uppercase(),
+                instructions
+            ));
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────────
     // TURN 1: Draft Proposal (Actor)
     // ─────────────────────────────────────────────────────────────────────────────
@@ -278,9 +303,12 @@ where
         cb(ThoughtPhase::Drafting);
     }
 
-    let base_law = system_override
+    let mut base_law = system_override
         .map(|s| s.to_string())
         .unwrap_or_else(|| laws::get_context("think"));
+    if !skill_guidelines.is_empty() {
+        base_law.push_str(&skill_guidelines);
+    }
 
     let draft_system = format!(
         "{}\n\n[PHASE: DRAFTING - Produce an initial concrete solution, architecture plan, and preliminary diffs.]",
@@ -294,6 +322,18 @@ where
     let draft_response = run_single_turn(&draft_prompt, &draft_system, &brain, threads, max_context)
         .await
         .map_err(|e| anyhow::anyhow!("Draft phase failed: {}", e))?;
+
+    let draft_skills = crate::domain::skills::parse_use_skill_tags(&draft_response);
+    for s in draft_skills {
+        if loaded_skills.insert(s.clone())
+            && let Some(instructions) = crate::domain::skills::get_builtin_skill(&s) {
+                base_law.push_str(&format!(
+                    "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
+                    s.to_uppercase(),
+                    instructions
+                ));
+            }
+    }
 
     // ─────────────────────────────────────────────────────────────────────────────
     // TURN 2: Internal Critic & 17-Point Audit (The Critic Loop)
@@ -417,11 +457,12 @@ Followed by specific, concise instructions detailing what existing code must be 
     let session_id = uuid::Uuid::new_v4().to_string();
     let parsed_file_obj = file_object(&sanitized_answer, &session_id);
 
-    // 8. Clean chat proposal for human readability (replaces machine SEARCH/REPLACE blocks with clean diffs)
+    // 8. Clean chat proposal for human readability (strips internal skill tags and replaces machine SEARCH/REPLACE blocks with clean diffs)
+    let clean_output = crate::domain::skills::strip_use_skill_tags(&sanitized_answer);
     let display_proposal = if parsed_file_obj.is_some() {
-        clean_chat_proposal(&sanitized_answer)
+        clean_chat_proposal(&clean_output)
     } else {
-        sanitized_answer.clone()
+        clean_output
     };
 
     if let Some(ref mut cb) = progress_callback {

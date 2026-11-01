@@ -27,8 +27,10 @@ pub mod session;
 pub mod consts;
 pub mod actions;
 pub mod pod;
+pub mod skills;
 
 // Re-exports
+pub use skills::*;
 pub use actions::*;
 pub use pod::*;
 pub use config::*;
