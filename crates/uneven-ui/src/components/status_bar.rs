@@ -16,19 +16,19 @@ pub fn StatusBar() -> Element {
 
     let phase_str = match current_state.thought_phase {
         Some(uneven_core::application::think_service::ThoughtPhase::ResolvingContext) => {
-            "Resolving Context..."
+            "Analyzing Context…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Drafting) => {
-            "Drafting Solution [1/4]..."
+            "Drafting Solution [1/4]…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Auditing) => {
-            "18-Point Critic Audit [2/4]..."
+            "Auditing Architecture [2/4]…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::VerifyingIntegrity) => {
-            "Scope & Code Integrity [3/4]..."
+            "Verifying Integrity [3/4]…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Synthesizing) => {
-            "Synthesizing Patches [4/4]..."
+            "Synthesizing [4/4]…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Completed) => "Done",
         None => "Idle",

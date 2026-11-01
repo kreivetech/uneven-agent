@@ -59,34 +59,34 @@ pub async fn run(
     let spinner_clone = spinner.clone();
     let on_phase = move |phase: ThoughtPhase| match phase {
         ThoughtPhase::ResolvingContext => {
-            spinner_clone.set_message("Gathering codebase context & required files...");
+            spinner_clone.set_message("Analyzing context…");
         }
         ThoughtPhase::Drafting => {
             spinner_clone.set_message(format!(
                 "{} {}",
                 style("[1/4]").bold().cyan(),
-                style("Drafting initial technical solution...").dim()
+                style("Drafting solution…").dim()
             ));
         }
         ThoughtPhase::Auditing => {
             spinner_clone.set_message(format!(
                 "{} {}",
                 style("[2/4]").bold().yellow(),
-                style("Auditing against 18-point checklist (Anti-Drift, Security, DRY)...").dim()
+                style("Auditing architecture & security…").dim()
             ));
         }
         ThoughtPhase::VerifyingIntegrity => {
             spinner_clone.set_message(format!(
                 "{} {}",
                 style("[3/4]").bold().magenta(),
-                style("Verifying scope & code integrity (Anti-Regression & Proportionality)...").dim()
+                style("Verifying code integrity…").dim()
             ));
         }
         ThoughtPhase::Synthesizing => {
             spinner_clone.set_message(format!(
                 "{} {}",
                 style("[4/4]").bold().green(),
-                style("Synthesizing minimal-footprint patch and finalizing proposal...").dim()
+                style("Synthesizing proposal…").dim()
             ));
         }
         ThoughtPhase::Completed => {}

@@ -15,12 +15,12 @@ pub fn ThinkStepper() -> Element {
     };
 
     let step_text = match phase {
-        ThoughtPhase::ResolvingContext => "Context Discovery • Scanning workspace & files",
-        ThoughtPhase::Drafting => "Drafting Proposal • Generating technical blueprint",
-        ThoughtPhase::Auditing => "18-Point Audit • Verifying architectural integrity",
-        ThoughtPhase::VerifyingIntegrity => "Scope Guard • Verifying code & scope integrity",
-        ThoughtPhase::Synthesizing => "Final Synthesis • Formulating surgical patches",
-        ThoughtPhase::Completed => "Reflection loop finished",
+        ThoughtPhase::ResolvingContext => "Analyzing context…",
+        ThoughtPhase::Drafting => "Drafting solution [1/4]…",
+        ThoughtPhase::Auditing => "Auditing architecture & security [2/4]…",
+        ThoughtPhase::VerifyingIntegrity => "Verifying code integrity [3/4]…",
+        ThoughtPhase::Synthesizing => "Synthesizing proposal [4/4]…",
+        ThoughtPhase::Completed => "Completed",
     };
 
     let display_text = if let Some(ref sub) = current_state.active_subagent_info {
