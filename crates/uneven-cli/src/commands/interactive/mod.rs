@@ -750,23 +750,21 @@ pub async fn run() -> Result<()> {
                 spawn_subcommand(&["index"]).await.unwrap_or(1)
             }
             ShellAction::Scan => {
-                let target_dir = intent.file.as_deref().unwrap_or(".");
+                let target_dir = intent.clean_target_dir().unwrap_or_else(|| ".".to_string());
                 println!("{}", truecolor(&format!("\n  ↳ Running Snatchy security scan on '{}'…\n", target_dir), 107, 122, 150));
-                let _ = crate::commands::scan::run(target_dir.to_string(), false, false).await;
+                let _ = crate::commands::scan::run(target_dir, false, false).await;
                 0
             }
             ShellAction::Pentest => {
-                let is_active = intent.task.as_deref().map(|t| t.contains("active")).unwrap_or(false);
+                let is_active = intent.is_active_pentest();
                 let mode_str = if is_active { "active" } else { "static" };
                 println!("{}", truecolor(&format!("\n  ↳ Running Snatchy pentest audit ({})…\n", mode_str), 107, 122, 150));
                 let _ = crate::commands::pentest::run(mode_str.to_string(), None, false, None, None).await;
                 0
             }
             ShellAction::Zeroday => {
-                let is_deep = intent.task.as_deref().map(|t| t.contains("deep")).unwrap_or(false);
-                let target_dir = intent.task.clone().or_else(|| intent.file.clone())
-                    .map(|t| t.replace("--deep", "").trim().to_string())
-                    .filter(|t| !t.is_empty());
+                let is_deep = intent.is_deep();
+                let target_dir = intent.clean_target_dir();
                 let mode_label = if is_deep { "deep autonomous Think audit" } else { "taint scan" };
                 println!("{}", truecolor(&format!("\n  ↳ Running Snatchy zero-day vulnerability {}…\n", mode_label), 107, 122, 150));
                 let _ = crate::commands::zeroday::run(target_dir, None, is_deep).await;

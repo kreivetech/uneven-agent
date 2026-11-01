@@ -329,7 +329,7 @@ fn submit_prompt(
             }
             ShellAction::Scan => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
-                let target_dir = intent.file.clone().unwrap_or_else(|| ".".to_string());
+                let target_dir = intent.clean_target_dir().unwrap_or_else(|| ".".to_string());
                 let config_clone = config.clone();
                 let root_clone = root.clone();
 
@@ -387,12 +387,7 @@ fn submit_prompt(
             }
             ShellAction::Pentest => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
-                let is_active = intent.task.as_deref().map(|t| t.contains("active")).unwrap_or(false);
-                let pentest_mode = if is_active {
-                    uneven_core::domain::config::PentesterMode::Active
-                } else {
-                    uneven_core::domain::config::PentesterMode::Static
-                };
+                let pentest_mode = intent.pentest_mode();
 
                 let config_clone = config.clone();
                 let root_clone = root.clone();
@@ -453,15 +448,8 @@ fn submit_prompt(
             }
             ShellAction::Zeroday => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
-                let is_deep = intent.task.as_deref().map(|t| t.contains("deep")).unwrap_or(false);
-                let dir_override = intent.task.as_deref().and_then(|t| {
-                    let cleaned = t.replace("--deep", "").trim().to_string();
-                    if cleaned.is_empty() || cleaned.starts_with("--") {
-                        None
-                    } else {
-                        Some(vec![cleaned])
-                    }
-                });
+                let is_deep = intent.is_deep();
+                let dir_override = intent.clean_target_dir().map(|d| vec![d]);
 
                 let config_clone = config.clone();
                 let root_clone = root.clone();
@@ -554,10 +542,7 @@ fn submit_prompt(
                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
             }
             ShellAction::DispatchPod => {
-                let raw_spec = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
-                let parts: Vec<&str> = raw_spec.split('|').map(|s| s.trim()).collect();
-                let target = parts.first().copied().unwrap_or("database");
-                let mission = parts.get(1).copied().unwrap_or(&raw_spec);
+                let (target, mission) = intent.pod_dispatch_spec(&effective_task_to_run);
 
                 // Update pod status to Running in UI state
                 let target_lower = target.to_lowercase();
@@ -585,8 +570,8 @@ fn submit_prompt(
 
                 let active_session = state.read().active_session.clone();
                 let outcome_res = uneven_core::application::dispatch_pod_mission(
-                    target,
-                    mission,
+                    &target,
+                    &mission,
                     &config,
                     &root,
                     &active_session,

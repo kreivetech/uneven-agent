@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use crate::domain::actions::{extract_action_response, ShellActionResponse};
+use crate::domain::config::PentesterMode;
 use crate::infrastructure::llm::history_manager::BrainTurn;
 use crate::infrastructure::llm::{infer_with_params, InferParams};
 use crate::infrastructure::security::laws;
@@ -44,6 +45,64 @@ pub struct ClassifiedIntent {
     pub paths: Vec<String>,
     pub report: bool,
     pub tasks: Option<Vec<String>>,
+}
+
+impl ClassifiedIntent {
+    /// Returns true if the intent specifies deep analysis mode (e.g., `--deep` or `deep`).
+    pub fn is_deep(&self) -> bool {
+        self.task
+            .as_deref()
+            .map(|t| t.split_whitespace().any(|w| w == "deep" || w == "--deep"))
+            .unwrap_or(false)
+    }
+
+    /// Returns true if the intent specifies active dynamic pentesting mode.
+    pub fn is_active_pentest(&self) -> bool {
+        self.task
+            .as_deref()
+            .map(|t| t.split_whitespace().any(|w| w == "active" || w == "--active"))
+            .unwrap_or(false)
+    }
+
+    /// Resolves the PentesterMode according to active/static intent flags.
+    pub fn pentest_mode(&self) -> PentesterMode {
+        if self.is_active_pentest() {
+            PentesterMode::Active
+        } else {
+            PentesterMode::Static
+        }
+    }
+
+    /// Returns the target directory or path stripped of flags like `--deep` or `--active`.
+    pub fn clean_target_dir(&self) -> Option<String> {
+        let raw = self.task.as_deref().or(self.file.as_deref())?;
+        let tokens: Vec<&str> = raw
+            .split_whitespace()
+            .filter(|&w| w != "--deep" && w != "deep" && w != "--active" && w != "active")
+            .collect();
+        let cleaned = tokens.join(" ").trim().to_string();
+        if cleaned.is_empty() || cleaned.starts_with("--") {
+            None
+        } else {
+            Some(cleaned)
+        }
+    }
+
+    /// Extracts the target pod and mission specification for pod dispatch.
+    /// Format: `[pod_name] | [mission_statement]` or defaulting to "database" and whole input.
+    pub fn pod_dispatch_spec(&self, fallback: &str) -> (String, String) {
+        let raw = self.task.as_deref().unwrap_or(fallback).trim();
+        if let Some((target, mission)) = raw.split_once('|') {
+            let t = target.trim();
+            let m = mission.trim();
+            (
+                if t.is_empty() { "database".to_string() } else { t.to_string() },
+                if m.is_empty() { raw.to_string() } else { m.to_string() },
+            )
+        } else {
+            ("database".to_string(), raw.to_string())
+        }
+    }
 }
 
 pub fn tokenize_shell_input(input: &str) -> Vec<String> {
@@ -227,6 +286,10 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     if first == "scan" {
         intent.action = ShellAction::Scan;
         intent.confidence = "high".to_string();
+        let payload = tokens[1..].join(" ");
+        if !payload.is_empty() {
+            intent.file = Some(payload);
+        }
         return intent;
     }
     if first == "pentest" {
@@ -617,5 +680,61 @@ mod tests {
 
         let intent2 = classify_intent("pode aplicar");
         assert_eq!(intent2.action, ShellAction::Askf);
+    }
+
+    #[test]
+    fn test_classified_intent_helpers() {
+        let intent = classify_intent("pentest active");
+        assert!(intent.is_active_pentest());
+        assert_eq!(intent.pentest_mode(), PentesterMode::Active);
+        assert_eq!(intent.clean_target_dir(), None);
+
+        let intent_pentest_static = classify_intent("pentest");
+        assert!(!intent_pentest_static.is_active_pentest());
+        assert_eq!(intent_pentest_static.pentest_mode(), PentesterMode::Static);
+
+        let intent_zd_deep = classify_intent("zeroday --deep src/");
+        assert!(intent_zd_deep.is_deep());
+        assert_eq!(intent_zd_deep.clean_target_dir(), Some("src/".to_string()));
+
+        let intent_zd_plain = classify_intent("zeroday crates/uneven-core");
+        assert!(!intent_zd_plain.is_deep());
+        assert_eq!(intent_zd_plain.clean_target_dir(), Some("crates/uneven-core".to_string()));
+
+        let intent_pod = ClassifiedIntent {
+            action: ShellAction::DispatchPod,
+            file: None,
+            task: Some("backend | optimize sql queries".to_string()),
+            question: None,
+            commit: None,
+            from: None,
+            staged: false,
+            confidence: "high".to_string(),
+            base: None,
+            paths: Vec::new(),
+            report: false,
+            tasks: None,
+        };
+        let (target, mission) = intent_pod.pod_dispatch_spec("fallback");
+        assert_eq!(target, "backend");
+        assert_eq!(mission, "optimize sql queries");
+
+        let intent_pod_no_pipe = ClassifiedIntent {
+            action: ShellAction::DispatchPod,
+            file: None,
+            task: Some("optimize sql queries".to_string()),
+            question: None,
+            commit: None,
+            from: None,
+            staged: false,
+            confidence: "high".to_string(),
+            base: None,
+            paths: Vec::new(),
+            report: false,
+            tasks: None,
+        };
+        let (target, mission) = intent_pod_no_pipe.pod_dispatch_spec("fallback");
+        assert_eq!(target, "database");
+        assert_eq!(mission, "optimize sql queries");
     }
 }
