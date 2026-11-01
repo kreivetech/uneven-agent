@@ -30,38 +30,103 @@ fn detect_language(path: &str) -> &'static str {
     }
 }
 
+fn get_file_basename(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn get_tab_badge(name: &str) -> (&'static str, &'static str) {
+    if name.ends_with(".rs") {
+        ("rs", "text-cyan-400 bg-cyan-950/60 border-cyan-800/60")
+    } else if name.ends_with(".toml") {
+        ("cfg", "text-amber-300 bg-amber-950/40 border-amber-800/40")
+    } else if name.ends_with(".json") {
+        ("json", "text-emerald-400 bg-emerald-950/40 border-emerald-800/40")
+    } else if name.ends_with(".md") {
+        ("md", "text-blue-400 bg-blue-950/40 border-blue-800/40")
+    } else if name.ends_with(".css") || name.ends_with(".html") {
+        ("web", "text-indigo-400 bg-indigo-950/40 border-indigo-800/40")
+    } else {
+        ("doc", "text-neutral-400 bg-neutral-900 border-neutral-700")
+    }
+}
+
 #[component]
 pub fn FileEditor() -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let current_state = state.read();
 
-    let file_view = match current_state.active_file_view.as_ref() {
-        Some(fv) => fv.clone(),
+    let open_tabs = current_state.open_tabs.clone();
+    let active_idx = current_state.active_tab_index;
+
+    let active_tab = match open_tabs.get(active_idx) {
+        Some(t) => t.clone(),
         None => return rsx! {},
     };
 
-    let rel_path = file_view.rel_path.clone();
-    let rel_path_attach = file_view.rel_path.clone();
-    let is_modified = file_view.is_modified;
-    let is_editing = file_view.is_editing;
+    let rel_path = active_tab.rel_path.clone();
+    let rel_path_attach = active_tab.rel_path.clone();
+    let is_modified = active_tab.is_modified;
     let lang = detect_language(&rel_path);
     let is_attached = current_state.attached_files.contains(&rel_path);
 
-    let lines: Vec<&str> = file_view.content.lines().collect();
+    let lines: Vec<&str> = active_tab.content.lines().collect();
     let line_count = lines.len().max(1);
 
     rsx! {
         div { class: "flex-1 flex flex-col bg-[#0e0e0e] border border-[#222222] rounded-xl overflow-hidden my-3 shadow-2xl min-h-0",
-            // Header Bar
-            div { class: "h-11 bg-[#141414] border-b border-[#222222] px-4 flex items-center justify-between select-none shrink-0",
-                // Left: File Info & Status
-                div { class: "flex items-center gap-2.5",
-                    span { class: "text-xs font-mono font-bold text-cyan-400 bg-cyan-950/60 border border-cyan-800/60 px-1.5 py-0.5 rounded",
-                        "{lang}"
+            // Multi-Tabs Header Row
+            div { class: "h-10 bg-[#121212] border-b border-[#222222] flex items-center justify-between select-none shrink-0 px-2",
+                // Left: Tabs List (Scrollable if many tabs)
+                div { class: "flex items-center gap-1 overflow-x-auto scrollbar-none flex-1 pr-3 py-1",
+                    for (idx, tab) in open_tabs.iter().enumerate() {
+                        {
+                            let is_active = idx == active_idx;
+                            let fname = get_file_basename(&tab.rel_path);
+                            let (badge_text, badge_style) = get_tab_badge(fname);
+                            let tab_modified = tab.is_modified;
+                            let tab_rel = tab.rel_path.clone();
+
+                            rsx! {
+                                div {
+                                    key: "{tab_rel}_{idx}",
+                                    class: if is_active {
+                                        "group/tab flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-[#2e2e2e] text-neutral-100 text-xs font-mono font-medium cursor-pointer shadow-sm shrink-0 transition-colors"
+                                    } else {
+                                        "group/tab flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#141414] hover:bg-[#181818] border border-transparent hover:border-[#262626] text-neutral-400 hover:text-neutral-200 text-xs font-mono cursor-pointer shrink-0 transition-colors"
+                                    },
+                                    onclick: move |_| {
+                                        state.write().select_tab(idx);
+                                    },
+                                    // Language Badge
+                                    span { class: "text-[9px] font-bold px-1 rounded border {badge_style}",
+                                        "{badge_text}"
+                                    }
+                                    // File Name
+                                    span { class: "truncate max-w-[140px]", title: "{tab.rel_path}", "{fname}" }
+
+                                    // Modified indicator or Close button
+                                    if tab_modified {
+                                        span { class: "text-amber-400 text-[10px] ml-0.5", "●" }
+                                    }
+
+                                    button {
+                                        class: "text-neutral-500 hover:text-rose-400 text-[10px] ml-1 p-0.5 rounded hover:bg-neutral-800 transition-colors cursor-pointer",
+                                        title: "Close tab",
+                                        onclick: move |e| {
+                                            e.stop_propagation();
+                                            state.write().close_tab(idx);
+                                        },
+                                        "✕"
+                                    }
+                                }
+                            }
+                        }
                     }
-                    span { class: "text-xs font-mono font-medium text-neutral-200 tracking-tight",
-                        "{rel_path}"
-                    }
+                }
+
+                // Right: File Actions (Attach, Save, Close All)
+                div { class: "flex items-center gap-2 shrink-0 pl-2 border-l border-[#222222]",
+                    // Status Badge
                     if is_modified {
                         span { class: "text-[10px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded flex items-center gap-1",
                             span { "●" }
@@ -72,13 +137,7 @@ pub fn FileEditor() -> Element {
                             "Saved"
                         }
                     }
-                    span { class: "text-[10px] font-mono text-neutral-500",
-                        "{line_count} lines"
-                    }
-                }
 
-                // Right: Actions (Attach, Toggle Edit/View, Save, Close)
-                div { class: "flex items-center gap-2",
                     // Attach to Chat Button
                     button {
                         class: if is_attached {
@@ -98,24 +157,10 @@ pub fn FileEditor() -> Element {
                             }
                         },
                         span { "📎" }
-                        span { if is_attached { "Attached" } else { "Attach to Chat" } }
+                        span { if is_attached { "Attached" } else { "Attach" } }
                     }
 
-                    // Mode Toggle (View vs Edit)
-                    button {
-                        class: if is_editing {
-                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-indigo-950/60 border border-indigo-700/60 text-indigo-300 flex items-center gap-1 cursor-pointer transition-colors"
-                        } else {
-                            "px-2.5 py-1 text-xs font-mono rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#303030] text-neutral-300 hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
-                        },
-                        title: if is_editing { "Switch to Syntax Highlighting Preview" } else { "Switch to Direct Edit Mode" },
-                        onclick: move |_| {
-                            state.write().toggle_file_editing();
-                        },
-                        span { if is_editing { "Preview" } else { "Edit" } }
-                    }
-
-                    // Save Button
+                    // Save Button (Ctrl+S)
                     if is_modified {
                         button {
                             class: "px-3 py-1 text-xs font-mono font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1 cursor-pointer transition-all active:scale-95",
@@ -127,88 +172,106 @@ pub fn FileEditor() -> Element {
                         }
                     }
 
-                    // Close Button (Hides Editor and restores Chat)
+                    // Close All / Return to Chat Button
                     button {
-                        class: "w-7 h-7 flex items-center justify-center rounded-lg bg-[#1a1a1a] hover:bg-[#262626] hover:text-rose-400 text-neutral-400 transition-colors cursor-pointer text-xs font-mono border border-[#2c2c2c]",
-                        title: "Close file and return to Chat",
+                        class: "px-2 py-1 text-xs font-mono text-neutral-400 hover:text-white bg-[#1a1a1a] hover:bg-[#262626] border border-[#2e2e2e] rounded-lg transition-colors cursor-pointer flex items-center gap-1",
+                        title: "Close all tabs and return to chat",
                         onclick: move |_| {
-                            state.write().close_file_view();
+                            state.write().close_all_tabs();
                         },
-                        "✕"
+                        span { "Chat" }
+                        span { class: "text-[10px]", "✕" }
                     }
                 }
             }
 
-            // Editor / Viewer Body
-            div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0a0a0a]",
-                if is_editing {
-                    // Direct Editable Textarea
+            // Editor Workspace with Live In-Place Editing & Preserved Syntax Highlighting
+            div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0a0a0a] relative font-mono text-xs leading-5",
+                // Synchronized Line Numbers Gutter
+                div {
+                    id: "code-editor-gutter",
+                    class: "w-12 bg-[#0c0c0c] border-r border-[#1a1a1a] text-right pr-3 select-none text-neutral-600 font-mono text-[11px] py-3 overflow-hidden shrink-0",
+                    for idx in 1..=line_count {
+                        div { key: "{idx}", class: "h-5 leading-5", "{idx}" }
+                    }
+                }
+
+                // Dual-Layer Live Code Canvas
+                div { class: "flex-1 relative h-full overflow-hidden",
+                    // Underneath: Syntax-Highlighted Code Layer
+                    div {
+                        id: "code-editor-highlight",
+                        class: "absolute inset-0 p-3 overflow-hidden pointer-events-none select-none font-mono text-xs leading-5 whitespace-pre",
+                        for (idx, line) in lines.iter().enumerate() {
+                            {
+                                let tokens = tokenize_code_line(line, lang);
+                                rsx! {
+                                    div { key: "{idx}", class: "h-5 leading-5 flex",
+                                        if tokens.is_empty() {
+                                            span { class: "text-transparent", " " }
+                                        } else {
+                                            for (t_idx, token) in tokens.iter().enumerate() {
+                                                match token {
+                                                    CodeToken::Keyword(kw) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-indigo-400 font-semibold", "{kw}" }
+                                                    },
+                                                    CodeToken::Type(ty) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-cyan-300 font-medium", "{ty}" }
+                                                    },
+                                                    CodeToken::StringLiteral(st) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-emerald-300", "{st}" }
+                                                    },
+                                                    CodeToken::Comment(cm) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-neutral-500 italic", "{cm}" }
+                                                    },
+                                                    CodeToken::Number(num) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-amber-300", "{num}" }
+                                                    },
+                                                    CodeToken::Plain(pl) => rsx! {
+                                                        span { key: "{t_idx}", class: "text-neutral-200", "{pl}" }
+                                                    },
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Foreground: Transparent Interactive Textarea (Handles Clicks, Selection, Typing, and Caret)
                     textarea {
-                        class: "flex-1 h-full bg-[#0a0a0a] text-neutral-200 font-mono text-xs p-4 focus:outline-none resize-none leading-relaxed border-0 scrollbar-none select-text",
-                        value: "{file_view.content}",
+                        id: "code-editor-input",
+                        class: "absolute inset-0 w-full h-full p-3 font-mono text-xs leading-5 whitespace-pre bg-transparent text-transparent caret-cyan-400 focus:outline-none resize-none border-0 scrollbar-none select-text",
                         spellcheck: "false",
                         autocapitalize: "off",
                         autocorrect: "off",
+                        value: "{active_tab.content}",
                         oninput: move |evt| {
-                            state.write().update_file_content(evt.value());
+                            state.write().update_active_file_content(evt.value());
+                        },
+                        onscroll: move |_| {
+                            let _ = document::eval(
+                                r#"
+                                const ta = document.getElementById('code-editor-input');
+                                const hl = document.getElementById('code-editor-highlight');
+                                const gutter = document.getElementById('code-editor-gutter');
+                                if (ta && hl) {
+                                    hl.scrollTop = ta.scrollTop;
+                                    hl.scrollLeft = ta.scrollLeft;
+                                }
+                                if (ta && gutter) {
+                                    gutter.scrollTop = ta.scrollTop;
+                                }
+                                "#,
+                            );
                         },
                         onkeydown: move |evt| {
                             if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
                                 evt.prevent_default();
                                 let _ = state.write().save_active_file();
                             } else if evt.key() == Key::Escape {
-                                state.write().close_file_view();
-                            }
-                        }
-                    }
-                } else {
-                    // Syntax-Highlighted Readout View
-                    div {
-                        class: "flex-1 overflow-y-auto overflow-x-auto p-4 font-mono text-xs leading-relaxed select-text",
-                        ondoubleclick: move |_| {
-                            state.write().toggle_file_editing();
-                        },
-                        for (idx, line) in lines.iter().enumerate() {
-                            {
-                                let tokens = tokenize_code_line(line, lang);
-                                let line_num = idx + 1;
-                                rsx! {
-                                    div { key: "{idx}", class: "flex items-start hover:bg-neutral-900/60 py-0.5 rounded",
-                                        // Line Number Column
-                                        span { class: "w-12 text-right pr-4 text-neutral-600 select-none shrink-0 font-mono text-[11px]",
-                                            "{line_num}"
-                                        }
-                                        // Code Line Spans
-                                        div { class: "flex-1 font-mono whitespace-pre flex flex-wrap",
-                                            if tokens.is_empty() {
-                                                span { class: "text-transparent", " " }
-                                            } else {
-                                                for (t_idx, token) in tokens.iter().enumerate() {
-                                                    match token {
-                                                        CodeToken::Keyword(kw) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-indigo-400 font-semibold", "{kw}" }
-                                                        },
-                                                        CodeToken::Type(ty) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-cyan-300 font-medium", "{ty}" }
-                                                        },
-                                                        CodeToken::StringLiteral(st) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-emerald-300", "{st}" }
-                                                        },
-                                                        CodeToken::Comment(cm) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-neutral-500 italic", "{cm}" }
-                                                        },
-                                                        CodeToken::Number(num) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-amber-300", "{num}" }
-                                                        },
-                                                        CodeToken::Plain(pl) => rsx! {
-                                                            span { key: "{t_idx}", class: "text-neutral-200", "{pl}" }
-                                                        },
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                state.write().close_all_tabs();
                             }
                         }
                     }

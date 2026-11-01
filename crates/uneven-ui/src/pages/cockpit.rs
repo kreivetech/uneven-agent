@@ -10,7 +10,7 @@ pub fn CockpitPage() -> Element {
     let state = use_context::<Signal<AppState>>();
     let current_state = state.read();
     let has_project = current_state.active_project.is_some();
-    let is_viewing_file = current_state.active_file_view.is_some();
+    let has_open_tabs = !current_state.open_tabs.is_empty();
     let messages = current_state.active_messages();
     let show_pods = current_state.show_pods;
     let has_pending_patch = current_state.pending_patch.is_some();
@@ -37,8 +37,8 @@ pub fn CockpitPage() -> Element {
 
     rsx! {
         div { class: "flex-1 flex flex-col bg-[#0a0a0a] overflow-hidden select-none px-4 md:px-8",
-            if is_viewing_file {
-                // When inspecting or editing a file, hide the chat column entirely!
+            if has_open_tabs {
+                // When files are open in tabs, hide the chat column entirely!
                 FileEditor {}
             } else {
                 // Central Conversation & Execution Column

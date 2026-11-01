@@ -99,15 +99,15 @@ pub struct AppState {
     pub show_agent_dropdown: bool,
     pub show_patch_viewer: bool,
     pub attached_files: Vec<String>,
-    pub active_file_view: Option<ActiveFileView>,
+    pub open_tabs: Vec<EditorTab>,
+    pub active_tab_index: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct ActiveFileView {
+pub struct EditorTab {
     pub rel_path: String,
     pub content: String,
     pub is_modified: bool,
-    pub is_editing: bool,
 }
 
 impl AppState {
@@ -136,49 +136,67 @@ impl AppState {
         }
     }
 
-    pub fn open_file_view(&mut self, rel_path: String) {
+    pub fn active_file_tab(&self) -> Option<&EditorTab> {
+        self.open_tabs.get(self.active_tab_index)
+    }
+
+    pub fn open_file_tab(&mut self, rel_path: String) {
+        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == rel_path) {
+            self.active_tab_index = pos;
+            return;
+        }
+
         if let Some(ref root) = self.project_root {
             let full_path = root.join(&rel_path);
             if let Ok(content) = std::fs::read_to_string(&full_path) {
-                self.active_file_view = Some(ActiveFileView {
+                self.open_tabs.push(EditorTab {
                     rel_path,
                     content,
                     is_modified: false,
-                    is_editing: false,
                 });
+                self.active_tab_index = self.open_tabs.len() - 1;
             }
         }
     }
 
-    pub fn close_file_view(&mut self) {
-        self.active_file_view = None;
-    }
-
-    pub fn update_file_content(&mut self, new_content: String) {
-        if let Some(ref mut f) = self.active_file_view {
-            f.content = new_content;
-            f.is_modified = true;
+    pub fn select_tab(&mut self, index: usize) {
+        if index < self.open_tabs.len() {
+            self.active_tab_index = index;
         }
     }
 
-    pub fn toggle_file_editing(&mut self) {
-        if let Some(ref mut f) = self.active_file_view {
-            f.is_editing = !f.is_editing;
+    pub fn close_tab(&mut self, index: usize) {
+        if index < self.open_tabs.len() {
+            self.open_tabs.remove(index);
+            if self.active_tab_index >= self.open_tabs.len() && !self.open_tabs.is_empty() {
+                self.active_tab_index = self.open_tabs.len() - 1;
+            }
+        }
+    }
+
+    pub fn close_all_tabs(&mut self) {
+        self.open_tabs.clear();
+        self.active_tab_index = 0;
+    }
+
+    pub fn update_active_file_content(&mut self, new_content: String) {
+        if let Some(tab) = self.open_tabs.get_mut(self.active_tab_index) {
+            tab.content = new_content;
+            tab.is_modified = true;
         }
     }
 
     pub fn save_active_file(&mut self) -> Result<(), String> {
-        if let (Some(root), Some(file_view)) = (&self.project_root, &self.active_file_view) {
-            let full_path = root.join(&file_view.rel_path);
-            std::fs::write(&full_path, &file_view.content)
-                .map_err(|e| format!("Failed to save file: {}", e))?;
-            if let Some(ref mut f) = self.active_file_view {
-                f.is_modified = false;
+        if let Some(ref root) = self.project_root {
+            if let Some(tab) = self.open_tabs.get_mut(self.active_tab_index) {
+                let full_path = root.join(&tab.rel_path);
+                std::fs::write(&full_path, &tab.content)
+                    .map_err(|e| format!("Failed to save file: {}", e))?;
+                tab.is_modified = false;
+                return Ok(());
             }
-            Ok(())
-        } else {
-            Err("No active file or project root".to_string())
         }
+        Err("No active file or project root".to_string())
     }
 
     pub fn session_title(&self, session_id: &str) -> String {
@@ -460,7 +478,8 @@ impl Default for AppState {
             show_model_modal: false,
             show_agent_dropdown: false,
             attached_files: Vec::new(),
-            active_file_view: None,
+            open_tabs: Vec::new(),
+            active_tab_index: 0,
         }
     }
 }

@@ -1,4 +1,5 @@
 use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
+use crate::utils::project::pick_and_attach_files;
 use dioxus::prelude::*;
 use std::time::Instant;
 use uneven_core::application::ask_service::execute_ask_with_system;
@@ -942,8 +943,6 @@ fn submit_prompt(
 pub fn PromptInput() -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut prompt_text = use_signal(String::new);
-    let mut file_input_active = use_signal(|| false);
-    let mut new_file_path = use_signal(String::new);
     let mut downloading_model = use_signal(|| None::<String>);
     let mut show_agent_dropdown = use_signal(|| false);
     let mut show_model_dropdown = use_signal(|| false);
@@ -1128,9 +1127,11 @@ pub fn PromptInput() -> Element {
                         }
                     }
                     button {
-                        class: "w-7 h-7 rounded-lg border border-[#262626] bg-[#181818] hover:bg-[#222222] text-neutral-400 hover:text-white flex items-center justify-center text-sm font-mono transition-colors cursor-pointer",
-                        title: "Attach file to context (+)",
-                        onclick: move |_| file_input_active.set(!file_input_active()),
+                        class: "w-7 h-7 rounded-lg border border-[#262626] bg-[#181818] hover:bg-[#222222] text-neutral-400 hover:text-white flex items-center justify-center text-sm font-mono transition-colors cursor-pointer active:scale-95",
+                        title: "Browse and attach files (+)",
+                        onclick: move |_| {
+                            pick_and_attach_files(state);
+                        },
                         "+"
                     }
                 }
@@ -1152,44 +1153,6 @@ pub fn PromptInput() -> Element {
                                 "✕"
                             }
                         }
-                    }
-                }
-            }
-
-            // Subtle File Input Drawer
-            if file_input_active() {
-                div { class: "flex items-center gap-2 p-2 mb-2 bg-[#0c0c0c] border border-[#242424] rounded-xl text-xs font-mono",
-                    span { class: "text-neutral-500 pl-1", "+" }
-                    input {
-                        class: "flex-1 bg-transparent text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none font-mono",
-                        placeholder: "Enter relative path (e.g. src/main.rs or Cargo.toml)...",
-                        value: "{new_file_path}",
-                        oninput: move |evt| new_file_path.set(evt.value()),
-                        onkeydown: move |evt| {
-                            if evt.key() == Key::Enter {
-                                let path = new_file_path.read().trim().to_string();
-                                if !path.is_empty() {
-                                    state.write().attach_file(path);
-                                    new_file_path.set(String::new());
-                                }
-                            }
-                        }
-                    }
-                    button {
-                        class: "px-2.5 py-1 text-xs bg-[#242424] hover:bg-[#303030] text-neutral-200 rounded font-mono cursor-pointer transition-colors",
-                        onclick: move |_| {
-                            let path = new_file_path.read().trim().to_string();
-                            if !path.is_empty() {
-                                state.write().attach_file(path);
-                                new_file_path.set(String::new());
-                            }
-                        },
-                        "Attach"
-                    }
-                    button {
-                        class: "px-2 py-1 text-xs text-neutral-500 hover:text-neutral-300 font-mono cursor-pointer",
-                        onclick: move |_| file_input_active.set(false),
-                        "Cancel"
                     }
                 }
             }
