@@ -23,11 +23,10 @@ pub fn MessageBubble(message: ChatMessage) -> Element {
 
             // Message Bubble Card
             div {
-                class: "max-w-2xl rounded-2xl px-4 py-3 text-sm leading-relaxed",
                 class: if is_user {
-                    "bg-[#1c1c1c] border border-[#2c2c2c] text-neutral-100 shadow-sm"
+                    "max-w-2xl rounded-2xl px-4 py-3 text-sm leading-relaxed bg-[#1c1c1c] border border-[#2c2c2c] text-neutral-100 shadow-sm"
                 } else {
-                    "bg-[#141414] border border-[#242424] text-neutral-200 shadow-sm"
+                    "w-full max-w-full rounded-2xl px-4 py-3 text-sm leading-relaxed bg-[#141414] border border-[#242424] text-neutral-200 shadow-sm"
                 },
 
                 // Attached Files Chips (if any)

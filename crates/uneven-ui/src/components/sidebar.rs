@@ -1,3 +1,4 @@
+use super::file_tree::FileTree;
 use crate::state::AppState;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
@@ -5,6 +6,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn Sidebar() -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let mut active_tab = use_signal(|| "chats"); // "chats" | "files"
     let current_state = state.read();
     let active_proj = current_state.active_project.clone();
     let recent_projects = current_state.recent_projects.clone();
@@ -12,8 +14,8 @@ pub fn Sidebar() -> Element {
     let active_session = current_state.active_session.clone();
 
     rsx! {
-        aside { class: "w-56 bg-[#0e0e0e] border-r border-[#1c1c1c] flex flex-col justify-between select-none overflow-hidden shrink-0",
-            div { class: "p-3 flex flex-col gap-4 overflow-y-auto",
+        aside { class: "w-60 bg-[#0e0e0e] border-r border-[#1c1c1c] flex flex-col justify-between select-none overflow-hidden shrink-0",
+            div { class: "p-3 flex flex-col gap-4 overflow-y-auto flex-1 min-h-0",
                 // + Open Project button (Triggers native OS directory picker)
                 button {
                     class: "w-full py-2 px-3 rounded-xl border border-[#262626] bg-[#141414] hover:bg-[#1a1a1a] hover:border-[#383838] text-neutral-200 text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95",
@@ -26,7 +28,7 @@ pub fn Sidebar() -> Element {
                 }
 
                 // Projects section
-                div { class: "flex flex-col gap-1.5",
+                div { class: "flex flex-col gap-1.5 flex-1 min-h-0",
                     div { class: "px-2 py-1 text-[11px] font-semibold tracking-wider text-neutral-500 uppercase font-sans",
                         "Projects"
                     }
@@ -59,7 +61,7 @@ pub fn Sidebar() -> Element {
                                                 onclick: move |_| {
                                                     state.write().open_project(proj_path_open.clone());
                                                 },
-                                                span { class: "truncate flex-1", "{proj_name}" }
+                                                span { class: "truncate flex-1 font-sans font-medium text-xs", "{proj_name}" }
                                                 button {
                                                     class: "text-neutral-600 hover:text-rose-400 text-[10px] ml-1 opacity-0 group-hover:opacity-100 transition-opacity p-0.5",
                                                     title: "Remove from recent list",
@@ -71,56 +73,84 @@ pub fn Sidebar() -> Element {
                                                 }
                                             }
 
-                                            // Sub-items (sessions) only shown for active project
+                                            // Sub-items (Tabs: Chats vs Files) shown for active project
                                             if is_active {
-                                                div { class: "flex flex-col pl-3 pt-1.5 pb-1 gap-1 border-l border-[#202020] ml-3 mt-1",
-                                                    // Header row for conversations with "+" button
-                                                    div { class: "flex items-center justify-between px-1 text-[10px] font-mono text-neutral-500",
-                                                        span { "Chats" }
+                                                div { class: "flex flex-col pl-2.5 pt-1.5 pb-1 gap-1 border-l border-[#202020] ml-2.5 mt-1",
+                                                    // Tab Switcher: Chats vs Files
+                                                    div { class: "flex items-center gap-1 p-0.5 bg-[#141414] rounded-lg border border-[#222222] mb-1.5",
                                                         button {
-                                                            class: "hover:text-white text-neutral-400 p-0.5 rounded cursor-pointer transition-colors text-xs font-mono",
-                                                            title: "Start new conversation (+)",
-                                                            onclick: move |_| {
-                                                                state.write().create_new_session();
+                                                            class: if *active_tab.read() == "chats" {
+                                                                "flex-1 py-1 px-1 rounded-md bg-[#222222] text-neutral-200 text-[10px] font-mono font-medium transition-colors cursor-pointer text-center"
+                                                            } else {
+                                                                "flex-1 py-1 px-1 rounded-md text-neutral-500 hover:text-neutral-300 text-[10px] font-mono transition-colors cursor-pointer text-center"
                                                             },
-                                                            "+"
+                                                            onclick: move |_| active_tab.set("chats"),
+                                                            "Chats"
+                                                        }
+                                                        button {
+                                                            class: if *active_tab.read() == "files" {
+                                                                "flex-1 py-1 px-1 rounded-md bg-[#222222] text-neutral-200 text-[10px] font-mono font-medium transition-colors cursor-pointer text-center"
+                                                            } else {
+                                                                "flex-1 py-1 px-1 rounded-md text-neutral-500 hover:text-neutral-300 text-[10px] font-mono transition-colors cursor-pointer text-center"
+                                                            },
+                                                            onclick: move |_| active_tab.set("files"),
+                                                            "Files"
                                                         }
                                                     }
 
-                                                    for sess in &sessions {
-                                                        {
-                                                            let is_sess_active = sess == &active_session;
-                                                            let sess_name = sess.clone();
-                                                            let sess_click = sess.clone();
-                                                            let sess_del = sess.clone();
+                                                    if *active_tab.read() == "chats" {
+                                                        // Header row for conversations with "+" button
+                                                        div { class: "flex items-center justify-between px-1 text-[10px] font-mono text-neutral-500 mb-0.5",
+                                                            span { "Conversations" }
+                                                            button {
+                                                                class: "hover:text-white text-neutral-400 p-0.5 rounded cursor-pointer transition-colors text-xs font-mono",
+                                                                title: "Start new conversation (+)",
+                                                                onclick: move |_| {
+                                                                    state.write().create_new_session();
+                                                                },
+                                                                "+"
+                                                            }
+                                                        }
 
-                                                            rsx! {
-                                                                div {
-                                                                    key: "{sess}",
-                                                                    class: if is_sess_active {
-                                                                        "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-200 bg-[#1e1e1e] border border-[#2e2e2e] transition-colors flex items-center justify-between cursor-pointer"
-                                                                    } else {
-                                                                        "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-500 hover:text-neutral-300 hover:bg-[#141414] transition-colors flex items-center justify-between cursor-pointer"
-                                                                    },
-                                                                    onclick: move |_| {
-                                                                        state.write().switch_session(sess_click.clone());
-                                                                    },
-                                                                    div { class: "flex items-center gap-1.5 truncate flex-1",
-                                                                        span { class: if is_sess_active { "text-emerald-400 text-[8px]" } else { "text-neutral-600 text-[8px]" }, "•" }
-                                                                        span { class: "truncate", "{sess_name}" }
-                                                                    }
-                                                                    button {
-                                                                        class: "text-neutral-600 hover:text-rose-400 text-[10px] ml-1 opacity-0 group-hover/sess:opacity-100 transition-opacity p-0.5 cursor-pointer",
-                                                                        title: "Delete conversation",
-                                                                        onclick: move |e| {
-                                                                            e.stop_propagation();
-                                                                            state.write().delete_session(&sess_del);
+                                                        for sess in &sessions {
+                                                            {
+                                                                let is_sess_active = sess == &active_session;
+                                                                let sess_id = sess.clone();
+                                                                let sess_click = sess.clone();
+                                                                let sess_del = sess.clone();
+                                                                let display_title = state.read().session_title(&sess_id);
+
+                                                                rsx! {
+                                                                    div {
+                                                                        key: "{sess_id}",
+                                                                        class: if is_sess_active {
+                                                                            "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-200 bg-[#1e1e1e] border border-[#2e2e2e] transition-colors flex items-center justify-between cursor-pointer"
+                                                                        } else {
+                                                                            "group/sess w-full px-2 py-1 rounded text-[11px] font-mono text-neutral-500 hover:text-neutral-300 hover:bg-[#141414] transition-colors flex items-center justify-between cursor-pointer"
                                                                         },
-                                                                        "✕"
+                                                                        onclick: move |_| {
+                                                                            state.write().switch_session(sess_click.clone());
+                                                                        },
+                                                                        div { class: "flex items-center gap-1.5 truncate flex-1",
+                                                                            span { class: if is_sess_active { "text-emerald-400 text-[8px]" } else { "text-neutral-600 text-[8px]" }, "•" }
+                                                                            span { class: "truncate text-[11px]", title: "{display_title}", "{display_title}" }
+                                                                        }
+                                                                        button {
+                                                                            class: "text-neutral-600 hover:text-rose-400 text-[10px] ml-1 opacity-0 group-hover/sess:opacity-100 transition-opacity p-0.5 cursor-pointer",
+                                                                            title: "Delete conversation",
+                                                                            onclick: move |e| {
+                                                                                e.stop_propagation();
+                                                                                state.write().delete_session(&sess_del);
+                                                                            },
+                                                                            "✕"
+                                                                        }
                                                                     }
                                                                 }
                                                             }
                                                         }
+                                                    } else {
+                                                        // Render Integrated FileTree
+                                                        FileTree {}
                                                     }
                                                 }
                                             }
@@ -134,11 +164,10 @@ pub fn Sidebar() -> Element {
             }
 
             // Bottom subtle branding / engine state
-            div { class: "p-3 border-t border-[#1c1c1c] text-[10px] text-neutral-500 font-mono flex items-center justify-between",
+            div { class: "p-3 border-t border-[#1c1c1c] text-[10px] text-neutral-500 font-mono flex items-center justify-between shrink-0",
                 span { "Uneven Core" }
                 span { class: "w-1.5 h-1.5 rounded-full bg-emerald-500" }
             }
         }
     }
 }
-

@@ -98,6 +98,7 @@ pub struct AppState {
     pub show_model_modal: bool,
     pub show_agent_dropdown: bool,
     pub show_patch_viewer: bool,
+    pub attached_files: Vec<String>,
 }
 
 impl AppState {
@@ -111,6 +112,62 @@ impl AppState {
             format!("{}_{}", self.active_session, pid)
         } else {
             self.active_session.clone()
+        }
+    }
+
+    pub fn attach_file(&mut self, path: String) {
+        if !self.attached_files.contains(&path) {
+            self.attached_files.push(path);
+        }
+    }
+
+    pub fn remove_attached_file(&mut self, index: usize) {
+        if index < self.attached_files.len() {
+            self.attached_files.remove(index);
+        }
+    }
+
+    pub fn session_title(&self, session_id: &str) -> String {
+        if let Some(ref root) = self.project_root {
+            // If checking the active session with loaded in-memory messages
+            if session_id == self.active_session && !self.messages.is_empty() {
+                if let Some(first_user) = self.messages.iter().find(|m| m.role == MessageRole::User) {
+                    let first_line = first_user.text.lines().next().unwrap_or("").trim();
+                    if !first_line.is_empty() {
+                        let chars: String = first_line.chars().take(28).collect();
+                        return if first_line.chars().count() > 28 {
+                            format!("{}…", chars)
+                        } else {
+                            chars
+                        };
+                    }
+                }
+            }
+
+            // Otherwise check persisted history on disk
+            if let Some(turns) =
+                uneven_core::infrastructure::llm::history_manager::get_history_from_disk(session_id, root)
+            {
+                if let Some(first_user) = turns.iter().find(|t| t.role == "user") {
+                    let first_line = first_user.content.lines().next().unwrap_or("").trim();
+                    if !first_line.is_empty() {
+                        let chars: String = first_line.chars().take(28).collect();
+                        return if first_line.chars().count() > 28 {
+                            format!("{}…", chars)
+                        } else {
+                            chars
+                        };
+                    }
+                }
+            }
+        }
+
+        if session_id == "default" {
+            "Main Conversation".to_string()
+        } else if let Some(stripped) = session_id.strip_prefix("session-") {
+            format!("Chat #{}", stripped)
+        } else {
+            session_id.to_string()
         }
     }
 
@@ -348,6 +405,7 @@ impl Default for AppState {
             active_session: "session 1".to_string(),
             show_model_modal: false,
             show_agent_dropdown: false,
+            attached_files: Vec::new(),
         }
     }
 }

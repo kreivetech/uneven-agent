@@ -11,11 +11,31 @@ pub fn CockpitPage() -> Element {
     let messages = current_state.active_messages();
     let show_pods = current_state.show_pods;
     let has_pending_patch = current_state.pending_patch.is_some();
+    let msg_count = messages.len();
+    let is_reasoning = current_state.is_reasoning;
+
+    use_effect(use_reactive(
+        (&msg_count, &is_reasoning),
+        move |(count, reasoning)| {
+            if count > 0 || reasoning {
+                let _ = document::eval(
+                    r#"
+                    setTimeout(() => {
+                        const el = document.getElementById('chat-bottom-anchor');
+                        if (el) {
+                            el.scrollIntoView({ behavior: 'smooth' });
+                        }
+                    }, 60);
+                    "#,
+                );
+            }
+        },
+    ));
 
     rsx! {
         div { class: "flex-1 flex flex-col bg-[#0a0a0a] overflow-hidden select-none px-4 md:px-8",
             // Central Conversation & Execution Column
-            div { class: "max-w-4xl mx-auto w-full flex-1 flex flex-col min-h-0 pt-4",
+            div { class: "max-w-5xl mx-auto w-full flex-1 flex flex-col min-h-0 pt-4",
                 if !has_project {
                     // Empty State: Prompt User to Point to a Project Folder
                     div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none",
@@ -78,6 +98,7 @@ pub fn CockpitPage() -> Element {
                                 MessageBubble { key: "{msg.id}", message: msg }
                             }
                         }
+                        div { id: "chat-bottom-anchor" }
                     }
 
                     // Pending Patch Inspector (Surfaces when user opens the patch viewer)

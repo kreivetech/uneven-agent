@@ -18,7 +18,6 @@ use uneven_core::infrastructure::patch::{apply_file_actions, PatchActionKind};
 fn submit_prompt(
     mut state: Signal<AppState>,
     mut prompt_text: Signal<String>,
-    mut attached_files: Signal<Vec<String>>,
 ) {
     let task = prompt_text.read().trim().to_string();
     if task.is_empty()
@@ -28,7 +27,7 @@ fn submit_prompt(
         return;
     }
 
-    let attached = attached_files.read().clone();
+    let attached = state.read().attached_files.clone();
     let user_msg_id = uuid::Uuid::new_v4().to_string();
 
     let (task_to_run, files_to_run, is_multi_agent) = {
@@ -66,7 +65,7 @@ fn submit_prompt(
 
     // Clear input state
     prompt_text.set(String::new());
-    attached_files.set(Vec::new());
+    state.write().attached_files.clear();
 
     // 1.5 Direct confirmation of pending patch:
     // If a patch is already pending and user confirms/approves, immediately apply changes!
@@ -943,7 +942,6 @@ fn submit_prompt(
 pub fn PromptInput() -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut prompt_text = use_signal(String::new);
-    let mut attached_files = use_signal(Vec::<String>::new);
     let mut file_input_active = use_signal(|| false);
     let mut new_file_path = use_signal(String::new);
     let mut downloading_model = use_signal(|| None::<String>);
@@ -1005,11 +1003,15 @@ pub fn PromptInput() -> Element {
         ("ollama", "llama3", "Ollama (llama3)", "Local"),
     ];
 
-    let (active_model_name, active_model_tier) = model_catalog
-        .iter()
-        .find(|(p, m, _, _)| *p == current_provider && *m == current_model)
-        .map(|(_, _, name, tier)| (*name, *tier))
-        .unwrap_or((current_model.as_str(), "Custom"));
+    let (active_model_name, active_model_tier) = if current_provider == "default" || current_model == "default" {
+        ("Auto (Smart Routing)", "Fast")
+    } else {
+        model_catalog
+            .iter()
+            .find(|(p, m, _, _)| *p == current_provider && *m == current_model)
+            .map(|(_, _, name, tier)| (*name, *tier))
+            .unwrap_or((current_model.as_str(), "Custom"))
+    };
 
     let agent_label = if let Some(ref pod) = active_pod {
         pod.title.clone()
@@ -1095,7 +1097,7 @@ pub fn PromptInput() -> Element {
                         {
                             let count = file_obj.patch.len();
                             let is_open = state.read().show_patch_viewer;
-                            let count_str = if count == 1 { "1 arquivo".to_string() } else { format!("{} arquivos", count) };
+                            let count_str = if count == 1 { "1 file".to_string() } else { format!("{} files", count) };
                             let pill_class = if is_open {
                                 "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-amber-950/40 hover:bg-amber-900/50 border border-amber-600/50 text-amber-300 transition-colors cursor-pointer"
                             } else {
@@ -1104,7 +1106,7 @@ pub fn PromptInput() -> Element {
                             rsx! {
                                 button {
                                     class: "{pill_class}",
-                                    title: "Visualizar ou ocultar diffs da proposta",
+                                    title: "Show or hide proposal diffs",
                                     onclick: move |_| {
                                         let curr = state.read().show_patch_viewer;
                                         state.write().show_patch_viewer = !curr;
@@ -1120,9 +1122,9 @@ pub fn PromptInput() -> Element {
 
                 // Subtle "+" Button to Attach Files
                 div { class: "flex items-center gap-1.5",
-                    if !attached_files.read().is_empty() {
+                    if !state.read().attached_files.is_empty() {
                         span { class: "text-[11px] font-mono text-neutral-400",
-                            "{attached_files.read().len()} attached"
+                            "{state.read().attached_files.len()} attached"
                         }
                     }
                     button {
@@ -1135,9 +1137,9 @@ pub fn PromptInput() -> Element {
             }
 
             // Attached Files Chips
-            if !attached_files.read().is_empty() {
+            if !state.read().attached_files.is_empty() {
                 div { class: "flex flex-wrap gap-1.5 mb-2",
-                    for (idx, f) in attached_files.read().iter().enumerate() {
+                    for (idx, f) in state.read().attached_files.iter().enumerate() {
                         span {
                             key: "{f}_{idx}",
                             class: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-mono bg-[#1c1c1c] border border-[#2a2a2a] text-neutral-200",
@@ -1145,7 +1147,7 @@ pub fn PromptInput() -> Element {
                             button {
                                 class: "hover:text-rose-400 text-neutral-500 font-bold ml-1 transition-colors text-[10px] cursor-pointer",
                                 onclick: move |_| {
-                                    attached_files.write().remove(idx);
+                                    state.write().remove_attached_file(idx);
                                 },
                                 "✕"
                             }
@@ -1166,8 +1168,8 @@ pub fn PromptInput() -> Element {
                         onkeydown: move |evt| {
                             if evt.key() == Key::Enter {
                                 let path = new_file_path.read().trim().to_string();
-                                if !path.is_empty() && !attached_files.read().contains(&path) {
-                                    attached_files.write().push(path);
+                                if !path.is_empty() {
+                                    state.write().attach_file(path);
                                     new_file_path.set(String::new());
                                 }
                             }
@@ -1177,8 +1179,8 @@ pub fn PromptInput() -> Element {
                         class: "px-2.5 py-1 text-xs bg-[#242424] hover:bg-[#303030] text-neutral-200 rounded font-mono cursor-pointer transition-colors",
                         onclick: move |_| {
                             let path = new_file_path.read().trim().to_string();
-                            if !path.is_empty() && !attached_files.read().contains(&path) {
-                                attached_files.write().push(path);
+                            if !path.is_empty() {
+                                state.write().attach_file(path);
                                 new_file_path.set(String::new());
                             }
                         },
@@ -1211,7 +1213,7 @@ pub fn PromptInput() -> Element {
                 onkeydown: move |evt| {
                     if evt.key() == Key::Enter && !evt.modifiers().contains(Modifiers::SHIFT) {
                         evt.prevent_default();
-                        submit_prompt(state, prompt_text, attached_files);
+                        submit_prompt(state, prompt_text);
                     }
                 }
             }
@@ -1325,7 +1327,7 @@ pub fn PromptInput() -> Element {
                     button {
                         class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
                         disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
-                        onclick: move |_| submit_prompt(state, prompt_text, attached_files),
+                        onclick: move |_| submit_prompt(state, prompt_text),
                         if is_busy {
                             span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }
                             span { "Processing" }
