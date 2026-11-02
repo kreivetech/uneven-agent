@@ -58,17 +58,36 @@ pub mod desktop_window {
         dims
     }
 
+    const TAILWIND_CSS_RAW: &str = include_str!("../../assets/tailwind.css");
+    const MAIN_CSS_RAW: &str = include_str!("../../assets/main.css");
+
     /// Creates an optimized desktop config for full screen / maximized OLED IDE experience
     pub fn create_fullscreen_config(title: &str) -> Config {
         let dims = get_monitor_dimensions();
 
+        let head_content = format!(
+            r#"<style>
+html, body {{
+    background-color: #0a0a0a !important;
+    color: #ededed !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+}}
+{}
+{}
+</style>"#,
+            MAIN_CSS_RAW, TAILWIND_CSS_RAW
+        );
+
         Config::new()
             .with_menu(None)
+            .with_custom_head(head_content)
             .with_window(
                 WindowBuilder::new()
                     .with_title(title)
                     .with_inner_size(LogicalSize::new(dims.width as f64, dims.height as f64))
-                    .with_maximized(true)
+                    .with_maximized(true),
             )
     }
 }
