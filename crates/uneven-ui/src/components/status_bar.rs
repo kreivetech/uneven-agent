@@ -82,7 +82,7 @@ pub fn StatusBar() -> Element {
                     }
                 }
                 span { class: "text-neutral-600", "•" }
-                span { class: "text-neutral-500", "Uneven Core 2.0" }
+                span { class: "text-neutral-500", "Uneven IDE 0.1.0" }
             }
         }
     }

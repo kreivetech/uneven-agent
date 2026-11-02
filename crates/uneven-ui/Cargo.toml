@@ -1,6 +1,6 @@
 [package]
 name = "uneven-ui"
-version = "2.0.13"
+version = "0.1.0"
 description = "Uneven Cockpit - Autonomous Local Development Agent IDE"
 authors = ["Kreive Tech <contact@kreive.com.br>"]
 edition = "2024"
