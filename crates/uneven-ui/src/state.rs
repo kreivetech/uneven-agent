@@ -187,23 +187,22 @@ impl AppState {
     }
 
     pub fn save_active_file(&mut self) -> Result<(), String> {
-        if let Some(ref root) = self.project_root {
-            if let Some(tab) = self.open_tabs.get_mut(self.active_tab_index) {
+        if let Some(ref root) = self.project_root
+            && let Some(tab) = self.open_tabs.get_mut(self.active_tab_index) {
                 let full_path = root.join(&tab.rel_path);
                 std::fs::write(&full_path, &tab.content)
                     .map_err(|e| format!("Failed to save file: {}", e))?;
                 tab.is_modified = false;
                 return Ok(());
             }
-        }
         Err("No active file or project root".to_string())
     }
 
     pub fn session_title(&self, session_id: &str) -> String {
         if let Some(ref root) = self.project_root {
             // If checking the active session with loaded in-memory messages
-            if session_id == self.active_session && !self.messages.is_empty() {
-                if let Some(first_user) = self.messages.iter().find(|m| m.role == MessageRole::User) {
+            if session_id == self.active_session && !self.messages.is_empty()
+                && let Some(first_user) = self.messages.iter().find(|m| m.role == MessageRole::User) {
                     let first_line = first_user.text.lines().next().unwrap_or("").trim();
                     if !first_line.is_empty() {
                         let chars: String = first_line.chars().take(28).collect();
@@ -214,13 +213,11 @@ impl AppState {
                         };
                     }
                 }
-            }
 
             // Otherwise check persisted history on disk
             if let Some(turns) =
                 uneven_core::infrastructure::llm::history_manager::get_history_from_disk(session_id, root)
-            {
-                if let Some(first_user) = turns.iter().find(|t| t.role == "user") {
+                && let Some(first_user) = turns.iter().find(|t| t.role == "user") {
                     let first_line = first_user.content.lines().next().unwrap_or("").trim();
                     if !first_line.is_empty() {
                         let chars: String = first_line.chars().take(28).collect();
@@ -231,7 +228,6 @@ impl AppState {
                         };
                     }
                 }
-            }
         }
 
         if session_id == "default" {

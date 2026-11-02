@@ -331,17 +331,16 @@ fn collect_candidate_source_files(root: &Path, dirs: &[String]) -> Vec<String> {
 
         for entry in walker.filter_map(|e| e.ok()) {
             let path = entry.path();
-            if path.is_file() {
-                if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                    if supported_extensions.contains(&ext.to_lowercase().as_str()) {
-                        let rel = path
-                            .strip_prefix(root)
-                            .unwrap_or(path)
-                            .to_string_lossy()
-                            .to_string();
-                        files.push(rel);
-                    }
-                }
+            if path.is_file()
+                && let Some(ext) = path.extension().and_then(|e| e.to_str())
+                && supported_extensions.contains(&ext.to_lowercase().as_str())
+            {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .to_string();
+                files.push(rel);
             }
         }
     }

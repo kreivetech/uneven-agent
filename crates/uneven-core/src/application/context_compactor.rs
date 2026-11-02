@@ -111,18 +111,16 @@ impl ContextCompactorService {
                     let mut action_highlights = Vec::new();
                     for line in content.lines() {
                         let trimmed = line.trim();
-                        if trimmed.starts_with("- Created `")
+                        let is_action = trimmed.starts_with("- Created `")
                             || trimmed.starts_with("- Edited `")
                             || trimmed.starts_with("- Renamed `")
                             || trimmed.starts_with("- Deleted `")
                             || trimmed.starts_with("### File:")
                             || trimmed.contains("fixed")
                             || trimmed.contains("resolved")
-                            || trimmed.contains("implemented")
-                        {
-                            if !action_highlights.contains(&trimmed.to_string()) {
-                                action_highlights.push(trimmed.to_string());
-                            }
+                            || trimmed.contains("implemented");
+                        if is_action && !action_highlights.contains(&trimmed.to_string()) {
+                            action_highlights.push(trimmed.to_string());
                         }
                     }
 

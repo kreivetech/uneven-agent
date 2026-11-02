@@ -304,18 +304,16 @@ impl TerminalMarkdownFormatter {
                     continue;
                 }
                 // Check if inline code toggle
-                if !self.in_code_block && chars.peek() != Some(&'`') {
-                    if self.pending_backticks == 1 {
-                        self.in_inline_code = !self.in_inline_code;
-                        self.pending_backticks = 0;
-                        if self.in_inline_code {
-                            // Dracula Inline Code: selection bg with green text
-                            result.push_str("\x1b[48;2;68;71;90m\x1b[38;2;80;250;123m ");
-                        } else {
-                            result.push_str(" \x1b[0m");
-                        }
-                        continue;
+                if !self.in_code_block && chars.peek() != Some(&'`') && self.pending_backticks == 1 {
+                    self.in_inline_code = !self.in_inline_code;
+                    self.pending_backticks = 0;
+                    if self.in_inline_code {
+                        // Dracula Inline Code: selection bg with green text
+                        result.push_str("\x1b[48;2;68;71;90m\x1b[38;2;80;250;123m ");
+                    } else {
+                        result.push_str(" \x1b[0m");
                     }
+                    continue;
                 }
                 continue;
             } else if self.pending_backticks > 0 {

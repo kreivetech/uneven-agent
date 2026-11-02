@@ -85,6 +85,7 @@ pub async fn spawn_subcommand(args: &[&str]) -> Result<i32> {
     Ok(status.code().unwrap_or(0))
 }
 
+#[allow(dead_code)]
 pub fn format_duration(d: Duration) -> String {
     let secs_f = d.as_secs_f64();
     if secs_f < 1.0 {

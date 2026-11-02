@@ -9,3 +9,9 @@ authors = ["Kreive Tech <contact@kreive.com.br>"]
 license = "BSL-1.1"
 homepage = "https://uneven.dev"
 repository = "https://github.com/kreivesler/uneven"
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true
+

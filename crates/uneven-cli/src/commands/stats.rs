@@ -99,7 +99,7 @@ pub async fn run() -> Result<()> {
         println!(
             "    {} {}",
             ui::pad("Optimization:", 22),
-            ui::green(&format!("+{} saved through smart routing & caching", format!("{:.1}%", metrics.optimization_savings_percent)))
+            ui::green(&format!("+{:.1}% saved through smart routing & caching", metrics.optimization_savings_percent))
         );
     } else {
         println!(

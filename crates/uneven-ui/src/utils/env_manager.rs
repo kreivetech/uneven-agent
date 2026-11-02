@@ -83,22 +83,20 @@ pub fn load_all_env_keys(root: &Path) -> HashMap<String, String> {
 
     // 2. Read from active project root .env (if present)
     let project_env = root.join(".env");
-    if project_env.exists() && project_env != global_env {
-        if let Ok(content) = fs::read_to_string(&project_env) {
+    if project_env.exists() && project_env != global_env
+        && let Ok(content) = fs::read_to_string(&project_env) {
             parse_env_lines_into_map(&content, &mut map);
         }
-    }
 
     // 3. Fallback to process environment variables
     for (var_name, _, _, _) in PROVIDER_KEY_VARS.iter().chain(DATABASE_KEY_VARS.iter()) {
-        if !map.contains_key(*var_name) {
-            if let Ok(val) = std::env::var(var_name) {
+        if !map.contains_key(*var_name)
+            && let Ok(val) = std::env::var(var_name) {
                 let trimmed = val.trim().to_string();
                 if !trimmed.is_empty() {
                     map.insert(var_name.to_string(), trimmed);
                 }
             }
-        }
     }
 
     map

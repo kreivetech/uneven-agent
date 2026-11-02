@@ -17,15 +17,15 @@ pub fn global_bin_dir() -> PathBuf {
 }
 
 pub fn binary_root_dir() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            if parent.file_name().and_then(|n| n.to_str()) == Some("deps") {
-                if let Some(target_dir) = parent.parent() {
-                    return target_dir.to_path_buf();
-                }
-            }
-            return parent.to_path_buf();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        if parent.file_name().and_then(|n| n.to_str()) == Some("deps")
+            && let Some(target_dir) = parent.parent()
+        {
+            return target_dir.to_path_buf();
         }
+        return parent.to_path_buf();
     }
     global_bin_dir()
 }

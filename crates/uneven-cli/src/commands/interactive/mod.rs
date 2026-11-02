@@ -140,7 +140,6 @@ pub async fn classify(
 
 
 #[allow(dead_code)]
-
 pub async fn run() -> Result<()> {
     struct TerminalGuard;
     impl Drop for TerminalGuard {

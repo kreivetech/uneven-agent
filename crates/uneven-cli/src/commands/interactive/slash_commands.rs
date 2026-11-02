@@ -7,6 +7,7 @@ use uneven_core::infrastructure::llm::init as init_llm;
 use crate::ui::{self, truecolor};
 use super::terminal_runner::{ensure_local_model_files, spawn_subcommand, spawn_subcommand_silent_in_dir};
 
+#[allow(dead_code)]
 #[derive(Debug, PartialEq, Eq)]
 pub enum SlashOutcome {
     Handled,
@@ -14,6 +15,7 @@ pub enum SlashOutcome {
     Unknown,
 }
 
+#[allow(dead_code)]
 pub fn save_config(root: &std::path::Path, config: &UnevenConfig) {
     let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
     if let Some(parent) = config_path.parent() {
@@ -109,7 +111,7 @@ pub async fn handle_slash_command(
                                     } else {
                                         allocate_brains(parsed_brains, config);
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -202,7 +204,7 @@ pub async fn handle_slash_command(
                         config.brains = None;
                         config.routing = None;
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -245,7 +247,7 @@ pub async fn handle_slash_command(
                             k_cfg.db = Some(db_cfg);
                             config.knowledge = Some(k_cfg);
 
-                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
@@ -270,7 +272,7 @@ pub async fn handle_slash_command(
                             k_cfg.db = Some(db_cfg);
                             config.knowledge = Some(k_cfg);
 
-                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
@@ -316,7 +318,7 @@ pub async fn handle_slash_command(
                                     config.security.masked_columns = m_columns.clone();
                                 }
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -336,7 +338,7 @@ pub async fn handle_slash_command(
                                 let columns: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
                                 config.security.masked_columns = columns.clone();
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -384,7 +386,7 @@ pub async fn handle_slash_command(
                                 }
                             }
 
-                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
@@ -462,7 +464,7 @@ pub async fn handle_slash_command(
                             }
                             Some(5) => {
                                 config.pentester = Some(temp_pentester);
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -564,7 +566,7 @@ pub async fn handle_slash_command(
                             ..Default::default()
                         });
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -636,7 +638,7 @@ pub async fn handle_slash_command(
                                     ..Default::default()
                                 });
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -663,7 +665,7 @@ pub async fn handle_slash_command(
                         k_cfg.urls = Some(urls.clone());
                         config.knowledge = Some(k_cfg);
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -704,7 +706,7 @@ pub async fn handle_slash_command(
                             Some(1) => {
                                 config.knowledge = Some(temp_knowledge.clone());
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -739,7 +741,7 @@ pub async fn handle_slash_command(
                         k_cfg.external_project = Some(resolved_str.clone());
                         config.knowledge = Some(k_cfg);
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -797,7 +799,7 @@ pub async fn handle_slash_command(
                                 k_cfg.external_project = temp_dir.clone();
                                 config.knowledge = Some(k_cfg);
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -834,7 +836,7 @@ pub async fn handle_slash_command(
                     if !payload.is_empty() {
                         config.skills = Some(payload.to_string());
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -873,7 +875,7 @@ pub async fn handle_slash_command(
                             Some(1) => {
                                 config.skills = temp_skills;
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -903,7 +905,7 @@ pub async fn handle_slash_command(
                             println!("\n  {} Custom agent persona updated: {}\n", ui::green("✓"), payload);
                         }
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -943,7 +945,7 @@ pub async fn handle_slash_command(
                             Some(1) => {
                                 config.persona = temp_persona;
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -968,7 +970,7 @@ pub async fn handle_slash_command(
                         if let Ok(tokens) = payload.parse::<usize>() {
                             config.brain.max_tokens = tokens;
 
-                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                             if let Some(parent) = config_path.parent() {
                                 let _ = std::fs::create_dir_all(parent);
                             }
@@ -1012,7 +1014,7 @@ pub async fn handle_slash_command(
                             Some(1) => {
                                 config.brain.max_tokens = temp_tokens;
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -1042,7 +1044,7 @@ pub async fn handle_slash_command(
                             println!("\n  {} Reasoning effort updated: {}\n", ui::green("✓"), payload);
                         }
 
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -1082,7 +1084,7 @@ pub async fn handle_slash_command(
                             Some(1) => {
                                 config.brain.reasoning_effort = temp_effort;
 
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -1115,7 +1117,7 @@ pub async fn handle_slash_command(
                         };
 
                         config.multi_agents = Some(active);
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                         if let Some(parent) = config_path.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
@@ -1142,7 +1144,7 @@ pub async fn handle_slash_command(
                             }
                             Some(1) => {
                                 config.multi_agents = Some(temp_agents);
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                 if let Some(parent) = config_path.parent() {
                                     let _ = std::fs::create_dir_all(parent);
                                 }
@@ -1165,12 +1167,12 @@ pub async fn handle_slash_command(
                 "/stats" | "/cost" | "/tokens" | "/usage" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                     if !payload.is_empty() {
-                        let mut stats = uneven_core::infrastructure::llm::pricing::load_stats(&root);
+                        let mut stats = uneven_core::infrastructure::llm::pricing::load_stats(root);
                         let mut is_limit_update = false;
                         let target_val = payload.strip_prefix("limit").unwrap_or(payload).trim();
                         if let Ok(val) = target_val.parse::<f64>() {
                             stats.monthly_limit_usd = val;
-                            let _ = uneven_core::infrastructure::llm::pricing::save_stats(&root, &stats);
+                            let _ = uneven_core::infrastructure::llm::pricing::save_stats(root, &stats);
                             println!("\n  {} Monthly budget limit updated to ${:.2} USD!\n", ui::green("✓"), val);
                             is_limit_update = true;
                         }
@@ -1271,7 +1273,7 @@ pub async fn handle_slash_command(
                                     config.brains = None;
                                     config.routing = None;
 
-                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                     if let Some(parent) = config_path.parent() {
                                         let _ = std::fs::create_dir_all(parent);
                                     }
@@ -1356,7 +1358,7 @@ pub async fn handle_slash_command(
                                             k_cfg.db = Some(db_cfg);
                                             config.knowledge = Some(k_cfg);
 
-                                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                             if let Some(parent) = config_path.parent() {
                                                 let _ = std::fs::create_dir_all(parent);
                                             }
@@ -1383,7 +1385,7 @@ pub async fn handle_slash_command(
                                             k_cfg.db = Some(db_cfg);
                                             config.knowledge = Some(k_cfg);
 
-                                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                            let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                             if let Some(parent) = config_path.parent() {
                                                 let _ = std::fs::create_dir_all(parent);
                                             }
@@ -1413,7 +1415,7 @@ pub async fn handle_slash_command(
                                                 if !columns.is_empty() {
                                                     config.security.masked_columns = columns.clone();
 
-                                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                                     if let Some(parent) = config_path.parent() {
                                                         let _ = std::fs::create_dir_all(parent);
                                                     }
@@ -1436,7 +1438,7 @@ pub async fn handle_slash_command(
                                                 if !tables.is_empty() {
                                                     config.security.blocked_tables = tables.clone();
 
-                                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                                    let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                                     if let Some(parent) = config_path.parent() {
                                                         let _ = std::fs::create_dir_all(parent);
                                                     }
@@ -1520,7 +1522,7 @@ pub async fn handle_slash_command(
                                     }
                                     Some(5) => {
                                         config.pentester = Some(temp_pentester);
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1615,7 +1617,7 @@ pub async fn handle_slash_command(
                                             ..Default::default()
                                         });
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1664,7 +1666,7 @@ pub async fn handle_slash_command(
                                     Some(1) => {
                                         config.knowledge = Some(temp_knowledge.clone());
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1711,7 +1713,7 @@ pub async fn handle_slash_command(
                                     Some(1) => {
                                         config.skills = temp_skills;
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1760,7 +1762,7 @@ pub async fn handle_slash_command(
                                     Some(1) => {
                                         config.persona = temp_persona;
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1809,7 +1811,7 @@ pub async fn handle_slash_command(
                                     Some(1) => {
                                         config.brain.max_tokens = temp_tokens;
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1858,7 +1860,7 @@ pub async fn handle_slash_command(
                                     Some(1) => {
                                         config.brain.reasoning_effort = temp_effort;
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1914,7 +1916,7 @@ pub async fn handle_slash_command(
                                         k_cfg.external_project = temp_dir.clone();
                                         config.knowledge = Some(k_cfg);
 
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
@@ -1961,7 +1963,7 @@ pub async fn handle_slash_command(
                                     }
                                     Some(1) => {
                                         config.multi_agents = Some(temp_agents);
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(&root).join("config.json");
+                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
                                         if let Some(parent) = config_path.parent() {
                                             let _ = std::fs::create_dir_all(parent);
                                         }
