@@ -12,6 +12,11 @@ name: Release
 #   win32-x64        — base
 #   win32-x64-cuda   — cuda (candle-core CUDA backend)
 #
+# Desktop IDE Cockpit packages per platform:
+#   linux-x64        — .deb package + standalone binary
+#   darwin-arm64     — .dmg / .app.zip bundle + standalone binary
+#   win32-x64        — .msi / installer + standalone binary
+#
 # Secrets required:
 #   RELEASES_REPO_TOKEN — GitHub Personal Access Token (PAT) with Contents: write access to kreivesler/uneven-releases
 
@@ -201,10 +206,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # ── Build Desktop IDE Cockpit packages (.deb for Linux, .exe/.msi for Windows) ──
-  # Temporarily disabled: uneven-ui is in technical preview and not bundled with this CLI release.
+  # ── Build Desktop IDE Cockpit packages (.deb for Linux, .exe/.msi for Windows, .dmg/.app for macOS) ──
   build-ide:
-    if: false
     name: Build IDE ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -212,22 +215,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux-x64
+            target: x86_64-unknown-linux-gnu
 
           - os: windows-2022
             platform: win32-x64
+            target: x86_64-pc-windows-msvc
+
+          - os: macos-latest
+            platform: darwin-arm64
+            target: aarch64-apple-darwin
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Install Dioxus CLI
-        run: cargo install dioxus-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: dioxus-cli@0.7.1
 
-      # Dependências completas requeridas pelo Dioxus/WebKitGtk no Ubuntu
+      # Linux dependencies for Dioxus/WebKitGtk
       - name: Install Linux Dependencies
         if: runner.os == 'Linux'
         run: |
@@ -259,13 +272,21 @@ jobs:
           RUSTFLAGS: "-A warnings"
         run: dx bundle -r --linux --package-types deb
 
-      # Build no Windows
-      - name: Build Windows Executable / Installer
+      # Build no Windows gerando instalador/executável
+      - name: Build Windows Package
         if: runner.os == 'Windows'
         working-directory: crates/uneven-ui
         env:
           RUSTFLAGS: "-A warnings"
         run: dx bundle -r --windows
+
+      # Build no macOS gerando pacote .dmg
+      - name: Build macOS Package (.dmg)
+        if: runner.os == 'macOS'
+        working-directory: crates/uneven-ui
+        env:
+          RUSTFLAGS: "-A warnings"
+        run: dx bundle -r --macos --package-types dmg
 
       # Coleta e organiza os artefatos de saída
       - name: Stage Artifacts
@@ -273,10 +294,35 @@ jobs:
         run: |
           mkdir -p dist-ide
           if [ "${{ runner.os }}" = "Windows" ]; then
-            find target/ -type f \( -name "*.exe" -o -name "*.msi" \) -exec cp {} dist-ide/ \;
+            find target/ -type f \( -name "*.msi" -o -name "*setup*.exe" -o -name "*installer*.exe" \) -exec cp {} dist-ide/ \; 2>/dev/null || true
+            find target/dx/ -type f -name "*.exe" -exec cp {} dist-ide/ \; 2>/dev/null || true
+            if [ -f target/${{ matrix.target }}/release/uneven-ui.exe ]; then
+              cp target/${{ matrix.target }}/release/uneven-ui.exe dist-ide/uneven-ui-windows-x64.exe
+            elif [ -f target/release/uneven-ui.exe ]; then
+              cp target/release/uneven-ui.exe dist-ide/uneven-ui-windows-x64.exe
+            fi
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            find target/ -type f -name "*.dmg" -exec cp {} dist-ide/ \; 2>/dev/null || true
+            find target/ -maxdepth 6 -type d -name "*.app" | while read -r app_dir; do
+              app_name=$(basename "$app_dir" .app)
+              echo "Packaging $app_dir to dist-ide/${app_name}-darwin-arm64.app.zip..."
+              ditto -c -k --sequesterRsrc --keepParent "$app_dir" "dist-ide/${app_name}-darwin-arm64.app.zip" || zip -r "dist-ide/${app_name}-darwin-arm64.app.zip" "$app_dir"
+            done
+            if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
+              cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-darwin-arm64
+            elif [ -f target/release/uneven-ui ]; then
+              cp target/release/uneven-ui dist-ide/uneven-ui-darwin-arm64
+            fi
           else
-            find target/ -type f -name "*.deb" -exec cp {} dist-ide/ \;
+            find target/ -type f -name "*.deb" -exec cp {} dist-ide/ \; 2>/dev/null || true
+            if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
+              cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-linux-x64
+            elif [ -f target/release/uneven-ui ]; then
+              cp target/release/uneven-ui dist-ide/uneven-ui-linux-x64
+            fi
           fi
+          echo "Staged IDE artifacts for ${{ matrix.platform }}:"
+          ls -la dist-ide/
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
@@ -290,7 +336,7 @@ jobs:
   release:
     name: Publish Release to Private Repo
     runs-on: ubuntu-24.04
-    needs: [build]
+    needs: [build, build-ide]
     timeout-minutes: 20
 
     steps:
