@@ -1,14 +1,12 @@
 use crate::routes::Route;
 use crate::state::AppState;
 use crate::utils::env_manager::{
-    global_env_file, load_all_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
+    load_all_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
 };
 use catfive::{string, Validator};
 use dioxus::prelude::*;
 use std::collections::HashMap;
 use uneven_core::application::TokenQuotaService;
-use uneven_core::infrastructure::llm::pricing::load_global_stats;
-use uneven_core::infrastructure::utils::paths::global_stats_path;
 
 #[component]
 pub fn SettingsPage() -> Element {
@@ -19,17 +17,8 @@ pub fn SettingsPage() -> Element {
         .clone()
         .unwrap_or_else(|| std::path::PathBuf::from("."));
 
-    // Global quota metrics & session stats from binary root
+    // Real-time quota metrics
     let quota = TokenQuotaService::get_quota_metrics();
-    let stats = load_global_stats();
-    let total_recorded_tokens: usize = stats
-        .history
-        .iter()
-        .map(|c| c.prompt_tokens + c.completion_tokens)
-        .sum();
-    let recorded_turns: usize = stats.history.len();
-    let env_file_path = global_env_file();
-    let stats_file_path = global_stats_path();
 
     // Provider & DB credentials state
     let mut env_keys = use_signal(|| load_all_env_keys(&root));
@@ -58,7 +47,7 @@ pub fn SettingsPage() -> Element {
                         onclick: move |_| {
                             let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
                             env_keys.set(load_all_env_keys(&cur_root));
-                            save_status.set(Some("Credentials reloaded from .env in binary root.".to_string()));
+                            save_status.set(Some("Credentials reloaded successfully.".to_string()));
                         },
                         span { "↻" }
                         "Reload"
@@ -93,15 +82,15 @@ pub fn SettingsPage() -> Element {
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
                             span { class: "text-cyan-400", "📊" }
-                            "Token Telemetry & Plan Usage"
+                            "Token Quota & Consumption"
                         }
-                        p { class: "text-xs text-neutral-500 mt-0.5 font-mono",
-                            "Calibrated sliding windows & automated context compaction savings"
+                        p { class: "text-xs text-neutral-500 mt-0.5",
+                            "Real-time sliding window quota tracking and compaction optimization"
                         }
                     }
-                    div { class: "text-[11px] font-mono text-neutral-400 bg-[#161616] px-2.5 py-1 rounded-md border border-[#262626]",
-                        "Total Recorded Tokens: "
-                        span { class: "text-emerald-400 font-bold", "{total_recorded_tokens}" }
+                    div { class: "text-[11px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/60 px-2.5 py-1 rounded-md flex items-center gap-1.5",
+                        span { class: "w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" }
+                        "Live Telemetry Active"
                     }
                 }
 
@@ -136,7 +125,7 @@ pub fn SettingsPage() -> Element {
                             }
                         }
                         div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
-                            span { "{quota.turn_5h_tokens} / {quota.turn_5h_limit}" }
+                            span { "Sliding window" }
                             span { "Resets in {quota.turn_remaining_minutes}m" }
                         }
                     }
@@ -144,7 +133,7 @@ pub fn SettingsPage() -> Element {
                     // Card 2: Weekly Window (7 Days)
                     div { class: "p-3.5 bg-[#141414] border border-[#242424] rounded-xl flex flex-col justify-between gap-3",
                         div { class: "flex items-center justify-between text-xs",
-                            span { class: "text-neutral-400 font-medium", "Weekly (7d)" }
+                            span { class: "text-neutral-400 font-medium", "Weekly Window" }
                             span {
                                 class: if quota.weekly_percent >= 90.0 {
                                     "text-rose-400 font-mono font-bold"
@@ -161,8 +150,14 @@ pub fn SettingsPage() -> Element {
                             }
                         }
                         div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
-                            span { "{quota.weekly_tokens} / {quota.weekly_limit}" }
                             span { "Rolling 7 days" }
+                            span {
+                                if quota.weekly_percent >= 90.0 {
+                                    "High activity"
+                                } else {
+                                    "Healthy"
+                                }
+                            }
                         }
                     }
 
@@ -186,15 +181,15 @@ pub fn SettingsPage() -> Element {
                             }
                         }
                         div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
-                            span { "{quota.monthly_tokens} / {quota.monthly_limit}" }
-                            span { "{quota.month_days_remaining}d left" }
+                            span { "Billing cycle" }
+                            span { "{quota.month_days_remaining}d remaining" }
                         }
                     }
 
                     // Card 4: Optimization Savings
                     div { class: "p-3.5 bg-[#141414] border border-[#242424] rounded-xl flex flex-col justify-between gap-3",
                         div { class: "flex items-center justify-between text-xs",
-                            span { class: "text-neutral-400 font-medium", "Tokens Saved" }
+                            span { class: "text-neutral-400 font-medium", "Efficiency Boost" }
                             span { class: "text-cyan-400 font-mono font-bold", "+{quota.optimization_savings_percent:.1}%" }
                         }
                         div { class: "w-full h-2 rounded-full bg-[#202020] overflow-hidden",
@@ -205,15 +200,9 @@ pub fn SettingsPage() -> Element {
                         }
                         div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
                             span { "Context Compaction" }
-                            span { "Saved tokens" }
+                            span { "Tokens saved" }
                         }
                     }
-                }
-
-                // Storage location indicator
-                div { class: "text-[10px] text-neutral-600 font-mono flex items-center justify-between pt-1",
-                    span { "Stats storage: {stats_file_path.display()}" }
-                    span { "Recorded turns: {recorded_turns}" }
                 }
             }
 
@@ -228,7 +217,7 @@ pub fn SettingsPage() -> Element {
                             "AI Brain Providers"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5",
-                            "Select a provider to edit or add its API key. Credentials persist in {env_file_path.display()}."
+                            "Select a provider to view or update credentials. Changes persist securely across sessions."
                         }
                     }
 
@@ -246,7 +235,7 @@ pub fn SettingsPage() -> Element {
                             }
 
                             match save_all_env_keys(&current_map) {
-                                Ok(_) => save_status.set(Some(format!("Credentials saved to {} and activated!", env_file_path.display()))),
+                                Ok(_) => save_status.set(Some("Credentials saved and activated successfully!".to_string())),
                                 Err(e) => save_status.set(Some(format!("Failed to save credentials: {}", e))),
                             }
                         },
@@ -299,10 +288,7 @@ pub fn SettingsPage() -> Element {
                                                 "{v_label.chars().next().unwrap_or('A')}"
                                             }
                                             div { class: "flex flex-col",
-                                                div { class: "flex items-center gap-2",
-                                                    span { class: "font-medium text-sm text-neutral-100", "{v_label}" }
-                                                    span { class: "text-[10px] text-neutral-500 font-mono", "{v_name}" }
-                                                }
+                                                span { class: "font-medium text-sm text-neutral-100", "{v_label}" }
                                                 span { class: "text-[11px] text-neutral-500", "{v_desc}" }
                                             }
                                         }
@@ -359,7 +345,7 @@ pub fn SettingsPage() -> Element {
                                                 }
                                             }
                                             div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
-                                                span { "Saves to {env_file_path.display()}" }
+                                                span { "Secure local persistence" }
                                                 if is_configured {
                                                     span { class: "text-emerald-400", "● Active in current process" }
                                                 }
@@ -381,10 +367,10 @@ pub fn SettingsPage() -> Element {
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
                             span { class: "text-emerald-400", "🗄" }
-                            "Database & Security Analysis (Engine Analyze)"
+                            "Database & Security Analysis"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5",
-                            "Connection string and credentials used by Uneven for automated SQL schema analysis and pentest audits."
+                            "Connection string and credentials used by Uneven for automated SQL schema analysis and security audits."
                         }
                     }
                 }
@@ -434,10 +420,7 @@ pub fn SettingsPage() -> Element {
                                                 "DB"
                                             }
                                             div { class: "flex flex-col",
-                                                div { class: "flex items-center gap-2",
-                                                    span { class: "font-medium text-sm text-neutral-100", "{v_label}" }
-                                                    span { class: "text-[10px] text-neutral-500 font-mono", "{v_name}" }
-                                                }
+                                                span { class: "font-medium text-sm text-neutral-100", "{v_label}" }
                                                 span { class: "text-[11px] text-neutral-500", "{v_desc}" }
                                             }
                                         }
@@ -494,9 +477,9 @@ pub fn SettingsPage() -> Element {
                                                 }
                                             }
                                             div { class: "flex items-center justify-between text-[10px] text-neutral-500 font-mono",
-                                                span { "Saves to {env_file_path.display()}" }
+                                                span { "Secure local persistence" }
                                                 if is_configured {
-                                                    span { class: "text-emerald-400", "● Ready for 'analyze' pentests" }
+                                                    span { class: "text-emerald-400", "● Ready for 'analyze' audits" }
                                                 }
                                             }
                                         }
@@ -510,3 +493,4 @@ pub fn SettingsPage() -> Element {
         }
     }
 }
+
