@@ -1,50 +1,89 @@
-# Development
+# Uneven Cockpit (`uneven-ui`)
 
-Your new bare-bones project includes minimal organization with a single `main.rs` file and a few assets.
+![Version](https://img.shields.io/badge/version-0.1.0-cyan)
+![Platform](https://img.shields.io/badge/platform-desktop%20(Linux%20%7C%20macOS%20%7C%20Windows)-blue)
+![Framework](https://img.shields.io/badge/framework-Dioxus%200.7-orange)
+![License](https://img.shields.io/badge/license-BSL%201.1-green)
+
+The native visual desktop IDE for **Uneven Agent** — an autonomous senior AI software engineering and security auditor cockpit built with Rust and [Dioxus 0.7](https://dioxuslabs.com).
+
+---
+
+## Overview
+
+Uneven Cockpit provides a unified, zero-distraction developer control plane tailored for high-agency coding, architectural self-critique (`think`), automated context compaction, real-time token telemetry, and multi-tab file editing.
 
 ```
-project/
-├─ assets/ # Any assets that are used by the app should be placed here
-├─ src/
-│  ├─ main.rs # main.rs is the entry point to your application and currently contains all components for the app
-├─ Cargo.toml # The Cargo.toml file defines the dependencies and feature flags for your project
+crates/uneven-ui/
+├── assets/         # Critical styles (tailwind.css, main.css)
+├── icons/          # Multi-resolution transparent desktop crystal icons (32x32, 128x128, 256x256, icon.ico)
+├── src/
+│   ├── components/ # Prompt input, file tree, multi-tab editor, diff viewers, status bar
+│   ├── pages/      # Cockpit IDE workspace, Settings & Telemetry dashboard
+│   ├── routes/     # Type-safe Dioxus application router
+│   ├── state/      # Global reactive AppState and active sessions
+│   ├── utils/      # Native window management, file dialogs (rfd), .env persistence
+│   └── main.rs     # Desktop launcher with auto-monitor scaling & zero FOUC
+├── Cargo.toml      # Package manifest (v0.1.0)
+└── Dioxus.toml     # Desktop bundle metadata and application icon mapping
 ```
 
-### Automatic Tailwind (Dioxus 0.7+)
+---
 
-As of Dioxus 0.7, there no longer is a need to manually install tailwind. Simply `dx serve` and you're good to go!
+## Key Features
 
-Automatic tailwind is supported by checking for a file called `tailwind.css` in your app's manifest directory (next to Cargo.toml). To customize the file, use the dioxus.toml:
+### 1. 🖥️ Native OLED Desktop Experience
+- **Zero FOUC (Flash of Unstyled Content)**: Inlines critical background `#0a0a0a` and Tailwind styling directly into the native WebView head before first paint.
+- **Auto-Monitor Resolution Detection**: Dynamically queries display hardware via `/sys/class/drm` and `xrandr` to maximize across your primary display.
+- **Minimalist Crystal Icon**: Asymmetrical faceted crystal desktop icon with a 100% transparent alpha channel matching modern Linux and macOS docks.
 
-```toml
-[application]
-tailwind_input = "my.css"
-tailwind_output = "assets/out.css" # also customize the location of the out file!
-```
+### 2. 💬 Conversational Engineering Shell
+- **Smart Session Management**: Dynamically derived chat titles reflecting the topic of discussion instead of static placeholders.
+- **Context Attachment & Native File Picker**: Attach files or folders directly into agent context via native OS dialogs (`rfd`) or the interactive workspace file tree.
+- **Safe Token Guard**: 2,000-character prompt safety monitor with dynamic counter to prevent context overflow and encourage concise directives.
+- **Autonomous Action Pods**: Real-time display of active AI clusters, multi-agent supervisory logs, and step-by-step reasoning steps.
 
-### Tailwind Manual Install
+### 3. 📂 Multi-Tab In-Place Code Editor
+- **Selective Actions**: Seamlessly choose between viewing a file in the editor or attaching it to the prompt context.
+- **Tabbed Navigation**: Open multiple workspace files simultaneously with dirty-state change tracking and smooth tab switching.
+- **Direct Live Syntax Editing**: Click directly onto any line in the code viewer to make quick in-place modifications without losing syntax highlighting.
+- **Focus Mode**: Automatically hides the conversational shell when a file tab is opened to maximize horizontal code viewing space.
 
-To use tailwind plugins or manually customize tailwind, you can can install the Tailwind CLI and use it directly.
+### 4. ⚙️ Settings & Telemetry Dashboard
+- **Resource Quotas & Consumption**:
+  - **Work Turn (5h)**: Real-time sliding window usage percentage with countdown timer to reset.
+  - **Weekly Window (7d)**: 7-day rolling window quota monitoring.
+  - **Monthly Quota**: Billing cycle quota progress tracking.
+  - **Efficiency Boost**: Quantified percentage of tokens saved via autonomous context compaction.
+- **Secure Local Credential Management**:
+  - Interactive expandable drawers for major AI brain providers: Google Gemini, Anthropic Claude, OpenAI, DeepSeek, Groq, Mistral, and local Ollama.
+  - Database connectivity parameters (`DATABASE_URL`, `DB_API_KEY`) for autonomous schema analysis (`analyze`).
+  - Secure local persistence without leaking filesystem paths to the UI.
 
-### Tailwind
-1. Install npm: https://docs.npmjs.com/downloading-and-installing-node-js-and-npm
-2. Install the Tailwind CSS CLI: https://tailwindcss.com/docs/installation/tailwind-cli
-3. Run the following command in the root of the project to start the Tailwind CSS compiler:
+---
 
+## Building and Running
+
+### Prerequisites
+- Rust 2024 edition (1.85+ recommended)
+- System WebView libraries (installed automatically by Linux package managers: `webkit2gtk-4.1` on Debian/Ubuntu, `webkit2gtk` on Arch/Fedora).
+
+### Running in Development
 ```bash
-npx @tailwindcss/cli -i ./input.css -o ./assets/tailwind.css --watch
-```
+# Run directly with Cargo
+cargo run -p uneven-ui
 
-### Serving Your App
-
-Run the following command in the root of your project to start developing with the default platform:
-
-```bash
+# Or with Dioxus CLI (dx)
 dx serve --platform desktop
 ```
 
-To run for a different platform, use the `--platform platform` flag. E.g.
+### Running Unit Tests
 ```bash
-dx serve --platform desktop
+cargo test -p uneven-ui --jobs 1
 ```
 
+---
+
+## License
+
+Licensed under the **Business Source License 1.1 (BSL-1.1)**. See repository root for details.

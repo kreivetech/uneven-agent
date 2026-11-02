@@ -18,9 +18,10 @@
 - **🛡️ Single-Run Command Guard & Anti-Freeze Protection** — Global asynchronous synchronization lock (`acquire_heavy_command_guard()`) ensuring that heavy compilation, testing, or build steps (`cargo check`, `cargo build`, `npm run build`, `pytest`) never execute concurrently across Pods, preventing host CPU freeze.
 - **⚡ Cognitive Harness Over Model Size** — By wrapping the model with strict domain laws, self-critique audits, real-time `PROJECT_FILES_MAP` context, and inter-cluster handoffs, Uneven makes *any* model (from local 1B–3B offline GGUFs running on CPU to frontier cloud models) execute with the discipline and accuracy of a senior software engineer.
 - **🌐 Keyless Token Economy & Prompt Guard** — Converts natural language prompts to concise English via DuckDuckGo before LLM submission, slashing 30–50% input tokens and boosting code generation fidelity. Imposes a 2,000-character safety guard with real-time UI counters to prevent overflow and encourage workspace file attachments (`📎`).
+- **🔄 Autonomous Context Compaction & Quota Telemetry** — Integrates autonomous compaction in `uneven-core` that condenses multi-turn conversation logs into high-fidelity context summaries when token saturation is reached, preventing context truncation while maximizing cognitive budget. Provides real-time sliding-window quota tracking (5-hour turn, rolling 7 days, and monthly calendar quota) with zero filesystem leakage.
 - **🗣️ Native-Language Response Synthesis** — Human-facing explanations, proposals, and summaries are generated natively in the developer's primary language (e.g. Portuguese), while diff hunks, functions, and code syntax strictly remain in clean English. Zero external translation calls on output avoids character limits and diff corruption.
 - **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
-- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) with full autonomous agent capabilities. A native visual Desktop IDE (`uneven-ui`) built with Dioxus is currently in active development / technical preview.
+- **🖥️ Dual Interface Architecture** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) with full autonomous agent capabilities, or launch the native visual Desktop IDE Cockpit (`uneven-ui` v0.1.0) built with Dioxus 0.7 for multi-tab in-place code editing, native OS file picking, and visual sliding-window quota telemetry.
 - **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````, ```` ```sql ````) and standard unified diff patches without fragile raw JSON envelopes, making all proposed changes human-auditable and reliable across AI models.
 - **🛡️ DevSecOps & Anti-False Positive Pentesting (`pentest`)** — Automated security audit pipeline with test/fixture heuristic awareness, multi-level semantic LLM review to eliminate false alarms, cryptographic scope signing, and CycloneDX 1.4 SBOM generation.
 - **📊 Blind Autonomous Business Intelligence (`analyze`)** — Generate interactive queries and dashboards in a single prompt with strict column redaction, Catfive sample data masking, and mandatory user permission prior to any SQL execution.
@@ -41,7 +42,7 @@
 | `think` — deep reasoning & 18-point audit | ✅ | ✅ |
 | `pods` — Connected Workstreams Pipeline | ✅ | ✅ |
 | `multi-agent` — Hierarchical Prime & Subagents | ✅ | ✅ |
-| Native Desktop Cockpit (`uneven-ui`) | *(Preview)* | *(Preview)* |
+| Native Desktop Cockpit (`uneven-ui`) | ✅ (v0.1.0) | ✅ (v0.1.0) |
 | `index` — index knowledge base | ✅ | ✅ |
 | `explain` — explain any file | ✅ | ✅ |
 | `docs` — generate documentation | ✅ | ✅ |
@@ -135,6 +136,9 @@ uneven pentest
 
 # 12. Run CI pipeline [Pro]
 uneven ci
+
+# 13. Launch the visual Desktop IDE Cockpit
+cargo run -p uneven-ui
 ```
 
 ---
