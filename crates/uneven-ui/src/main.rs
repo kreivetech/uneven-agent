@@ -15,6 +15,9 @@ const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 const BASE_STYLE: &str = "html, body { background-color: #0a0a0a !important; color: #ededed !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }";
 
 fn main() {
+    // 1. Initialize process environment from global and project .env locations
+    crate::utils::env_manager::init_process_env();
+
     use crate::utils::window::desktop_window::{
         create_fullscreen_config, get_monitor_dimensions,
     };

@@ -3,6 +3,8 @@ use crate::state::AppState;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 
+const ICON_LOGO: Asset = asset!("/icons/128x128.png");
+
 #[component]
 pub fn Sidebar() -> Element {
     let mut state = use_context::<Signal<AppState>>();
@@ -165,7 +167,14 @@ pub fn Sidebar() -> Element {
 
             // Bottom subtle branding / engine state
             div { class: "p-3 border-t border-[#1c1c1c] text-[10px] text-neutral-500 font-mono flex items-center justify-between shrink-0",
-                span { "Uneven Core" }
+                div { class: "flex items-center gap-1.5",
+                    img {
+                        src: ICON_LOGO,
+                        class: "w-3.5 h-3.5 rounded object-contain shrink-0",
+                        alt: "Uneven Core",
+                    }
+                    span { "Uneven Core" }
+                }
                 span { class: "w-1.5 h-1.5 rounded-full bg-emerald-500" }
             }
         }

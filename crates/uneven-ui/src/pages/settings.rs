@@ -8,6 +8,8 @@ use dioxus::prelude::*;
 use std::collections::HashMap;
 use uneven_core::application::TokenQuotaService;
 
+const ICON_LOGO: Asset = asset!("/icons/128x128.png");
+
 #[component]
 pub fn SettingsPage() -> Element {
     let state = use_context::<Signal<AppState>>();
@@ -32,8 +34,12 @@ pub fn SettingsPage() -> Element {
             // Header Bar
             div { class: "border-b border-[#1c1c1c] pb-4 flex items-center justify-between flex-wrap gap-4",
                 div {
-                    h1 { class: "text-lg font-bold tracking-tight text-neutral-100 flex items-center gap-2",
-                        span { class: "text-cyan-400 font-mono", "⚙" }
+                    h1 { class: "text-lg font-bold tracking-tight text-neutral-100 flex items-center gap-2.5",
+                        img {
+                            src: ICON_LOGO,
+                            class: "w-5 h-5 rounded-md object-contain shrink-0",
+                            alt: "Uneven Settings",
+                        }
                         "Settings & Telemetry"
                     }
                     p { class: "text-xs text-neutral-400 mt-0.5",

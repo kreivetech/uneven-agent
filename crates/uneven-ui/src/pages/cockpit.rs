@@ -5,6 +5,8 @@ use crate::state::AppState;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 
+const ICON_LOGO: Asset = asset!("/icons/128x128.png");
+
 #[component]
 pub fn CockpitPage() -> Element {
     let state = use_context::<Signal<AppState>>();
@@ -46,8 +48,12 @@ pub fn CockpitPage() -> Element {
                 if !has_project {
                     // Empty State: Prompt User to Point to a Project Folder
                     div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none",
-                        div { class: "w-14 h-14 rounded-2xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-4 text-neutral-400 font-mono text-xl",
-                            "◈"
+                        div { class: "w-16 h-16 rounded-2xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-4 p-2.5 shadow-md",
+                            img {
+                                src: ICON_LOGO,
+                                class: "w-full h-full object-contain drop-shadow-md",
+                                alt: "Uneven IDE",
+                            }
                         }
                         h2 { class: "text-base font-medium text-neutral-100 mb-1 tracking-tight font-sans",
                             "Uneven IDE"
@@ -85,9 +91,13 @@ pub fn CockpitPage() -> Element {
                                     }
                                 }
                             } else {
-                                div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-40",
-                                    div { class: "w-10 h-10 rounded-full border border-neutral-700 flex items-center justify-center mb-3 text-neutral-400 font-mono text-base",
-                                        "◈"
+                                div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-50",
+                                    div { class: "w-12 h-12 rounded-xl border border-neutral-800 bg-[#121212] flex items-center justify-center mb-3 p-2",
+                                        img {
+                                            src: ICON_LOGO,
+                                            class: "w-full h-full object-contain",
+                                            alt: "Uneven Studio",
+                                        }
                                     }
                                     h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
                                         "Uneven Studio"

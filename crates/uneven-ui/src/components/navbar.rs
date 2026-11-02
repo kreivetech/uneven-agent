@@ -3,6 +3,8 @@ use crate::state::AppState;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 
+const ICON_LOGO: Asset = asset!("/icons/128x128.png");
+
 #[component]
 pub fn Navbar() -> Element {
     let mut state = use_context::<Signal<AppState>>();
@@ -12,8 +14,13 @@ pub fn Navbar() -> Element {
 
     rsx! {
         header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
-            // Left: Minimal clean logo
-            div { class: "flex items-center gap-2",
+            // Left: Minimal clean logo with Crystal Icon
+            div { class: "flex items-center gap-2.5",
+                img {
+                    src: ICON_LOGO,
+                    class: "w-5 h-5 rounded-md object-contain shrink-0",
+                    alt: "Uneven Icon",
+                }
                 span { class: "text-white font-bold text-sm tracking-tight font-sans", "Uneven" }
             }
 

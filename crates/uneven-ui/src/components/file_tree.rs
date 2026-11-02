@@ -12,10 +12,7 @@ pub struct FileEntry {
     pub children: Vec<FileEntry>,
 }
 
-fn scan_directory(dir: &Path, depth: usize) -> Vec<FileEntry> {
-    if depth > 4 {
-        return Vec::new();
-    }
+fn scan_single_dir(dir: &Path) -> Vec<FileEntry> {
     let mut entries = Vec::new();
     if let Ok(read_dir) = fs::read_dir(dir) {
         for entry in read_dir.flatten() {
@@ -26,23 +23,20 @@ fn scan_directory(dir: &Path, depth: usize) -> Vec<FileEntry> {
                 || name == "node_modules"
                 || name == "dist"
                 || name == "obsolete"
+                || name == "build"
+                || name == ".git"
             {
                 continue;
             }
 
             let path = entry.path();
             let is_dir = path.is_dir();
-            let children = if is_dir {
-                scan_directory(&path, depth + 1)
-            } else {
-                Vec::new()
-            };
 
             entries.push(FileEntry {
                 name,
                 path,
                 is_dir,
-                children,
+                children: Vec::new(),
             });
         }
     }
@@ -60,7 +54,9 @@ fn scan_directory(dir: &Path, depth: usize) -> Vec<FileEntry> {
 #[component]
 fn FileNode(entry: FileEntry, depth: usize) -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut is_open = use_signal(|| depth < 1);
+    let mut is_open = use_signal(|| false);
+    let mut children = use_signal(|| Vec::<FileEntry>::new());
+    let mut is_loaded = use_signal(|| false);
     let padding_left = format!("{}px", (depth * 10) + 6);
 
     let rel_path = if let Some(ref root) = state.read().project_root {
@@ -88,6 +84,7 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 
     let rel_click = rel_path.clone();
     let rel_attach = rel_path.clone();
+    let dir_path_to_scan = entry.path.clone();
 
     rsx! {
         div { class: "flex flex-col select-none",
@@ -109,7 +106,13 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
                 },
                 onclick: move |_| {
                     if entry.is_dir {
-                        is_open.toggle();
+                        let next_open = !*is_open.read();
+                        if next_open && !*is_loaded.read() {
+                            let sub = scan_single_dir(&dir_path_to_scan);
+                            children.set(sub);
+                            is_loaded.set(true);
+                        }
+                        is_open.set(next_open);
                     } else {
                         state.write().open_file_tab(rel_click.clone());
                     }
@@ -190,8 +193,8 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 
             if entry.is_dir && *is_open.read() {
                 div { class: "flex flex-col",
-                    for child in entry.children {
-                        FileNode { key: "{child.path.display()}", entry: child, depth: depth + 1 }
+                    for child in children.read().iter() {
+                        FileNode { key: "{child.path.display()}", entry: child.clone(), depth: depth + 1 }
                     }
                 }
             }
@@ -202,9 +205,21 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 #[component]
 pub fn FileTree() -> Element {
     let state = use_context::<Signal<AppState>>();
-    let root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
+    let current_state = state.read();
+    let maybe_root = current_state.project_root.clone();
 
-    let files = use_memo(move || scan_directory(&root, 0));
+    let root = match maybe_root {
+        Some(r) => r,
+        None => {
+            return rsx! {
+                div { class: "p-4 text-center text-xs text-neutral-500 font-sans",
+                    "Select a project to explore files."
+                }
+            };
+        }
+    };
+
+    let files = use_memo(move || scan_single_dir(&root));
 
     rsx! {
         div { class: "flex flex-col flex-1 overflow-y-auto overflow-x-hidden min-h-0 select-none",
