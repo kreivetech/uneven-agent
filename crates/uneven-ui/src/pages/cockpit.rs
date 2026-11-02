@@ -65,10 +65,7 @@ pub fn CockpitPage() -> Element {
                         }
                     }
                 } else {
-                    // Active Workspace: Stepper, Messages, Pods, and Prompt Bar
-                    // Thinking & Reasoning Stepper
-                    ThinkStepper {}
-
+                    // Active Workspace: Messages, Pods, and Prompt Bar
                     // Scrollable Conversation Area
                     div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none",
                         if messages.is_empty() {
@@ -122,8 +119,11 @@ pub fn CockpitPage() -> Element {
                         }
                     }
 
-                    // Centralized Prompt Cockpit Bar
-                    PromptInput {}
+                    // Centralized Prompt Cockpit Bar with aligned ThinkStepper right above
+                    div { class: "w-full max-w-4xl mx-auto flex flex-col gap-1.5",
+                        ThinkStepper {}
+                        PromptInput {}
+                    }
                 }
             }
             }

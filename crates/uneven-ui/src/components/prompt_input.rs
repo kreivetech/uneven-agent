@@ -896,10 +896,15 @@ fn submit_prompt(
                     // ─── Standard Single-Agent Think Pipeline ──────────────────
                     let (phase_tx, mut phase_rx) = tokio::sync::mpsc::channel::<ThoughtPhase>(16);
                     let mut state_for_phase = state;
-                    spawn(async move {
+                    let phase_collector = spawn(async move {
                         while let Some(phase) = phase_rx.recv().await {
-                            state_for_phase.write().thought_phase = Some(phase);
+                            if phase == ThoughtPhase::Completed {
+                                state_for_phase.write().thought_phase = None;
+                            } else {
+                                state_for_phase.write().thought_phase = Some(phase);
+                            }
                         }
+                        state_for_phase.write().thought_phase = None;
                     });
 
                     let on_phase = move |phase: ThoughtPhase| {
@@ -918,6 +923,9 @@ fn submit_prompt(
                         Some(&history_turns),
                     )
                     .await;
+
+                    phase_collector.cancel();
+                    state.write().thought_phase = None;
 
                     let elapsed = start_time.elapsed();
 
@@ -991,6 +999,8 @@ fn submit_prompt(
                             } else {
                                 state.write().thought_result = Some(result);
                                 state.write().pending_patch = pending_patch;
+                                state.write().thought_phase = None;
+                                state.write().is_reasoning = false;
                                 state.write().telemetry = TelemetryData {
                                     tokens_used: 0,
                                     prompt_tokens: 0,
