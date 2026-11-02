@@ -10,7 +10,7 @@ use uneven_core::application::shell_classifier::{
     classify_shell_intent, is_approval_intent, ShellAction,
 };
 use uneven_core::application::think_service::{
-    execute_thought_loop_with_system, ThoughtPhase,
+    execute_thought_loop_with_history, ThoughtPhase,
 };
 use uneven_core::infrastructure::llm::history_manager::BrainTurn;
 use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_downloaded};
@@ -250,6 +250,7 @@ fn submit_prompt(
             classify_shell_intent(&effective_task_to_run, &history_turns, &files_map, &config, None).await;
 
         let mut run_think_pipeline = false;
+        let mut is_executing_confirmed_plan = false;
         let mut effective_multi_agent = is_multi_agent;
 
         match intent.action {
@@ -298,6 +299,7 @@ fn submit_prompt(
                         }
                     }
                 } else {
+                    is_executing_confirmed_plan = true;
                     run_think_pipeline = true;
                 }
             }
@@ -853,7 +855,7 @@ fn submit_prompt(
                         let _ = phase_tx.try_send(phase);
                     };
 
-                    let think_res = execute_thought_loop_with_system(
+                    let think_res = execute_thought_loop_with_history(
                         &effective_task_to_run,
                         &files_to_run,
                         &config,
@@ -862,6 +864,7 @@ fn submit_prompt(
                         None,
                         Some(on_phase),
                         pod_think_override.as_deref(),
+                        Some(&history_turns),
                     )
                     .await;
 
@@ -872,33 +875,73 @@ fn submit_prompt(
                             let final_ans = result.final_response.clone();
                             let pending_patch = result.file_object.clone();
 
-                            state.write().thought_result = Some(result);
-                            state.write().pending_patch = pending_patch;
-                            state.write().telemetry = TelemetryData {
-                                tokens_used: 0,
-                                prompt_tokens: 0,
-                                completion_tokens: 0,
-                                cost: 0.0,
-                                saved: 0.0,
-                                elapsed,
-                            };
+                            if is_executing_confirmed_plan && pending_patch.is_some() {
+                                let file_obj = pending_patch.clone().unwrap();
+                                let results = apply_file_actions(&root, &file_obj);
+                                let mut summary_lines = Vec::new();
+                                summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
+                                for r in &results {
+                                    match &r.kind {
+                                        PatchActionKind::Created(p) => summary_lines.push(format!("- Created `{}`", p)),
+                                        PatchActionKind::Edited(p) => summary_lines.push(format!("- Edited `{}`", p)),
+                                        PatchActionKind::Renamed { from, to } => summary_lines.push(format!("- Renamed `{}` → `{}`", from, to)),
+                                        PatchActionKind::Deleted(p) => summary_lines.push(format!("- Deleted `{}`", p)),
+                                        PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
+                                        PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
+                                        PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
+                                    }
+                                }
+                                let exec_summary = summary_lines.join("\n");
+                                let combined_msg = format!("{}\n\n{}", final_ans, exec_summary);
 
-                            state.write().push_active_message(ChatMessage {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                role: MessageRole::Assistant,
-                                text: final_ans.clone(),
-                                files: Vec::new(),
-                            });
+                                state.write().thought_result = Some(result);
+                                state.write().pending_patch = None;
+                                state.write().thought_phase = None;
+                                state.write().push_active_message(ChatMessage {
+                                    id: uuid::Uuid::new_v4().to_string(),
+                                    role: MessageRole::Assistant,
+                                    text: combined_msg.clone(),
+                                    files: Vec::new(),
+                                });
 
-                            history_turns.push(BrainTurn {
-                                role: "user".to_string(),
-                                content: task_to_run.clone(),
-                            });
-                            history_turns.push(BrainTurn {
-                                role: "assistant".to_string(),
-                                content: final_ans,
-                            });
-                            let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                                history_turns.push(BrainTurn {
+                                    role: "user".to_string(),
+                                    content: task_to_run.clone(),
+                                });
+                                history_turns.push(BrainTurn {
+                                    role: "assistant".to_string(),
+                                    content: combined_msg,
+                                });
+                                let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                            } else {
+                                state.write().thought_result = Some(result);
+                                state.write().pending_patch = pending_patch;
+                                state.write().telemetry = TelemetryData {
+                                    tokens_used: 0,
+                                    prompt_tokens: 0,
+                                    completion_tokens: 0,
+                                    cost: 0.0,
+                                    saved: 0.0,
+                                    elapsed,
+                                };
+
+                                state.write().push_active_message(ChatMessage {
+                                    id: uuid::Uuid::new_v4().to_string(),
+                                    role: MessageRole::Assistant,
+                                    text: final_ans.clone(),
+                                    files: Vec::new(),
+                                });
+
+                                history_turns.push(BrainTurn {
+                                    role: "user".to_string(),
+                                    content: task_to_run.clone(),
+                                });
+                                history_turns.push(BrainTurn {
+                                    role: "assistant".to_string(),
+                                    content: final_ans,
+                                });
+                                let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                            }
 
                             // Reload pods in state so any autonomously created pods or updated statuses immediately appear
                             state.write().pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);

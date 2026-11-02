@@ -32,7 +32,7 @@ pub use shell_classifier::{
     tokenize_shell_input, ClassifiedIntent, ShellAction,
 };
 pub use think_service::{
-    execute_thought_loop, execute_thought_loop_with_system, ThoughtPhase, ThoughtResult,
+    execute_thought_loop, execute_thought_loop_with_history, execute_thought_loop_with_system, ThoughtPhase, ThoughtResult,
 };
 pub use token_quota_service::{TokenQuotaMetrics, TokenQuotaService};
 pub use zeroday_service::{ZerodayResult, ZerodayService, ZerodaySummaryCounts};

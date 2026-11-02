@@ -145,7 +145,7 @@ pub async fn execute_thought_loop<F>(
 where
     F: FnMut(ThoughtPhase) + Send + Sync,
 {
-    execute_thought_loop_with_system(
+    execute_thought_loop_with_history(
         task,
         files,
         config,
@@ -153,6 +153,7 @@ where
         provider_opt,
         model_opt,
         progress_callback,
+        None,
         None,
     )
     .await
@@ -168,8 +169,39 @@ pub async fn execute_thought_loop_with_system<F>(
     root: &Path,
     provider_opt: Option<&str>,
     model_opt: Option<&str>,
+    progress_callback: Option<F>,
+    system_override: Option<&str>,
+) -> Result<ThoughtResult>
+where
+    F: FnMut(ThoughtPhase) + Send + Sync,
+{
+    execute_thought_loop_with_history(
+        task,
+        files,
+        config,
+        root,
+        provider_opt,
+        model_opt,
+        progress_callback,
+        system_override,
+        None,
+    )
+    .await
+}
+
+/// Executes a full 4-turn reflective reasoning loop with optional custom system laws and conversation history:
+/// Context Resolution ➔ Turn 1: Draft ➔ Turn 2: Critic (18-point audit) ➔ Turn 3: Scope & Code Integrity ➔ Turn 4: Synthesis
+#[allow(clippy::too_many_arguments)]
+pub async fn execute_thought_loop_with_history<F>(
+    task: &str,
+    files: &[String],
+    config: &UnevenConfig,
+    root: &Path,
+    provider_opt: Option<&str>,
+    model_opt: Option<&str>,
     mut progress_callback: Option<F>,
     system_override: Option<&str>,
+    history: Option<&[crate::infrastructure::llm::history_manager::BrainTurn]>,
 ) -> Result<ThoughtResult>
 where
     F: FnMut(ThoughtPhase) + Send + Sync,
@@ -293,6 +325,19 @@ where
         }
     }
 
+    // Assemble recent conversation history if provided
+    let mut conversation_context = String::new();
+    if let Some(hist) = history {
+        let recent_turns: Vec<_> = hist.iter().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
+        if !recent_turns.is_empty() {
+            conversation_context.push_str("### Recent Conversation History:\n");
+            for turn in recent_turns {
+                let role = if turn.role == "user" { "User" } else { "Assistant" };
+                conversation_context.push_str(&format!("{}: {}\n\n", role, turn.content.trim()));
+            }
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────────
     // TURN 1: Draft Proposal (Actor)
     // ─────────────────────────────────────────────────────────────────────────────
@@ -311,10 +356,17 @@ where
         "{}\n\n[PHASE: DRAFTING - Produce an initial concrete solution, architecture plan, and preliminary diffs.]",
         base_law
     );
-    let draft_prompt = format!(
-        "{}\nUser Request: {}\n\nFormulate a preliminary solution plan and the necessary code changes.",
-        context_block, task
-    );
+    let draft_prompt = if !conversation_context.is_empty() {
+        format!(
+            "{}\n{}\nUser Request: {}\n\nFormulate a preliminary solution plan and the necessary code changes.",
+            context_block, conversation_context, task
+        )
+    } else {
+        format!(
+            "{}\nUser Request: {}\n\nFormulate a preliminary solution plan and the necessary code changes.",
+            context_block, task
+        )
+    };
 
     let draft_response = run_single_turn(&draft_prompt, &draft_system, &brain, threads, max_context)
         .await
@@ -333,7 +385,7 @@ where
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // TURN 2: Internal Critic & 17-Point Audit (The Critic Loop)
+    // TURN 2: Internal Critic & Contextual Audit (The Critic Loop)
     // ─────────────────────────────────────────────────────────────────────────────
     if let Some(ref mut cb) = progress_callback {
         cb(ThoughtPhase::Auditing);
@@ -341,8 +393,12 @@ where
 
     let critic_system = r#"
 You are the uncompromising Senior Software Auditor and Pre-Flight Critic.
-Your mission is to rigorously review the provided Initial Solution Draft against these 17 criteria:
+Your mission is to rigorously review the provided Initial Solution Draft.
 
+NOTE ON AUDIT CRITERIA:
+Apply the criteria below ONLY if they make technical sense for the user's specific request and scope. If the request is a simple command, scaffold/bootstrap, single-file edit, or follow-up confirmation, do not force an irrelevant or bloated checklist. Instead, formulate your own focused self-critique tailored strictly to the actual scope, invariants, and user objective.
+
+Criteria for reference (apply when relevant):
 1. User Logic Fidelity (Anti-Drift): Did the draft solve EXACTLY what the user requested (A)? Did it substitute with (B) or introduce unrequested scope?
 2. Code Reuse & Redundancy: Are there duplicate functions, reinvented utilities, or overlapping logic?
 3. Over-Engineering: Are there unnecessary abstractions, premature design patterns, or bloated classes?
@@ -365,10 +421,17 @@ Your mission is to rigorously review the provided Initial Solution Draft against
 Point out all defects, risks, drifts, and specific improvements needed. Be direct, technical, and constructive.
 "#;
 
-    let critic_prompt = format!(
-        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the 18-point audit and enumerate all required corrections.",
-        task, context_block, draft_response
-    );
+    let critic_prompt = if !conversation_context.is_empty() {
+        format!(
+            "{}\n### User Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
+            conversation_context, task, context_block, draft_response
+        )
+    } else {
+        format!(
+            "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
+            task, context_block, draft_response
+        )
+    };
 
     let critic_findings = run_single_turn(&critic_prompt, critic_system, &brain, threads, max_context)
         .await
@@ -385,19 +448,22 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
 You are the Scope & Code Integrity Auditor.
 Your responsibility is to ensure the proposed solution is strictly aligned with the user request, avoiding accidental collateral damage, unintentional file overwrites, and unrequested code additions.
 
-Evaluate the solution draft against these 3 calibration checkpoints:
+Evaluate the solution draft against these calibration checkpoints:
 
-1. Operation Proportionality (create vs. edit):
+1. Plan Continuity & Confirmation:
+   - If the user's request is an approval or follow-up confirmation of a prior plan present in the conversation history, creating or modifying the planned files is EXPECTED, DESIRED, and ALIGNED. Do NOT flag planned file creation as unrequested additions.
+
+2. Operation Proportionality (create vs. edit):
    - If files are marked for creation (`Action: create`), verify they are genuinely new files and not existing codebase files unintentionally being overwritten from scratch.
    - If existing code is removed or replaced, verify the removal is directly required to fulfill the user's request.
    - If a file already exists in the workspace, verify changes use surgical edits rather than destructive full-file replacement, unless explicit file rewrite was requested.
 
-2. Collateral Damage & Invariant Preservation:
+3. Collateral Damage & Invariant Preservation:
    - Ensure all existing functions, endpoints, classes, imports, and business logic UNRELATED to the request remain fully preserved.
    - Forbid lazy placeholder comments (e.g. "// ... rest of existing code unchanged ...") that would truncate real code upon patch application.
 
-3. Scope Economy (Anti-Bloat & Anti-Drift):
-   - The solution must implement ONLY what was requested.
+4. Scope Economy (Anti-Bloat & Anti-Drift):
+   - The solution must implement ONLY what was requested or agreed upon in the plan.
    - Do NOT introduce unrequested helper libraries, speculative design patterns, or tangential refactorings.
 
 If the proposal is balanced, safe, and surgically accurate, output:
@@ -408,10 +474,17 @@ VERDICT: CORRECTION_REQUIRED
 Followed by specific, concise instructions detailing what existing code must be preserved intact and where surgical edits must be applied.
 "#;
 
-    let integrity_prompt = format!(
-        "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Proposed Solution Draft:\n{}\n\n### Critic Audit Findings:\n{}\n\nPerform the 3-point Scope & Code Integrity Check and provide your verdict.",
-        task, context_block, draft_response, critic_findings
-    );
+    let integrity_prompt = if !conversation_context.is_empty() {
+        format!(
+            "{}\n### User Request:\n{}\n\n### Codebase Context:\n{}\n\n### Proposed Solution Draft:\n{}\n\n### Critic Audit Findings:\n{}\n\nPerform the Scope & Code Integrity Check and provide your verdict.",
+            conversation_context, task, context_block, draft_response, critic_findings
+        )
+    } else {
+        format!(
+            "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Proposed Solution Draft:\n{}\n\n### Critic Audit Findings:\n{}\n\nPerform the Scope & Code Integrity Check and provide your verdict.",
+            task, context_block, draft_response, critic_findings
+        )
+    };
 
     let integrity_findings = run_single_turn(&integrity_prompt, integrity_system, &brain, threads, max_context)
         .await
@@ -429,18 +502,33 @@ Followed by specific, concise instructions detailing what existing code must be 
         base_law
     );
 
-    let synthesis_prompt = format!(
-        "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
-        Produce the FINAL, flawless response for the user in clean Markdown:\n\
-        1. Human-Facing Overview & Explanations: Formulate in the user's primary language (e.g. Portuguese) so the developer can effortlessly read the proposal summary, assessment, and intent confirmation.\n\
-        2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
-        3. Adaptive Code Mutation & Presentation Strategy:\n\
-           - For micro-mutations (1 file fix/addition) or when executing an approved plan or autonomous command (/go): output exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) without truncation.\n\
-           - For medium/large multi-file architecture tasks without prior approval: present the Architectural Blueprint and impacted files map first without premature massive diffs, and request confirmation.\n\
-           - For pure conceptual Q&A: do not output any file actions.\n\
-        4. Call-to-Action requesting confirmation to apply changes to disk (when appropriate).",
-        task, context_block, draft_response, critic_findings, integrity_findings
-    );
+    let synthesis_prompt = if !conversation_context.is_empty() {
+        format!(
+            "{}\n### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
+            Produce the FINAL, flawless response for the user in clean Markdown:\n\
+            1. Human-Facing Overview & Explanations: Formulate naturally in the user's primary language without robotic, bureaucratic, or unnatural phrasing.\n\
+            2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
+            3. Adaptive Code Mutation & Presentation Strategy:\n\
+               - If executing an approved plan or follow-up confirmation from the conversation: output the exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) ready for immediate disk application. Do NOT ask for confirmation again.\n\
+               - For micro-mutations: output exact surgical Markdown file actions.\n\
+               - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
+               - For pure conceptual Q&A: do not output any file actions.",
+            conversation_context, task, context_block, draft_response, critic_findings, integrity_findings
+        )
+    } else {
+        format!(
+            "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
+            Produce the FINAL, flawless response for the user in clean Markdown:\n\
+            1. Human-Facing Overview & Explanations: Formulate naturally in the user's primary language without robotic, bureaucratic, or unnatural phrasing.\n\
+            2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
+            3. Adaptive Code Mutation & Presentation Strategy:\n\
+               - If executing an approved plan or follow-up confirmation: output exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) ready for disk application. Do NOT ask for confirmation again.\n\
+               - For micro-mutations: output exact surgical Markdown file actions.\n\
+               - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
+               - For pure conceptual Q&A: do not output any file actions.",
+            task, context_block, draft_response, critic_findings, integrity_findings
+        )
+    };
 
     let final_answer = run_single_turn(&synthesis_prompt, &synthesis_system, &brain, threads, max_context)
         .await
