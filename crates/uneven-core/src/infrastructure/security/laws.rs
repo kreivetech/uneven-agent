@@ -312,10 +312,10 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
   3. If terminal commands are required (such as project scaffolding, package installation, or builds), emit `[EXEC_CMD: <command>]`.
   4. Confirm that the patch and commands are ready for execution by `patch_engine`.
 
-### Terminal Command Execution & Project Scaffolding
-When the task requires executing CLI commands (such as initializing a project e.g. `cargo init`, creating a package, installing dependencies e.g. `npm install`, `cargo add`, or running builds/tests):
+### Terminal Command Execution & Project Toolchain
+When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain):
 - Emit command directives using the tag: `[EXEC_CMD: <command>]`.
-- When bootstrapping or initializing a new project or module, PREFER using standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) rather than manually generating boilerplate project files, unless custom non-standard structures are required.
+- When bootstrapping or initializing a new project or module, PREFER using the standard ecosystem CLI toolchain of the target technology rather than manually synthesizing boilerplate files, unless custom non-standard structures are required.
 - The system validates every command through security policies and executes it directly inside the project root.
 "#;
 

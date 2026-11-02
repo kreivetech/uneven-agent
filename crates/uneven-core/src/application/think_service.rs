@@ -548,7 +548,7 @@ Followed by specific, concise instructions detailing what existing code must be 
                - For micro-mutations: output exact surgical Markdown file actions.\n\
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
                - For pure conceptual Q&A: do not output any file actions.\n\
-            4. Terminal Commands Execution: When a task requires initializing a project, scaffolding, adding packages, or checking/testing (e.g. `cargo init`, `npm install`, `cargo check`), emit `[EXEC_CMD: <command>]`. Prefer standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) for project bootstrapping over manually synthesizing boilerplate files.",
+            4. Terminal Commands Execution: When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain), emit `[EXEC_CMD: <command>]`. Prefer using the standard ecosystem CLI toolchain of the target technology for scaffolding rather than manually synthesizing boilerplate files.",
             conversation_context, task, context_block, draft_response, critic_findings, integrity_findings
         )
     } else {
@@ -562,7 +562,7 @@ Followed by specific, concise instructions detailing what existing code must be 
                - For micro-mutations: output exact surgical Markdown file actions.\n\
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
                - For pure conceptual Q&A: do not output any file actions.\n\
-            4. Terminal Commands Execution: When a task requires initializing a project, scaffolding, adding packages, or checking/testing (e.g. `cargo init`, `npm install`, `cargo check`), emit `[EXEC_CMD: <command>]`. Prefer standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) for project bootstrapping over manually synthesizing boilerplate files.",
+            4. Terminal Commands Execution: When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain), emit `[EXEC_CMD: <command>]`. Prefer using the standard ecosystem CLI toolchain of the target technology for scaffolding rather than manually synthesizing boilerplate files.",
             task, context_block, draft_response, critic_findings, integrity_findings
         )
     };
