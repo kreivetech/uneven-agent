@@ -10,7 +10,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-dioxus = { version = "0.7.10", features = ["router", "fullstack"] }
+dioxus = { version = "0.7.10", features = ["router", "desktop"] }
 uneven-core = { path = "../uneven-core" }
 tokio = { version = "1.54.1", features = ["full"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -22,7 +22,4 @@ rfd = "0.15.4"
 
 [features]
 default = ["desktop"]
-web = ["dioxus/web"]
 desktop = ["dioxus/desktop"]
-mobile = ["dioxus/mobile"]
-server = ["dioxus/server"]
