@@ -140,6 +140,104 @@ pub async fn classify(
 
 
 #[allow(dead_code)]
+pub fn get_shell_prompt() -> String {
+    "  \x1b[1;38;2;56;189;248mSnatchy\x1b[0m \x1b[1;38;2;56;189;248m›\x1b[0m ".to_string()
+}
+
+pub fn render_bottom_status_bar(
+    config: &UnevenConfig,
+    project_name: &str,
+    is_loading: bool,
+    rows: u16,
+    cols: u16,
+) {
+    if rows <= 3 {
+        return;
+    }
+
+    let scroll_bottom = if rows > 5 { rows - 3 } else { rows - 1 };
+    print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", scroll_bottom, rows);
+
+    // Cyan color token: RGB(56, 189, 248) -> #38bdf8
+    let cyan = |s: &str| format!("\x1b[1;38;2;56;189;248m{}\x1b[0m", s);
+    let sep = "\x1b[38;2;55;65;81m│\x1b[0m";
+
+    // 1. Left segments:
+    let badge = format!(
+        " {} \x1b[1;38;2;240;244;250mSNATCHY\x1b[0m",
+        cyan("⚡")
+    );
+
+    let project_badge = format!(
+        "{} \x1b[38;2;148;163;184m{}\x1b[0m",
+        cyan("📁"),
+        project_name
+    );
+
+    let shortcuts = format!(
+        "{} \x1b[38;2;203;213;225mMenu\x1b[0m  {} \x1b[38;2;203;213;225mHelp\x1b[0m  {} \x1b[38;2;203;213;225mExit\x1b[0m",
+        cyan("[/]"),
+        cyan("[?]"),
+        cyan("[^C]")
+    );
+
+    let left_side = if (cols as usize) < 75 {
+        format!("{} {} {}", badge, sep, shortcuts)
+    } else {
+        format!("{} {} {} {} {}", badge, sep, project_badge, sep, shortcuts)
+    };
+
+    // 2. Right segments:
+    let quota = uneven_core::application::TokenQuotaService::get_quota_metrics();
+    let quota_color = if quota.turn_5h_percent >= 90.0 {
+        "\x1b[1;38;2;244;63;94m" // Rose
+    } else if quota.turn_5h_percent >= 70.0 {
+        "\x1b[1;38;2;251;191;36m" // Amber
+    } else {
+        "\x1b[1;38;2;56;189;248m" // Cyan
+    };
+
+    let quota_segment = format!(
+        "{} \x1b[38;2;148;163;184m5h:\x1b[0m {}{:.0}%\x1b[0m",
+        cyan("●"),
+        quota_color,
+        quota.turn_5h_percent
+    );
+
+    let brain_name = if is_loading {
+        format!("{}/{} (Loading...)", config.brain.provider, config.brain.model)
+    } else {
+        format!("{}/{}", config.brain.provider, config.brain.model)
+    };
+    let brain_segment = format!(
+        "{} \x1b[38;2;226;232;240m{}\x1b[0m ",
+        cyan("🧠"),
+        brain_name
+    );
+
+    let right_side = if (cols as usize) < 95 {
+        brain_segment
+    } else {
+        format!("{} {} {}", quota_segment, sep, brain_segment)
+    };
+
+    let left_clean = console::strip_ansi_codes(&left_side);
+    let right_clean = console::strip_ansi_codes(&right_side);
+    let total_len = left_clean.chars().count() + right_clean.chars().count();
+    let padding = (cols as usize).saturating_sub(total_len);
+
+    let bar = format!("{}{:<width$}{}", left_side, "", right_side, width = padding);
+    let bar_bg = format!("\x1b[48;2;14;16;22m{}\x1b[0m", bar);
+    print!("{}", bar_bg);
+
+    if rows > 5 {
+        print!("\x1b[{};1H\x1b[2K", rows - 1);
+        print!("\x1b[{};1H\x1b[2K", rows - 2);
+    }
+    let _ = std::io::stdout().flush();
+}
+
+#[allow(dead_code)]
 pub async fn run() -> Result<()> {
     struct TerminalGuard;
     impl Drop for TerminalGuard {
@@ -220,30 +318,11 @@ pub async fn run() -> Result<()> {
 
     // Render initial status bar and prompt
     if rows > 5 {
-        print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 3, rows);
-        let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
-        let right_text = if is_local {
-            format!("Brain: {}/{} (Loading...)  ", config.brain.provider, config.brain.model)
-        } else {
-            format!("Brain: {}/{}  ", config.brain.provider, config.brain.model)
-        };
-        let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
-        let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-        let styled_bar = truecolor(&bar, 170, 180, 195);
-        let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
-        print!("{}", bar_bg);
-
-        print!("\x1b[{};1H\x1b[2K", rows - 1);
-        print!("\x1b[{};1H\x1b[2K", rows - 2);
+        render_bottom_status_bar(&config, project_name, is_local, rows, cols);
 
         // Draw initial prompt
         print!("\x1b[{};1H\x1b[2K", rows - 3);
-        let prompt = format!(
-            "  {} {} {} ",
-            truecolor("user", 232, 237, 245),
-            truecolor(&format!("({})", project_name), 107, 122, 150),
-            truecolor("›", 168, 200, 255)
-        );
+        let prompt = get_shell_prompt();
         print!("{}", prompt);
         let _ = std::io::stdout().flush();
     }
@@ -260,14 +339,7 @@ pub async fn run() -> Result<()> {
     if is_local {
         print!("\x1b[?25h");
         if rows > 5 {
-            print!("\x1b[{};1H\x1b[2K", rows);
-            let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
-            let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
-            let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
-            let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-            let styled_bar = truecolor(&bar, 170, 180, 195);
-            let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
-            print!("{}", bar_bg);
+            render_bottom_status_bar(&config, project_name, false, rows, cols);
             print!("\x1b[{};1H", rows - 3);
             let _ = std::io::stdout().flush();
         }
@@ -357,38 +429,12 @@ pub async fn run() -> Result<()> {
             // Draw the sticky bottom status bar
             let term = console::Term::stdout();
             let (rows, cols) = term.size();
+            render_bottom_status_bar(&config, project_name, false, rows, cols);
             if rows > 5 {
-                // Set scrolling region (1 to rows - 3) and move to bottom line (rows) to draw status bar
-                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 3, rows);
-                let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
-                let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
-                let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
-                let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-
-                // Dark grey background (RGB 30, 35, 45) and light grey text (RGB 170, 180, 195)
-                let styled_bar = truecolor(&bar, 170, 180, 195);
-                let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
-                print!("{}", bar_bg);
-
-                // Clear the two lines of space (rows - 1 and rows - 2)
-                print!("\x1b[{};1H\x1b[2K", rows - 1);
-                print!("\x1b[{};1H\x1b[2K", rows - 2);
-
                 // Move cursor to the prompt line (rows - 3) and clear it
                 print!("\x1b[{};1H\x1b[2K", rows - 3);
                 let _ = std::io::stdout().flush();
             } else if rows > 3 {
-                // Fallback for smaller screens
-                print!("\x1b[1;{}r\x1b[{};1H\x1b[2K", rows - 1, rows);
-                let left_text = "  [ / ] Menu   [ help ] Help   [ exit ] Exit";
-                let right_text = format!("Brain: {}/{}  ", config.brain.provider, config.brain.model);
-                let padding = (cols as usize).saturating_sub(left_text.len() + right_text.len());
-                let bar = format!("{}{:<width$}{}", left_text, "", right_text, width = padding);
-
-                let styled_bar = truecolor(&bar, 170, 180, 195);
-                let bar_bg = format!("\x1b[48;2;30;35;45m{}\x1b[0m", styled_bar);
-                print!("{}", bar_bg);
-
                 print!("\x1b[{};1H\x1b[2K", rows - 1);
                 let _ = std::io::stdout().flush();
             }
@@ -397,12 +443,7 @@ pub async fn run() -> Result<()> {
             print!("\x1b[?25h\x1b[?12h\r\x1b[2K");
             let _ = std::io::stdout().flush();
 
-            let prompt = format!(
-                "  {} {} {} ",
-                truecolor("user", 232, 237, 245),
-                truecolor(&format!("({})", project_name), 107, 122, 150),
-                truecolor("›", 168, 200, 255)
-            );
+            let prompt = get_shell_prompt();
 
             let rl_clone = rl.clone();
             let prompt_clone = prompt.clone();
