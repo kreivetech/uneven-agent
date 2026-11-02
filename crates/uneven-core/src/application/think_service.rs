@@ -31,6 +31,7 @@ pub struct ThoughtResult {
     pub critic_findings: String,
     pub integrity_findings: String,
     pub file_object: Option<FileObject>,
+    pub commands: Vec<String>,
 }
 
 /// Parses all [NEED_FILE: path] tags from an agent response.
@@ -51,6 +52,40 @@ pub fn parse_need_file_tags(text: &str) -> HashSet<String> {
         }
     }
     files
+}
+
+/// Parses all [EXEC_CMD: command] tags from an agent response.
+pub fn parse_exec_cmd_tags(text: &str) -> Vec<String> {
+    let mut commands = Vec::new();
+    let mut start_idx = 0;
+    while let Some(open_pos) = text[start_idx..].find("[EXEC_CMD:") {
+        let abs_open = start_idx + open_pos;
+        if let Some(close_pos) = text[abs_open..].find(']') {
+            let tag_content = &text[abs_open + 10..abs_open + close_pos];
+            let clean_cmd = tag_content.trim().trim_matches('`').trim();
+            if !clean_cmd.is_empty() && !commands.contains(&clean_cmd.to_string()) {
+                commands.push(clean_cmd.to_string());
+            }
+            start_idx = abs_open + close_pos + 1;
+        } else {
+            break;
+        }
+    }
+    commands
+}
+
+/// Strips [EXEC_CMD: ...] tags from displayed markdown text.
+pub fn strip_exec_cmd_tags(text: &str) -> String {
+    let mut result = text.to_string();
+    while let Some(start) = result.find("[EXEC_CMD:") {
+        if let Some(end) = result[start..].find(']') {
+            let full_tag = &result[start..=start + end];
+            result = result.replace(full_tag, "").trim().to_string();
+        } else {
+            break;
+        }
+    }
+    result
 }
 
 /// Reads a workspace file and formats it as a markdown code block.
@@ -512,7 +547,8 @@ Followed by specific, concise instructions detailing what existing code must be 
                - If executing an approved plan or follow-up confirmation from the conversation: output the exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) ready for immediate disk application. Do NOT ask for confirmation again.\n\
                - For micro-mutations: output exact surgical Markdown file actions.\n\
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
-               - For pure conceptual Q&A: do not output any file actions.",
+               - For pure conceptual Q&A: do not output any file actions.\n\
+            4. Terminal Commands Execution: When a task requires initializing a project, scaffolding, adding packages, or checking/testing (e.g. `cargo init`, `npm install`, `cargo check`), emit `[EXEC_CMD: <command>]`. Prefer standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) for project bootstrapping over manually synthesizing boilerplate files.",
             conversation_context, task, context_block, draft_response, critic_findings, integrity_findings
         )
     } else {
@@ -525,7 +561,8 @@ Followed by specific, concise instructions detailing what existing code must be 
                - If executing an approved plan or follow-up confirmation: output exact, surgical Markdown file actions ('Action: create' with complete content or 'Action: edit' with SEARCH/REPLACE blocks) ready for disk application. Do NOT ask for confirmation again.\n\
                - For micro-mutations: output exact surgical Markdown file actions.\n\
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
-               - For pure conceptual Q&A: do not output any file actions.",
+               - For pure conceptual Q&A: do not output any file actions.\n\
+            4. Terminal Commands Execution: When a task requires initializing a project, scaffolding, adding packages, or checking/testing (e.g. `cargo init`, `npm install`, `cargo check`), emit `[EXEC_CMD: <command>]`. Prefer standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) for project bootstrapping over manually synthesizing boilerplate files.",
             task, context_block, draft_response, critic_findings, integrity_findings
         )
     };
@@ -540,12 +577,14 @@ Followed by specific, concise instructions detailing what existing code must be 
     // 7. Autonomously provision any specialized pods created by the AI
     let _ = crate::domain::pod::AgentPod::process_autonomous_pod_creations(root, &sanitized_answer);
 
-    // 8. Parse patch objects if present
+    // 8. Parse patch objects and CLI command tags if present
     let session_id = uuid::Uuid::new_v4().to_string();
     let parsed_file_obj = file_object(&sanitized_answer, &session_id);
+    let parsed_commands = parse_exec_cmd_tags(&sanitized_answer);
 
-    // 9. Clean chat proposal for human readability (strips internal skill tags and replaces machine SEARCH/REPLACE blocks with clean diffs)
+    // 9. Clean chat proposal for human readability (strips internal skill tags, exec tags, and replaces machine SEARCH/REPLACE blocks with clean diffs)
     let clean_output = crate::domain::skills::strip_use_skill_tags(&sanitized_answer);
+    let clean_output = strip_exec_cmd_tags(&clean_output);
     let display_proposal = if parsed_file_obj.is_some() {
         clean_chat_proposal(&clean_output)
     } else {
@@ -562,6 +601,7 @@ Followed by specific, concise instructions detailing what existing code must be 
         critic_findings,
         integrity_findings,
         file_object: parsed_file_obj,
+        commands: parsed_commands,
     })
 }
 
@@ -583,5 +623,21 @@ mod tests {
         let text = "I am ready with no files needed.";
         let tags = parse_need_file_tags(text);
         assert!(tags.is_empty());
+    }
+
+    #[test]
+    fn test_parse_exec_cmd_tags() {
+        let text = "First initialize: [EXEC_CMD: cargo init] then run tests: [EXEC_CMD: cargo test].";
+        let cmds = parse_exec_cmd_tags(text);
+        assert_eq!(cmds.len(), 2);
+        assert_eq!(cmds[0], "cargo init");
+        assert_eq!(cmds[1], "cargo test");
+    }
+
+    #[test]
+    fn test_strip_exec_cmd_tags() {
+        let text = "Executing setup [EXEC_CMD: cargo init] now.";
+        let stripped = strip_exec_cmd_tags(text);
+        assert_eq!(stripped, "Executing setup  now.");
     }
 }

@@ -297,8 +297,8 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
 
 - **Case D: Approved Plan Execution or Follow-up Confirmation**:
   When the user confirms or approves a previously presented plan (or commands autonomous execution):
-  1. **Direct Concrete Patches**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation.
-  2. Do NOT ask for confirmation again. Directly produce the deterministic patch blocks ready for immediate application:
+  1. **Direct Concrete Patches & Commands**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation, and any CLI commands via `[EXEC_CMD: <command>]`.
+  2. Do NOT ask for confirmation again. Directly produce the deterministic patch blocks and command directives ready for immediate application:
      ### File: <relative_path>
      **Action**: `edit`
      ```<language>
@@ -309,7 +309,14 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
      >>>>>>> REPLACE
      ```
      (Or `create`, `append`, `delete`, `rename`).
-  3. Confirm that the patch is ready for execution by `patch_engine`.
+  3. If terminal commands are required (such as project scaffolding, package installation, or builds), emit `[EXEC_CMD: <command>]`.
+  4. Confirm that the patch and commands are ready for execution by `patch_engine`.
+
+### Terminal Command Execution & Project Scaffolding
+When the task requires executing CLI commands (such as initializing a project e.g. `cargo init`, creating a package, installing dependencies e.g. `npm install`, `cargo add`, or running builds/tests):
+- Emit command directives using the tag: `[EXEC_CMD: <command>]`.
+- When bootstrapping or initializing a new project or module, PREFER using standard toolchain CLI commands (e.g. `[EXEC_CMD: cargo init]`) rather than manually generating boilerplate project files, unless custom non-standard structures are required.
+- The system validates every command through security policies and executes it directly inside the project root.
 "#;
 
 pub const CONTEXT_DDE: &str = r#"

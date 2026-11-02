@@ -15,6 +15,7 @@ use uneven_core::application::think_service::{
 use uneven_core::infrastructure::llm::history_manager::BrainTurn;
 use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_downloaded};
 use uneven_core::infrastructure::patch::{apply_file_actions, PatchActionKind};
+use uneven_core::infrastructure::security::execute_safe_command;
 
 fn submit_prompt(
     mut state: Signal<AppState>,
@@ -72,6 +73,7 @@ fn submit_prompt(
     // If a patch is already pending and user confirms/approves, immediately apply changes!
     if state.read().pending_patch.is_some() && is_approval_intent(&task) {
         let file_obj = state.read().pending_patch.clone().unwrap();
+        let pending_commands = state.read().thought_result.as_ref().map(|t| t.commands.clone()).unwrap_or_default();
         let maybe_root = state.read().project_root.clone();
         let root = match maybe_root {
             Some(r) => r,
@@ -123,6 +125,24 @@ fn submit_prompt(
                     PatchActionKind::SkippedUnsafe(p) => {
                         failed_count += 1;
                         report_lines.push(format!("- ⚠️ Skipped unsafe path: `{}`", p));
+                    }
+                }
+            }
+
+            if !pending_commands.is_empty() {
+                report_lines.push("\n⚡ **Executed Commands:**".to_string());
+                for cmd in &pending_commands {
+                    match execute_safe_command(cmd, &root, None).await {
+                        Ok(cmd_res) => {
+                            let icon = if cmd_res.success { "✅" } else { "❌" };
+                            report_lines.push(format!("- {} `{}`", icon, cmd));
+                            if !cmd_res.output.trim().is_empty() {
+                                report_lines.push(format!("  ```\n  {}\n  ```", cmd_res.output.trim()));
+                            }
+                        }
+                        Err(e) => {
+                            report_lines.push(format!("- ⚠️ Blocked `{}`: {}", cmd, e));
+                        }
                     }
                 }
             }
@@ -258,6 +278,7 @@ fn submit_prompt(
                 let maybe_pending = state.read().pending_patch.clone();
                 if let Some(file_obj) = maybe_pending {
                     let results = apply_file_actions(&root, &file_obj);
+                    let pending_commands = state.read().thought_result.as_ref().map(|t| t.commands.clone()).unwrap_or_default();
                     let mut summary_lines = Vec::new();
                     summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
                     for r in &results {
@@ -269,6 +290,23 @@ fn submit_prompt(
                             PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
                             PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
                             PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
+                        }
+                    }
+                    if !pending_commands.is_empty() {
+                        summary_lines.push("\n⚡ **Commands executed:**\n".to_string());
+                        for cmd in &pending_commands {
+                            match execute_safe_command(cmd, &root, None).await {
+                                Ok(cmd_res) => {
+                                    let icon = if cmd_res.success { "✅" } else { "❌" };
+                                    summary_lines.push(format!("- {} `{}`", icon, cmd));
+                                    if !cmd_res.output.trim().is_empty() {
+                                        summary_lines.push(format!("  ```\n  {}\n  ```", cmd_res.output.trim()));
+                                    }
+                                }
+                                Err(e) => {
+                                    summary_lines.push(format!("- ⚠️ Blocked `{}`: {}", cmd, e));
+                                }
+                            }
                         }
                     }
                     let final_msg = summary_lines.join("\n");
@@ -312,8 +350,21 @@ fn submit_prompt(
             }
             ShellAction::RunCmd => {
                 let cmd_str = intent.question.clone().unwrap_or_else(|| effective_task_to_run.clone());
-                let reply = format!("💡 **Suggested Command:**\n```bash\n{}\n```", cmd_str);
                 state.write().thought_phase = None;
+                let reply = match execute_safe_command(&cmd_str, &root, None).await {
+                    Ok(res) => {
+                        let status_badge = if res.success { "✅ **Command executed successfully:**" } else { "❌ **Command failed:**" };
+                        let output_block = if res.output.trim().is_empty() {
+                            "*(No output)*".to_string()
+                        } else {
+                            format!("```\n{}\n```", res.output.trim())
+                        };
+                        format!("{}\n```bash\n{}\n```\n\n{}", status_badge, cmd_str, output_block)
+                    }
+                    Err(e) => {
+                        format!("⚠️ **Command execution blocked:** `{}`\n\n> {}", cmd_str, e)
+                    }
+                };
                 state.write().push_active_message(ChatMessage {
                     id: uuid::Uuid::new_v4().to_string(),
                     role: MessageRole::Assistant,
@@ -874,23 +925,47 @@ fn submit_prompt(
                         Ok(result) => {
                             let final_ans = result.final_response.clone();
                             let pending_patch = result.file_object.clone();
+                            let commands = result.commands.clone();
 
-                            if is_executing_confirmed_plan && pending_patch.is_some() {
-                                let file_obj = pending_patch.clone().unwrap();
-                                let results = apply_file_actions(&root, &file_obj);
+                            if is_executing_confirmed_plan && (pending_patch.is_some() || !commands.is_empty()) {
                                 let mut summary_lines = Vec::new();
-                                summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
-                                for r in &results {
-                                    match &r.kind {
-                                        PatchActionKind::Created(p) => summary_lines.push(format!("- Created `{}`", p)),
-                                        PatchActionKind::Edited(p) => summary_lines.push(format!("- Edited `{}`", p)),
-                                        PatchActionKind::Renamed { from, to } => summary_lines.push(format!("- Renamed `{}` → `{}`", from, to)),
-                                        PatchActionKind::Deleted(p) => summary_lines.push(format!("- Deleted `{}`", p)),
-                                        PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
-                                        PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
-                                        PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
+                                if let Some(ref file_obj) = pending_patch {
+                                    let results = apply_file_actions(&root, file_obj);
+                                    summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
+                                    for r in &results {
+                                        match &r.kind {
+                                            PatchActionKind::Created(p) => summary_lines.push(format!("- Created `{}`", p)),
+                                            PatchActionKind::Edited(p) => summary_lines.push(format!("- Edited `{}`", p)),
+                                            PatchActionKind::Renamed { from, to } => summary_lines.push(format!("- Renamed `{}` → `{}`", from, to)),
+                                            PatchActionKind::Deleted(p) => summary_lines.push(format!("- Deleted `{}`", p)),
+                                            PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
+                                            PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
+                                            PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
+                                        }
                                     }
                                 }
+
+                                if !commands.is_empty() {
+                                    if !summary_lines.is_empty() {
+                                        summary_lines.push(String::new());
+                                    }
+                                    summary_lines.push("⚡ **Commands executed:**\n".to_string());
+                                    for cmd in &commands {
+                                        match execute_safe_command(cmd, &root, None).await {
+                                            Ok(cmd_res) => {
+                                                let icon = if cmd_res.success { "✅" } else { "❌" };
+                                                summary_lines.push(format!("- {} `{}`", icon, cmd));
+                                                if !cmd_res.output.trim().is_empty() {
+                                                    summary_lines.push(format!("  ```\n  {}\n  ```", cmd_res.output.trim()));
+                                                }
+                                            }
+                                            Err(e) => {
+                                                summary_lines.push(format!("- ⚠️ Blocked `{}`: {}", cmd, e));
+                                            }
+                                        }
+                                    }
+                                }
+
                                 let exec_summary = summary_lines.join("\n");
                                 let combined_msg = format!("{}\n\n{}", final_ans, exec_summary);
 
