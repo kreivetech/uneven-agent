@@ -55,7 +55,7 @@ fn scan_single_dir(dir: &Path) -> Vec<FileEntry> {
 fn FileNode(entry: FileEntry, depth: usize) -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut is_open = use_signal(|| false);
-    let mut children = use_signal(|| Vec::<FileEntry>::new());
+    let mut children = use_signal(Vec::<FileEntry>::new);
     let mut is_loaded = use_signal(|| false);
     let padding_left = format!("{}px", (depth * 10) + 6);
 
