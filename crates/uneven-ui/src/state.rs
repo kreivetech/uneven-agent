@@ -17,6 +17,21 @@ pub struct ChatMessage {
     pub role: MessageRole,
     pub text: String,
     pub files: Vec<String>,
+    pub blocks: Vec<crate::components::markdown_view::MarkdownBlock>,
+}
+
+impl ChatMessage {
+    pub fn new(role: MessageRole, text: impl Into<String>, files: Vec<String>) -> Self {
+        let text_str = text.into();
+        let blocks = crate::components::markdown_view::parse_markdown_blocks(&text_str);
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            role,
+            text: text_str,
+            files,
+            blocks,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -248,15 +263,9 @@ impl AppState {
                     if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&key, root) {
                         let msgs = turns
                             .into_iter()
-                            .map(|t| ChatMessage {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                role: if t.role == "user" {
-                                    MessageRole::User
-                                } else {
-                                    MessageRole::Assistant
-                                },
-                                text: t.content,
-                                files: Vec::new(),
+                            .map(|t| {
+                                let role = if t.role == "user" { MessageRole::User } else { MessageRole::Assistant };
+                                ChatMessage::new(role, t.content, Vec::new())
                             })
                             .collect();
                         self.pod_histories.insert(pid.clone(), msgs);
@@ -274,15 +283,9 @@ impl AppState {
                 if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&key, root) {
                     return turns
                         .into_iter()
-                        .map(|t| ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: if t.role == "user" {
-                                MessageRole::User
-                            } else {
-                                MessageRole::Assistant
-                            },
-                            text: t.content,
-                            files: Vec::new(),
+                        .map(|t| {
+                            let role = if t.role == "user" { MessageRole::User } else { MessageRole::Assistant };
+                            ChatMessage::new(role, t.content, Vec::new())
                         })
                         .collect();
                 }
@@ -293,12 +296,20 @@ impl AppState {
         }
     }
 
-    pub fn push_active_message(&mut self, msg: ChatMessage) {
+    pub fn push_active_message(&mut self, mut msg: ChatMessage) {
+        if msg.blocks.is_empty() && !msg.text.is_empty() {
+            msg.blocks = crate::components::markdown_view::parse_markdown_blocks(&msg.text);
+        }
         if let Some(ref id) = self.active_pod_id {
             self.pod_histories.entry(id.clone()).or_default().push(msg);
         } else {
             self.messages.push(msg);
         }
+    }
+
+    pub fn push_message(&mut self, role: MessageRole, text: impl Into<String>, files: Vec<String>) {
+        let msg = ChatMessage::new(role, text, files);
+        self.push_active_message(msg);
     }
 
     pub fn open_project(&mut self, path: PathBuf) {
@@ -346,15 +357,9 @@ impl AppState {
         if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&current_sess, &path) {
             self.messages = turns
                 .into_iter()
-                .map(|t| ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: if t.role == "user" {
-                        MessageRole::User
-                    } else {
-                        MessageRole::Assistant
-                    },
-                    text: t.content,
-                    files: Vec::new(),
+                .map(|t| {
+                    let role = if t.role == "user" { MessageRole::User } else { MessageRole::Assistant };
+                    ChatMessage::new(role, t.content, Vec::new())
                 })
                 .collect();
         } else {
@@ -378,15 +383,9 @@ impl AppState {
             if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&session_id, root) {
                 self.messages = turns
                     .into_iter()
-                    .map(|t| ChatMessage {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        role: if t.role == "user" {
-                            MessageRole::User
-                        } else {
-                            MessageRole::Assistant
-                        },
-                        text: t.content,
-                        files: Vec::new(),
+                    .map(|t| {
+                        let role = if t.role == "user" { MessageRole::User } else { MessageRole::Assistant };
+                        ChatMessage::new(role, t.content, Vec::new())
                     })
                     .collect();
             } else {

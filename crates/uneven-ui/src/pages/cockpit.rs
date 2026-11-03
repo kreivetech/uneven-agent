@@ -72,8 +72,8 @@ pub fn CockpitPage() -> Element {
                     }
                 } else {
                     // Active Workspace: Messages, Pods, and Prompt Bar
-                    // Scrollable Conversation Area
-                    div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none",
+                    // Scrollable Conversation Area (Hardware-accelerated scrolling with isolated boundary)
+                    div { class: "flex-1 overflow-y-auto pr-1 flex flex-col min-h-0 mb-3 scrollbar-none [overscroll-behavior-y:contain] [will-change:scroll-position]",
                         if messages.is_empty() {
                             if let Some(pod) = current_state.active_pod() {
                                 div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-60",

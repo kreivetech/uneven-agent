@@ -1,4 +1,4 @@
-use crate::state::{AppState, ChatMessage, MessageRole, TelemetryData};
+use crate::state::{AppState, MessageRole, TelemetryData};
 use crate::utils::project::pick_and_attach_files;
 use dioxus::prelude::*;
 use std::time::Instant;
@@ -30,7 +30,6 @@ fn submit_prompt(
     }
 
     let attached = state.read().attached_files.clone();
-    let user_msg_id = uuid::Uuid::new_v4().to_string();
 
     let (task_to_run, files_to_run, is_multi_agent) = {
         let s = state.read();
@@ -56,12 +55,7 @@ fn submit_prompt(
     }
 
     // 1. Append user message to active context history
-    state.write().push_active_message(ChatMessage {
-        id: user_msg_id,
-        role: MessageRole::User,
-        text: task.clone(),
-        files: attached.clone(),
-    });
+    state.write().push_message(MessageRole::User, task.clone(), attached.clone());
     state.write().is_reasoning = true;
     state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
 
@@ -78,12 +72,11 @@ fn submit_prompt(
         let root = match maybe_root {
             Some(r) => r,
             None => {
-                state.write().push_active_message(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: "Please open a project directory before applying patches.".to_string(),
-                    files: Vec::new(),
-                });
+                state.write().push_message(
+                    MessageRole::Assistant,
+                    "Please open a project directory before applying patches.",
+                    Vec::new(),
+                );
                 state.write().is_reasoning = false;
                 state.write().thought_phase = None;
                 return;
@@ -166,12 +159,7 @@ fn submit_prompt(
             state.write().show_patch_viewer = false;
             state.write().is_reasoning = false;
             state.write().thought_phase = None;
-            state.write().push_active_message(ChatMessage {
-                id: uuid::Uuid::new_v4().to_string(),
-                role: MessageRole::Assistant,
-                text: message_text,
-                files: Vec::new(),
-            });
+            state.write().push_message(MessageRole::Assistant, message_text, Vec::new());
 
             let current_pod_id = state.read().active_pod_id.clone();
             if let Some(ref pid) = current_pod_id {
@@ -192,12 +180,11 @@ fn submit_prompt(
         let root = match maybe_root {
             Some(r) => r,
             None => {
-                state.write().push_active_message(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: "Please open a project folder first before executing instructions.".to_string(),
-                    files: Vec::new(),
-                });
+                state.write().push_message(
+                    MessageRole::Assistant,
+                    "Please open a project folder first before executing instructions.",
+                    Vec::new(),
+                );
                 state.write().is_reasoning = false;
                 state.write().thought_phase = None;
                 return;
@@ -209,12 +196,7 @@ fn submit_prompt(
             Ok(c) => c,
             Err(e) => {
                 let err_msg = format!("Failed to load configuration: {}", e);
-                state.write().push_active_message(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: err_msg,
-                    files: Vec::new(),
-                });
+                state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                 state.write().is_reasoning = false;
                 state.write().thought_phase = None;
                 return;
@@ -233,12 +215,11 @@ fn submit_prompt(
         if config.brain.provider == "local"
             && let Err(e) = ensure_local_model_files(&config.brain.model).await
         {
-            state.write().push_active_message(ChatMessage {
-                id: uuid::Uuid::new_v4().to_string(),
-                role: MessageRole::Assistant,
-                text: format!("⚠️ Local GGUF model download error: {}", e),
-                files: Vec::new(),
-            });
+            state.write().push_message(
+                MessageRole::Assistant,
+                format!("⚠️ Local GGUF model download error: {}", e),
+                Vec::new(),
+            );
             state.write().is_reasoning = false;
             state.write().thought_phase = None;
             return;
@@ -312,12 +293,7 @@ fn submit_prompt(
                     let final_msg = summary_lines.join("\n");
                     state.write().pending_patch = None;
                     state.write().thought_phase = None;
-                    state.write().push_active_message(ChatMessage {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        role: MessageRole::Assistant,
-                        text: final_msg.clone(),
-                        files: Vec::new(),
-                    });
+                    state.write().push_message(MessageRole::Assistant, final_msg.clone(), Vec::new());
                     history_turns.push(BrainTurn {
                         role: "user".to_string(),
                         content: task_to_run.clone(),
@@ -365,12 +341,7 @@ fn submit_prompt(
                         format!("⚠️ **Command execution blocked:** `{}`\n\n> {}", cmd_str, e)
                     }
                 };
-                state.write().push_active_message(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: reply.clone(),
-                    files: Vec::new(),
-                });
+                state.write().push_message(MessageRole::Assistant, reply.clone(), Vec::new());
                 history_turns.push(BrainTurn {
                     role: "user".to_string(),
                     content: task_to_run.clone(),
@@ -412,12 +383,7 @@ fn submit_prompt(
                 match scan_res {
                     Ok(res) => {
                         let chat_summary = res.to_chat_summary();
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: chat_summary.clone(),
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, chat_summary.clone(), Vec::new());
                         history_turns.push(BrainTurn {
                             role: "user".to_string(),
                             content: task_to_run.clone(),
@@ -430,12 +396,7 @@ fn submit_prompt(
                     }
                     Err(e) => {
                         let err_msg = format!("❌ **Security scan execution failed:** {}", e);
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: err_msg,
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
             }
@@ -473,12 +434,7 @@ fn submit_prompt(
                 match pentest_res {
                     Ok(res) => {
                         let chat_summary = res.to_chat_summary();
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: chat_summary.clone(),
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, chat_summary.clone(), Vec::new());
                         history_turns.push(BrainTurn {
                             role: "user".to_string(),
                             content: task_to_run.clone(),
@@ -491,12 +447,7 @@ fn submit_prompt(
                     }
                     Err(e) => {
                         let err_msg = format!("❌ **Pentest execution failed:** {}", e);
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: err_msg,
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
             }
@@ -535,12 +486,7 @@ fn submit_prompt(
                 match zd_res {
                     Ok(res) => {
                         let chat_summary = res.to_chat_summary();
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: chat_summary.clone(),
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, chat_summary.clone(), Vec::new());
                         history_turns.push(BrainTurn {
                             role: "user".to_string(),
                             content: task_to_run.clone(),
@@ -553,12 +499,7 @@ fn submit_prompt(
                     }
                     Err(e) => {
                         let err_msg = format!("❌ **Zero-day scan execution failed:** {}", e);
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: err_msg,
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
             }
@@ -578,12 +519,7 @@ fn submit_prompt(
 
                 state.write().show_pods = true;
                 state.write().thought_phase = None;
-                state.write().push_active_message(ChatMessage {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: MessageRole::Assistant,
-                    text: reply.clone(),
-                    files: Vec::new(),
-                });
+                state.write().push_message(MessageRole::Assistant, reply.clone(), Vec::new());
 
                 history_turns.push(BrainTurn {
                     role: "user".to_string(),
@@ -652,12 +588,7 @@ fn submit_prompt(
                             elapsed,
                         };
 
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: final_msg.clone(),
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, final_msg.clone(), Vec::new());
 
                         history_turns.push(BrainTurn {
                             role: "user".to_string(),
@@ -671,24 +602,18 @@ fn submit_prompt(
                     }
                     Err(err) => {
                         state.write().thought_phase = None;
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: format!("⚠️ Pod mission execution failed: {}", err),
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(
+                            MessageRole::Assistant,
+                            format!("⚠️ Pod mission execution failed: {}", err),
+                            Vec::new(),
+                        );
                     }
                 }
             }
             _ => {
                 if !classifier_msg.is_empty() {
                     state.write().thought_phase = None;
-                    state.write().push_active_message(ChatMessage {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        role: MessageRole::Assistant,
-                        text: classifier_msg.clone(),
-                        files: Vec::new(),
-                    });
+                    state.write().push_message(MessageRole::Assistant, classifier_msg.clone(), Vec::new());
                     history_turns.push(BrainTurn {
                         role: "user".to_string(),
                         content: task_to_run.clone(),
@@ -714,12 +639,7 @@ fn submit_prompt(
                     if let Ok(result) = ask_res {
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                         state.write().thought_phase = None;
-                        state.write().push_active_message(ChatMessage {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            role: MessageRole::Assistant,
-                            text: result.response,
-                            files: Vec::new(),
-                        });
+                        state.write().push_message(MessageRole::Assistant, result.response, Vec::new());
                     }
                 }
             }
@@ -761,12 +681,7 @@ fn submit_prompt(
                                             sub.target_files.join(", ")
                                         ));
                                     }
-                                    state_for_events.write().push_active_message(ChatMessage {
-                                        id: uuid::Uuid::new_v4().to_string(),
-                                        role: MessageRole::Assistant,
-                                        text: plan_desc,
-                                        files: Vec::new(),
-                                    });
+                                    state_for_events.write().push_message(MessageRole::Assistant, plan_desc, Vec::new());
                                 }
                                 SupervisorEvent::SubagentStarted {
                                     subagent_idx,
@@ -796,12 +711,7 @@ fn submit_prompt(
                                         "⚙️ **Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
                                         subagent_idx, patches_generated, summary
                                     );
-                                    state_for_events.write().push_active_message(ChatMessage {
-                                        id: uuid::Uuid::new_v4().to_string(),
-                                        role: MessageRole::Assistant,
-                                        text: report,
-                                        files: Vec::new(),
-                                    });
+                                    state_for_events.write().push_message(MessageRole::Assistant, report, Vec::new());
                                 }
                                 SupervisorEvent::AllCompleted {
                                     final_summary,
@@ -810,12 +720,11 @@ fn submit_prompt(
                                     state_for_events.write().pending_patch = file_object;
                                     state_for_events.write().active_subagent_info = None;
                                     state_for_events.write().thought_phase = None;
-                                    state_for_events.write().push_active_message(ChatMessage {
-                                        id: uuid::Uuid::new_v4().to_string(),
-                                        role: MessageRole::Assistant,
-                                        text: format!("🏁 **Pipeline Complete:** {}", final_summary),
-                                        files: Vec::new(),
-                                    });
+                                    state_for_events.write().push_message(
+                                        MessageRole::Assistant,
+                                        format!("🏁 **Pipeline Complete:** {}", final_summary),
+                                        Vec::new(),
+                                    );
 
                                     let current_pod_id = state_for_events.read().active_pod_id.clone();
                                     if let Some(ref pid) = current_pod_id {
@@ -847,12 +756,7 @@ fn submit_prompt(
                                         }
                                         None => format!("⚠️ Supervisor planning error: {}", reason),
                                     };
-                                    state_for_events.write().push_active_message(ChatMessage {
-                                        id: uuid::Uuid::new_v4().to_string(),
-                                        role: MessageRole::Assistant,
-                                        text: err_text,
-                                        files: Vec::new(),
-                                    });
+                                    state_for_events.write().push_message(MessageRole::Assistant, err_text, Vec::new());
 
                                     let current_pod_id = state_for_events.read().active_pod_id.clone();
                                     if let Some(ref pid) = current_pod_id {
@@ -980,12 +884,7 @@ fn submit_prompt(
                                 state.write().thought_result = Some(result);
                                 state.write().pending_patch = None;
                                 state.write().thought_phase = None;
-                                state.write().push_active_message(ChatMessage {
-                                    id: uuid::Uuid::new_v4().to_string(),
-                                    role: MessageRole::Assistant,
-                                    text: combined_msg.clone(),
-                                    files: Vec::new(),
-                                });
+                                state.write().push_message(MessageRole::Assistant, combined_msg.clone(), Vec::new());
 
                                 history_turns.push(BrainTurn {
                                     role: "user".to_string(),
@@ -1010,12 +909,7 @@ fn submit_prompt(
                                     elapsed,
                                 };
 
-                                state.write().push_active_message(ChatMessage {
-                                    id: uuid::Uuid::new_v4().to_string(),
-                                    role: MessageRole::Assistant,
-                                    text: final_ans.clone(),
-                                    files: Vec::new(),
-                                });
+                                state.write().push_message(MessageRole::Assistant, final_ans.clone(), Vec::new());
 
                                 history_turns.push(BrainTurn {
                                     role: "user".to_string(),
@@ -1042,12 +936,11 @@ fn submit_prompt(
                             }
                         }
                         Err(err) => {
-                            state.write().push_active_message(ChatMessage {
-                                id: uuid::Uuid::new_v4().to_string(),
-                                role: MessageRole::Assistant,
-                                text: format!("⚠️ Thought loop encountered an error: {}", err),
-                                files: Vec::new(),
-                            });
+                            state.write().push_message(
+                                MessageRole::Assistant,
+                                format!("⚠️ Thought loop encountered an error: {}", err),
+                                Vec::new(),
+                            );
 
                             let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {

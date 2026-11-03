@@ -8,7 +8,7 @@ pub fn MessageBubble(message: ChatMessage) -> Element {
 
     rsx! {
         div {
-            class: "flex flex-col mb-4",
+            class: "flex flex-col mb-4 [content-visibility:auto] [contain-intrinsic-size:0_80px]",
             class: if is_user { "items-end" } else { "items-start" },
 
             // Sender Label & Tag
@@ -42,8 +42,8 @@ pub fn MessageBubble(message: ChatMessage) -> Element {
                     }
                 }
 
-                // Message Text Content (rendered cleanly without raw ** or ###)
-                MarkdownView { content: message.text }
+                // Message Text Content (rendered cleanly using pre-parsed blocks with 0 re-parsing on scroll!)
+                MarkdownView { blocks: message.blocks }
             }
         }
     }

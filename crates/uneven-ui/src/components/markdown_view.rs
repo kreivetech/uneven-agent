@@ -14,7 +14,11 @@ pub enum MarkdownBlock {
     Paragraph(Vec<InlineSpan>),
     BulletItem(Vec<InlineSpan>),
     NumberedItem { number: String, spans: Vec<InlineSpan> },
-    CodeBlock { lang: String, code: String },
+    CodeBlock {
+        lang: String,
+        code: String,
+        tokenized_lines: Vec<Vec<CodeToken>>,
+    },
     EmptyLine,
 }
 
@@ -323,9 +327,15 @@ pub fn parse_markdown_blocks(content: &str) -> Vec<MarkdownBlock> {
                 code_lines.push(lines[i]);
                 i += 1;
             }
+            let tokenized_lines: Vec<Vec<CodeToken>> = if lang != "diff" {
+                code_lines.iter().map(|l| tokenize_code_line(l, &lang)).collect()
+            } else {
+                Vec::new()
+            };
             blocks.push(MarkdownBlock::CodeBlock {
                 lang,
                 code: code_lines.join("\n"),
+                tokenized_lines,
             });
             i += 1;
             continue;
@@ -428,42 +438,35 @@ fn InlineSpansView(spans: Vec<InlineSpan>) -> Element {
 }
 
 #[component]
-fn HighlightedCodeView(code: String, lang: String) -> Element {
-    let lines: Vec<&str> = code.lines().collect();
-
+fn HighlightedCodeView(tokenized_lines: Vec<Vec<CodeToken>>) -> Element {
     rsx! {
         code { class: "block font-mono text-xs leading-relaxed select-text",
-            for (line_idx, line) in lines.into_iter().enumerate() {
-                {
-                    let tokens = tokenize_code_line(line, &lang);
-                    rsx! {
-                        div { key: "cl_{line_idx}", class: "table-row hover:bg-white/[0.02]",
-                            span { class: "table-cell select-none pr-4 text-right text-neutral-600 text-[11px] w-8 font-mono",
-                                "{line_idx + 1}"
-                            }
-                            span { class: "table-cell whitespace-pre font-mono",
-                                for (tok_idx, token) in tokens.into_iter().enumerate() {
-                                    match token {
-                                        CodeToken::Keyword(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-cyan-400 font-semibold", "{s}" }
-                                        },
-                                        CodeToken::Type(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-sky-300 font-medium", "{s}" }
-                                        },
-                                        CodeToken::StringLiteral(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-emerald-300", "{s}" }
-                                        },
-                                        CodeToken::Comment(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-neutral-500 italic", "{s}" }
-                                        },
-                                        CodeToken::Number(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-amber-300", "{s}" }
-                                        },
-                                        CodeToken::Plain(s) => rsx! {
-                                            span { key: "t_{tok_idx}", class: "text-neutral-200", "{s}" }
-                                        },
-                                    }
-                                }
+            for (line_idx, tokens) in tokenized_lines.into_iter().enumerate() {
+                div { key: "cl_{line_idx}", class: "table-row hover:bg-white/[0.02]",
+                    span { class: "table-cell select-none pr-4 text-right text-neutral-600 text-[11px] w-8 font-mono",
+                        "{line_idx + 1}"
+                    }
+                    span { class: "table-cell whitespace-pre font-mono",
+                        for (tok_idx, token) in tokens.into_iter().enumerate() {
+                            match token {
+                                CodeToken::Keyword(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-cyan-400 font-semibold", "{s}" }
+                                },
+                                CodeToken::Type(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-sky-300 font-medium", "{s}" }
+                                },
+                                CodeToken::StringLiteral(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-emerald-300", "{s}" }
+                                },
+                                CodeToken::Comment(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-neutral-500 italic", "{s}" }
+                                },
+                                CodeToken::Number(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-amber-300", "{s}" }
+                                },
+                                CodeToken::Plain(s) => rsx! {
+                                    span { key: "t_{tok_idx}", class: "text-neutral-200", "{s}" }
+                                },
                             }
                         }
                     }
@@ -474,12 +477,21 @@ fn HighlightedCodeView(code: String, lang: String) -> Element {
 }
 
 #[component]
-pub fn MarkdownView(content: String) -> Element {
-    let blocks = parse_markdown_blocks(&content);
+pub fn MarkdownView(
+    #[props(default)] blocks: Option<Vec<MarkdownBlock>>,
+    #[props(default)] content: Option<String>,
+) -> Element {
+    let rendered_blocks = if let Some(b) = blocks {
+        b
+    } else if let Some(ref c) = content {
+        parse_markdown_blocks(c)
+    } else {
+        Vec::new()
+    };
 
     rsx! {
         div { class: "flex flex-col space-y-1 font-sans text-xs sm:text-sm text-neutral-200 leading-relaxed select-text",
-            for (idx, block) in blocks.into_iter().enumerate() {
+            for (idx, block) in rendered_blocks.into_iter().enumerate() {
                 match block {
                     MarkdownBlock::Heading { level, text } => match level {
                         1 => rsx! {
@@ -532,7 +544,7 @@ pub fn MarkdownView(content: String) -> Element {
                             }
                         }
                     },
-                    MarkdownBlock::CodeBlock { lang, code } => rsx! {
+                    MarkdownBlock::CodeBlock { lang, code, tokenized_lines } => rsx! {
                         div {
                             key: "c_{idx}",
                             class: "my-3 rounded-xl bg-neutral-950 border border-neutral-800/90 overflow-hidden select-text shadow-md",
@@ -558,7 +570,7 @@ pub fn MarkdownView(content: String) -> Element {
                                         }
                                     }
                                 } else {
-                                    HighlightedCodeView { code: code.clone(), lang: lang.clone() }
+                                    HighlightedCodeView { tokenized_lines: tokenized_lines.clone() }
                                 }
                             }
                         }

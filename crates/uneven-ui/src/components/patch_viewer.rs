@@ -87,12 +87,11 @@ pub fn PatchViewer() -> Element {
                                 onclick: move |_| {
                                     state.write().pending_patch = None;
                                     state.write().show_patch_viewer = false;
-                                    state.write().messages.push(ChatMessage {
-                                        id: uuid::Uuid::new_v4().to_string(),
-                                        role: MessageRole::Assistant,
-                                        text: "🚫 Pending patches were discarded by user.".to_string(),
-                                        files: Vec::new(),
-                                    });
+                                    state.write().messages.push(ChatMessage::new(
+                                        MessageRole::Assistant,
+                                        "🚫 Pending patches were discarded by user.",
+                                        Vec::new(),
+                                    ));
                                 },
                                 "Discard"
                             }
@@ -165,12 +164,11 @@ pub fn PatchViewer() -> Element {
 
                                             state.write().pending_patch = None;
                                             state.write().show_patch_viewer = false;
-                                            state.write().messages.push(ChatMessage {
-                                                id: uuid::Uuid::new_v4().to_string(),
-                                                role: MessageRole::Assistant,
-                                                text: message_text,
-                                                files: Vec::new(),
-                                            });
+                                            state.write().messages.push(ChatMessage::new(
+                                                MessageRole::Assistant,
+                                                message_text,
+                                                Vec::new(),
+                                            ));
 
                                             is_applying.set(false);
                                         });
