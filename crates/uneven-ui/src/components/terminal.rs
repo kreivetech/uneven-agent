@@ -282,7 +282,7 @@ pub fn TerminalPanel() -> Element {
                 },
                 if current_state.terminal.lines.is_empty() {
                     div { class: "text-neutral-500 mb-2 select-none",
-                        div { class: "text-neutral-400 font-bold", "Uneven Integrated Terminal v0.1.0" }
+                        div { class: "text-neutral-400 font-bold", "Uneven Integrated Terminal v0.2.0" }
                         div { "Project: {active_dir.display()}" }
                         div { class: "text-neutral-600 mt-1", "Type shell commands (e.g. cargo check, git status, ls) or use ^C to abort." }
                     }

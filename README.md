@@ -22,8 +22,8 @@
 - **🔄 Autonomous Context Compaction & Quota Telemetry** — Integrates autonomous compaction in `uneven-core` that condenses multi-turn conversation logs into high-fidelity context summaries when token saturation is reached, preventing context truncation while maximizing cognitive budget. Provides real-time sliding-window quota tracking (5-hour turn, rolling 7 days, and monthly calendar quota) with zero filesystem leakage.
 - **🗣️ Native-Language Response Synthesis** — Human-facing explanations, proposals, and summaries are generated natively in the developer's primary language (e.g. Portuguese), while diff hunks, functions, and code syntax strictly remain in clean English. Zero external translation calls on output avoids character limits and diff corruption.
 - **🤖 Hierarchical Multi-Agent Supervision** — Prime Supervisors break down complex engineering tasks into sequential, atomic subtasks executed by specialized worker agents with live step-by-step auditing.
-- **🖥️ Dual Interface Architecture & Integrated Terminal** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) with full autonomous agent capabilities, or launch the native visual Desktop IDE Cockpit (`uneven-ui` v0.1.0) built with Dioxus 0.7 for multi-tab in-place code editing, native OS file picking, embedded multiplatform terminal with interactive shortcut handling (`Ctrl+C`, `Ctrl+Shift+C/V`), and visual sliding-window quota telemetry.
-- **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````, ```` ```sql ````) and standard unified diff patches without fragile raw JSON envelopes, making all proposed changes human-auditable and reliable across AI models.
+- **🖥️ Dual Interface Architecture & Integrated Terminal** — Engineered with a modular workspace design: work seamlessly from a high-speed command-line interface (`uneven`) with full autonomous agent capabilities, or launch the native visual Desktop IDE Cockpit (`uneven-ui` v0.2.0) built with Dioxus 0.7. Launch directly from terminal using `une .` or `uneven .`, manage multiple integrated terminal tabs concurrently, expand terminal to full height (`⤢`), edit code in-place, and track real-time sliding-window quota telemetry.
+- **📝 Declarative Markdown Protocols** — Fully transparent action blocks (```` ```shell-action ````, ``` ```` sql ````) and standard unified diff patches without fragile raw JSON envelopes, making all proposed changes human-auditable and reliable across AI models.
 - **🛡️ DevSecOps & Anti-False Positive Pentesting (`pentest`)** — Automated security audit pipeline with test/fixture heuristic awareness, multi-level semantic LLM review to eliminate false alarms, cryptographic scope signing, and CycloneDX 1.4 SBOM generation.
 - **📊 Blind Autonomous Business Intelligence (`analyze`)** — Generate interactive queries and dashboards in a single prompt with strict column redaction, Catfive sample data masking, and mandatory user permission prior to any SQL execution.
 - **⚡ High-Efficiency Intelligence & Postcard Persistence** — Reduces token consumption by executing heavy tasks locally, using AI only for final reasoning and code synthesis, backed by ultra-compact binary persistence powered by `postcard`.
@@ -43,7 +43,7 @@
 | `think` — deep reasoning & 18-point audit | ✅ | ✅ |
 | `pods` — Connected Workstreams Pipeline | ✅ | ✅ |
 | `multi-agent` — Hierarchical Prime & Subagents | ✅ | ✅ |
-| Native Desktop Cockpit (`uneven-ui`) | ✅ (v0.1.0) | ✅ (v0.1.0) |
+| Native Desktop Cockpit (`uneven-ui`) | ✅ (v0.2.0) | ✅ (v0.2.0) |
 | `index` — index knowledge base | ✅ | ✅ |
 | `explain` — explain any file | ✅ | ✅ |
 | `docs` — generate documentation | ✅ | ✅ |
@@ -330,6 +330,9 @@ Uneven integrates an automated, keyless input translation pipeline powered by Du
 
 Uneven includes a lightning-fast native desktop IDE built with Dioxus:
 
+- **CLI Launcher (`une .` / `uneven .`)**: Launch the desktop IDE straight from your terminal positioned in the current directory (`une .`), a target path (`une /path/to/project`), or standalone (`uneven ide`). Running from your home directory (`~`) opens cleanly without auto-binding a project.
+- **Multi-Tab Integrated Terminal**: Native project terminal supporting multiple concurrent shell tabs. Create tabs with `+`, switch between tabs, terminate sessions with per-tab `✕`, and expand the terminal to full cockpit height (`⤢` / `⤡`).
+- **Freedesktop & App Store Integration**: Properly packaged as **Uneven IDE** across Linux desktop launchers, Ubuntu App Center, GNOME Software, macOS, and Windows.
 - **Engineering Cockpit**: Live layout featuring the interactive `FileTree`, the `PodFlow` workstream pipeline, real-time `ThinkStepper` indicator, and dedicated chat streams.
 - **Surgical Patch Viewer**: Side-by-side or unified diff viewer powered by `similar` with multi-file tabs, live hunk inspection, and single-click `[ Apply All Changes ]`.
 - **Dynamic Model Selector**: Switch on-the-fly between local offline models (Gemma 3, Qwen 2.5, DeepSeek-R1, Llama 3.2, Phi-4 Mini with auto-download) and cloud providers (Gemini 2.5, Claude 3.7/Sonnet, GPT-4o, DeepSeek V3/R1).

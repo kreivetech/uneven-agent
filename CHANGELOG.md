@@ -2,6 +2,17 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.3.1] — November 2026
+
+- **Desktop App Store & Launcher Branding** — Standardized native desktop packaging for Ubuntu App Center, GNOME Software, and desktop launchers: the app now displays cleanly as **Uneven IDE** (previously defaulted to `UnevenUi`).
+- **Multi-Tab Integrated Terminal in Uneven IDE** — Added full multi-tab terminal management to `uneven-ui`:
+  - Open new concurrent terminal sessions with `+`.
+  - Active tab tracking and effortless tab switching.
+  - Per-tab kill/close (`✕`) buttons to terminate background tasks independently.
+- **Full-Screen Terminal Expansion (`⤢` / `⤡`)** — Integrated expand/collapse toggle allowing the terminal to occupy 100% of the cockpit height for in-depth trace inspection, build logs, and multi-process monitoring.
+- **CLI IDE Launchers (`une .` & `uneven .`)** — Introduced instant terminal invocation to launch Uneven IDE directly into the current directory (`une .` / `uneven .`) or specified target directory (`une <path>`), with home directory (`~`) protection preventing accidental root workspace bindings.
+- **Desktop IDE Version Bump (`v0.2.0`)** — Bumped `uneven-ui` to `0.2.0` across manifests, desktop status bars, terminal banners, and documentation.
+
 ## [v2.3.0] — November 2026
 
 - **Integrated Multiplatform Terminal in Desktop IDE** — Native project terminal with active process execution, clean ANSI color handling, quick tab termination (`✕`), and keyboard shortcuts: `Ctrl+C` interrupt for long-running processes, `Ctrl+Shift+C`/`Ctrl+Shift+V` clipboard management, and click-to-focus output.

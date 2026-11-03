@@ -1,6 +1,6 @@
 [package]
 name = "uneven-ui"
-version = "0.1.0"
+version = "0.2.0"
 description = "Uneven IDE - Autonomous Local Development Agent"
 edition.workspace = true
 authors.workspace = true
@@ -18,7 +18,7 @@ icon = [
     "icons/256x256.png",
     "icons/icon.ico",
 ]
-version = "0.1.0"
+version = "0.2.0"
 copyright = "Copyright (c) 2026 Kreive Tech"
 category = "Development"
 short_description = "Uneven IDE - Autonomous Local Development Agent"
