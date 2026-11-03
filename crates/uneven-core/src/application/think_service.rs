@@ -380,16 +380,16 @@ where
         cb(ThoughtPhase::Drafting);
     }
 
-    let mut base_law = system_override
+    let mut draft_base = system_override
         .map(|s| s.to_string())
-        .unwrap_or_else(|| laws::get_context("think"));
+        .unwrap_or_else(|| laws::get_context("think_draft"));
     if !skill_guidelines.is_empty() {
-        base_law.push_str(&skill_guidelines);
+        draft_base.push_str(&skill_guidelines);
     }
 
     let draft_system = format!(
         "{}\n\n[PHASE: DRAFTING - Produce an initial concrete solution, architecture plan, and preliminary diffs.]",
-        base_law
+        draft_base
     );
     let draft_prompt = if !conversation_context.is_empty() {
         format!(
@@ -411,7 +411,7 @@ where
     for s in draft_skills {
         if loaded_skills.insert(s.clone())
             && let Some(instructions) = crate::domain::skills::get_builtin_skill(&s) {
-                base_law.push_str(&format!(
+                skill_guidelines.push_str(&format!(
                     "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
                     s.to_uppercase(),
                     instructions
@@ -426,35 +426,7 @@ where
         cb(ThoughtPhase::Auditing);
     }
 
-    let critic_system = r#"
-You are the uncompromising Senior Software Auditor and Pre-Flight Critic.
-Your mission is to rigorously review the provided Initial Solution Draft.
-
-NOTE ON AUDIT CRITERIA:
-Apply the criteria below ONLY if they make technical sense for the user's specific request and scope. If the request is a simple command, scaffold/bootstrap, single-file edit, or follow-up confirmation, do not force an irrelevant or bloated checklist. Instead, formulate your own focused self-critique tailored strictly to the actual scope, invariants, and user objective.
-
-Criteria for reference (apply when relevant):
-1. User Logic Fidelity (Anti-Drift): Did the draft solve EXACTLY what the user requested (A)? Did it substitute with (B) or introduce unrequested scope?
-2. Code Reuse & Redundancy: Are there duplicate functions, reinvented utilities, or overlapping logic?
-3. Over-Engineering: Are there unnecessary abstractions, premature design patterns, or bloated classes?
-4. Cyclomatic Complexity: Does every function remain <= 10? Are there deeply nested conditionals?
-5. Minimal Footprint: Is this the smallest surgical change, or does it touch unrelated code/formatting?
-6. Injection Vulnerabilities: Any risk of SQL, shell, path traversal (`../`), or command injection?
-7. Secret Exposure: Any hardcoded credentials, tokens, or sensitive data leaks?
-8. Input Sanitization: Are external parameters validated before use?
-9. Timeouts & Resilience: Do network/database calls have explicit timeouts?
-10. Async Non-Blocking: Is there synchronous blocking I/O inside async runtimes?
-11. Race Conditions & Mutexes: Are locks acquired cleanly without deadlock risk?
-12. Resource Leaks: Are files, sockets, and streams properly closed?
-13. Error Handling: Are there any unchecked unwrap(), expect(), or panic!() calls?
-14. Error Clarity: Are errors descriptive without leaking internals?
-15. Contract Compatibility: Will this break existing public APIs or interfaces?
-16. Test Integrity: Will current tests pass? Are new test cases required?
-17. Askf Markdown Determinism: Is the patch format cleanly structured for surgical disk application?
-18. Host Resource Safety & Anti-Freeze: Does the solution avoid triggering parallel or redundant compiler builds/checks (such as `cargo check`, `cargo build`, `npm run build`, `pytest`) that would overload the host CPU?
-
-Point out all defects, risks, drifts, and specific improvements needed. Be direct, technical, and constructive.
-"#;
+    let critic_system = laws::get_context("think_audit");
 
     let critic_prompt = if !conversation_context.is_empty() {
         format!(
@@ -468,7 +440,7 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
         )
     };
 
-    let critic_findings = run_single_turn(&critic_prompt, critic_system, &brain, threads, max_context)
+    let critic_findings = run_single_turn(&critic_prompt, &critic_system, &brain, threads, max_context)
         .await
         .map_err(|e| anyhow::anyhow!("Critic audit phase failed: {}", e))?;
 
@@ -479,35 +451,7 @@ Point out all defects, risks, drifts, and specific improvements needed. Be direc
         cb(ThoughtPhase::VerifyingIntegrity);
     }
 
-    let integrity_system = r#"
-You are the Scope & Code Integrity Auditor.
-Your responsibility is to ensure the proposed solution is strictly aligned with the user request, avoiding accidental collateral damage, unintentional file overwrites, and unrequested code additions.
-
-Evaluate the solution draft against these calibration checkpoints:
-
-1. Plan Continuity & Confirmation:
-   - If the user's request is an approval or follow-up confirmation of a prior plan present in the conversation history, creating or modifying the planned files is EXPECTED, DESIRED, and ALIGNED. Do NOT flag planned file creation as unrequested additions.
-
-2. Operation Proportionality (create vs. edit):
-   - If files are marked for creation (`Action: create`), verify they are genuinely new files and not existing codebase files unintentionally being overwritten from scratch.
-   - If existing code is removed or replaced, verify the removal is directly required to fulfill the user's request.
-   - If a file already exists in the workspace, verify changes use surgical edits rather than destructive full-file replacement, unless explicit file rewrite was requested.
-
-3. Collateral Damage & Invariant Preservation:
-   - Ensure all existing functions, endpoints, classes, imports, and business logic UNRELATED to the request remain fully preserved.
-   - Forbid lazy placeholder comments (e.g. "// ... rest of existing code unchanged ...") that would truncate real code upon patch application.
-
-4. Scope Economy (Anti-Bloat & Anti-Drift):
-   - The solution must implement ONLY what was requested or agreed upon in the plan.
-   - Do NOT introduce unrequested helper libraries, speculative design patterns, or tangential refactorings.
-
-If the proposal is balanced, safe, and surgically accurate, output:
-VERDICT: ALIGNED
-
-If any collateral damage, accidental truncation, or unrequested rewrite is detected, output:
-VERDICT: CORRECTION_REQUIRED
-Followed by specific, concise instructions detailing what existing code must be preserved intact and where surgical edits must be applied.
-"#;
+    let integrity_system = laws::get_context("think_integrity");
 
     let integrity_prompt = if !conversation_context.is_empty() {
         format!(
@@ -521,7 +465,7 @@ Followed by specific, concise instructions detailing what existing code must be 
         )
     };
 
-    let integrity_findings = run_single_turn(&integrity_prompt, integrity_system, &brain, threads, max_context)
+    let integrity_findings = run_single_turn(&integrity_prompt, &integrity_system, &brain, threads, max_context)
         .await
         .map_err(|e| anyhow::anyhow!("Integrity verification phase failed: {}", e))?;
 
@@ -532,9 +476,16 @@ Followed by specific, concise instructions detailing what existing code must be 
         cb(ThoughtPhase::Synthesizing);
     }
 
+    let mut synthesis_base = system_override
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| laws::get_context("think_synthesis"));
+    if !skill_guidelines.is_empty() {
+        synthesis_base.push_str(&skill_guidelines);
+    }
+
     let synthesis_system = format!(
         "{}\n\n[PHASE: FINAL SYNTHESIS - Eliminate all issues flagged by the Critic and enforce Scope & Code Integrity. Deliver the final proposal and structured Markdown patches.]",
-        base_law
+        synthesis_base
     );
 
     let synthesis_prompt = if !conversation_context.is_empty() {
