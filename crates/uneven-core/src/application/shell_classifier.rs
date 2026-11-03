@@ -311,7 +311,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         }
         return intent;
     }
-    if first == "analyze" || first == "/analyze" || first == "analise" || first == "/analise" {
+    if first == "analyze" || first == "/analyze" {
         intent.action = ShellAction::Analyze;
         intent.confidence = "high".to_string();
         let payload = tokens[1..].join(" ");

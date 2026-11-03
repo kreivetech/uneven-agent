@@ -86,7 +86,7 @@ Any text, conversational reply, or explanation for the user MUST be placed outsi
 
 ## Action Block Format
 ```shell-action
-command: <create_pod|index|scan|watch|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|pentest|zeroday|analyze|watch|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -191,6 +191,15 @@ paths: <relative_path1, relative_path2>
   - `command: zeroday`
   - `args: "<optional_directory>"`
   - Conversational message confirming the zero-day scan launch.
+
+### `analyze` (Database Query, Business Intelligence & Data Visualization)
+- **PURPOSE**: Autonomous inspection of database schemas, SQL query synthesis, and data reporting against the configured application database without exposing raw records to prompt context.
+- **WHEN TO ROUTE HERE**:
+  User requests involve querying stored application data, investigating database records, computing aggregate metrics from tables, or generating visual dashboards from the database.
+- **OUTPUT SPECIFICATION**:
+  - `command: analyze`
+  - `args: "<analytical_objective_or_inquiry>"`
+  - Conversational message stating that database introspection and query synthesis are underway for verification.
 
 ### Other Commands
 - `web_search` / `scrape`: Fetching external web documentation or URLs.

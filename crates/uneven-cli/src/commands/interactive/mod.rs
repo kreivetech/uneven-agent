@@ -785,6 +785,21 @@ pub async fn run() -> Result<()> {
                 let _ = crate::commands::zeroday::run(target_dir, None, is_deep).await;
                 0
             }
+            ShellAction::Analyze => {
+                let prompt_arg = intent.task.clone().unwrap_or_else(|| trimmed.to_string());
+                println!("{}", truecolor("\n  ↳ Running database analysis…\n", 107, 122, 150));
+                let _ = crate::commands::analyze::run(
+                    None,
+                    Some(prompt_arg),
+                    "html".to_string(),
+                    "dark".to_string(),
+                    false,
+                    false,
+                    None,
+                    None,
+                ).await;
+                0
+            }
             ShellAction::Watch => {
                 println!("{}", truecolor("\n  Starting watcher… Press Ctrl+C to stop and return to the shell.\n", 107, 122, 150));
                 spawn_subcommand(&["watch"]).await.unwrap_or(1)
