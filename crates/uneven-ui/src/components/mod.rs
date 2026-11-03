@@ -10,6 +10,7 @@ pub mod prompt_input;
 pub mod sidebar;
 pub mod sql_inspector;
 pub mod status_bar;
+pub mod terminal;
 pub mod think_stepper;
 
 #[allow(unused_imports)]
@@ -35,5 +36,7 @@ pub use sidebar::Sidebar;
 pub use sql_inspector::SqlInspector;
 #[allow(unused_imports)]
 pub use status_bar::StatusBar;
+#[allow(unused_imports)]
+pub use terminal::TerminalPanel;
 #[allow(unused_imports)]
 pub use think_stepper::ThinkStepper;

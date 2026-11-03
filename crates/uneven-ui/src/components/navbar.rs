@@ -11,6 +11,7 @@ pub fn Navbar() -> Element {
     let current_state = state.read();
     let active_project = current_state.active_project.clone();
     let show_pods = current_state.show_pods;
+    let show_terminal = current_state.show_terminal;
 
     rsx! {
         header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
@@ -65,6 +66,21 @@ pub fn Navbar() -> Element {
                             "Config"
                         }
                     }
+                }
+
+                button {
+                    class: if show_terminal {
+                        "px-2.5 py-1 rounded-lg bg-[#222222] border border-[#383838] text-emerald-400 font-medium transition-all shadow-sm flex items-center gap-1.5 cursor-pointer font-mono"
+                    } else {
+                        "px-2.5 py-1 rounded-lg bg-transparent border border-transparent hover:border-[#262626] text-neutral-400 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer font-mono"
+                    },
+                    title: "Toggle Integrated Terminal",
+                    onclick: move |_| {
+                        let cur = state.read().show_terminal;
+                        state.write().show_terminal = !cur;
+                    },
+                    span { class: "font-bold", ">_" }
+                    span { "Terminal" }
                 }
 
                 button {

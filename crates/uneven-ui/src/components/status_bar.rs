@@ -5,7 +5,7 @@ use uneven_core::application::TokenQuotaService;
 
 #[component]
 pub fn StatusBar() -> Element {
-    let state = use_context::<Signal<AppState>>();
+    let mut state = use_context::<Signal<AppState>>();
     let current_state = state.read();
 
     let telemetry = &current_state.telemetry;
@@ -15,6 +15,8 @@ pub fn StatusBar() -> Element {
     } else {
         &current_state.active_provider
     };
+    let show_terminal = current_state.show_terminal;
+    let is_terminal_running = current_state.terminal.is_running;
 
     let phase_str = match current_state.thought_phase {
         Some(uneven_core::application::think_service::ThoughtPhase::ResolvingContext) => {
@@ -54,6 +56,24 @@ pub fn StatusBar() -> Element {
                 div { class: "flex items-center gap-1",
                     span { class: "text-neutral-500", "Brain:" }
                     span { class: "text-neutral-300", "{provider}" }
+                }
+                span { class: "text-neutral-700", "|" }
+                button {
+                    class: if show_terminal {
+                        "flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#1e1e1e] border border-[#333333] text-emerald-400 font-medium text-[10px] cursor-pointer"
+                    } else {
+                        "flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-[#1a1a1a] text-neutral-400 hover:text-neutral-200 text-[10px] cursor-pointer transition-colors"
+                    },
+                    title: "Toggle Integrated Terminal",
+                    onclick: move |_| {
+                        let cur = state.read().show_terminal;
+                        state.write().show_terminal = !cur;
+                    },
+                    span { ">_" }
+                    span { "Terminal" }
+                    if is_terminal_running {
+                        span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" }
+                    }
                 }
             }
 

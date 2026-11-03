@@ -99,6 +99,57 @@ pub fn save_recent_projects(projects: &[ProjectInfo]) {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct EditorTab {
+    pub rel_path: String,
+    pub content: String,
+    pub is_modified: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TerminalLineKind {
+    Command,
+    Stdout,
+    Stderr,
+    System,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerminalLine {
+    pub kind: TerminalLineKind,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TerminalHeight {
+    Compact,
+    Normal,
+    Large,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerminalState {
+    pub current_dir: Option<PathBuf>,
+    pub lines: Vec<TerminalLine>,
+    pub command_history: Vec<String>,
+    pub is_running: bool,
+    pub current_command: Option<String>,
+    pub height: TerminalHeight,
+}
+
+impl Default for TerminalState {
+    fn default() -> Self {
+        Self {
+            current_dir: None,
+            lines: Vec::new(),
+            command_history: Vec::new(),
+            is_running: false,
+            current_command: None,
+            height: TerminalHeight::Normal,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct AppState {
     pub project_root: Option<PathBuf>,
     pub active_project: Option<ProjectInfo>,
@@ -128,13 +179,8 @@ pub struct AppState {
     pub attached_files: Vec<String>,
     pub open_tabs: Vec<EditorTab>,
     pub active_tab_index: usize,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct EditorTab {
-    pub rel_path: String,
-    pub content: String,
-    pub is_modified: bool,
+    pub show_terminal: bool,
+    pub terminal: TerminalState,
 }
 
 impl AppState {
@@ -385,6 +431,9 @@ impl AppState {
         self.thought_result = None;
         self.active_pod_id = None;
         self.pods = AgentPod::load_project_pods(&path);
+
+        // Point integrated terminal to open project directory
+        self.terminal.current_dir = Some(path);
     }
 
     pub fn switch_session(&mut self, session_id: String) {
@@ -444,6 +493,23 @@ impl AppState {
         self.thought_phase = None;
         self.thought_result = None;
         self.active_pod_id = None;
+        self.show_terminal = false;
+        self.terminal = TerminalState::default();
+    }
+
+    pub fn append_terminal_line(&mut self, kind: TerminalLineKind, text: impl Into<String>) {
+        let text_str = text.into();
+        self.terminal.lines.push(TerminalLine {
+            kind,
+            text: text_str,
+        });
+        if self.terminal.lines.len() > 1500 {
+            self.terminal.lines.drain(0..300);
+        }
+    }
+
+    pub fn clear_terminal(&mut self) {
+        self.terminal.lines.clear();
     }
 
     pub fn remove_recent_project(&mut self, path: &std::path::Path) {
@@ -489,6 +555,8 @@ impl Default for AppState {
             attached_files: Vec::new(),
             open_tabs: Vec::new(),
             active_tab_index: 0,
+            show_terminal: false,
+            terminal: TerminalState::default(),
         }
     }
 }
