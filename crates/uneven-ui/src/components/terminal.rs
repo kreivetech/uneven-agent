@@ -1,4 +1,4 @@
-use crate::state::{AppState, TerminalHeight, TerminalLineKind};
+use crate::state::{AppState, TerminalLineKind};
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
 use std::path::{Path, PathBuf};
@@ -47,12 +47,6 @@ pub fn TerminalPanel() -> Element {
     let is_running = current_state.terminal.is_running;
     let lines_count = current_state.terminal.lines.len();
 
-    let height_class = match current_state.terminal.height {
-        TerminalHeight::Compact => "h-48",
-        TerminalHeight::Normal => "h-72",
-        TerminalHeight::Large => "h-[450px]",
-    };
-
     let active_dir = current_state
         .terminal
         .current_dir
@@ -92,7 +86,7 @@ pub fn TerminalPanel() -> Element {
 
     if !has_project {
         return rsx! {
-            div { class: "w-full {height_class} bg-[#0c0c0c] border-t border-[#222222] flex flex-col items-center justify-center text-center p-6 select-none shrink-0",
+            div { class: "w-full h-64 bg-[#0c0c0c] border-t border-[#222222] flex flex-col items-center justify-center text-center p-6 select-none shrink-0",
                 div { class: "w-10 h-10 rounded-xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-2 text-emerald-400 font-mono text-sm",
                     ">_"
                 }
@@ -125,76 +119,41 @@ pub fn TerminalPanel() -> Element {
     let dir_for_prompt = dir_display.clone();
 
     rsx! {
-        div { class: "w-full {height_class} bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl",
-            // Terminal Header Bar
+        div { class: "w-full h-64 bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl",
+            // Terminal Header Bar with Tab and ✕ button (kills process and closes)
             div { class: "h-8 bg-[#111111] border-b border-[#1c1c1c] px-3 flex items-center justify-between text-neutral-300 select-none shrink-0",
-                // Left: Title, Working Dir & Status Indicator
+                // Left: Tab with Title and ✕ close/kill button
                 div { class: "flex items-center gap-2.5",
-                    span { class: "text-emerald-400 font-bold text-xs", ">_" }
-                    span { class: "font-semibold text-neutral-200 text-xs tracking-tight", "Terminal" }
+                    div { class: "flex items-center gap-1.5 px-2.5 py-1 bg-[#181818] border border-[#2a2a2a] rounded-t-md text-xs font-mono text-neutral-200",
+                        span { class: "text-emerald-400 font-bold", ">_" }
+                        span { "Terminal" }
+                        button {
+                            class: "ml-2 text-neutral-400 hover:text-rose-400 transition-colors cursor-pointer text-xs leading-none p-0.5 rounded hover:bg-[#262626]",
+                            title: "Kill process and close terminal",
+                            onclick: move |_| {
+                                if state.read().terminal.is_running {
+                                    let kill_sender = get_kill_sender();
+                                    let _ = kill_sender.send(());
+                                }
+                                state.write().show_terminal = false;
+                            },
+                            "✕"
+                        }
+                    }
                     div {
-                        class: "px-2 py-0.5 rounded bg-[#181818] border border-[#2a2a2a] text-[10px] text-neutral-400 truncate max-w-xs",
+                        class: "px-2 py-0.5 rounded bg-[#161616] border border-[#262626] text-[10px] text-neutral-400 truncate max-w-xs",
                         title: "{active_dir.display()}",
                         "📁 {dir_display}"
                     }
+                }
+
+                // Right: Status indicator
+                div { class: "flex items-center gap-2",
                     if is_running {
-                        div { class: "flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-950/40 border border-amber-700/40 text-amber-300 text-[10px]",
+                        div { class: "flex items-center gap-1.5 text-amber-400 text-[10px] font-mono",
                             span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }
                             span { "Running" }
                         }
-                    } else {
-                        div { class: "flex items-center gap-1.5 text-neutral-500 text-[10px]",
-                            span { class: "w-1.5 h-1.5 rounded-full bg-emerald-500/70" }
-                            span { "Ready" }
-                        }
-                    }
-                }
-
-                // Right: Controls (Kill, Clear, Resize, Close)
-                div { class: "flex items-center gap-1.5 text-[11px]",
-                    if is_running {
-                        button {
-                            class: "px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 font-medium transition-colors cursor-pointer flex items-center gap-1 active:scale-95",
-                            title: "Interrupt and kill running process (SIGKILL)",
-                            onclick: move |_| {
-                                let kill_sender = get_kill_sender();
-                                let _ = kill_sender.send(());
-                            },
-                            span { "⏹" }
-                            span { "Kill Process" }
-                        }
-                    }
-
-                    button {
-                        class: "px-2 py-0.5 rounded bg-[#181818] hover:bg-[#222222] border border-[#282828] text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer",
-                        title: "Clear terminal output",
-                        onclick: move |_| {
-                            state.write().clear_terminal();
-                        },
-                        "Clear"
-                    }
-
-                    button {
-                        class: "px-2 py-0.5 rounded bg-[#181818] hover:bg-[#222222] border border-[#282828] text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer font-sans",
-                        title: "Toggle panel height",
-                        onclick: move |_| {
-                            let next = match state.read().terminal.height {
-                                TerminalHeight::Compact => TerminalHeight::Normal,
-                                TerminalHeight::Normal => TerminalHeight::Large,
-                                TerminalHeight::Large => TerminalHeight::Compact,
-                            };
-                            state.write().terminal.height = next;
-                        },
-                        "↕"
-                    }
-
-                    button {
-                        class: "px-2 py-0.5 rounded bg-transparent hover:bg-[#222222] text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer font-sans",
-                        title: "Close terminal panel",
-                        onclick: move |_| {
-                            state.write().show_terminal = false;
-                        },
-                        "✕"
                     }
                 }
             }
@@ -555,7 +514,6 @@ mod tests {
         let state = AppState::default();
         assert!(!state.show_terminal);
         assert!(!state.terminal.is_running);
-        assert_eq!(state.terminal.height, TerminalHeight::Normal);
         assert!(state.terminal.lines.is_empty());
     }
 

@@ -119,34 +119,13 @@ pub struct TerminalLine {
     pub text: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TerminalHeight {
-    Compact,
-    Normal,
-    Large,
-}
-
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TerminalState {
     pub current_dir: Option<PathBuf>,
     pub lines: Vec<TerminalLine>,
     pub command_history: Vec<String>,
     pub is_running: bool,
     pub current_command: Option<String>,
-    pub height: TerminalHeight,
-}
-
-impl Default for TerminalState {
-    fn default() -> Self {
-        Self {
-            current_dir: None,
-            lines: Vec::new(),
-            command_history: Vec::new(),
-            is_running: false,
-            current_command: None,
-            height: TerminalHeight::Normal,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
