@@ -18,6 +18,39 @@ fn get_kill_sender() -> tokio::sync::broadcast::Sender<()> {
         .clone()
 }
 
+/// Copies currently selected text from terminal to the system clipboard
+fn copy_selection_to_clipboard() {
+    let _ = document::eval(
+        r#"
+        const sel = window.getSelection()?.toString();
+        if (sel) {
+            navigator.clipboard.writeText(sel).catch(() => {});
+        }
+        "#,
+    );
+}
+
+/// Pastes text from system clipboard directly into the terminal command input
+fn paste_clipboard_to_input() {
+    let _ = document::eval(
+        r#"
+        navigator.clipboard.readText().then(text => {
+            if (text) {
+                const inp = document.getElementById('terminal-command-input');
+                if (inp) {
+                    const start = inp.selectionStart || 0;
+                    const end = inp.selectionEnd || 0;
+                    const val = inp.value;
+                    inp.value = val.slice(0, start) + text + val.slice(end);
+                    inp.dispatchEvent(new Event('input', { bubbles: true }));
+                    inp.focus();
+                }
+            }
+        }).catch(() => {});
+        "#,
+    );
+}
+
 /// Simple utility to strip ANSI escape codes so terminal output remains clean
 fn clean_ansi(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -119,7 +152,28 @@ pub fn TerminalPanel() -> Element {
     let dir_for_prompt = dir_display.clone();
 
     rsx! {
-        div { class: "w-full h-64 bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl",
+        div {
+            class: "w-full h-64 bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl outline-none",
+            tabindex: "0",
+            onkeydown: move |evt| {
+                let key = evt.key();
+                let mods = evt.modifiers();
+                let has_ctrl = mods.ctrl() || mods.meta();
+                let has_shift = mods.shift();
+                let is_c = key == Key::Character("c".to_string()) || key == Key::Character("C".to_string());
+                let is_v = key == Key::Character("v".to_string()) || key == Key::Character("V".to_string());
+
+                if has_ctrl && has_shift && is_c {
+                    copy_selection_to_clipboard();
+                } else if has_ctrl && has_shift && is_v {
+                    paste_clipboard_to_input();
+                } else if has_ctrl && !has_shift && is_c && state.read().terminal.is_running {
+                    let kill_sender = get_kill_sender();
+                    let _ = kill_sender.send(());
+                    state.write().append_terminal_line(TerminalLineKind::System, "^C");
+                    input_val.set(String::new());
+                }
+            },
             // Terminal Header Bar with Tab and ✕ button (kills process and closes)
             div { class: "h-8 bg-[#111111] border-b border-[#1c1c1c] px-3 flex items-center justify-between text-neutral-300 select-none shrink-0",
                 // Left: Tab with Title and ✕ close/kill button
@@ -129,7 +183,7 @@ pub fn TerminalPanel() -> Element {
                         span { "Terminal" }
                         button {
                             class: "ml-2 text-neutral-400 hover:text-rose-400 transition-colors cursor-pointer text-xs leading-none p-0.5 rounded hover:bg-[#262626]",
-                            title: "Kill process and close terminal",
+                            title: "Kill process and close terminal (^C & close)",
                             onclick: move |_| {
                                 if state.read().terminal.is_running {
                                     let kill_sender = get_kill_sender();
@@ -152,7 +206,7 @@ pub fn TerminalPanel() -> Element {
                     if is_running {
                         div { class: "flex items-center gap-1.5 text-amber-400 text-[10px] font-mono",
                             span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }
-                            span { "Running" }
+                            span { "Running (Press ^C to abort)" }
                         }
                     }
                 }
@@ -160,12 +214,15 @@ pub fn TerminalPanel() -> Element {
 
             // Terminal Output Area
             div {
-                class: "flex-1 overflow-y-auto p-3 font-mono text-[11.5px] leading-relaxed bg-[#080808] select-text scrollbar-thin scrollbar-thumb-neutral-800",
+                class: "flex-1 overflow-y-auto p-3 font-mono text-[11.5px] leading-relaxed bg-[#080808] select-text scrollbar-thin scrollbar-thumb-neutral-800 cursor-text",
+                onclick: move |_| {
+                    let _ = document::eval("document.getElementById('terminal-command-input')?.focus();");
+                },
                 if current_state.terminal.lines.is_empty() {
                     div { class: "text-neutral-500 mb-2 select-none",
                         div { class: "text-neutral-400 font-bold", "Uneven Integrated Terminal v0.1.0" }
                         div { "Project: {active_dir.display()}" }
-                        div { class: "text-neutral-600 mt-1", "Type shell commands (e.g. cargo check, git status, ls) or 'clear' to reset." }
+                        div { class: "text-neutral-600 mt-1", "Type shell commands (e.g. cargo check, git status, ls) or use ^C to abort." }
                     }
                 } else {
                     for (idx, line) in current_state.terminal.lines.iter().enumerate() {
@@ -205,24 +262,68 @@ pub fn TerminalPanel() -> Element {
                     "➜ {dir_for_prompt} $"
                 }
                 input {
+                    id: "terminal-command-input",
                     class: "flex-1 bg-transparent text-white focus:outline-none font-mono text-[11.5px] caret-emerald-400 placeholder:text-neutral-600",
-                    placeholder: if is_running { "Process is executing (click Kill to interrupt)..." } else { "Type shell command and press Enter..." },
-                    disabled: is_running,
+                    placeholder: if is_running { "Running... Press Ctrl+C (^C) to kill process" } else { "Type shell command and press Enter..." },
                     value: "{input_val}",
                     autofocus: true,
                     oninput: move |evt| {
-                        input_val.set(evt.value());
+                        if !state.read().terminal.is_running {
+                            input_val.set(evt.value());
+                        }
                     },
                     onkeydown: move |evt| {
                         let key = evt.key();
+                        let mods = evt.modifiers();
+                        let has_ctrl = mods.ctrl() || mods.meta();
+                        let has_shift = mods.shift();
+                        let is_c = key == Key::Character("c".to_string()) || key == Key::Character("C".to_string());
+                        let is_v = key == Key::Character("v".to_string()) || key == Key::Character("V".to_string());
+
+                        // Ctrl+Shift+C / Cmd+Shift+C: Explicit copy selected text
+                        if has_ctrl && has_shift && is_c {
+                            copy_selection_to_clipboard();
+                            return;
+                        }
+
+                        // Ctrl+Shift+V / Cmd+Shift+V: Explicit paste clipboard into terminal
+                        if has_ctrl && has_shift && is_v {
+                            paste_clipboard_to_input();
+                            return;
+                        }
+
+                        // Ctrl+C without Shift: Kill running process (or abort input line)
+                        if has_ctrl && !has_shift && is_c {
+                            if state.read().terminal.is_running {
+                                let kill_sender = get_kill_sender();
+                                let _ = kill_sender.send(());
+                                state.write().append_terminal_line(TerminalLineKind::System, "^C");
+                                input_val.set(String::new());
+                            } else {
+                                copy_selection_to_clipboard();
+                                if !input_val.read().is_empty() {
+                                    let val = input_val.read().clone();
+                                    state.write().append_terminal_line(
+                                        TerminalLineKind::Command,
+                                        format!("➜ {}^C", val),
+                                    );
+                                    input_val.set(String::new());
+                                }
+                            }
+                            return;
+                        }
+
                         if key == Key::Enter {
+                            if state.read().terminal.is_running {
+                                return;
+                            }
                             let raw_cmd = input_val.read().trim().to_string();
                             if !raw_cmd.is_empty() {
                                 execute_terminal_input(raw_cmd, state, input_val, history_index);
                             }
-                        } else if key == Key::ArrowUp {
+                        } else if key == Key::ArrowUp && !state.read().terminal.is_running {
                             navigate_history_up(state, input_val, history_index);
-                        } else if key == Key::ArrowDown {
+                        } else if key == Key::ArrowDown && !state.read().terminal.is_running {
                             navigate_history_down(state, input_val, history_index);
                         }
                     }
