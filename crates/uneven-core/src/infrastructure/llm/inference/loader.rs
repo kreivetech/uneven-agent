@@ -13,6 +13,7 @@ pub trait ModelBackend: Send {
 
 pub enum AnyModel {
     Llama(quantized_llama::ModelWeights),
+    StreamingLlama(super::streaming_llama::StreamingLlamaWeights),
     Qwen2(quantized_qwen2::ModelWeights),
     Gemma3(quantized_gemma3::ModelWeights),
     Phi3(quantized_phi3::ModelWeights),
@@ -21,10 +22,11 @@ pub enum AnyModel {
 impl ModelBackend for AnyModel {
     fn forward(&mut self, x: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
         match self {
-            Self::Llama(m)  => m.forward(x, index_pos),
-            Self::Qwen2(m)  => m.forward(x, index_pos),
-            Self::Gemma3(m) => m.forward(x, index_pos),
-            Self::Phi3(m)   => m.forward(x, index_pos),
+            Self::Llama(m)          => m.forward(x, index_pos),
+            Self::StreamingLlama(m) => m.forward(x, index_pos),
+            Self::Qwen2(m)          => m.forward(x, index_pos),
+            Self::Gemma3(m)         => m.forward(x, index_pos),
+            Self::Phi3(m)           => m.forward(x, index_pos),
         }
     }
 }
@@ -82,10 +84,29 @@ pub fn try_load_on_device(model_name: &str, device: Device) -> anyhow::Result<Ll
             AnyModel::Phi3(m)
         }
         _ => {
-            // "llama" and any unknown architecture use quantized_llama
-            let m = quantized_llama::ModelWeights::from_gguf(content, &mut file, &device)
-                .map_err(|e| anyhow::anyhow!("ModelWeights::from_gguf failed: {e}"))?;
-            AnyModel::Llama(m)
+            // "llama" and any unknown architecture use zero-copy mmap + layer streaming by default
+            // to radically minimize RAM consumption across all platforms (Linux, Windows, macOS).
+            let disable_streaming = std::env::var("UNEVEN_STREAMING_LAYERS")
+                .map(|v| v == "0" || v.eq_ignore_ascii_case("false"))
+                .unwrap_or(false);
+
+            if !disable_streaming {
+                tracing::info!("Inference: loading with zero-copy mmap and layer-by-layer streaming (default)");
+                let mmap = unsafe { memmap2::MmapOptions::new().map(&file) }
+                    .map_err(|e| anyhow::anyhow!("Failed to mmap {}: {e}", model_path.display()))?;
+                let m = super::streaming_llama::StreamingLlamaWeights::from_mmap(
+                    std::sync::Arc::new(mmap),
+                    content,
+                    &device,
+                )
+                .map_err(|e| anyhow::anyhow!("StreamingLlamaWeights::from_mmap failed: {e}"))?;
+                AnyModel::StreamingLlama(m)
+            } else {
+                tracing::info!("Inference: streaming explicitly disabled, loading full model in memory");
+                let m = quantized_llama::ModelWeights::from_gguf(content, &mut file, &device)
+                    .map_err(|e| anyhow::anyhow!("ModelWeights::from_gguf failed: {e}"))?;
+                AnyModel::Llama(m)
+            }
         }
     };
 

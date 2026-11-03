@@ -10280,6 +10280,7 @@ dependencies = [
  "git2",
  "ignore",
  "libc",
+ "memmap2",
  "mongodb",
  "notify",
  "obfstr",

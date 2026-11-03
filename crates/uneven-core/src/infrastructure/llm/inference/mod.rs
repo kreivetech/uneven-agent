@@ -41,6 +41,14 @@ fn init_thread_pool(threads: u32) {
             Ok(_) => tracing::info!("Inference: Rayon thread pool limited to {} threads", n),
             Err(e) => tracing::warn!("Inference: could not configure Rayon thread pool: {e}"),
         }
+
+        // Also ensure LLM_POOL is populated so run_in_llm_pool strictly bounds thread usage
+        if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(n).build()
+            && let Ok(mut guard) = crate::infrastructure::llm::LLM_POOL.write()
+            && guard.is_none()
+        {
+            *guard = Some(pool);
+        }
     });
 }
 
@@ -50,6 +58,7 @@ pub mod engine;
 pub mod grammar;
 pub mod loader;
 pub mod response_payload;
+pub mod streaming_llama;
 pub mod types;
 
 pub use loader::LlamaState;
