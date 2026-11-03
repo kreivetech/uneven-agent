@@ -25,11 +25,17 @@ pub fn StatusBar() -> Element {
         Some(uneven_core::application::think_service::ThoughtPhase::Drafting) => {
             "Drafting Solution [1/4]…"
         }
+        Some(uneven_core::application::think_service::ThoughtPhase::RubberDuckingDraft) => {
+            "Rubber Duck (Draft)…"
+        }
         Some(uneven_core::application::think_service::ThoughtPhase::Auditing) => {
             "Auditing Architecture [2/4]…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::VerifyingIntegrity) => {
             "Verifying Integrity [3/4]…"
+        }
+        Some(uneven_core::application::think_service::ThoughtPhase::RubberDuckingSimulation) => {
+            "Rubber Duck (Simulation)…"
         }
         Some(uneven_core::application::think_service::ThoughtPhase::Synthesizing) => {
             "Synthesizing [4/4]…"

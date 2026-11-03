@@ -17,8 +17,10 @@ use std::path::Path;
 pub enum ThoughtPhase {
     ResolvingContext,
     Drafting,
+    RubberDuckingDraft,
     Auditing,
     VerifyingIntegrity,
+    RubberDuckingSimulation,
     Synthesizing,
     Completed,
 }
@@ -28,8 +30,10 @@ pub enum ThoughtPhase {
 pub struct ThoughtResult {
     pub final_response: String,
     pub draft_response: String,
+    pub duck_draft_reflection: String,
     pub critic_findings: String,
     pub integrity_findings: String,
+    pub duck_simulation_trace: String,
     pub file_object: Option<FileObject>,
     pub commands: Vec<String>,
 }
@@ -420,6 +424,27 @@ where
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
+    // INTERMEDIATE 1: Rubber Duck Problem Decomposition (Unpacking Draft)
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::RubberDuckingDraft);
+    }
+
+    let duck_draft_system = laws::get_context("think_duck_draft");
+    let duck_draft_prompt = format!(
+        "### User Original Request:\n{}\n\n### Proposed Solution Draft:\n{}\n\n\
+        In 3 to 4 concise technical bullet points, explain your draft to your Rubber Duck:\n\
+        1. Core Mechanism: What approach was chosen and why over alternatives?\n\
+        2. Implicit Assumptions: What types, system states, or caller contracts are assumed?\n\
+        3. Fragility & Edge Cases: Where is this most vulnerable to failure under unexpected conditions?",
+        task, draft_response
+    );
+
+    let duck_draft_reflection = run_single_turn(&duck_draft_prompt, &duck_draft_system, &brain, threads, max_context)
+        .await
+        .unwrap_or_else(|_| "Rubber Duck Draft reflection unavailable.".to_string());
+
+    // ─────────────────────────────────────────────────────────────────────────────
     // TURN 2: Internal Critic & Contextual Audit (The Critic Loop)
     // ─────────────────────────────────────────────────────────────────────────────
     if let Some(ref mut cb) = progress_callback {
@@ -430,13 +455,13 @@ where
 
     let critic_prompt = if !conversation_context.is_empty() {
         format!(
-            "{}\n### User Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
-            conversation_context, task, context_block, draft_response
+            "{}\n### User Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\n### Rubber Duck Self-Reflection:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
+            conversation_context, task, context_block, draft_response, duck_draft_reflection
         )
     } else {
         format!(
-            "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
-            task, context_block, draft_response
+            "### User Original Request:\n{}\n\n### Codebase Context:\n{}\n\n### Initial Solution Draft:\n{}\n\n### Rubber Duck Self-Reflection:\n{}\n\nPerform the contextual self-critique and audit, enumerating any required corrections.",
+            task, context_block, draft_response, duck_draft_reflection
         )
     };
 
@@ -470,6 +495,27 @@ where
         .map_err(|e| anyhow::anyhow!("Integrity verification phase failed: {}", e))?;
 
     // ─────────────────────────────────────────────────────────────────────────────
+    // INTERMEDIATE 2: Rubber Duck Pre-Flight Execution Simulation (Dry-Run Walkthrough)
+    // ─────────────────────────────────────────────────────────────────────────────
+    if let Some(ref mut cb) = progress_callback {
+        cb(ThoughtPhase::RubberDuckingSimulation);
+    }
+
+    let duck_sim_system = laws::get_context("think_duck_simulation");
+    let duck_sim_prompt = format!(
+        "### User Original Request:\n{}\n\n### Proposed Solution Draft:\n{}\n\n### Critic Audit Findings:\n{}\n\n### Scope & Integrity Directives:\n{}\n\n\
+        Walk through the execution flow with your Rubber Duck in 3 to 4 concise bullet points:\n\
+        1. Step-by-Step Runtime Trace: Trace execution from entry to exit with expected types/returns.\n\
+        2. Reconciliation Check: Confirm all Critic & Integrity points are accounted for.\n\
+        3. Import & Contract Defense: Ensure no missing imports or broken external callers.",
+        task, draft_response, critic_findings, integrity_findings
+    );
+
+    let duck_simulation_trace = run_single_turn(&duck_sim_prompt, &duck_sim_system, &brain, threads, max_context)
+        .await
+        .unwrap_or_else(|_| "Rubber Duck Simulation trace unavailable.".to_string());
+
+    // ─────────────────────────────────────────────────────────────────────────────
     // TURN 4: Synthesis & Final Assured Patch
     // ─────────────────────────────────────────────────────────────────────────────
     if let Some(ref mut cb) = progress_callback {
@@ -490,7 +536,7 @@ where
 
     let synthesis_prompt = if !conversation_context.is_empty() {
         format!(
-            "{}\n### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
+            "{}\n### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n### Pre-Flight Rubber Duck Simulation:\n{}\n\n\
             Produce the FINAL, flawless response for the user in clean Markdown:\n\
             1. Human-Facing Overview & Explanations: Formulate naturally in the user's primary language without robotic, bureaucratic, or unnatural phrasing.\n\
             2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
@@ -500,11 +546,11 @@ where
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
                - For pure conceptual Q&A: do not output any file actions.\n\
             4. Terminal Commands Execution: When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain), emit `[EXEC_CMD: <command>]`. Prefer using the standard ecosystem CLI toolchain of the target technology for scaffolding rather than manually synthesizing boilerplate files.",
-            conversation_context, task, context_block, draft_response, critic_findings, integrity_findings
+            conversation_context, task, context_block, draft_response, critic_findings, integrity_findings, duck_simulation_trace
         )
     } else {
         format!(
-            "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n\
+            "### User Request:\n{}\n\n### Context:\n{}\n\n### Initial Draft:\n{}\n\n### Internal Critic Audit Findings:\n{}\n\n### Scope & Code Integrity Directives:\n{}\n\n### Pre-Flight Rubber Duck Simulation:\n{}\n\n\
             Produce the FINAL, flawless response for the user in clean Markdown:\n\
             1. Human-Facing Overview & Explanations: Formulate naturally in the user's primary language without robotic, bureaucratic, or unnatural phrasing.\n\
             2. Technical & Code Discipline: All source code, diff hunks, functions, variable names, and comments MUST strictly remain in English.\n\
@@ -514,7 +560,7 @@ where
                - For medium/large multi-file architecture tasks proposed for the first time without prior approval: present the Architectural Blueprint first and ask naturally if the user would like to proceed.\n\
                - For pure conceptual Q&A: do not output any file actions.\n\
             4. Terminal Commands Execution: When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain), emit `[EXEC_CMD: <command>]`. Prefer using the standard ecosystem CLI toolchain of the target technology for scaffolding rather than manually synthesizing boilerplate files.",
-            task, context_block, draft_response, critic_findings, integrity_findings
+            task, context_block, draft_response, critic_findings, integrity_findings, duck_simulation_trace
         )
     };
 
@@ -549,8 +595,10 @@ where
     Ok(ThoughtResult {
         final_response: display_proposal,
         draft_response,
+        duck_draft_reflection,
         critic_findings,
         integrity_findings,
+        duck_simulation_trace,
         file_object: parsed_file_obj,
         commands: parsed_commands,
     })
@@ -590,5 +638,33 @@ mod tests {
         let text = "Executing setup [EXEC_CMD: cargo init] now.";
         let stripped = strip_exec_cmd_tags(text);
         assert_eq!(stripped, "Executing setup  now.");
+    }
+
+    #[test]
+    fn test_thought_phases_and_result() {
+        let phases = [
+            ThoughtPhase::ResolvingContext,
+            ThoughtPhase::Drafting,
+            ThoughtPhase::RubberDuckingDraft,
+            ThoughtPhase::Auditing,
+            ThoughtPhase::VerifyingIntegrity,
+            ThoughtPhase::RubberDuckingSimulation,
+            ThoughtPhase::Synthesizing,
+            ThoughtPhase::Completed,
+        ];
+        assert_eq!(phases.len(), 8);
+
+        let res = ThoughtResult {
+            final_response: "Final".to_string(),
+            draft_response: "Draft".to_string(),
+            duck_draft_reflection: "Duck 1".to_string(),
+            critic_findings: "Critic".to_string(),
+            integrity_findings: "Integrity".to_string(),
+            duck_simulation_trace: "Duck 2".to_string(),
+            file_object: None,
+            commands: vec![],
+        };
+        assert_eq!(res.duck_draft_reflection, "Duck 1");
+        assert_eq!(res.duck_simulation_trace, "Duck 2");
     }
 }

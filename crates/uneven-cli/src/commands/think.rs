@@ -68,6 +68,13 @@ pub async fn run(
                 style("Drafting solution…").dim()
             ));
         }
+        ThoughtPhase::RubberDuckingDraft => {
+            spinner_clone.set_message(format!(
+                "{} {}",
+                style("[🦆]").bold().cyan(),
+                style("Rubber-ducking draft (unpacking assumptions)…").dim()
+            ));
+        }
         ThoughtPhase::Auditing => {
             spinner_clone.set_message(format!(
                 "{} {}",
@@ -80,6 +87,13 @@ pub async fn run(
                 "{} {}",
                 style("[3/4]").bold().magenta(),
                 style("Verifying code integrity…").dim()
+            ));
+        }
+        ThoughtPhase::RubberDuckingSimulation => {
+            spinner_clone.set_message(format!(
+                "{} {}",
+                style("[🦆]").bold().magenta(),
+                style("Rubber-ducking simulation (pre-flight dry-run)…").dim()
             ));
         }
         ThoughtPhase::Synthesizing => {

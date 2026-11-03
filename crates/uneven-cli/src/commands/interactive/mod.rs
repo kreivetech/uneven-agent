@@ -1195,6 +1195,13 @@ pub async fn run() -> Result<()> {
                             style("Drafting pod solution…").dim()
                         ));
                     }
+                    uneven_core::application::ThoughtPhase::RubberDuckingDraft => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[🦆]").bold().cyan(),
+                            style("Rubber-ducking pod draft…").dim()
+                        ));
+                    }
                     uneven_core::application::ThoughtPhase::Auditing => {
                         spinner_clone.set_message(format!(
                             "{} {}",
@@ -1207,6 +1214,13 @@ pub async fn run() -> Result<()> {
                             "{} {}",
                             style("[3/4]").bold().magenta(),
                             style("Verifying layer isolation & integrity…").dim()
+                        ));
+                    }
+                    uneven_core::application::ThoughtPhase::RubberDuckingSimulation => {
+                        spinner_clone.set_message(format!(
+                            "{} {}",
+                            style("[🦆]").bold().magenta(),
+                            style("Rubber-ducking execution simulation…").dim()
                         ));
                     }
                     uneven_core::application::ThoughtPhase::Synthesizing => {

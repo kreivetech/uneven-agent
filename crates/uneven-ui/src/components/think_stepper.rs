@@ -20,8 +20,10 @@ pub fn ThinkStepper() -> Element {
     let step_text = match phase {
         ThoughtPhase::ResolvingContext => "Analyzing context…",
         ThoughtPhase::Drafting => "Drafting solution [1/4]…",
+        ThoughtPhase::RubberDuckingDraft => "🦆 Rubber-ducking: Unpacking assumptions…",
         ThoughtPhase::Auditing => "Auditing architecture [2/4]…",
         ThoughtPhase::VerifyingIntegrity => "Verifying integrity [3/4]…",
+        ThoughtPhase::RubberDuckingSimulation => "🦆 Rubber-ducking: Simulating execution…",
         ThoughtPhase::Synthesizing => "Synthesizing proposal [4/4]…",
         ThoughtPhase::Completed => return rsx! {},
     };

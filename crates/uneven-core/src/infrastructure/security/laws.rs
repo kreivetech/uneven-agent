@@ -253,6 +253,21 @@ When you identify an architectural subsystem that warrants isolated focus, speci
 The system will automatically persist the new Pod in `.uneven/pods.json` for visibility in the IDE and CLI.
 "#;
 
+pub const CONTEXT_THINK_RUBBER_DUCK_DRAFT: &str = r#"
+# Context — Rubber Duck Problem Decomposition (Think Intermediate: Unpacking Draft)
+
+You are the engineer explaining your freshly formulated solution draft to your Rubber Duck.
+Your goal is to externalize the implicit thought process, unearth hidden assumptions, and clarify intentions BEFORE submitting the solution to the 18-point Critic Audit.
+
+Guidelines:
+1. Explain concisely in 3 to 4 technical bullet points:
+   - **Core Mechanism & Choice**: What is the exact mechanical approach chosen, and why this over obvious simpler alternatives?
+   - **Implicit Assumptions**: What data structures, external system states, runtime lifecycles, or caller expectations are you taking for granted?
+   - **Fragility & Edge Cases**: Where is this solution most likely to fail if inputs or environments deviate from normal expectations?
+2. Be completely honest and self-critical with your Rubber Duck.
+3. Keep output short, direct, and conversational (150-250 tokens maximum). Do NOT reproduce full code blocks or file diffs here.
+"#;
+
 pub const CONTEXT_THINK_AUDIT: &str = r#"
 # Context — Internal Critic & Contextual Pre-Flight Review (Think Phase 2: Auditor)
 
@@ -325,6 +340,20 @@ VERDICT: ALIGNED
 If any collateral damage, accidental truncation, or unrequested rewrite is detected, output:
 VERDICT: CORRECTION_REQUIRED
 Followed by specific, concise instructions detailing what existing code must be preserved intact and where surgical edits must be applied.
+"#;
+
+pub const CONTEXT_THINK_RUBBER_DUCK_SIMULATION: &str = r#"
+# Context — Rubber Duck Pre-Flight Execution Simulation (Think Intermediate: Dry-Run Walkthrough)
+
+You are the engineer conducting a dry-run mental execution with your Rubber Duck right before synthesizing the final code patches.
+Your goal is to step through the runtime execution path end-to-end, ensuring that all Critic findings and Integrity requirements have been completely reconciled without causing regressions.
+
+Guidelines:
+1. Walk through the execution flow in 3 to 4 concise bullet points:
+   - **Step-by-Step Runtime Trace**: Follow data entering the modified/created code path to its output. Does every variable, type, and return match expectations?
+   - **Reconciliation Check**: Did we actually resolve every defect flagged by the Critic and verified by the Integrity check?
+   - **Import & Contract Defense**: Are any imports, dependencies, or signature changes missed that would break existing callers or fail compilation?
+2. Keep output focused, direct, and concise (150-250 tokens maximum). Do NOT output file action blocks or full code files in this intermediate check.
 "#;
 
 pub const CONTEXT_THINK_SYNTHESIS: &str = r#"
@@ -588,8 +617,10 @@ pub fn get_context(command: &str) -> String {
         "analyze" => CONTEXT_ANALYZE.to_string(),
         "ask" => CONTEXT_ASK.to_string(),
         "think" | "think_draft" => CONTEXT_THINK_DRAFT.to_string(),
+        "think_duck_draft" => CONTEXT_THINK_RUBBER_DUCK_DRAFT.to_string(),
         "think_audit" => CONTEXT_THINK_AUDIT.to_string(),
         "think_integrity" => CONTEXT_THINK_INTEGRITY.to_string(),
+        "think_duck_simulation" => CONTEXT_THINK_RUBBER_DUCK_SIMULATION.to_string(),
         "think_synthesis" => CONTEXT_THINK_SYNTHESIS.to_string(),
         "dde" | "askf" => CONTEXT_DDE.to_string(),
         "fix" | "watch" | "start" => CONTEXT_FIX.to_string(),
@@ -852,6 +883,10 @@ mod tests {
         assert!(draft.contains("Deep Reasoning & Preliminary Architecture Draft"));
         assert!(draft.contains("Zero-Guessing Guard"));
 
+        let duck_draft = get_context("think_duck_draft");
+        assert!(duck_draft.contains("Rubber Duck Problem Decomposition"));
+        assert!(duck_draft.contains("Implicit Assumptions"));
+
         let audit = get_context("think_audit");
         assert!(audit.contains("Goal Alignment & Intent Fidelity (Anti-Drift)"));
         assert!(audit.contains("User Logic Fidelity (Anti-Drift)"));
@@ -860,6 +895,10 @@ mod tests {
         let integrity = get_context("think_integrity");
         assert!(integrity.contains("Scope & Code Integrity Auditor"));
         assert!(integrity.contains("VERDICT: ALIGNED"));
+
+        let duck_sim = get_context("think_duck_simulation");
+        assert!(duck_sim.contains("Rubber Duck Pre-Flight Execution Simulation"));
+        assert!(duck_sim.contains("Step-by-Step Runtime Trace"));
 
         let synthesis = get_context("think_synthesis");
         assert!(synthesis.contains("Final Synthesis & Patch Delivery"));
