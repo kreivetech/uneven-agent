@@ -2,6 +2,17 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.3.0] — November 2026
+
+- **Integrated Multiplatform Terminal in Desktop IDE** — Native project terminal with active process execution, clean ANSI color handling, quick tab termination (`✕`), and keyboard shortcuts: `Ctrl+C` interrupt for long-running processes, `Ctrl+Shift+C`/`Ctrl+Shift+V` clipboard management, and click-to-focus output.
+- **Rubber Duck Reasoning Stages** — Integrated dual intermediate reflection stages into the `think` pipeline:
+  - *Draft Decomposition* (`think_duck_draft`): Unpacks hidden assumptions, mechanics, and fragility prior to the 18-point Critic Audit.
+  - *Pre-Flight Execution Simulation* (`think_duck_simulation`): Performs an end-to-end dry-run mental execution trace verifying imports, types, and reconciliation before final synthesis.
+- **Modernized Resource Guardian** — Comprehensive hardware monitoring in `uneven-core` with per-core CPU load calculation, dynamic memory thresholds, and integrated GPU (iGPU) UMA shared memory pressure tracking.
+- **Hardware-Calibrated Local Inference** — Zero-copy memory mapping (`mmap`) and layer-by-layer weight streaming enabled by default for local GGUF models, optimizing execution across integrated GPUs and constrained RAM environments.
+- **Autonomous Context Compaction & Sliding-Window Quota Telemetry** — Autonomous multi-turn conversation condensation and real-time rolling quota tracking (5-hour, 7-day, and 30-day limits) without local filesystem leakage.
+- **Visual Desktop Cockpit (`uneven-ui`)** — Modernized Dioxus 0.7 desktop IDE with multi-tab file editor, lazy-loaded tree explorer, in-place syntax highlighting, crystal branding icons, and blind SQL dashboard analytics.
+
 ## [v2.2.0] — November 2026
 
 - **Adaptive Cognitive Sizing (Cases A–D)** — Automatic output scaling: conceptual Q&A generates pure markdown (Case A); atomic fixes generate immediate patches (Case B); multi-file tasks present architectural blueprints first without token burning (Case C); approved plans dedicate 100% token budget to full diff generation (Case D).
