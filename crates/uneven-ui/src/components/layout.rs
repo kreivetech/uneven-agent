@@ -9,7 +9,9 @@ use dioxus::prelude::*;
 #[component]
 pub fn AppLayout() -> Element {
     let state = use_context::<Signal<AppState>>();
-    let show_terminal = state.read().show_terminal;
+    let current_state = state.read();
+    let show_terminal = current_state.show_terminal;
+    let is_terminal_expanded = show_terminal && current_state.terminal.is_expanded;
 
     rsx! {
         div { class: "h-screen w-screen flex flex-col bg-neutral-950 text-neutral-100 overflow-hidden font-sans",
@@ -17,7 +19,12 @@ pub fn AppLayout() -> Element {
             div { class: "flex-1 flex overflow-hidden",
                 Sidebar {}
                 main { class: "flex-1 flex flex-col overflow-hidden min-w-0",
-                    div { class: "flex-1 flex overflow-hidden min-h-0",
+                    div {
+                        class: if is_terminal_expanded {
+                            "hidden"
+                        } else {
+                            "flex-1 flex overflow-hidden min-h-0"
+                        },
                         Outlet::<Route> {}
                     }
                     if show_terminal {

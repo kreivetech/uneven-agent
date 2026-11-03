@@ -119,13 +119,141 @@ pub struct TerminalLine {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TerminalState {
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerminalTab {
+    pub id: String,
+    pub name: String,
     pub current_dir: Option<PathBuf>,
     pub lines: Vec<TerminalLine>,
     pub command_history: Vec<String>,
     pub is_running: bool,
     pub current_command: Option<String>,
+}
+
+impl TerminalTab {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, dir: Option<PathBuf>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            current_dir: dir,
+            lines: Vec::new(),
+            command_history: Vec::new(),
+            is_running: false,
+            current_command: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerminalState {
+    pub tabs: Vec<TerminalTab>,
+    pub active_tab_index: usize,
+    pub is_expanded: bool,
+
+    // Legacy fields preserved for direct access and backward-compatible tests
+    pub current_dir: Option<PathBuf>,
+    pub lines: Vec<TerminalLine>,
+    pub command_history: Vec<String>,
+    pub is_running: bool,
+    pub current_command: Option<String>,
+}
+
+impl Default for TerminalState {
+    fn default() -> Self {
+        let initial_tab = TerminalTab::new("term-1", "Terminal 1", None);
+        Self {
+            tabs: vec![initial_tab],
+            active_tab_index: 0,
+            is_expanded: false,
+            current_dir: None,
+            lines: Vec::new(),
+            command_history: Vec::new(),
+            is_running: false,
+            current_command: None,
+        }
+    }
+}
+
+impl TerminalState {
+    #[allow(dead_code)]
+    pub fn active_tab(&self) -> Option<&TerminalTab> {
+        self.tabs.get(self.active_tab_index).or_else(|| self.tabs.first())
+    }
+
+    pub fn active_tab_mut(&mut self) -> Option<&mut TerminalTab> {
+        let idx = self.active_tab_index;
+        if idx < self.tabs.len() {
+            self.tabs.get_mut(idx)
+        } else {
+            self.tabs.first_mut()
+        }
+    }
+
+    pub fn add_tab(&mut self, dir: Option<PathBuf>) -> usize {
+        let count = self.tabs.len() + 1;
+        let id = format!("term-{}", uuid::Uuid::new_v4().to_string().chars().take(6).collect::<String>());
+        let name = format!("Terminal {}", count);
+        let tab = TerminalTab::new(id, name, dir.clone().or_else(|| self.current_dir.clone()));
+        self.tabs.push(tab);
+        self.active_tab_index = self.tabs.len() - 1;
+        self.sync_active_tab_to_legacy();
+        self.active_tab_index
+    }
+
+    pub fn select_tab(&mut self, index: usize) {
+        if index < self.tabs.len() {
+            self.active_tab_index = index;
+            self.sync_active_tab_to_legacy();
+        }
+    }
+
+    pub fn close_tab(&mut self, index: usize) -> bool {
+        if index < self.tabs.len() {
+            self.tabs.remove(index);
+            if self.tabs.is_empty() {
+                let tab = TerminalTab::new("term-1", "Terminal 1", self.current_dir.clone());
+                self.tabs.push(tab);
+                self.active_tab_index = 0;
+                self.sync_active_tab_to_legacy();
+                return false;
+            }
+            if self.active_tab_index >= self.tabs.len() {
+                self.active_tab_index = self.tabs.len() - 1;
+            }
+            self.sync_active_tab_to_legacy();
+        }
+        true
+    }
+
+    pub fn toggle_expanded(&mut self) {
+        self.is_expanded = !self.is_expanded;
+    }
+
+    pub fn sync_active_tab_to_legacy(&mut self) {
+        if let Some(tab) = self.tabs.get(self.active_tab_index) {
+            self.lines = tab.lines.clone();
+            self.command_history = tab.command_history.clone();
+            self.is_running = tab.is_running;
+            self.current_command = tab.current_command.clone();
+            if tab.current_dir.is_some() {
+                self.current_dir = tab.current_dir.clone();
+            }
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn sync_legacy_to_active_tab(&mut self) {
+        let idx = self.active_tab_index;
+        if let Some(tab) = self.tabs.get_mut(idx) {
+            tab.lines = self.lines.clone();
+            tab.command_history = self.command_history.clone();
+            tab.is_running = self.is_running;
+            tab.current_command = self.current_command.clone();
+            if self.current_dir.is_some() {
+                tab.current_dir = self.current_dir.clone();
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -412,7 +540,12 @@ impl AppState {
         self.pods = AgentPod::load_project_pods(&path);
 
         // Point integrated terminal to open project directory
-        self.terminal.current_dir = Some(path);
+        self.terminal.current_dir = Some(path.clone());
+        for tab in self.terminal.tabs.iter_mut() {
+            if tab.current_dir.is_none() {
+                tab.current_dir = Some(path.clone());
+            }
+        }
     }
 
     pub fn switch_session(&mut self, session_id: String) {
@@ -478,16 +611,26 @@ impl AppState {
 
     pub fn append_terminal_line(&mut self, kind: TerminalLineKind, text: impl Into<String>) {
         let text_str = text.into();
-        self.terminal.lines.push(TerminalLine {
+        let line = TerminalLine {
             kind,
             text: text_str,
-        });
+        };
+        if let Some(tab) = self.terminal.active_tab_mut() {
+            tab.lines.push(line.clone());
+            if tab.lines.len() > 1500 {
+                tab.lines.drain(0..300);
+            }
+        }
+        self.terminal.lines.push(line);
         if self.terminal.lines.len() > 1500 {
             self.terminal.lines.drain(0..300);
         }
     }
 
     pub fn clear_terminal(&mut self) {
+        if let Some(tab) = self.terminal.active_tab_mut() {
+            tab.lines.clear();
+        }
         self.terminal.lines.clear();
     }
 

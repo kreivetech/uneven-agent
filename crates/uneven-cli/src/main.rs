@@ -371,6 +371,14 @@ enum Commands {
     /// Update Uneven AI executable to the latest stable release
     Update,
 
+    /// Launch the Uneven visual desktop IDE cockpit
+    #[command(alias = "gui", alias = "ui")]
+    Ide {
+        /// Optional directory or project path to open
+        #[arg(value_name = "path")]
+        path: Option<String>,
+    },
+
     /// Show API usage costs and optimization stats
     Stats,
 
@@ -395,6 +403,42 @@ enum LicenseCommands {
     Deactivate,
 }
 
+fn is_known_subcommand(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "init"
+            | "info"
+            | "start"
+            | "watch"
+            | "index"
+            | "chat"
+            | "ask"
+            | "askf"
+            | "think"
+            | "docs"
+            | "explain"
+            | "autofix"
+            | "analyze"
+            | "pentest"
+            | "zeroday"
+            | "scan"
+            | "test"
+            | "undo"
+            | "restore"
+            | "diff"
+            | "ci"
+            | "log"
+            | "reset"
+            | "license"
+            | "update"
+            | "stats"
+            | "uninstall"
+            | "ide"
+            | "ui"
+            | "gui"
+    )
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenvy::dotenv().ok();
@@ -416,6 +460,18 @@ async fn main() -> Result<()> {
         }
 
     let args: Vec<String> = std::env::args().collect();
+    let bin_name = args.first().map(|s| s.as_str()).unwrap_or("");
+    let is_une_alias = bin_name.ends_with("/une")
+        || bin_name == "une"
+        || bin_name.ends_with("\\une.exe")
+        || bin_name == "une.exe";
+
+    // If invoked as `une` or `une <path>` (e.g. `une .` or `une ~`)
+    if is_une_alias {
+        let target_path = args.get(1).map(|s| s.as_str());
+        return commands::ide::run(target_path).await;
+    }
+
     if args.len() == 2 {
         if args[1] == "-h" || args[1] == "--help" {
             commands::help::run().await?;
@@ -434,6 +490,20 @@ async fn main() -> Result<()> {
                 let _ = std::io::stderr().flush();
             }
             std::process::exit(0);
+        }
+
+        // If invoked as `uneven .` or `uneven <path>` where the argument is a directory/path
+        let candidate = &args[1];
+        let is_path_candidate = candidate == "."
+            || candidate == ".."
+            || candidate.starts_with("./")
+            || candidate.starts_with("../")
+            || candidate.starts_with('/')
+            || candidate.starts_with('~')
+            || (std::path::Path::new(candidate).exists() && std::path::Path::new(candidate).is_dir());
+
+        if is_path_candidate && !candidate.starts_with('-') && !is_known_subcommand(candidate) {
+            return commands::ide::run(Some(candidate.as_str())).await;
         }
     }
 
@@ -580,6 +650,7 @@ async fn main() -> Result<()> {
             LicenseCommands::Deactivate => commands::license::run_deactivate().await,
         },
         Some(Commands::Update) => commands::update::run().await,
+        Some(Commands::Ide { path }) => commands::ide::run(path.as_deref()).await,
         Some(Commands::Stats) => commands::stats::run().await,
         Some(Commands::Uninstall { yes }) => commands::uninstall::run(yes).await,
         None => commands::interactive::run().await,

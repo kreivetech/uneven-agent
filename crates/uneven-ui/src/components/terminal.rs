@@ -151,9 +151,16 @@ pub fn TerminalPanel() -> Element {
 
     let dir_for_prompt = dir_display.clone();
 
+    let is_expanded = current_state.terminal.is_expanded;
+    let container_class = if is_expanded {
+        "w-full flex-1 h-full bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none outline-none"
+    } else {
+        "w-full h-64 bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl outline-none"
+    };
+
     rsx! {
         div {
-            class: "w-full h-64 bg-[#0a0a0a] border-t border-[#202020] flex flex-col font-mono text-xs overflow-hidden select-none shrink-0 shadow-2xl outline-none",
+            class: "{container_class}",
             tabindex: "0",
             onkeydown: move |evt| {
                 let key = evt.key();
@@ -174,40 +181,95 @@ pub fn TerminalPanel() -> Element {
                     input_val.set(String::new());
                 }
             },
-            // Terminal Header Bar with Tab and ✕ button (kills process and closes)
-            div { class: "h-8 bg-[#111111] border-b border-[#1c1c1c] px-3 flex items-center justify-between text-neutral-300 select-none shrink-0",
-                // Left: Tab with Title and ✕ close/kill button
-                div { class: "flex items-center gap-2.5",
-                    div { class: "flex items-center gap-1.5 px-2.5 py-1 bg-[#181818] border border-[#2a2a2a] rounded-t-md text-xs font-mono text-neutral-200",
-                        span { class: "text-emerald-400 font-bold", ">_" }
-                        span { "Terminal" }
-                        button {
-                            class: "ml-2 text-neutral-400 hover:text-rose-400 transition-colors cursor-pointer text-xs leading-none p-0.5 rounded hover:bg-[#262626]",
-                            title: "Kill process and close terminal (^C & close)",
-                            onclick: move |_| {
-                                if state.read().terminal.is_running {
-                                    let kill_sender = get_kill_sender();
-                                    let _ = kill_sender.send(());
+            // Terminal Header Bar with Tabs, Add Tab (+), and Controls (Expand & Close)
+            div { class: "h-8 bg-[#111111] border-b border-[#1c1c1c] px-3 flex items-center justify-between text-neutral-300 select-none shrink-0 gap-2",
+                // Left: Tabs list and Add Tab button
+                div { class: "flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-[70%]",
+                    for (tab_idx, tab) in current_state.terminal.tabs.iter().enumerate() {
+                        {
+                            let is_active = tab_idx == current_state.terminal.active_tab_index;
+                            let tab_name = tab.name.clone();
+                            let is_tab_running = tab.is_running;
+                            rsx! {
+                                div {
+                                    key: "{tab.id}",
+                                    class: if is_active {
+                                        "flex items-center gap-1.5 px-2.5 py-1 bg-[#1a1a1a] border-t border-x border-[#333333] rounded-t-md text-xs font-mono text-white cursor-pointer select-none"
+                                    } else {
+                                        "flex items-center gap-1.5 px-2.5 py-1 bg-[#121212] border-t border-x border-transparent hover:border-[#222222] hover:bg-[#161616] rounded-t-md text-xs font-mono text-neutral-400 hover:text-neutral-200 cursor-pointer select-none transition-colors"
+                                    },
+                                    onclick: move |_| {
+                                        state.write().terminal.select_tab(tab_idx);
+                                    },
+                                    span { class: if is_active { "text-emerald-400 font-bold" } else { "text-neutral-500" }, ">_" }
+                                    span { class: "truncate max-w-[100px]", "{tab_name}" }
+                                    if is_tab_running {
+                                        span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" }
+                                    }
+                                    button {
+                                        class: "ml-1.5 text-neutral-500 hover:text-rose-400 transition-colors cursor-pointer text-xs leading-none p-0.5 rounded hover:bg-[#262626]",
+                                        title: "Close this terminal tab",
+                                        onclick: move |evt| {
+                                            evt.stop_propagation();
+                                            if is_tab_running {
+                                                let kill_sender = get_kill_sender();
+                                                let _ = kill_sender.send(());
+                                            }
+                                            state.write().terminal.close_tab(tab_idx);
+                                        },
+                                        "✕"
+                                    }
                                 }
-                                state.write().show_terminal = false;
-                            },
-                            "✕"
+                            }
                         }
                     }
+                    button {
+                        class: "px-2 py-0.5 rounded text-xs font-mono text-neutral-400 hover:text-white hover:bg-[#202020] border border-transparent hover:border-[#2a2a2a] transition-all cursor-pointer flex items-center justify-center ml-0.5",
+                        title: "New Terminal Tab (+)",
+                        onclick: move |_| {
+                            let root = state.read().project_root.clone();
+                            state.write().terminal.add_tab(root);
+                        },
+                        "+"
+                    }
                     div {
-                        class: "px-2 py-0.5 rounded bg-[#161616] border border-[#262626] text-[10px] text-neutral-400 truncate max-w-xs",
+                        class: "px-2 py-0.5 rounded bg-[#161616] border border-[#262626] text-[10px] text-neutral-400 truncate max-w-xs ml-1.5",
                         title: "{active_dir.display()}",
                         "📁 {dir_display}"
                     }
                 }
 
-                // Right: Status indicator
+                // Right: Status indicator, Expand / Collapse toggle, and Close panel button
                 div { class: "flex items-center gap-2",
                     if is_running {
-                        div { class: "flex items-center gap-1.5 text-amber-400 text-[10px] font-mono",
+                        div { class: "flex items-center gap-1.5 text-amber-400 text-[10px] font-mono mr-1",
                             span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" }
                             span { "Running (Press ^C to abort)" }
                         }
+                    }
+                    button {
+                        class: "p-1 rounded text-neutral-400 hover:text-white hover:bg-[#222222] transition-colors cursor-pointer text-xs font-mono flex items-center justify-center",
+                        title: if is_expanded { "Collapse Terminal Screen" } else { "Expand Terminal Screen" },
+                        onclick: move |_| {
+                            state.write().terminal.toggle_expanded();
+                        },
+                        if is_expanded {
+                            "⤡"
+                        } else {
+                            "⤢"
+                        }
+                    }
+                    button {
+                        class: "p-1 rounded text-neutral-400 hover:text-rose-400 hover:bg-[#222222] transition-colors cursor-pointer text-xs font-mono flex items-center justify-center leading-none",
+                        title: "Close Terminal Panel",
+                        onclick: move |_| {
+                            if state.read().terminal.is_running {
+                                let kill_sender = get_kill_sender();
+                                let _ = kill_sender.send(());
+                            }
+                            state.write().show_terminal = false;
+                        },
+                        "✕"
                     }
                 }
             }
