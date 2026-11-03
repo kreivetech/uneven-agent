@@ -42,7 +42,6 @@ lock_test_output.txt
 test_output.txt
 
 # Internal Logic Documentation
-cloudflare-worker.js
 cloudflare-worker.ts
 models/
 
