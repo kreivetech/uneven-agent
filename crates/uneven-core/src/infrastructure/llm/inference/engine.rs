@@ -79,12 +79,19 @@ fn next_token<M: ModelBackend>(
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
             .unwrap_or(4);
-        let is_weak = crate::infrastructure::utils::hardware_detector::HardwareDetector::new()
+        let hw_info = crate::infrastructure::utils::hardware_detector::HardwareDetector::new()
             .detect_system()
-            .map(|info| info.is_weak_system)
-            .unwrap_or(true);
+            .ok();
+        let is_weak = hw_info.as_ref().map(|info| info.is_weak_system).unwrap_or(true);
+        let is_integrated = hw_info.as_ref().map(|info| info.gpu.is_integrated).unwrap_or(false);
 
-        let max_chunk = if is_weak { 32 } else { 128 };
+        let max_chunk = if is_integrated {
+            64
+        } else if is_weak {
+            32
+        } else {
+            128
+        };
         let alignment = (threads * 4).max(8);
         let n = tokens.len();
 
@@ -96,7 +103,13 @@ fn next_token<M: ModelBackend>(
             if aligned == 0 { max_chunk } else { aligned }
         };
 
-        let sleep_ms = if is_weak { 10 } else { 2 };
+        let sleep_ms = if is_integrated {
+            4
+        } else if is_weak {
+            10
+        } else {
+            2
+        };
         tracing::info!(
             "Inference prefill: total_tokens={}, chunk_size={}, threads={}, sleep_ms={}",
             n, chunk_size, threads, sleep_ms

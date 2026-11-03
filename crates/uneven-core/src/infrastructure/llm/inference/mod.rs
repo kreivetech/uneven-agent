@@ -18,14 +18,21 @@ fn init_thread_pool(threads: u32) {
     RAYON_POOL_INIT.get_or_init(|| {
         let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
         let mut n = threads.max(1) as usize;
-        if let Ok(info) = detector.detect_system()
-            && info.is_weak_system
-        {
-            n = n.min(3);
-            tracing::info!(
-                "Inference: low-resource system detected. Throttling Rayon threads to {}",
-                n
-            );
+        if let Ok(info) = detector.detect_system() {
+            if info.is_weak_system {
+                n = n.min(3);
+                tracing::info!(
+                    "Inference: low-resource system detected. Throttling Rayon threads to {}",
+                    n
+                );
+            } else if info.gpu.is_integrated
+                && let Ok(cores) = std::thread::available_parallelism()
+            {
+                let c = cores.get();
+                if c > 2 {
+                    n = n.min(c - 1);
+                }
+            }
         }
         match rayon::ThreadPoolBuilder::new()
             .num_threads(n)
