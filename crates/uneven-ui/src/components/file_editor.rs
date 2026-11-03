@@ -69,6 +69,14 @@ pub fn FileEditor() -> Element {
     let lang = detect_language(&rel_path);
     let is_attached = current_state.attached_files.contains(&rel_path);
 
+    let is_html_file = rel_path.ends_with(".html") || rel_path.ends_with(".htm");
+    let mut is_preview_mode = use_signal(|| is_html_file);
+
+    use_effect(use_reactive(&rel_path, move |path| {
+        let is_html = path.ends_with(".html") || path.ends_with(".htm");
+        is_preview_mode.set(is_html);
+    }));
+
     let lines: Vec<&str> = active_tab.content.lines().collect();
     let line_count = lines.len().max(1);
 
@@ -154,6 +162,23 @@ pub fn FileEditor() -> Element {
 
                 // Right: File Actions (Attach, Save, Close All)
                 div { class: "flex items-center gap-2 shrink-0 pl-2 border-l border-[#222222]",
+                    // HTML Preview / Code Mode Toggle
+                    if is_html_file {
+                        button {
+                            class: if *is_preview_mode.read() {
+                                "px-2.5 py-1 text-xs font-mono rounded-lg bg-emerald-950/60 border border-emerald-600/60 text-emerald-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+                            } else {
+                                "px-2.5 py-1 text-xs font-mono rounded-lg bg-[#1c1c1c] hover:bg-[#262626] border border-[#303030] text-neutral-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+                            },
+                            title: if *is_preview_mode.read() { "Switch to Raw Code View" } else { "Switch to Interactive Live Preview" },
+                            onclick: move |_| {
+                                let cur = *is_preview_mode.read();
+                                is_preview_mode.set(!cur);
+                            },
+                            span { if *is_preview_mode.read() { "🌐 Dashboard" } else { "📝 Code" } }
+                        }
+                    }
+
                     // Status Badge
                     if is_modified {
                         span { class: "text-[10px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded flex items-center gap-1",
@@ -213,51 +238,61 @@ pub fn FileEditor() -> Element {
                 }
             }
 
-            // Editor Workspace with Live In-Place Editing & Preserved Syntax Highlighting
-            div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0a0a0a] relative font-mono text-xs leading-5",
-                // Synchronized Line Numbers Gutter
-                div {
-                    id: "code-editor-gutter",
-                    class: "w-12 bg-[#0c0c0c] border-r border-[#1a1a1a] text-right pr-3 select-none text-neutral-600 font-mono text-[11px] py-3 overflow-hidden shrink-0",
-                    for idx in 1..=line_count {
-                        div { key: "{idx}", class: "h-5 leading-5", "{idx}" }
+            if is_html_file && *is_preview_mode.read() {
+                // Interactive HTML Preview View (Rendered inside sandboxed native WebKit)
+                div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0c0c0c] relative select-auto",
+                    iframe {
+                        srcdoc: "{active_tab.content}",
+                        class: "w-full h-full border-0 bg-transparent select-auto",
                     }
                 }
-
-                // Dual-Layer Live Code Canvas
-                div { class: "flex-1 relative h-full overflow-hidden",
-                    // Underneath: Syntax-Highlighted Code Layer
+            } else {
+                // Standard Code Editor Workspace with Live In-Place Editing & Preserved Syntax Highlighting
+                div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0a0a0a] relative font-mono text-xs leading-5",
+                    // Synchronized Line Numbers Gutter
                     div {
-                        id: "code-editor-highlight",
-                        class: "absolute inset-0 p-3 overflow-hidden pointer-events-none select-none font-mono text-xs leading-5 whitespace-pre",
-                        for (idx, line) in lines.iter().enumerate() {
-                            {
-                                let tokens = tokenize_code_line(line, lang);
-                                rsx! {
-                                    div { key: "{idx}", class: "h-5 leading-5 flex",
-                                        if tokens.is_empty() {
-                                            span { class: "text-transparent", " " }
-                                        } else {
-                                            for (t_idx, token) in tokens.iter().enumerate() {
-                                                match token {
-                                                    CodeToken::Keyword(kw) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-indigo-400 font-semibold", "{kw}" }
-                                                    },
-                                                    CodeToken::Type(ty) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-cyan-300 font-medium", "{ty}" }
-                                                    },
-                                                    CodeToken::StringLiteral(st) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-emerald-300", "{st}" }
-                                                    },
-                                                    CodeToken::Comment(cm) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-neutral-500 italic", "{cm}" }
-                                                    },
-                                                    CodeToken::Number(num) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-amber-300", "{num}" }
-                                                    },
-                                                    CodeToken::Plain(pl) => rsx! {
-                                                        span { key: "{t_idx}", class: "text-neutral-200", "{pl}" }
-                                                    },
+                        id: "code-editor-gutter",
+                        class: "w-12 bg-[#0c0c0c] border-r border-[#1a1a1a] text-right pr-3 select-none text-neutral-600 font-mono text-[11px] py-3 overflow-hidden shrink-0",
+                        for idx in 1..=line_count {
+                            div { key: "{idx}", class: "h-5 leading-5", "{idx}" }
+                        }
+                    }
+
+                    // Dual-Layer Live Code Canvas
+                    div { class: "flex-1 relative h-full overflow-hidden",
+                        // Underneath: Syntax-Highlighted Code Layer
+                        div {
+                            id: "code-editor-highlight",
+                            class: "absolute inset-0 p-3 overflow-hidden pointer-events-none select-none font-mono text-xs leading-5 whitespace-pre",
+                            for (idx, line) in lines.iter().enumerate() {
+                                {
+                                    let tokens = tokenize_code_line(line, lang);
+                                    rsx! {
+                                        div { key: "{idx}", class: "h-5 leading-5 flex",
+                                            if tokens.is_empty() {
+                                                span { class: "text-transparent", " " }
+                                            } else {
+                                                for (t_idx, token) in tokens.iter().enumerate() {
+                                                    match token {
+                                                        CodeToken::Keyword(kw) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-indigo-400 font-semibold", "{kw}" }
+                                                        },
+                                                        CodeToken::Type(ty) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-cyan-300 font-medium", "{ty}" }
+                                                        },
+                                                        CodeToken::StringLiteral(st) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-emerald-300", "{st}" }
+                                                        },
+                                                        CodeToken::Comment(cm) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-neutral-500 italic", "{cm}" }
+                                                        },
+                                                        CodeToken::Number(num) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-amber-300", "{num}" }
+                                                        },
+                                                        CodeToken::Plain(pl) => rsx! {
+                                                            span { key: "{t_idx}", class: "text-neutral-200", "{pl}" }
+                                                        },
+                                                    }
                                                 }
                                             }
                                         }
@@ -265,25 +300,25 @@ pub fn FileEditor() -> Element {
                                 }
                             }
                         }
-                    }
 
-                    // Foreground: Transparent Interactive Textarea (Handles Clicks, Selection, Typing, Caret and 120 FPS Native GPU Scrolling)
-                    textarea {
-                        id: "code-editor-input",
-                        class: "absolute inset-0 w-full h-full p-3 font-mono text-xs leading-5 whitespace-pre bg-transparent text-transparent caret-cyan-400 focus:outline-none resize-none border-0 scrollbar-none select-text [overscroll-behavior:contain] [will-change:scroll-position]",
-                        spellcheck: "false",
-                        autocapitalize: "off",
-                        autocorrect: "off",
-                        value: "{active_tab.content}",
-                        oninput: move |evt| {
-                            state.write().update_active_file_content(evt.value());
-                        },
-                        onkeydown: move |evt| {
-                            if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
-                                evt.prevent_default();
-                                let _ = state.write().save_active_file();
-                            } else if evt.key() == Key::Escape {
-                                state.write().close_all_tabs();
+                        // Foreground: Transparent Interactive Textarea (Handles Clicks, Selection, Typing, Caret and 120 FPS Native GPU Scrolling)
+                        textarea {
+                            id: "code-editor-input",
+                            class: "absolute inset-0 w-full h-full p-3 font-mono text-xs leading-5 whitespace-pre bg-transparent text-transparent caret-cyan-400 focus:outline-none resize-none border-0 scrollbar-none select-text [overscroll-behavior:contain] [will-change:scroll-position]",
+                            spellcheck: "false",
+                            autocapitalize: "off",
+                            autocorrect: "off",
+                            value: "{active_tab.content}",
+                            oninput: move |evt| {
+                                state.write().update_active_file_content(evt.value());
+                            },
+                            onkeydown: move |evt| {
+                                if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
+                                    evt.prevent_default();
+                                    let _ = state.write().save_active_file();
+                                } else if evt.key() == Key::Escape {
+                                    state.write().close_all_tabs();
+                                }
                             }
                         }
                     }

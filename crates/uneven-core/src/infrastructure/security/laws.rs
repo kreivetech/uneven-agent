@@ -786,6 +786,6 @@ mod tests {
         assert!(ctx.contains("Think Engine"));
         assert!(ctx.contains("Goal Alignment & Intent Fidelity (Anti-Drift)"));
         assert!(ctx.contains("User Logic Fidelity (Anti-Drift)"));
-        assert!(ctx.contains("17 Fundamental Questions"));
+        assert!(ctx.contains("Contextual Self-Critique & Pre-Flight Review"));
     }
 }

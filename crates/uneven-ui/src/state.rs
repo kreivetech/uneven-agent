@@ -34,6 +34,16 @@ impl ChatMessage {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingSqlQuery {
+    pub id: String,
+    pub original_sql: String,
+    pub current_sql: String,
+    pub explanation: String,
+    pub goal: String,
+    pub visual_suggestions: Option<serde_json::Value>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TelemetryData {
     pub tokens_used: usize,
@@ -98,6 +108,8 @@ pub struct AppState {
     pub thought_phase: Option<ThoughtPhase>,
     pub thought_result: Option<ThoughtResult>,
     pub pending_patch: Option<FileObject>,
+    pub pending_sql: Option<PendingSqlQuery>,
+    pub show_sql_inspector: bool,
     pub telemetry: TelemetryData,
     pub messages: Vec<ChatMessage>,
     pub is_reasoning: bool,
@@ -457,7 +469,9 @@ impl Default for AppState {
             thought_phase: None,
             thought_result: None,
             pending_patch: None,
+            pending_sql: None,
             show_patch_viewer: false,
+            show_sql_inspector: false,
             telemetry: TelemetryData::default(),
             messages: Vec::new(),
             is_reasoning: false,

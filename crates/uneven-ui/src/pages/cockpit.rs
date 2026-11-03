@@ -1,5 +1,5 @@
 use crate::components::{
-    FileEditor, MessageBubble, PatchViewer, PodFlow, PromptInput, ThinkStepper,
+    FileEditor, MessageBubble, PatchViewer, PodFlow, PromptInput, SqlInspector, ThinkStepper,
 };
 use crate::state::AppState;
 use crate::utils::project::pick_and_open_project;
@@ -16,6 +16,7 @@ pub fn CockpitPage() -> Element {
     let messages = current_state.active_messages();
     let show_pods = current_state.show_pods;
     let has_pending_patch = current_state.pending_patch.is_some();
+    let has_pending_sql = current_state.pending_sql.is_some();
     let msg_count = messages.len();
     let is_reasoning = current_state.is_reasoning;
 
@@ -126,6 +127,13 @@ pub fn CockpitPage() -> Element {
                     if show_pods && current_state.active_pod_id.is_none() {
                         div { class: "mb-2",
                             PodFlow {}
+                        }
+                    }
+
+                    // Pending SQL Query Inspector (Surfaces when AI proposes queries for verification)
+                    if has_pending_sql && current_state.show_sql_inspector {
+                        div { class: "mb-2",
+                            SqlInspector {}
                         }
                     }
 

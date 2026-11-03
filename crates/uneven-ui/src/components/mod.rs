@@ -8,6 +8,7 @@ pub mod patch_viewer;
 pub mod pod_flow;
 pub mod prompt_input;
 pub mod sidebar;
+pub mod sql_inspector;
 pub mod status_bar;
 pub mod think_stepper;
 
@@ -30,6 +31,8 @@ pub use pod_flow::PodFlow;
 pub use prompt_input::PromptInput;
 #[allow(unused_imports)]
 pub use sidebar::Sidebar;
+#[allow(unused_imports)]
+pub use sql_inspector::SqlInspector;
 #[allow(unused_imports)]
 pub use status_bar::StatusBar;
 #[allow(unused_imports)]

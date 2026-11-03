@@ -12,6 +12,7 @@ pub enum ShellAction {
     Scan,
     Pentest,
     Zeroday,
+    Analyze,
     Watch,
     Ask,
     Think,
@@ -310,6 +311,15 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         }
         return intent;
     }
+    if first == "analyze" || first == "/analyze" || first == "analise" || first == "/analise" {
+        intent.action = ShellAction::Analyze;
+        intent.confidence = "high".to_string();
+        let payload = tokens[1..].join(" ");
+        if !payload.is_empty() {
+            intent.task = Some(payload);
+        }
+        return intent;
+    }
     if first == "watch" {
         intent.action = ShellAction::Watch;
         intent.confidence = "high".to_string();
@@ -426,6 +436,10 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
         }
         "zeroday" | "zero-day" | "zero_day" => {
             intent.action = ShellAction::Zeroday;
+            intent.task = args.first().cloned();
+        }
+        "analyze" | "bi" | "query" => {
+            intent.action = ShellAction::Analyze;
             intent.task = args.first().cloned();
         }
         "watch" => intent.action = ShellAction::Watch,
@@ -589,6 +603,8 @@ pub async fn classify_shell_intent(
             | ShellAction::Index
             | ShellAction::Scan
             | ShellAction::Pentest
+            | ShellAction::Zeroday
+            | ShellAction::Analyze
             | ShellAction::Watch
             | ShellAction::Askf
     );

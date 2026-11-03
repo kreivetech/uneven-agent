@@ -97,7 +97,12 @@ impl DatabaseAnalyst {
 
         let filtered: Vec<String> = raw_tables
             .into_iter()
-            .filter(|t| self.allowed_tables.contains(t))
+            .filter(|t| {
+                if self.security.is_blocked_table(t) {
+                    return false;
+                }
+                self.allowed_tables.is_empty() || self.allowed_tables.contains(t)
+            })
             .collect();
         Ok(filtered)
     }
@@ -105,7 +110,12 @@ impl DatabaseAnalyst {
     pub async fn introspect(&self, only_tables: Option<Vec<String>>) -> Result<Vec<crate::domain::database::TableSchema>, UnevenError> {
         let tables = if let Some(t) = only_tables {
             t.into_iter()
-                .filter(|x| self.allowed_tables.contains(x))
+                .filter(|x| {
+                    if self.security.is_blocked_table(x) {
+                        return false;
+                    }
+                    self.allowed_tables.is_empty() || self.allowed_tables.contains(x)
+                })
                 .collect()
         } else {
             self.list_tables().await?
@@ -259,7 +269,7 @@ impl DatabaseAnalyst {
         let sql_trimmed = sql.trim().trim_end_matches(';');
         let sql_upper = sql_trimmed.to_uppercase();
         let final_sql = if !sql_upper.contains("LIMIT") {
-            format!("{} LIMIT 1", sql_trimmed)
+            format!("{} LIMIT 100", sql_trimmed)
         } else {
             sql_trimmed.to_string()
         };

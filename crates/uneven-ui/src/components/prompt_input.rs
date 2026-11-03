@@ -503,6 +503,153 @@ fn submit_prompt(
                     }
                 }
             }
+            ShellAction::Analyze => {
+                state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+
+                let db_url = std::env::var("DATABASE_URL")
+                    .or_else(|_| std::env::var("UNEVEN_DB_URL"))
+                    .unwrap_or_default();
+
+                if db_url.trim().is_empty() {
+                    state.write().thought_phase = None;
+                    let msg = "⚠️ **Database URL is not configured.**\n\n\
+                    To perform automated database analysis and live BI reporting, please configure your `DATABASE_URL` in **Settings ➔ Database & Security Analysis**.";
+                    state.write().push_message(MessageRole::Assistant, msg, Vec::new());
+                    return;
+                }
+
+                let analysis_goal = intent.task.clone().unwrap_or_else(|| effective_task_to_run.clone());
+                let config_clone = config.clone();
+
+                let security = std::sync::Arc::new(uneven_core::infrastructure::security::SecurityContext::new(
+                    config_clone.security.blocked_columns.clone(),
+                    config_clone.security.blocked_tables.clone(),
+                    config_clone.security.masked_columns.clone(),
+                ));
+
+                state.write().thought_phase = Some(ThoughtPhase::Auditing);
+
+                let mut analyst = uneven_core::infrastructure::knowledge::DatabaseAnalyst::new(
+                    security.clone(),
+                    config_clone.knowledge.as_ref()
+                        .and_then(|k| k.db.as_ref())
+                        .and_then(|d| d.allowed_tables.clone())
+                        .unwrap_or_default(),
+                );
+
+                if let Err(e) = analyst.connect(&db_url).await {
+                    state.write().thought_phase = None;
+                    let err_msg = format!("❌ **Database connection error:** {}\n\nPlease verify that your `DATABASE_URL` is reachable.", e);
+                    state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
+                    return;
+                }
+
+                // Introspect schemas with blind masking applied
+                let schemas = match analyst.introspect(None).await {
+                    Ok(s) => s,
+                    Err(e) => {
+                        state.write().thought_phase = None;
+                        let err_msg = format!("❌ **Schema introspection failed:** {}", e);
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
+                        return;
+                    }
+                };
+
+                if schemas.is_empty() {
+                    state.write().thought_phase = None;
+                    let msg = "⚠️ **No accessible tables found in the database.**\n\nEither no tables exist or all detected tables are restricted by security rules.";
+                    state.write().push_message(MessageRole::Assistant, msg, Vec::new());
+                    return;
+                }
+
+                state.write().thought_phase = Some(ThoughtPhase::Synthesizing);
+
+                let system_instructions = uneven_core::infrastructure::security::laws::get_context("analyze");
+                let service = uneven_core::infrastructure::knowledge::AnalysisService::new(
+                    analyst,
+                    security.clone(),
+                    system_instructions,
+                );
+
+                let infer_params = uneven_core::infrastructure::llm::InferParams {
+                    model: config_clone.brain.model.clone(),
+                    threads: 4,
+                    max_tokens: 1024,
+                    temperature: 0.2,
+                    repeat_penalty: 1.1,
+                    max_context: 4096,
+                    grammar: None,
+                    provider: Some(config_clone.brain.provider.clone()),
+                    system: None,
+                    history: None,
+                };
+
+                let db_type = if db_url.starts_with("sqlite") {
+                    Some("sqlite")
+                } else if db_url.starts_with("postgres") || db_url.starts_with("pg") {
+                    Some("postgres")
+                } else if db_url.starts_with("mysql") {
+                    Some("mysql")
+                } else {
+                    None
+                };
+
+                match service.generate_query(db_type, &schemas, &analysis_goal, &infer_params).await {
+                    Ok(query_res) => {
+                        state.write().thought_phase = None;
+
+                        if query_res.cannot_generate {
+                            let msg = format!(
+                                "⚠️ **Could not synthesize query for this request:**\n\n> {}\n\n*Available tables: {}*",
+                                query_res.explanation,
+                                schemas.iter().map(|s| format!("`{}`", s.name)).collect::<Vec<_>>().join(", ")
+                            );
+                            state.write().push_message(MessageRole::Assistant, msg, Vec::new());
+                        } else {
+                            let sql = query_res.sql.clone();
+                            let explanation = query_res.explanation.clone();
+                            let visual_sug = query_res.visual_suggestions.clone();
+
+                            state.write().pending_sql = Some(crate::state::PendingSqlQuery {
+                                id: uuid::Uuid::new_v4().to_string(),
+                                original_sql: sql.clone(),
+                                current_sql: sql.clone(),
+                                explanation: explanation.clone(),
+                                goal: analysis_goal.clone(),
+                                visual_suggestions: visual_sug,
+                            });
+                            state.write().show_sql_inspector = true;
+
+                            let notice_msg = format!(
+                                "🗄 **SQL Query Synthesized & Awaiting Your Approval**\n\n\
+                                **Goal:** {}\n\
+                                **Logic:** {}\n\n\
+                                ```sql\n{}\n```\n\n\
+                                ✏️ *You can edit the SQL query directly in the inspector card above before executing.*",
+                                analysis_goal,
+                                explanation,
+                                sql
+                            );
+                            state.write().push_message(MessageRole::Assistant, notice_msg.clone(), Vec::new());
+
+                            history_turns.push(BrainTurn {
+                                role: "user".to_string(),
+                                content: task_to_run.clone(),
+                            });
+                            history_turns.push(BrainTurn {
+                                role: "assistant".to_string(),
+                                content: notice_msg,
+                            });
+                            let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                        }
+                    }
+                    Err(e) => {
+                        state.write().thought_phase = None;
+                        let err_msg = format!("❌ **Failed to generate analytical query:** {}", e);
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
+                    }
+                }
+            }
             ShellAction::CreatePod => {
                 let existing_pods = state.read().pods.clone();
                 let mut pod_list_md = String::new();
@@ -1134,6 +1281,31 @@ pub fn PromptInput() -> Element {
                                     span { "📝" }
                                     span { "Patch ({count_str})" }
                                     span { class: "text-[10px] text-amber-400/70", if is_open { "▴" } else { "▾" } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Optional SQL Toggle Pill (Surfaces beside Master Agent when a SQL query is pending)
+                    if state.read().pending_sql.is_some() {
+                        {
+                            let is_sql_open = state.read().show_sql_inspector;
+                            let pill_class = if is_sql_open {
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-600/50 text-emerald-300 transition-colors cursor-pointer shadow-sm"
+                            } else {
+                                "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium bg-[#1c1c1c] hover:bg-[#262626] border border-emerald-500/40 text-emerald-400 transition-colors cursor-pointer"
+                            };
+                            rsx! {
+                                button {
+                                    class: "{pill_class}",
+                                    title: "Show or hide SQL approval card",
+                                    onclick: move |_| {
+                                        let curr = state.read().show_sql_inspector;
+                                        state.write().show_sql_inspector = !curr;
+                                    },
+                                    span { "🗄" }
+                                    span { "SQL Approval" }
+                                    span { class: "text-[10px] text-emerald-400/70", if is_sql_open { "▴" } else { "▾" } }
                                 }
                             }
                         }
