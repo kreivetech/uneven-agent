@@ -39,10 +39,12 @@ parts:
       - libwebkit2gtk-4.1-dev
       - libssl-dev
       - libayatana-appindicator3-dev
+      - libxdo-dev
       - pkg-config
     stage-packages:
       - libwebkit2gtk-4.1-0
       - libayatana-appindicator3-1
+      - libxdo3
     override-build: |
       cargo build --release -p uneven-ui --jobs 2
       install -d $CRAFT_PART_INSTALL/bin
