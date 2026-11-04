@@ -46,7 +46,7 @@ parts:
       - libayatana-appindicator3-1
       - libxdo3
     override-build: |
-      cargo build --release -p uneven-ui --jobs 2
+      cargo build --release -p uneven-ui
       install -d $CRAFT_PART_INSTALL/bin
       install -m 755 target/release/uneven-ui $CRAFT_PART_INSTALL/bin/uneven-ui
       install -d $CRAFT_PART_INSTALL/usr/share/applications
