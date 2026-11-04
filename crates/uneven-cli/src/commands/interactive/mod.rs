@@ -163,14 +163,10 @@ pub fn render_bottom_status_bar(
     let sep = "\x1b[38;2;55;65;81m│\x1b[0m";
 
     // 1. Left segments:
-    let badge = format!(
-        " {} \x1b[1;38;2;240;244;250mSNATCHY\x1b[0m",
-        cyan("⚡")
-    );
+    let badge = " \x1b[1;38;2;240;244;250mSNATCHY\x1b[0m".to_string();
 
     let project_badge = format!(
-        "{} \x1b[38;2;148;163;184m{}\x1b[0m",
-        cyan("📁"),
+        "\x1b[38;2;148;163;184m{}\x1b[0m",
         project_name
     );
 
@@ -181,10 +177,14 @@ pub fn render_bottom_status_bar(
         cyan("[^C]")
     );
 
-    let left_side = if (cols as usize) < 75 {
-        format!("{} {} {}", badge, sep, shortcuts)
+    let max_cols = (cols as usize).saturating_sub(1);
+
+    let left_full = format!("{} {} {} {} {}", badge, sep, project_badge, sep, shortcuts);
+    let left_compact = format!("{} {} {}", badge, sep, shortcuts);
+    let mut left_side = if max_cols < 80 {
+        left_compact.clone()
     } else {
-        format!("{} {} {} {} {}", badge, sep, project_badge, sep, shortcuts)
+        left_full
     };
 
     // 2. Right segments:
@@ -198,36 +198,63 @@ pub fn render_bottom_status_bar(
     };
 
     let quota_segment = format!(
-        "{} \x1b[38;2;148;163;184m5h:\x1b[0m {}{:.0}%\x1b[0m",
-        cyan("●"),
+        "\x1b[38;2;148;163;184m5h:\x1b[0m {}{:.0}%\x1b[0m",
         quota_color,
         quota.turn_5h_percent
     );
 
-    let brain_name = if is_loading {
+    let raw_brain_name = if is_loading {
         format!("{}/{} (Loading...)", config.brain.provider, config.brain.model)
     } else {
         format!("{}/{}", config.brain.provider, config.brain.model)
     };
-    let brain_segment = format!(
-        "{} \x1b[38;2;226;232;240m{}\x1b[0m ",
-        cyan("🧠"),
-        brain_name
-    );
 
-    let right_side = if (cols as usize) < 95 {
-        brain_segment
+    let right_full = format!(
+        "{} {} \x1b[38;2;226;232;240m{}\x1b[0m ",
+        quota_segment, sep, raw_brain_name
+    );
+    let right_compact = format!("\x1b[38;2;226;232;240m{}\x1b[0m ", raw_brain_name);
+
+    let mut right_side = if max_cols < 95 {
+        right_compact.clone()
     } else {
-        format!("{} {} {}", quota_segment, sep, brain_segment)
+        right_full
     };
 
-    let left_clean = console::strip_ansi_codes(&left_side);
-    let right_clean = console::strip_ansi_codes(&right_side);
-    let total_len = left_clean.chars().count() + right_clean.chars().count();
-    let padding = (cols as usize).saturating_sub(total_len);
+    // Ensure left + right fits strictly within max_cols without wrapping
+    let mut left_len = console::measure_text_width(&left_side);
+    let mut right_len = console::measure_text_width(&right_side);
+
+    if left_len + 2 + right_len > max_cols {
+        right_side = right_compact;
+        right_len = console::measure_text_width(&right_side);
+    }
+    if left_len + 2 + right_len > max_cols {
+        left_side = left_compact;
+        left_len = console::measure_text_width(&left_side);
+    }
+    if left_len + 2 + right_len > max_cols {
+        let avail_for_brain = max_cols.saturating_sub(left_len + 3);
+        let truncated_brain: String = if avail_for_brain > 1 {
+            let mut s: String = raw_brain_name.chars().take(avail_for_brain - 1).collect();
+            s.push('…');
+            s
+        } else {
+            String::new()
+        };
+        right_side = if truncated_brain.is_empty() {
+            String::new()
+        } else {
+            format!("\x1b[38;2;226;232;240m{}\x1b[0m ", truncated_brain)
+        };
+        right_len = console::measure_text_width(&right_side);
+    }
+
+    let total_len = left_len + right_len;
+    let padding = max_cols.saturating_sub(total_len);
 
     let bar = format!("{}{:<width$}{}", left_side, "", right_side, width = padding);
-    let bar_bg = format!("\x1b[48;2;14;16;22m{}\x1b[0m", bar);
+    let bar_bg = format!("\x1b[?7l\x1b[48;2;14;16;22m{}\x1b[0m\x1b[?7h", bar);
     print!("{}", bar_bg);
 
     if rows > 5 {

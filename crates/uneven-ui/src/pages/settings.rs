@@ -3,12 +3,11 @@ use crate::state::AppState;
 use crate::utils::env_manager::{
     load_all_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
 };
+use crate::utils::icon_logo_data_uri;
 use catfive::{string, Validator};
 use dioxus::prelude::*;
 use std::collections::HashMap;
 use uneven_core::application::TokenQuotaService;
-
-const ICON_LOGO: Asset = asset!("/icons/128x128.png");
 
 #[component]
 pub fn SettingsPage() -> Element {
@@ -36,7 +35,7 @@ pub fn SettingsPage() -> Element {
                 div {
                     h1 { class: "text-lg font-bold tracking-tight text-neutral-100 flex items-center gap-2.5",
                         img {
-                            src: ICON_LOGO,
+                            src: icon_logo_data_uri(),
                             class: "w-5 h-5 rounded-md object-contain shrink-0",
                             alt: "Uneven Settings",
                         }
@@ -87,16 +86,11 @@ pub fn SettingsPage() -> Element {
                 div { class: "flex items-center justify-between border-b border-[#1c1c1c] pb-3 flex-wrap gap-2",
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-cyan-400", "📊" }
                             "Token Quota & Consumption"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5",
                             "Real-time sliding window quota tracking and compaction optimization"
                         }
-                    }
-                    div { class: "text-[11px] font-mono text-emerald-400 bg-emerald-950/40 border border-emerald-800/60 px-2.5 py-1 rounded-md flex items-center gap-1.5",
-                        span { class: "w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" }
-                        "Live Telemetry Active"
                     }
                 }
 
@@ -219,7 +213,6 @@ pub fn SettingsPage() -> Element {
                 div { class: "flex items-center justify-between border-b border-[#1c1c1c] pb-3 flex-wrap gap-2",
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-amber-400", "⚡" }
                             "AI Brain Providers"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5",
@@ -372,7 +365,6 @@ pub fn SettingsPage() -> Element {
                 div { class: "flex items-center justify-between border-b border-[#1c1c1c] pb-3 flex-wrap gap-2",
                     div {
                         h2 { class: "text-sm font-semibold text-neutral-100 flex items-center gap-2",
-                            span { class: "text-emerald-400", "🗄" }
                             "Database & Security Analysis"
                         }
                         p { class: "text-xs text-neutral-500 mt-0.5",

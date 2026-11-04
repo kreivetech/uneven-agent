@@ -238,7 +238,7 @@ jobs:
       - name: Install Dioxus CLI
         uses: taiki-e/install-action@v2
         with:
-          tool: dioxus-cli@0.7.1
+          tool: dioxus-cli@0.7.10
 
       # Linux dependencies for Dioxus/WebKitGtk
       - name: Install Linux Dependencies

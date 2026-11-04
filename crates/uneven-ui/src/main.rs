@@ -9,9 +9,8 @@ mod utils;
 use routes::Route;
 use state::AppState;
 
-const FAVICON: Asset = asset!("/icons/icon.ico");
-const MAIN_CSS: Asset = asset!("/assets/main.css");
-const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
+const MAIN_CSS: &str = include_str!("../assets/main.css");
+const TAILWIND_CSS: &str = include_str!("../assets/tailwind.css");
 const BASE_STYLE: &str = "html, body { background-color: #0a0a0a !important; color: #ededed !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }";
 
 fn is_home_directory(path: &std::path::Path) -> bool {
@@ -83,10 +82,10 @@ fn App() -> Element {
     });
 
     rsx! {
-        document::Link { rel: "icon", href: FAVICON }
+        document::Link { rel: "icon", href: crate::utils::icon_logo_data_uri() }
         document::Style { "{BASE_STYLE}" }
-        document::Link { rel: "stylesheet", href: MAIN_CSS }
-        document::Link { rel: "stylesheet", href: TAILWIND_CSS }
+        document::Style { "{MAIN_CSS}" }
+        document::Style { "{TAILWIND_CSS}" }
         Router::<Route> {}
     }
 }

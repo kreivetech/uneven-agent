@@ -1,7 +1,7 @@
 name: uneven-ide
 title: Uneven IDE
 base: core26
-version: '0.2.1'
+version: '0.2.2'
 icon: crates/uneven-ui/icons/256x256.png
 summary: IDE with preemptive security audits, surgical diffs, and safe analytics
 description: |
@@ -25,24 +25,12 @@ apps:
 
 parts:
   uneven-ui:
-    plugin: rust
-    source: .
-    rust-features: []
-    build-packages:
-      - libwebkit2gtk-4.1-dev
-      - libssl-dev
-      - libayatana-appindicator3-dev
-      - libxdo-dev
-      - pkg-config
-    stage-packages:
-      - libwebkit2gtk-4.1-0
-      - libayatana-appindicator3-1
-      - libxdo3
+    plugin: dump
+    source: /home/kreivesler/Downloads/uneven-ide_0.2.2_amd64.deb
     override-build: |
-      cargo build --release -p uneven-ui --jobs 3
-      install -d $CRAFT_PART_INSTALL/bin
-      install -m 755 target/release/uneven-ui $CRAFT_PART_INSTALL/bin/uneven-ui
-      install -d $CRAFT_PART_INSTALL/usr/share/applications
-      install -m 644 crates/uneven-ui/assets/uneven-ui.desktop $CRAFT_PART_INSTALL/usr/share/applications/
-      install -d $CRAFT_PART_INSTALL/usr/share/icons/hicolor/256x256/apps
-      install -m 644 crates/uneven-ui/icons/256x256.png $CRAFT_PART_INSTALL/usr/share/icons/hicolor/256x256/apps/uneven-ui.png
+      craftctl default
+      sed -i 's/^Name=.*/Name=Uneven IDE/' $CRAFT_PART_INSTALL/usr/share/applications/*.desktop
+      sed -i 's/^Categories=.*/Categories=Development;IDE;/' $CRAFT_PART_INSTALL/usr/share/applications/*.desktop
+    organize:
+      usr/bin/uneven-ui: bin/uneven-ui
+      usr/share/applications/*.desktop: usr/share/applications/uneven-ui.desktop

@@ -1,7 +1,7 @@
 name: uneven
 title: Uneven Agent
 base: core22
-version: '2.3.1'
+version: '2.3.2'
 summary: CLI for real-time error repair, security audits, and safe analytics
 description: |
   Uneven is a developer CLI engineered for building scalable and secure software

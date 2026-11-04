@@ -2,10 +2,9 @@ use crate::components::{
     FileEditor, MessageBubble, PatchViewer, PodFlow, PromptInput, SqlInspector, ThinkStepper,
 };
 use crate::state::AppState;
+use crate::utils::icon_logo_data_uri;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
-
-const ICON_LOGO: Asset = asset!("/icons/128x128.png");
 
 #[component]
 pub fn CockpitPage() -> Element {
@@ -51,7 +50,7 @@ pub fn CockpitPage() -> Element {
                     div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none",
                         div { class: "w-16 h-16 rounded-2xl bg-[#141414] border border-[#262626] flex items-center justify-center mb-4 p-2.5 shadow-md",
                             img {
-                                src: ICON_LOGO,
+                                src: icon_logo_data_uri(),
                                 class: "w-full h-full object-contain drop-shadow-md",
                                 alt: "Uneven IDE",
                             }
@@ -95,7 +94,7 @@ pub fn CockpitPage() -> Element {
                                 div { class: "flex-1 flex flex-col items-center justify-center text-center p-8 my-auto select-none opacity-50",
                                     div { class: "w-12 h-12 rounded-xl border border-neutral-800 bg-[#121212] flex items-center justify-center mb-3 p-2",
                                         img {
-                                            src: ICON_LOGO,
+                                            src: icon_logo_data_uri(),
                                             class: "w-full h-full object-contain",
                                             alt: "Uneven Studio",
                                         }

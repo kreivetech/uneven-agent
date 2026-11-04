@@ -1,9 +1,8 @@
 use crate::routes::Route;
 use crate::state::AppState;
+use crate::utils::icon_logo_data_uri;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
-
-const ICON_LOGO: Asset = asset!("/icons/128x128.png");
 
 #[component]
 pub fn Navbar() -> Element {
@@ -18,7 +17,7 @@ pub fn Navbar() -> Element {
             // Left: Minimal clean logo with Crystal Icon
             div { class: "flex items-center gap-2.5",
                 img {
-                    src: ICON_LOGO,
+                    src: icon_logo_data_uri(),
                     class: "w-5 h-5 rounded-md object-contain shrink-0",
                     alt: "Uneven Icon",
                 }

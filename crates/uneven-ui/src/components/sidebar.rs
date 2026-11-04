@@ -1,9 +1,8 @@
 use super::file_tree::FileTree;
 use crate::state::AppState;
+use crate::utils::icon_logo_data_uri;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
-
-const ICON_LOGO: Asset = asset!("/icons/128x128.png");
 
 #[component]
 pub fn Sidebar() -> Element {
@@ -169,7 +168,7 @@ pub fn Sidebar() -> Element {
             div { class: "p-3 border-t border-[#1c1c1c] text-[10px] text-neutral-500 font-mono flex items-center justify-between shrink-0",
                 div { class: "flex items-center gap-1.5",
                     img {
-                        src: ICON_LOGO,
+                        src: icon_logo_data_uri(),
                         class: "w-3.5 h-3.5 rounded object-contain shrink-0",
                         alt: "Uneven Core",
                     }
