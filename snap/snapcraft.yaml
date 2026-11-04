@@ -1,7 +1,7 @@
 name: uneven-ide
 title: Uneven IDE
-base: core24
-version: '0.2.0'
+base: core26
+version: "0.2.1"
 icon: crates/uneven-ui/icons/256x256.png
 summary: IDE with preemptive security audits, surgical diffs, and safe analytics
 description: |
@@ -16,21 +16,11 @@ description: |
   • Direct Multi-Provider Integration: Connect Claude, Gemini, or OpenAI using your own API keys with complete telemetry and quota visibility.
 
 grade: stable
-confinement: strict
+confinement: classic
 
 apps:
   uneven-ide:
     command: bin/uneven-ui
-    extensions: [ gnome ]
-    environment:
-      WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-    plugs:
-      - home
-      - network
-      - network-bind
-      - opengl
-      - removable-media
-      - process-control
     desktop: usr/share/applications/uneven-ui.desktop
 
 parts:

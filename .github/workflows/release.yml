@@ -293,8 +293,14 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-ide
+          IDE_VERSION=$(grep '^version = ' crates/uneven-ui/Cargo.toml | head -n 1 | cut -d '"' -f 2)
+          echo "Detected IDE version: ${IDE_VERSION}"
+
           if [ "${{ runner.os }}" = "Windows" ]; then
-            find target/ -type f \( -name "*.msi" -o -name "*setup*.exe" -o -name "*installer*.exe" \) -exec cp {} dist-ide/ \; 2>/dev/null || true
+            find target/ -type f \( -name "*.msi" -o -name "*setup*.exe" -o -name "*installer*.exe" \) | while read -r f; do
+              ext="${f##*.}"
+              cp "$f" "dist-ide/uneven-ide_${IDE_VERSION}_windows-x64.${ext}"
+            done
             find target/dx/ -type f -name "*.exe" -exec cp {} dist-ide/ \; 2>/dev/null || true
             if [ -f target/${{ matrix.target }}/release/uneven-ui.exe ]; then
               cp target/${{ matrix.target }}/release/uneven-ui.exe dist-ide/uneven-ui-windows-x64.exe
@@ -302,11 +308,12 @@ jobs:
               cp target/release/uneven-ui.exe dist-ide/uneven-ui-windows-x64.exe
             fi
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            find target/ -type f -name "*.dmg" -exec cp {} dist-ide/ \; 2>/dev/null || true
+            find target/ -type f -name "*.dmg" | while read -r f; do
+              cp "$f" "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.dmg"
+            done
             find target/ -maxdepth 6 -type d -name "*.app" | while read -r app_dir; do
-              app_name=$(basename "$app_dir" .app)
-              echo "Packaging $app_dir to dist-ide/${app_name}-darwin-arm64.app.zip..."
-              ditto -c -k --sequesterRsrc --keepParent "$app_dir" "dist-ide/${app_name}-darwin-arm64.app.zip" || zip -r "dist-ide/${app_name}-darwin-arm64.app.zip" "$app_dir"
+              echo "Packaging $app_dir to dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip..."
+              ditto -c -k --sequesterRsrc --keepParent "$app_dir" "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip" || zip -r "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip" "$app_dir"
             done
             if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
               cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-darwin-arm64
@@ -314,7 +321,11 @@ jobs:
               cp target/release/uneven-ui dist-ide/uneven-ui-darwin-arm64
             fi
           else
-            find target/ -type f -name "*.deb" -exec cp {} dist-ide/ \; 2>/dev/null || true
+            deb_file=$(find target/ -type f -name "*.deb" | head -n 1)
+            if [ -n "$deb_file" ]; then
+              echo "Found deb package: $deb_file -> renaming to uneven-ide_${IDE_VERSION}_amd64.deb"
+              cp "$deb_file" "dist-ide/uneven-ide_${IDE_VERSION}_amd64.deb"
+            fi
             if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
               cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-linux-x64
             elif [ -f target/release/uneven-ui ]; then
