@@ -1,7 +1,8 @@
 name: uneven-ide
 title: Uneven IDE
-base: core22
+base: core24
 version: '0.2.0'
+icon: crates/uneven-ui/icons/256x256.png
 summary: IDE with preemptive security audits, surgical diffs, and safe analytics
 description: |
   Uneven IDE is a high-velocity development environment engineered for building
@@ -21,6 +22,8 @@ apps:
   uneven-ide:
     command: bin/uneven-ui
     extensions: [ gnome ]
+    environment:
+      WEBKIT_DISABLE_DMABUF_RENDERER: '1'
     plugs:
       - home
       - network
