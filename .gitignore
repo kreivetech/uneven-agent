@@ -5,8 +5,8 @@ Cargo.lock.bak
 
 # Uneven Agent
 .uneven/
-.uneven/
-uneven/
+/uneven/
+!snap/local/uneven/
 /snapshots/
 *.log.md
 

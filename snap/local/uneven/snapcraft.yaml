@@ -1,0 +1,35 @@
+name: uneven
+title: Uneven Agent
+base: core22
+version: '2.3.1'
+summary: CLI for real-time error repair, security audits, and safe analytics
+description: |
+  Uneven is a developer CLI engineered for building scalable and secure software
+  with verified safety boundaries.
+
+  Core capabilities:
+  • Real-Time Terminal Watcher (`uneven watch`): Intercepts compilation and runtime errors as they occur, diagnosing root causes without introducing new regressions.
+  • Pre-Deploy Security Auditing (`uneven pentest`): Detects OWASP vulnerabilities, exposed API secrets, malicious dependencies, and supply chain risks before production.
+  • Non-Destructive Data Analysis (`uneven analyze`): Queries database schemas and data under strict read-only constraints that mathematically prevent data deletion.
+  • Transparent Diff Engine: Delivers all code modifications as structured, reviewable unified diffs so developers stay in complete control.
+  • Direct Multi-Provider Integration: Connect Claude, Gemini, or OpenAI using your own API keys with zero lock-in and real-time quota telemetry.
+
+grade: stable
+confinement: classic
+
+apps:
+  uneven:
+    command: bin/uneven
+
+parts:
+  uneven-cli:
+    plugin: rust
+    source: .
+    rust-features: []
+    build-packages:
+      - libssl-dev
+      - pkg-config
+    override-build: |
+      cargo build --release -p uneven-cli --jobs 2
+      install -d $CRAFT_PART_INSTALL/bin
+      install -m 755 target/release/uneven $CRAFT_PART_INSTALL/bin/uneven

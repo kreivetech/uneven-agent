@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Uneven IDE
 GenericName=Integrated Development Environment
-Comment=Uneven IDE - Autonomous Local Development Agent
+Comment=IDE with preemptive security audits, surgical diffs, and safe analytics
 Exec=uneven-ui %U
 Icon=uneven-ui
 Type=Application

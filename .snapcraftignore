@@ -1,0 +1,8 @@
+target/
+parts/
+stage/
+prime/
+.git/
+*.snap
+crates/uneven-ui/teste/
+.env*
