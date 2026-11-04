@@ -234,6 +234,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: llvm-tools-preview
 
       - name: Install Dioxus CLI
         uses: taiki-e/install-action@v2
@@ -286,7 +287,19 @@ jobs:
         working-directory: crates/uneven-ui
         env:
           RUSTFLAGS: "-A warnings"
-        run: dx bundle -r --macos --package-types dmg
+        run: |
+          SYSROOT=$(rustc --print sysroot)
+          mkdir -p "$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib"
+          for dylib in "$SYSROOT"/lib/libLLVM*.dylib "$SYSROOT"/lib/rustlib/aarch64-apple-darwin/lib/libLLVM*.dylib; do
+            if [ -f "$dylib" ]; then
+              ln -sf "$dylib" "$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib/libLLVM.dylib"
+              ln -sf "$dylib" "$SYSROOT/lib/libLLVM.dylib"
+              break
+            fi
+          done
+          export DYLD_LIBRARY_PATH="$SYSROOT/lib:$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib:${DYLD_LIBRARY_PATH:-}"
+          export DYLD_FALLBACK_LIBRARY_PATH="$SYSROOT/lib:$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
+          dx bundle -r --macos --package-types dmg
 
       # Coleta e organiza os artefatos de saída
       - name: Stage Artifacts
