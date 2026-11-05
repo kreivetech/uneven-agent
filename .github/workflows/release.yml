@@ -290,15 +290,9 @@ jobs:
         run: |
           SYSROOT=$(rustc --print sysroot)
           mkdir -p "$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib"
-          for dylib in "$SYSROOT"/lib/libLLVM*.dylib "$SYSROOT"/lib/rustlib/aarch64-apple-darwin/lib/libLLVM*.dylib; do
-            if [ -f "$dylib" ]; then
-              ln -sf "$dylib" "$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib/libLLVM.dylib"
-              ln -sf "$dylib" "$SYSROOT/lib/libLLVM.dylib"
-              break
-            fi
-          done
-          export DYLD_LIBRARY_PATH="$SYSROOT/lib:$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib:${DYLD_LIBRARY_PATH:-}"
-          export DYLD_FALLBACK_LIBRARY_PATH="$SYSROOT/lib:$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib:${DYLD_FALLBACK_LIBRARY_PATH:-}"
+          if [ -f "$SYSROOT/lib/libLLVM.dylib" ]; then
+            ln -sf "$SYSROOT/lib/libLLVM.dylib" "$SYSROOT/lib/rustlib/aarch64-apple-darwin/lib/libLLVM.dylib"
+          fi
           dx bundle -r --macos --package-types dmg
 
       # Coleta e organiza os artefatos de saída
