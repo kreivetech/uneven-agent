@@ -28,11 +28,13 @@ pub mod consts;
 pub mod actions;
 pub mod pod;
 pub mod skills;
+pub mod markdown;
 
 // Re-exports
 pub use skills::*;
 pub use actions::*;
 pub use pod::*;
+pub use markdown::*;
 pub use config::*;
 pub use database::*;
 pub use error::UnevenError;
