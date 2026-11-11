@@ -5581,6 +5581,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
+name = "llmcraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19777eef64048707ce00af4368080b8704dcaac9cb2e26caf4bafa64960da3be"
+dependencies = [
+ "chrono",
+ "futures",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10292,6 +10308,7 @@ dependencies = [
  "git2",
  "ignore",
  "libc",
+ "llmcraft",
  "memmap2",
  "mongodb",
  "notify",
