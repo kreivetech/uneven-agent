@@ -1645,6 +1645,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "contextcraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82070f3d325e8bec7e531c1ec9a2ee1f5fb4e3ffd911f67360aa2a822ae324f1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10317,6 +10329,7 @@ dependencies = [
  "candle-transformers",
  "catfive",
  "chrono",
+ "contextcraft",
  "csv",
  "futures",
  "git2",
