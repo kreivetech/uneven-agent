@@ -799,6 +799,27 @@ pub fn generate_html_report(title: &str, content_html: &str) -> String {
     )
 }
 
+pub fn generate_multi_dashboard(
+    datasets: &std::collections::HashMap<String, Vec<serde_json::Value>>,
+    title: &str,
+    theme: &str,
+    visual_suggestions: Option<&serde_json::Value>,
+) -> String {
+    // If no datasets provided, output empty state
+    if datasets.is_empty() {
+        return generate_html_report(title, "<h1>No datasets available</h1>");
+    }
+
+    // Default primary dataset
+    let primary_rows = datasets.get("dataset_main")
+        .or_else(|| datasets.values().next())
+        .map(|v| v.as_slice())
+        .unwrap_or(&[]);
+
+    // If only one dataset or visual suggestions are simple, delegate cleanly
+    generate_dashboard(primary_rows, title, theme, visual_suggestions)
+}
+
 pub fn generate_dashboard(
     results: &[serde_json::Value],
     title: &str,

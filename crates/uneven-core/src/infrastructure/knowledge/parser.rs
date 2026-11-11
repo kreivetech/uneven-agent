@@ -1,14 +1,17 @@
 use serde::{Serialize, Deserialize};
 use crate::infrastructure::patch::clean_code_fence;
+use crate::domain::dashboard_spec::{DashboardSpec, NamedQuery};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneratedQuery {
     pub sql: String,
+    pub queries: Vec<NamedQuery>,
     pub explanation: String,
     pub executive_report: String,
     pub cannot_generate: bool,
     pub visual_suggestions: Option<serde_json::Value>,
+    pub dashboard_spec: Option<DashboardSpec>,
 }
 
 pub struct ResponseParser;
@@ -47,12 +50,23 @@ impl ResponseParser {
             .or_else(|| json.get("visuals"))
             .cloned();
 
+        let sql_clone = sql.clone();
         GeneratedQuery {
             sql,
+            queries: if !sql_clone.is_empty() {
+                vec![NamedQuery {
+                    name: "dataset_main".to_string(),
+                    sql: sql_clone,
+                    description: None,
+                }]
+            } else {
+                Vec::new()
+            },
             explanation,
             executive_report,
             cannot_generate,
             visual_suggestions,
+            dashboard_spec: None,
         }
     }
 
@@ -94,6 +108,8 @@ impl ResponseParser {
         let mut report_lines = Vec::new();
         let mut visual_lines = Vec::new();
         let mut sql = String::new();
+        let mut named_queries: Vec<NamedQuery> = Vec::new();
+        let mut dashboard_yaml = String::new();
 
         let lines: Vec<&str> = text.lines().collect();
         let mut i = 0;
@@ -102,8 +118,9 @@ impl ResponseParser {
             let line = lines[i];
             let trimmed = line.trim();
 
-            // 1. Code blocks (extract ```sql or standard code fence)
+            // 1. Code blocks (extract ```sql, ```sql:dataset_name, or ```dashboard)
             if trimmed.starts_with("```") {
+                let tag = trimmed.trim_start_matches('`').trim().to_lowercase();
                 let mut block_lines = Vec::new();
                 i += 1;
                 while i < lines.len() && !lines[i].trim().starts_with("```") {
@@ -111,12 +128,43 @@ impl ResponseParser {
                     i += 1;
                 }
                 let code_content = block_lines.join("\n").trim().to_string();
-                let upper = code_content.to_uppercase();
-                if sql.is_empty()
-                    && (upper.contains("SELECT") || upper.contains("WITH") || upper.contains("PRAGMA"))
-                {
-                    sql = code_content;
+
+                if tag.starts_with("dashboard") || tag.starts_with("bi") {
+                    dashboard_yaml = code_content;
+                } else if tag.starts_with("sql") {
+                    let dataset_name = if let Some((_, name)) = tag.split_once(':') {
+                        name.trim().to_string()
+                    } else if let Some((_, name)) = tag.split_once(' ') {
+                        name.trim().trim_start_matches("name=").trim_matches('"').to_string()
+                    } else if named_queries.is_empty() {
+                        "dataset_main".to_string()
+                    } else {
+                        format!("dataset_{}", named_queries.len() + 1)
+                    };
+
+                    named_queries.push(NamedQuery {
+                        name: dataset_name,
+                        sql: code_content.clone(),
+                        description: None,
+                    });
+
+                    if sql.is_empty() {
+                        sql = code_content;
+                    }
+                } else {
+                    let upper = code_content.to_uppercase();
+                    if sql.is_empty()
+                        && (upper.contains("SELECT") || upper.contains("WITH") || upper.contains("PRAGMA"))
+                    {
+                        sql = code_content.clone();
+                        named_queries.push(NamedQuery {
+                            name: "dataset_main".to_string(),
+                            sql: code_content,
+                            description: None,
+                        });
+                    }
                 }
+
                 if i < lines.len() {
                     i += 1;
                 }
@@ -210,12 +258,20 @@ impl ResponseParser {
         let visual_text = visual_lines.join("\n").trim().to_string();
         let visual_suggestions = Self::parse_visual_text(&visual_text);
 
+        let dashboard_spec: Option<DashboardSpec> = if !dashboard_yaml.is_empty() {
+            serde_json::from_str(&dashboard_yaml).ok()
+        } else {
+            None
+        };
+
         GeneratedQuery {
             sql: final_sql,
+            queries: named_queries,
             explanation,
             executive_report,
             cannot_generate: false,
             visual_suggestions,
+            dashboard_spec,
         }
     }
 
@@ -416,5 +472,67 @@ title=Department Salaries | layout=[{"type":"chart","config":{"chartType":"bar",
         let parsed = ResponseParser::parse(text);
         assert!(parsed.cannot_generate);
         assert!(parsed.explanation.contains("blocked by security policy"));
+    }
+
+    #[test]
+    fn test_parse_multi_sql_and_dashboard_spec() {
+        let md = r##"
+### Explanation
+Cross-table analysis comparing revenue per territory and budget variances.
+
+### Report
+Sales outperformed forecasts in North America while Marketing exceeded its operational allocation.
+
+```sql:sales_summary
+SELECT territory, SUM(amount) AS revenue, COUNT(id) AS orders
+FROM sales
+GROUP BY territory;
+```
+
+```sql:budget_overview
+SELECT department, allocated_budget, spent_budget, (allocated_budget - spent_budget) AS variance
+FROM budgets;
+```
+
+```dashboard
+{
+  "title": "Quarterly Performance & Budget Audit",
+  "theme": "dark",
+  "palette": ["#10b981", "#06b6d4", "#8b5cf6"],
+  "layout": [
+    {
+      "type": "kpi",
+      "dataset": "sales_summary",
+      "metric": "revenue",
+      "label": "Gross Sales",
+      "format": "currency",
+      "span": 6
+    },
+    {
+      "type": "chart",
+      "dataset": "sales_summary",
+      "chartType": "bar",
+      "title": "Revenue by Territory",
+      "x": "territory",
+      "y": "revenue",
+      "span": 6
+    }
+  ]
+}
+```
+"##;
+
+        let parsed = ResponseParser::parse(md);
+        assert!(!parsed.cannot_generate);
+        assert_eq!(parsed.queries.len(), 2);
+        assert_eq!(parsed.queries[0].name, "sales_summary");
+        assert!(parsed.queries[0].sql.contains("FROM sales"));
+        assert_eq!(parsed.queries[1].name, "budget_overview");
+        assert!(parsed.queries[1].sql.contains("FROM budgets"));
+
+        assert!(parsed.dashboard_spec.is_some());
+        let spec = parsed.dashboard_spec.unwrap();
+        assert_eq!(spec.title, "Quarterly Performance & Budget Audit");
+        assert_eq!(spec.layout.len(), 2);
     }
 }

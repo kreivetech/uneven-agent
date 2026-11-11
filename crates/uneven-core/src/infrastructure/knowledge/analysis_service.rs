@@ -101,6 +101,19 @@ impl AnalysisService {
         self.analyst.execute_query(sql).await
     }
 
+    /// Executes multiple named queries safely, returning a map of dataset_name -> rows
+    pub async fn execute_multi_queries(
+        &self,
+        queries: &[crate::domain::dashboard_spec::NamedQuery],
+    ) -> Result<std::collections::HashMap<String, Vec<Value>>, UnevenError> {
+        let mut results = std::collections::HashMap::new();
+        for q in queries {
+            let rows = self.execute_query(&q.sql).await?;
+            results.insert(q.name.clone(), rows);
+        }
+        Ok(results)
+    }
+
     /// Extracts visual theme and dashboard styling options from a user prompt.
     pub async fn extract_style_and_theme(
         &self,
