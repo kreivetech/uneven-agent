@@ -297,10 +297,7 @@ pub fn build_prompt_rules(security: &SecurityContext, blindados_laws: &str) -> S
 
 /// Checks if a query is strictly read-only (`SELECT`, `WITH`, `PRAGMA`).
 pub fn is_safe_query(sql: &str) -> bool {
-    let normalized = sql.trim().to_uppercase();
-    normalized.starts_with("SELECT")
-        || normalized.starts_with("WITH")
-        || normalized.starts_with("PRAGMA")
+    shieldcraft::is_safe_query(sql)
 }
 
 /// Generates fallback analytical suggestions synchronously from table schemas.

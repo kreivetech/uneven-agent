@@ -8797,6 +8797,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "shieldcraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41940166c6d0d3a3d82a0833371bb976b99bcbc25f0c8eea22c86aafe6000ac2"
+dependencies = [
+ "catfive",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "shlex"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10327,6 +10341,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "shieldcraft",
  "similar",
  "sqlx",
  "tempfile",
