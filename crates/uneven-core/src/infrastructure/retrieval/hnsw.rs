@@ -314,12 +314,7 @@ mod tests {
         // Start clean
         clear().await.unwrap();
         
-        let doc = StoredDocument {
-            id: "test1".to_string(),
-            path: "test.ts".to_string(),
-            content: "const x = 1;".to_string(),
-            doc_type: "code".to_string(),
-        };
+        let doc = StoredDocument::new("test1", "test.ts", "const x = 1;", "code");
         
         let mut emb = vec![0.0f32; DIMS];
         emb[0] = 1.0; 
@@ -354,12 +349,7 @@ mod tests {
         
         let docs = (0..5).map(|i| {
             (
-                StoredDocument {
-                    id: format!("doc{}", i),
-                    path: "f.ts".into(),
-                    content: format!("content {}", i),
-                    doc_type: "test".into(),
-                },
+                StoredDocument::new(format!("doc{}", i), "f.ts", format!("content {}", i), "test"),
                 {
                     let mut v = vec![0.0f32; DIMS];
                     v[i] = 1.0;

@@ -7774,6 +7774,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ragcraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc9b7a151ab4817a5f8cea90d93794f4ede9ee47714eb3ad5fad0938a5a4cd06"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "rand"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10344,6 +10356,7 @@ dependencies = [
  "patchcraft",
  "pdf-extract",
  "postcard",
+ "ragcraft",
  "rayon",
  "redis",
  "regex",
