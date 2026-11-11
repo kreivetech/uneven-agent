@@ -7035,6 +7035,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 
 [[package]]
+name = "patchcraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d31c1bc21516ac6749879eb4d64041028d8d4e218e391264331f6b1b4954da7"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pbkdf2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10285,6 +10297,7 @@ dependencies = [
  "notify",
  "obfstr",
  "once_cell",
+ "patchcraft",
  "pdf-extract",
  "postcard",
  "rayon",

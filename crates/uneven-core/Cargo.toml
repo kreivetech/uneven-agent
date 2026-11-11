@@ -41,6 +41,7 @@ git2 = { version = "0.21", features = ["vendored-libgit2", "vendored-openssl"] }
 toml = "1.1.8"
 libc = "0.2.191"
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
+patchcraft = "0.1.0"
 
 # LLM and embeddings
 candle-core = { version = "0.11", optional = true }
