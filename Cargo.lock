@@ -5065,6 +5065,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "infercraft"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa8780054799af408b781249c71196b52db1c72327f8e4e08ace7750a55f6ec8"
+dependencies = [
+ "anyhow",
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "memmap2",
+ "once_cell",
+ "rayon",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokenizers 0.23.2",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "inotify"
 version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10346,6 +10368,7 @@ dependencies = [
  "futures",
  "git2",
  "ignore",
+ "infercraft",
  "libc",
  "llmcraft",
  "memmap2",
