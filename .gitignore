@@ -43,16 +43,26 @@ test_output.txt
 
 # Internal Logic Documentation
 cloudflare-worker.ts
+cloudflare-worker.js
+schema.sql
+uneven-contexts/
+agentic_file_recovery_design.md
+UI_SPECS.md
+scratch/
+run_with_monitor.sh
 models/
 
 # Legacy / Obsolete files
 obsolete/
+bin/
+types/
 
 # Benchmarks
 linux/
 benchmark_*.log
 
 # Snap build artifacts
+overlay/
 parts/
 prime/
 stage/
