@@ -51,3 +51,9 @@ obsolete/
 # Benchmarks
 linux/
 benchmark_*.log
+
+# Snap build artifacts
+parts/
+prime/
+stage/
+*.snap

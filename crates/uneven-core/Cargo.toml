@@ -68,6 +68,7 @@ rustls-pemfile = "2.2"
 
 [dev-dependencies]
 tempfile = "3"
+dotenvy = "0.15"
 
 [features]
 default = ["llm", "vector-store", "pentester"]
@@ -82,4 +83,28 @@ pentester    = []
 [[example]]
 name = "simple"
 path = "examples/simple.rs"
+
+[[example]]
+name = "test_analyze_live"
+path = "examples/test_analyze_live.rs"
+
+[[example]]
+name = "test_classify_live"
+path = "examples/test_classify_live.rs"
+
+[[example]]
+name = "test_think_phase1_live"
+path = "examples/test_think_phase1_live.rs"
+
+[[example]]
+name = "test_think_phase2_critic_live"
+path = "examples/test_think_phase2_critic_live.rs"
+
+[[example]]
+name = "test_think_phase3_integrity_live"
+path = "examples/test_think_phase3_integrity_live.rs"
+
+[[example]]
+name = "test_think_phase4_synthesis_live"
+path = "examples/test_think_phase4_synthesis_live.rs"
 

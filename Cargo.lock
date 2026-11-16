@@ -10365,6 +10365,7 @@ dependencies = [
  "chrono",
  "contextcraft",
  "csv",
+ "dotenvy",
  "futures",
  "git2",
  "ignore",
