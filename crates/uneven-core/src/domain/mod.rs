@@ -26,6 +26,7 @@ pub mod watcher;
 pub mod session;
 pub mod consts;
 pub mod actions;
+pub mod directives;
 pub mod pod;
 pub mod skills;
 pub mod markdown;
@@ -34,6 +35,7 @@ pub mod dashboard_spec;
 // Re-exports
 pub use skills::*;
 pub use actions::*;
+pub use directives::*;
 pub use pod::*;
 pub use markdown::*;
 pub use dashboard_spec::*;
