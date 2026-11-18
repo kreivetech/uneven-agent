@@ -836,7 +836,7 @@ fn submit_prompt(
                             match evt {
                                 SupervisorEvent::PlanningStarted => {
                                     state_for_events.write().active_subagent_info =
-                                        Some("👑 Prime: Devising Strategy".to_string());
+                                        Some("Prime".to_string());
                                     state_for_events.write().thought_phase =
                                         Some(ThoughtPhase::ResolvingContext);
                                 }
@@ -862,11 +862,10 @@ fn submit_prompt(
                                 SupervisorEvent::SubagentStarted {
                                     subagent_idx,
                                     total,
-                                    title,
                                     ..
                                 } => {
                                     state_for_events.write().active_subagent_info =
-                                        Some(format!("Worker #{}/{} [{}]", subagent_idx, total, title));
+                                        Some(format!("Worker {}/{}", subagent_idx, total));
                                     state_for_events.write().thought_phase =
                                         Some(ThoughtPhase::ResolvingContext);
                                 }
@@ -875,7 +874,7 @@ fn submit_prompt(
                                 }
                                 SupervisorEvent::EvaluatingSubagent { subagent_idx } => {
                                     state_for_events.write().active_subagent_info =
-                                        Some(format!("👑 Prime: Evaluating Worker #{}", subagent_idx));
+                                        Some(format!("Review {}", subagent_idx));
                                     state_for_events.write().thought_phase = Some(ThoughtPhase::Auditing);
                                 }
                                 SupervisorEvent::SubagentCompleted {
