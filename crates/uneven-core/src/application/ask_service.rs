@@ -95,7 +95,7 @@ pub async fn execute_ask_with_system(
     // 4. Instructions & Prompt with Native Bilingual Protocol
     let base_law = system_override
         .map(|s| s.to_string())
-        .unwrap_or_else(|| laws::get_context("ask"));
+        .unwrap_or_else(|| laws::get_context_in_root("ask", Some(root)));
 
     let system_instructions = format!(
         "{}\n\n[COMMUNICATION DISCIPLINE]:\n\

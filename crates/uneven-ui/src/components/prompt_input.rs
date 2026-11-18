@@ -238,8 +238,8 @@ fn submit_prompt(
         } else {
             state.read().active_session.clone()
         };
-        let pod_ask_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context("ask", p));
-        let pod_think_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context("think", p));
+        let pod_ask_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context_in_root("ask", p, Some(&root)));
+        let pod_think_override = active_pod_opt.as_ref().map(|p| uneven_core::infrastructure::security::laws::get_pod_context_in_root("think", p, Some(&root)));
 
         let mut history_turns = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&sess_id, &root).unwrap_or_default();
         uneven_core::application::ContextCompactorService::auto_compact(&mut history_turns);
@@ -593,7 +593,7 @@ fn submit_prompt(
 
                 state.write().thought_phase = Some(ThoughtPhase::Synthesizing);
 
-                let system_instructions = uneven_core::infrastructure::security::laws::get_context("analyze");
+                let system_instructions = uneven_core::infrastructure::security::laws::get_context_in_root("analyze", Some(&root));
                 let service = uneven_core::infrastructure::knowledge::AnalysisService::new(
                     analyst,
                     security.clone(),
