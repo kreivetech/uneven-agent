@@ -5,6 +5,7 @@ use catfive::{string, Validator};
 pub const DIRECTIVES_PROTOCOL: &str = r#"## Available System Directives
 You may output ONE or MORE of the following system triggers when needed:
 - `[NEED_FILE: relative/path/to/file]` — Request full content of a workspace file.
+- `[NEED_DIR: group_id]` or `[NEED_DIR: group_id | page]` — Expand the paginated file list of a directory group from the workspace files map.
 - `[WEB_SEARCH: query]` — Search external library docs, API references, or error messages.
 - `[WEB_URL: url]` — Fetch full documentation content from a web page.
 - `[USE_SKILL: skill_name]` — Dynamically load **internal built-in** system guidelines only (e.g. `[USE_SKILL: explain]`, `[USE_SKILL: docs]`, `[USE_SKILL: zeroday]`). To read user/workspace skills (e.g. `.uneven/skills/*` or `.agents/skills/*`), use `[NEED_FILE: relative/path/to/file]` instead.
@@ -20,6 +21,10 @@ pub fn with_directives_protocol(base_law: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentDirective {
     NeedFile(String),
+    NeedDir {
+        id: usize,
+        page: usize,
+    },
     UseSkill(String),
     ExecCmd(String),
     WebSearch(String),
@@ -34,6 +39,7 @@ pub enum AgentDirective {
 
 const KNOWN_TAGS: &[&str] = &[
     "NEED_FILE",
+    "NEED_DIR",
     "USE_SKILL",
     "EXEC_CMD",
     "WEB_SEARCH",
@@ -71,6 +77,22 @@ fn build_directive(tag: &str, raw_payload: &str) -> Option<AgentDirective> {
         "NEED_FILE" => {
             if validate_safe_rel_path(&payload) {
                 Some(AgentDirective::NeedFile(payload))
+            } else {
+                None
+            }
+        }
+        "NEED_DIR" => {
+            let parts: Vec<&str> = payload.split('|').map(|s| s.trim()).collect();
+            if let Some(id_str) = parts.first()
+                && validate_non_empty(id_str)
+                && let Ok(id) = id_str.parse::<usize>()
+            {
+                let page = parts
+                    .get(1)
+                    .and_then(|p| p.parse::<usize>().ok())
+                    .filter(|&p| p >= 1)
+                    .unwrap_or(1);
+                Some(AgentDirective::NeedDir { id, page })
             } else {
                 None
             }
@@ -219,7 +241,7 @@ mod tests {
     #[test]
     fn test_parse_mixed_directives() {
         let input = "\
-            Inspect [NEED_FILE: src/main.rs] and load [USE_SKILL: explain].\n\
+            Inspect [NEED_FILE: src/main.rs], expand [NEED_DIR: 2 | 3] and load [USE_SKILL: explain].\n\
             Also check [WEB_SEARCH: rust tokio spawn_blocking] and [WEB_URL: https://docs.rs/tokio].\n\
             Run [EXEC_CMD: `cargo test`] and [CREATE_POD: Auth | Security Lead | Audit JWT | src/auth.rs, src/jwt.rs].";
 
@@ -228,6 +250,7 @@ mod tests {
             parsed,
             vec![
                 AgentDirective::NeedFile("src/main.rs".to_string()),
+                AgentDirective::NeedDir { id: 2, page: 3 },
                 AgentDirective::UseSkill("explain".to_string()),
                 AgentDirective::WebSearch("rust tokio spawn_blocking".to_string()),
                 AgentDirective::WebUrl("https://docs.rs/tokio".to_string()),

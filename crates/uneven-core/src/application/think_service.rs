@@ -4,8 +4,10 @@ use crate::domain::directives::{
     parse_directives, resolve_builtin_skill, strip_directives, with_directives_protocol,
     AgentDirective,
 };
+use crate::domain::files_map::FilesMapIndex;
 use crate::infrastructure::llm::history_manager::{
-    BlockStrategy, BrainTurn, ContextOptimizer, LAW_END, LAW_START, MAP_END, MAP_START,
+    load_or_build_files_map, BlockStrategy, BrainTurn, ContextOptimizer, LAW_END, LAW_START,
+    MAP_END, MAP_START,
 };
 use crate::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use crate::infrastructure::llm::{
@@ -177,25 +179,42 @@ pub async fn run_single_turn(
     }
 }
 
-    // Seed internal think history with the last 6 conversation turns (if provided)
-
-/// Absorbs any `[USE_SKILL: ...]` directives emitted by a stage into `loaded_skills` and `skill_guidelines`.
-fn absorb_stage_skills(
+/// Absorbs any `[USE_SKILL: ...]` or `[NEED_DIR: ...]` directives emitted by a stage.
+fn absorb_stage_directives(
     stage_output: &str,
     loaded_skills: &mut HashSet<String>,
     skill_guidelines: &mut String,
+    files_index: &FilesMapIndex,
+    think_history: &mut Vec<BrainTurn>,
 ) {
+    let mut expanded_dirs = Vec::new();
     for directive in parse_directives(stage_output) {
-        if let AgentDirective::UseSkill(s) = directive
-            && loaded_skills.insert(s.clone())
-            && let Some(instructions) = resolve_builtin_skill(&s)
-        {
-            skill_guidelines.push_str(&format!(
-                "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
-                s.to_uppercase(),
-                instructions
-            ));
+        match directive {
+            AgentDirective::UseSkill(s) => {
+                if loaded_skills.insert(s.clone())
+                    && let Some(instructions) = resolve_builtin_skill(&s)
+                {
+                    skill_guidelines.push_str(&format!(
+                        "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
+                        s.to_uppercase(),
+                        instructions
+                    ));
+                }
+            }
+            AgentDirective::NeedDir { id, page } => {
+                if let Some(listing) = files_index.render_group(id, page, 50) {
+                    expanded_dirs.push(listing);
+                }
+            }
+            _ => {}
         }
+    }
+
+    if !expanded_dirs.is_empty() {
+        think_history.push(BrainTurn {
+            role: "user".to_string(),
+            content: format!("### Expanded Directory Groups\n{}", expanded_dirs.join("\n\n")),
+        });
     }
 }
 
@@ -481,6 +500,14 @@ where
         }
     }
 
+    let files_index = load_or_build_files_map(root);
+    let compact_files_map = files_index.render_compact_index();
+    let full_map_context = if compact_files_map.is_empty() {
+        context_block.clone()
+    } else {
+        format!("### Directory Groups (use [NEED_DIR: id] to expand)\n{}\n\n{}", compact_files_map, context_block)
+    };
+
     // Seed internal think history with the last 6 conversation turns (if provided)
     let mut think_history: Vec<BrainTurn> = if let Some(hist) = history {
         hist.iter()
@@ -522,7 +549,7 @@ where
         &mut think_history,
         &draft_prompt,
         &draft_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,
@@ -530,7 +557,7 @@ where
     .await
     .map_err(|e| anyhow::anyhow!("Draft phase failed: {}", e))?;
 
-    absorb_stage_skills(&draft_response, &mut loaded_skills, &mut skill_guidelines);
+    absorb_stage_directives(&draft_response, &mut loaded_skills, &mut skill_guidelines, &files_index, &mut think_history);
 
     // ─────────────────────────────────────────────────────────────────────────────
     // INTERMEDIATE 1: Rubber Duck Problem Decomposition (Unpacking Draft)
@@ -550,7 +577,7 @@ where
         &mut think_history,
         duck_draft_prompt,
         &duck_draft_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,
@@ -572,7 +599,7 @@ where
         &mut think_history,
         critic_prompt,
         &critic_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,
@@ -580,7 +607,7 @@ where
     .await
     .map_err(|e| anyhow::anyhow!("Critic audit phase failed: {}", e))?;
 
-    absorb_stage_skills(&critic_findings, &mut loaded_skills, &mut skill_guidelines);
+    absorb_stage_directives(&critic_findings, &mut loaded_skills, &mut skill_guidelines, &files_index, &mut think_history);
 
     // ─────────────────────────────────────────────────────────────────────────────
     // TURN 3: Scope & Code Integrity Guard (Anti-Regression & Anti-Hallucination)
@@ -596,7 +623,7 @@ where
         &mut think_history,
         integrity_prompt,
         &integrity_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,
@@ -604,7 +631,7 @@ where
     .await
     .map_err(|e| anyhow::anyhow!("Integrity verification phase failed: {}", e))?;
 
-    absorb_stage_skills(&integrity_findings, &mut loaded_skills, &mut skill_guidelines);
+    absorb_stage_directives(&integrity_findings, &mut loaded_skills, &mut skill_guidelines, &files_index, &mut think_history);
 
     // ─────────────────────────────────────────────────────────────────────────────
     // INTERMEDIATE 2: Rubber Duck Pre-Flight Execution Simulation (Dry-Run Walkthrough)
@@ -624,7 +651,7 @@ where
         &mut think_history,
         duck_sim_prompt,
         &duck_sim_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,
@@ -666,7 +693,7 @@ where
         &mut think_history,
         synthesis_prompt,
         &synthesis_system,
-        Some(&context_block),
+        Some(&full_map_context),
         &brain,
         threads,
         max_context,

@@ -1,4 +1,5 @@
 use ignore::WalkBuilder;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ const IGNORED_DIRS: &[&str] = &[
 ];
 
 /// A deterministic 2-level directory group inside the workspace files map.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileGroup {
     pub id: usize,
     /// `"."` for root files, or `"<dir>/*"` / `"<dir>/<subdir>/*"` (up to 2 levels from root).
@@ -23,7 +24,7 @@ pub struct FileGroup {
 }
 
 /// Compact, grouped workspace files index with surgical per-group refresh support.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilesMapIndex {
     pub root: PathBuf,
     pub groups: Vec<FileGroup>,

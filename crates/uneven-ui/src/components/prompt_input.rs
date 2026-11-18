@@ -259,20 +259,38 @@ fn submit_prompt(
                 let maybe_pending = state.read().pending_patch.clone();
                 if let Some(file_obj) = maybe_pending {
                     let results = apply_file_actions(&root, &file_obj);
+                    let mut mutated_paths = Vec::new();
                     let pending_commands = state.read().thought_result.as_ref().map(|t| t.commands.clone()).unwrap_or_default();
                     let mut summary_lines = Vec::new();
                     summary_lines.push("✅ **Patches applied successfully:**\n".to_string());
                     for r in &results {
                         match &r.kind {
-                            PatchActionKind::Created(p) => summary_lines.push(format!("- Created `{}`", p)),
-                            PatchActionKind::Edited(p) => summary_lines.push(format!("- Edited `{}`", p)),
-                            PatchActionKind::Renamed { from, to } => summary_lines.push(format!("- Renamed `{}` → `{}`", from, to)),
-                            PatchActionKind::Deleted(p) => summary_lines.push(format!("- Deleted `{}`", p)),
-                            PatchActionKind::Appended { path, anchor } => summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor)),
+                            PatchActionKind::Created(p) => {
+                                mutated_paths.push(p.clone());
+                                summary_lines.push(format!("- Created `{}`", p));
+                            }
+                            PatchActionKind::Edited(p) => {
+                                mutated_paths.push(p.clone());
+                                summary_lines.push(format!("- Edited `{}`", p));
+                            }
+                            PatchActionKind::Renamed { from, to } => {
+                                mutated_paths.push(from.clone());
+                                mutated_paths.push(to.clone());
+                                summary_lines.push(format!("- Renamed `{}` → `{}`", from, to));
+                            }
+                            PatchActionKind::Deleted(p) => {
+                                mutated_paths.push(p.clone());
+                                summary_lines.push(format!("- Deleted `{}`", p));
+                            }
+                            PatchActionKind::Appended { path, anchor } => {
+                                mutated_paths.push(path.clone());
+                                summary_lines.push(format!("- Appended to `{}` (anchor: {})", path, anchor));
+                            }
                             PatchActionKind::Failed { path, reason } => summary_lines.push(format!("- ❌ Failed `{}`: {}", path, reason)),
                             PatchActionKind::SkippedUnsafe(p) => summary_lines.push(format!("- ⚠️ Skipped unsafe `{}`", p)),
                         }
                     }
+                    uneven_core::infrastructure::llm::history_manager::refresh_files_map_paths(&root, &mutated_paths);
                     if !pending_commands.is_empty() {
                         summary_lines.push("\n⚡ **Commands executed:**\n".to_string());
                         for cmd in &pending_commands {
