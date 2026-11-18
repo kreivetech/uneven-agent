@@ -1,5 +1,9 @@
 use super::context_assembler::ContextAssembler;
 use crate::domain::config::BrainConfig;
+use crate::domain::directives::{
+    parse_directives, resolve_builtin_skill, strip_directives, with_directives_protocol,
+    AgentDirective,
+};
 use crate::infrastructure::llm::history_manager::{optimize_context, BrainTurn};
 use crate::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use crate::infrastructure::llm::{
@@ -171,6 +175,28 @@ pub async fn run_single_turn(
     }
 }
 
+    // Seed internal think history with the last 6 conversation turns (if provided)
+
+/// Absorbs any `[USE_SKILL: ...]` directives emitted by a stage into `loaded_skills` and `skill_guidelines`.
+fn absorb_stage_skills(
+    stage_output: &str,
+    loaded_skills: &mut HashSet<String>,
+    skill_guidelines: &mut String,
+) {
+    for directive in parse_directives(stage_output) {
+        if let AgentDirective::UseSkill(s) = directive
+            && loaded_skills.insert(s.clone())
+            && let Some(instructions) = resolve_builtin_skill(&s)
+        {
+            skill_guidelines.push_str(&format!(
+                "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
+                s.to_uppercase(),
+                instructions
+            ));
+        }
+    }
+}
+
 /// Executes a stage of the `think` loop using `contextcraft::optimize_context` over an internal
 /// `Vec<BrainTurn>` so the stage law replaces any prior rule in-place without duplicating context.
 async fn run_think_turn(
@@ -182,7 +208,8 @@ async fn run_think_turn(
     threads: u32,
     max_context: usize,
 ) -> Result<String> {
-    let optimized_prompt = optimize_context(think_history, raw_prompt, stage_law, context_map);
+    let effective_law = with_directives_protocol(stage_law);
+    let optimized_prompt = optimize_context(think_history, raw_prompt, &effective_law, context_map);
 
     let api_history: Vec<(String, String)> = think_history
         .iter()
@@ -199,7 +226,7 @@ async fn run_think_turn(
                     content: t.content.clone(),
                 })
                 .collect();
-        apply_template(&chat_template, stage_law, &local_turns, &optimized_prompt)
+        apply_template(&chat_template, &effective_law, &local_turns, &optimized_prompt)
     } else {
         optimized_prompt.clone()
     };
@@ -213,7 +240,7 @@ async fn run_think_turn(
         max_context,
         grammar: None,
         provider: Some(brain.provider.clone()),
-        system: Some(stage_law.to_string()),
+        system: Some(effective_law),
         history: if api_history.is_empty() {
             None
         } else {
@@ -496,17 +523,7 @@ where
     .await
     .map_err(|e| anyhow::anyhow!("Draft phase failed: {}", e))?;
 
-    let draft_skills = crate::domain::skills::parse_use_skill_tags(&draft_response);
-    for s in draft_skills {
-        if loaded_skills.insert(s.clone())
-            && let Some(instructions) = crate::domain::skills::get_builtin_skill(&s) {
-                skill_guidelines.push_str(&format!(
-                    "\n\n---\n## OPERATIONAL GUIDELINES: {}\n{}\n---\n",
-                    s.to_uppercase(),
-                    instructions
-                ));
-            }
-    }
+    absorb_stage_skills(&draft_response, &mut loaded_skills, &mut skill_guidelines);
 
     // ─────────────────────────────────────────────────────────────────────────────
     // INTERMEDIATE 1: Rubber Duck Problem Decomposition (Unpacking Draft)
@@ -556,6 +573,8 @@ where
     .await
     .map_err(|e| anyhow::anyhow!("Critic audit phase failed: {}", e))?;
 
+    absorb_stage_skills(&critic_findings, &mut loaded_skills, &mut skill_guidelines);
+
     // ─────────────────────────────────────────────────────────────────────────────
     // TURN 3: Scope & Code Integrity Guard (Anti-Regression & Anti-Hallucination)
     // ─────────────────────────────────────────────────────────────────────────────
@@ -577,6 +596,8 @@ where
     )
     .await
     .map_err(|e| anyhow::anyhow!("Integrity verification phase failed: {}", e))?;
+
+    absorb_stage_skills(&integrity_findings, &mut loaded_skills, &mut skill_guidelines);
 
     // ─────────────────────────────────────────────────────────────────────────────
     // INTERMEDIATE 2: Rubber Duck Pre-Flight Execution Simulation (Dry-Run Walkthrough)
@@ -657,9 +678,8 @@ where
     let parsed_file_obj = file_object(&sanitized_answer, &session_id);
     let parsed_commands = parse_exec_cmd_tags(&sanitized_answer);
 
-    // 9. Clean chat proposal for human readability (strips internal skill tags, exec tags, and replaces machine SEARCH/REPLACE blocks with clean diffs)
-    let clean_output = crate::domain::skills::strip_use_skill_tags(&sanitized_answer);
-    let clean_output = strip_exec_cmd_tags(&clean_output);
+    // 9. Clean chat proposal for human readability (strips internal directives and replaces machine SEARCH/REPLACE blocks with clean diffs)
+    let clean_output = strip_directives(&sanitized_answer);
     let display_proposal = if parsed_file_obj.is_some() {
         clean_chat_proposal(&clean_output)
     } else {
