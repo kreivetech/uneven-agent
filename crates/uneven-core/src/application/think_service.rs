@@ -4,7 +4,9 @@ use crate::domain::directives::{
     parse_directives, resolve_builtin_skill, strip_directives, with_directives_protocol,
     AgentDirective,
 };
-use crate::infrastructure::llm::history_manager::{optimize_context, BrainTurn};
+use crate::infrastructure::llm::history_manager::{
+    BlockStrategy, BrainTurn, ContextOptimizer, LAW_END, LAW_START, MAP_END, MAP_START,
+};
 use crate::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use crate::infrastructure::llm::{
     infer_with_params_streaming, init as init_llm, InferParams,
@@ -209,7 +211,12 @@ async fn run_think_turn(
     max_context: usize,
 ) -> Result<String> {
     let effective_law = with_directives_protocol(stage_law);
-    let optimized_prompt = optimize_context(think_history, raw_prompt, &effective_law, context_map);
+    let mut optimizer = ContextOptimizer::new()
+        .with_custom_tags(LAW_START, LAW_END, &effective_law, BlockStrategy::UpdateInPlace);
+    if let Some(map) = context_map.filter(|m| !m.trim().is_empty()) {
+        optimizer = optimizer.with_custom_tags(MAP_START, MAP_END, map, BlockStrategy::UpdateInPlace);
+    }
+    let optimized_prompt = optimizer.optimize(think_history, raw_prompt);
 
     let api_history: Vec<(String, String)> = think_history
         .iter()

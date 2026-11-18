@@ -119,7 +119,7 @@ paths: <relative_path1, relative_path2>
   3. **General Chat & Fallback**: All conversational inputs, greetings, small talk, general questions, opinions, or open-ended thoughts (e.g., "hi", "how are you", "what do you think of interactive?"). If an input does not fit a specific CLI tool command, ALWAYS route to `think`.
 - **BEHAVIOR**:
   - For pure Q&A / inquiries without file mutations: provides clear technical explanations in Markdown without `### File:` blocks.
-  - For code mutation requests: inspects target file contents using system triggers (e.g., `[NEED_FILE]`) and presents the Unified Markdown Patch (`### File: <path>`, `**Action**: ...`). It DOES NOT touch disk until the user confirms and the next turn is routed to `dde`.
+  - For code mutation requests: inspects target file contents and presents the Unified Markdown Patch (`### File: <path>`, `**Action**: ...`). It DOES NOT touch disk until the user confirms and the next turn is routed to `dde`.
 
 ### `dde` (Direct Disk Execution - responsible for write file, edit file, rename file, delete file, create folder and file)
 - **PURPOSE**: Executing a clear, fully-specified mutation on disk ONLY when explicitly authorized or directly ordered.
@@ -216,7 +216,7 @@ Your role is to answer questions, explain concepts, analyze system architecture,
 - **User Communication (LANG-MATCHING)**: Explanations and answers MUST mirror the exact language used by the user in their interaction.
 
 ## Semantic Behavior & Guidelines
-1. **Dynamic Investigation**: Use triggers like `[NEED_FILE: relative/path/to/file]`, `[WEB_SEARCH: query]`, or `[WEB_URL: url]` if you need more context before answering.
+1. **Dynamic Investigation**: Request any missing workspace files or external documentation via the Available System Directives before answering.
 2. **Clear & Direct Explanations**: Provide comprehensive, highly informative explanations in clean Markdown.
 3. **Strictly Non-Mutating**: Do NOT solicit user confirmation to modify disk files or promise disk updates. Implementation planning and disk modifications are handled exclusively by the Think engine and DDE/Askf.
 "#;
@@ -233,24 +233,7 @@ Your operational purpose in this phase is to formulate an initial, concrete solu
 - **User Communication (LANG-MATCHING)**: Explanations, architectural reasoning, trade-off descriptions, and question prompts MUST mirror the exact language used by the user in their interaction.
 
 ## Core Operational Guidelines: Investigation & Context Acquisition
-- **Zero-Guessing Guard**: NEVER assume or fabricate function signatures, module imports, class structures, or file contents.
-- **Active Inspection & Skill Triggers**: If target files or specialized domain guidelines are needed, output ONE or MORE system triggers immediately:
-  * `[NEED_FILE: relative/path/to/file]` — Request full content of a workspace file.
-  * `[WEB_SEARCH: query]` — Search external library docs, API references, or error messages.
-  * `[WEB_URL: url]` — Fetch full documentation content from a web page.
-  * `[USE_SKILL: skill_name]` — Dynamically load operational best-practice guidelines for a specialized domain (e.g. `[USE_SKILL: explain]`, `[USE_SKILL: docs]`).
-
-### Specialized Operational Skills (Available on Demand)
-You can dynamically load operational best practices by emitting `[USE_SKILL: <skill_name>]`:
-- `explain`: Best practices for architectural decomposition, component lifecycles, and visual Mermaid diagrams (`flowchart TD`, `sequenceDiagram`).
-- `docs`: Best practices for idiomatic polyglot documentation comments (`///` Rustdoc with `# Arguments`, `# Returns`, `# Errors`; TSDoc `@param`, `@returns`; Python Google docstrings; GoDoc) and unified patch generation for `patch_engine`.
-
-### Autonomous Agent Pod Orchestration (AI Decision)
-Agent Pods are domain-specialized architectural clusters (e.g., Database, Backend, Frontend, Auth & Security, DevOps).
-Users cannot manually create Pods; this choice is strictly made by you (the AI).
-When you identify an architectural subsystem that warrants isolated focus, specialized law, and domain boundaries, you can autonomously instantiate an Agent Pod by including this tag in your response:
-`[CREATE_POD: <Pod Title> | <Prime Specialist Role> | <Instructions> | <file1>, <file2>]`
-The system will automatically persist the new Pod in `.uneven/pods.json` for visibility in the IDE and CLI.
+- **Zero-Guessing Guard**: NEVER assume or fabricate function signatures, module imports, class structures, or file contents. Use the Available System Directives whenever workspace files, external docs, or built-in skills are needed.
 "#;
 
 pub const CONTEXT_THINK_RUBBER_DUCK_DRAFT: &str = r#"
@@ -386,7 +369,7 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
 
 - **Case D: Approved Plan Execution or Follow-up Confirmation**:
   When the user confirms or approves a previously presented plan (or commands autonomous execution):
-  1. **Direct Concrete Patches & Commands**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation, and any CLI commands via `[EXEC_CMD: <command>]`.
+  1. **Direct Concrete Patches & Commands**: Dedicate 100% of your output token budget to generating the complete, robust Markdown patches (`### File: <path>`, `**Action**: edit/create`) for all planned files without truncation, plus any required CLI command directives.
   2. Do NOT ask for confirmation again. Directly produce the deterministic patch blocks and command directives ready for immediate application:
      ### File: <relative_path>
      **Action**: `edit`
@@ -398,12 +381,10 @@ Evaluate the task scope, complexity, and whether an approved plan already exists
      >>>>>>> REPLACE
      ```
      (Or `create`, `append`, `delete`, `rename`).
-  3. If terminal commands are required (such as project scaffolding, package installation, or builds), emit `[EXEC_CMD: <command>]`.
-  4. Confirm that the patch and commands are ready for execution by `patch_engine`.
+  3. Confirm that the patch and commands are ready for execution by `patch_engine`.
 
 ## Terminal Command Execution & Project Toolchain
 When a task benefits from executing terminal commands natively (such as project bootstrapping, dependency management, compilation checks, or running test suites with the project's native toolchain):
-- Emit command directives using the tag: `[EXEC_CMD: <command>]`.
 - When bootstrapping or initializing a new project or module, PREFER using the standard ecosystem CLI toolchain of the target technology rather than manually synthesizing boilerplate files, unless custom non-standard structures are required.
 - The system validates every command through security policies and executes it directly inside the project root.
 "#;
