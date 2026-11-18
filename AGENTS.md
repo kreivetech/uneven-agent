@@ -9,9 +9,11 @@ This workspace maintains two Git remotes:
 
 ## Excluded Paths on `org` (Public Mirror)
 
-When syncing commits to `org`, packaging-only files that belong exclusively to the private Snap build are excluded:
+When syncing commits to `org`, private packaging and repo-sync files are excluded:
 - `snap/`
 - `.snapcraftignore`
+- `AGENTS.md`
+- `scripts/sync-org.sh`
 
 `.github/workflows/release.yml` **is included** on `org` so release tags (`v*`) run on free public GitHub Actions runners (using `RELEASES_REPO_TOKEN` secret to publish artifacts to `kreivesler/uneven-releases`).
 
@@ -31,4 +33,4 @@ When syncing commits to `org`, packaging-only files that belong exclusively to t
    ./scripts/sync-org.sh --tag v2.4.0
    ```
 
-   `scripts/sync-org.sh` creates a temporary worktree from `HEAD`, removes `snap/` and `.snapcraftignore`, creates a clean tree commit on top of `org/main` (preserving `org`'s public history without leaking excluded files), and pushes to `org main` (plus the tag if `--tag` is passed).
+   `scripts/sync-org.sh` creates a temporary worktree from `HEAD`, removes the excluded files (`snap/`, `.snapcraftignore`, `AGENTS.md`, `scripts/sync-org.sh`), creates a clean tree commit on top of `org/main` (preserving `org`'s public history without leaking excluded files), and pushes to `org main` (plus the tag if `--tag` is passed).
