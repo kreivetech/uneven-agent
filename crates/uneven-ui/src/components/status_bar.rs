@@ -17,6 +17,16 @@ pub fn StatusBar() -> Element {
     };
     let show_terminal = current_state.show_terminal;
     let is_terminal_running = current_state.terminal.is_running;
+    let plan_label = match current_state.license_tier.as_str() {
+        "team" => "TEAM",
+        "pro" => "PRO",
+        _ => "FREE",
+    };
+    let plan_badge_class = match current_state.license_tier.as_str() {
+        "team" => "px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-950/60 border border-amber-700/50 text-amber-300",
+        "pro" => "px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-950/60 border border-emerald-700/50 text-emerald-300",
+        _ => "px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#1a1a1a] border border-[#2a2a2a] text-neutral-400",
+    };
 
     let phase_str = match current_state.thought_phase {
         Some(uneven_core::application::think_service::ThoughtPhase::ResolvingContext) => "Context",
@@ -53,6 +63,8 @@ pub fn StatusBar() -> Element {
                     span { class: "text-neutral-500", "Brain:" }
                     span { class: "text-neutral-300", "{provider}" }
                 }
+                span { class: "text-neutral-700", "|" }
+                span { class: "{plan_badge_class}", "{plan_label}" }
                 span { class: "text-neutral-700", "|" }
                 button {
                     class: if show_terminal {

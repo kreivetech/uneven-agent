@@ -273,6 +273,10 @@ impl ScanService {
     {
         let start_time = Instant::now();
 
+        if !crate::application::LicenseService::check_pro() {
+            crate::application::LicenseService::check_session_limit("scan", 2, 6 * 3600)?;
+        }
+
         let resolved_target = {
             let trimmed = target_dir.trim();
             let p = Path::new(trimmed);
