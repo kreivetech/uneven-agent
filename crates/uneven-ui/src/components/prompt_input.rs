@@ -354,7 +354,9 @@ fn submit_prompt(
             }
             ShellAction::Scan => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
-                let target_dir = intent.clean_target_dir().unwrap_or_else(|| ".".to_string());
+                let target_dir = intent
+                    .clean_target_dir()
+                    .unwrap_or_else(|| root.to_string_lossy().to_string());
                 let config_clone = config.clone();
                 let root_clone = root.clone();
 
@@ -370,13 +372,22 @@ fn submit_prompt(
                     let _ = phase_tx.try_send(msg.to_string());
                 };
 
-                let scan_res = uneven_core::application::ScanService::run_scan(
-                    &root_clone,
-                    &target_dir,
-                    &config_clone,
-                    Some(on_progress),
-                )
-                .await;
+                let scan_res = tokio::spawn(async move {
+                    uneven_core::application::ScanService::run_scan(
+                        &root_clone,
+                        &target_dir,
+                        &config_clone,
+                        Some(on_progress),
+                    )
+                    .await
+                })
+                .await
+                .unwrap_or_else(|e| {
+                    Err(uneven_core::UnevenError::PentesterError(format!(
+                        "Scan background task failed: {}",
+                        e
+                    )))
+                });
 
                 state.write().thought_phase = None;
 

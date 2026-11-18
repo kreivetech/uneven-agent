@@ -284,7 +284,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         intent.confidence = "high".to_string();
         return intent;
     }
-    if first == "scan" {
+    if first == "scan" || first == "/scan" {
         intent.action = ShellAction::Scan;
         intent.confidence = "high".to_string();
         let payload = tokens[1..].join(" ");
