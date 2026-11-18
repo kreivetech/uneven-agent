@@ -293,7 +293,7 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         }
         return intent;
     }
-    if first == "pentest" {
+    if first == "pentest" || first == "/pentest" {
         intent.action = ShellAction::Pentest;
         intent.confidence = "high".to_string();
         let payload = tokens[1..].join(" ");

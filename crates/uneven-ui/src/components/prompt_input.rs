@@ -430,15 +430,24 @@ fn submit_prompt(
                     let _ = phase_tx.try_send(msg.to_string());
                 };
 
-                let pentest_res = uneven_core::application::PentestService::run_pentest(
-                    &root_clone,
-                    pentest_mode,
-                    &config_clone,
-                    true,
-                    true,
-                    Some(on_progress),
-                )
-                .await;
+                let pentest_res = tokio::spawn(async move {
+                    uneven_core::application::PentestService::run_pentest(
+                        &root_clone,
+                        pentest_mode,
+                        &config_clone,
+                        true,
+                        true,
+                        Some(on_progress),
+                    )
+                    .await
+                })
+                .await
+                .unwrap_or_else(|e| {
+                    Err(uneven_core::UnevenError::PentesterError(format!(
+                        "Pentest background task failed: {}",
+                        e
+                    )))
+                });
 
                 state.write().thought_phase = None;
 
@@ -482,15 +491,24 @@ fn submit_prompt(
                     let _ = phase_tx.try_send(msg.to_string());
                 };
 
-                let zd_res = uneven_core::application::ZerodayService::run_zeroday_scan(
-                    &root_clone,
-                    dir_override,
-                    &config_clone,
-                    true,
-                    is_deep,
-                    Some(on_progress),
-                )
-                .await;
+                let zd_res = tokio::spawn(async move {
+                    uneven_core::application::ZerodayService::run_zeroday_scan(
+                        &root_clone,
+                        dir_override,
+                        &config_clone,
+                        true,
+                        is_deep,
+                        Some(on_progress),
+                    )
+                    .await
+                })
+                .await
+                .unwrap_or_else(|e| {
+                    Err(uneven_core::UnevenError::PentesterError(format!(
+                        "Zero-day scan background task failed: {}",
+                        e
+                    )))
+                });
 
                 state.write().thought_phase = None;
 
