@@ -72,3 +72,15 @@ System and error details surfaced to users via logs or UI MUST be sanitized:
 
 - **No generic emojis**: Do NOT use generic or decorative emojis in UI components, CLI output, logs, or code.
 - **No redundant or self-explanatory UI**: Keep UI labels, pills, status indicators, and layouts concise and purposeful. Do not add filler descriptions, duplicate text, or obvious explanations for self-explanatory elements.
+
+---
+
+## 5. Snapcraft Classic Confinement Standards
+
+To pass Canonical Store review for `confinement: classic` snaps (`uneven-ide`, `uneven`):
+
+1. **Public `snap/snapcraft.yaml` visibility**: Keep `snap/snapcraft.yaml` synced to `org` (`kreivetech/uneven-agent`) without hardcoded local paths so `@reviewers` can inspect it (`snap/local/` remains excluded).
+2. **Self-contained runtime dependencies (`stage-packages`)**: Every `-dev` library in `build-packages` used by a dynamically linked binary must have its non-`-dev` runtime equivalent declared in `stage-packages`.
+3. **ELF `patchelf` isolation**: Patch every ELF binary in `override-build` with `patchelf` (`--set-interpreter` and `--set-rpath`) pointing strictly to the base snap (`/snap/<base>/current/...`) and `$SNAP` (`$ORIGIN/../...`) so host libraries/libc are never loaded.
+4. **Snapcraft linter verification**: Run the Snapcraft linter during snap builds and resolve any missing-library, `RPATH`, or interpreter warnings before uploading to the Snap Store.
+5. **Store approval workflow**: Classic confinement must be approved per snap via `forum.snapcraft.io` (`store-requests` -> `classic-confinement`) using the official request template after an initial `classic` revision is uploaded.
