@@ -8,13 +8,12 @@ This workspace maintains two Git remotes:
 
 | Remote | Repository | Visibility | Purpose |
 | :--- | :--- | :--- | :--- |
-| `origin` | `git@github.com:kreivesler/uneven.git` | Private | Full source of truth (includes `snap/`, `.snapcraftignore`, `.github/`) |
+| `origin` | `git@github.com:kreivesler/uneven.git` | Private | Full source of truth (includes `.snapcraftignore`, `AGENTS.md`, `scripts/sync-org.sh`) |
 | `org` | `git@github.com:kreivetech/uneven-agent.git` | Public | Open-source distribution & free GitHub Actions CI/Release runners |
 
 ### Excluded Paths on `org` (Public Mirror)
 
 When syncing commits to `org`, private packaging and repo-sync files are excluded:
-- `snap/`
 - `.snapcraftignore`
 - `AGENTS.md`
 - `scripts/sync-org.sh`
@@ -37,7 +36,7 @@ When syncing commits to `org`, private packaging and repo-sync files are exclude
    ./scripts/sync-org.sh --tag v2.4.0
    ```
 
-   `scripts/sync-org.sh` creates a temporary worktree from `HEAD`, removes the excluded files (`snap/`, `.snapcraftignore`, `AGENTS.md`, `scripts/sync-org.sh`), creates a clean tree commit on top of `org/main` (preserving `org`'s public history without leaking excluded files), and pushes to `org main` (plus the tag if `--tag` is passed).
+   `scripts/sync-org.sh` creates a temporary worktree from `HEAD`, removes the excluded files (`.snapcraftignore`, `AGENTS.md`, `scripts/sync-org.sh`), creates a clean tree commit on top of `org/main` (preserving `org`'s public history without leaking excluded files), and pushes to `org main` (plus the tag if `--tag` is passed).
 
 ---
 
