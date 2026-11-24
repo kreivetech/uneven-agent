@@ -1,18 +1,24 @@
 name: uneven
 title: Uneven Agent
-base: core22
-version: '2.3.3'
-summary: CLI for real-time error repair, security audits, and safe analytics
+base: core26
+version: "2.3.3"
+license: proprietary
+website: https://uneven.dev
+contact: mailto:contact@kreive.com.br
+donation: https://github.com/sponsors/kreivetech
+icon: crates/uneven-ui/icons/256x256.png
+summary: CLI coding agent to mitigate errors and find vulnerabilities before deploy
 description: |
-  Uneven is a developer CLI engineered for building scalable and secure software
-  with verified safety boundaries.
+  Uneven is a CLI coding agent engineered to help developers write, review, and
+  maintain software while mitigating runtime and compilation errors and detecting
+  security vulnerabilities before deployment.
 
   Core capabilities:
-  • Real-Time Terminal Watcher (`uneven watch`): Intercepts compilation and runtime errors as they occur, diagnosing root causes without introducing new regressions.
-  • Pre-Deploy Security Auditing (`uneven pentest`): Detects OWASP vulnerabilities, exposed API secrets, malicious dependencies, and supply chain risks before production.
-  • Non-Destructive Data Analysis (`uneven analyze`): Queries database schemas and data under strict read-only constraints that mathematically prevent data deletion.
-  • Transparent Diff Engine: Delivers all code modifications as structured, reviewable unified diffs so developers stay in complete control.
-  • Direct Multi-Provider Integration: Connect Claude, Gemini, or OpenAI using your own API keys with zero lock-in and real-time quota telemetry.
+  • Pre-Deploy Vulnerability Detection (`uneven pentest` & `uneven scan`): Identifies OWASP vulnerabilities, exposed secrets, and dependency risks before code reaches production.
+  • Error Mitigation & Terminal Watcher (`uneven watch`): Monitors build and runtime output to diagnose root causes and propose targeted fixes without regressions.
+  • Reviewable Diff Engine: Generates structured, surgical diffs so developers can inspect and approve every change before disk writes.
+  • Read-Only Data & Schema Analysis (`uneven analyze`): Inspects databases and runs analytical queries under strict non-destructive constraints.
+  • Multi-Provider AI Support: Connect Claude, Gemini, or OpenAI using your own API keys with built-in token quota tracking.
 
 grade: stable
 confinement: classic
@@ -23,13 +29,7 @@ apps:
 
 parts:
   uneven-cli:
-    plugin: rust
-    source: .
-    rust-features: []
-    build-packages:
-      - libssl-dev
-      - pkg-config
+    plugin: nil
     override-build: |
-      cargo build --release -p uneven-cli
       install -d $CRAFT_PART_INSTALL/bin
-      install -m 755 target/release/uneven $CRAFT_PART_INSTALL/bin/uneven
+      install -m 755 /home/kreivesler/Downloads/uneven-ai-linux-x64 $CRAFT_PART_INSTALL/bin/uneven

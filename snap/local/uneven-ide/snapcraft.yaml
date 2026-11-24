@@ -2,6 +2,10 @@ name: uneven-ide
 title: Uneven IDE
 base: core26
 version: '0.2.2'
+license: proprietary
+website: https://uneven.dev
+contact: mailto:contact@kreive.com.br
+donation: https://github.com/sponsors/kreivetech
 icon: crates/uneven-ui/icons/256x256.png
 summary: IDE with preemptive security audits, surgical diffs, and safe analytics
 description: |
