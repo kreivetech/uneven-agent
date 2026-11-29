@@ -36,7 +36,6 @@ pub async fn run() -> Result<()> {
     println!();
 
     print_section("Setup & Utilities (Free)");
-    println!("{}", w("init", "Optionally configure AI brain and workspace"));
     println!("{}", w("info", "Show system diagnostics and GPU status"));
     println!("{}", w("stats", "Show API usage costs and optimization stats"));
     println!("{}", w("update", "Update Uneven AI to the latest stable release"));
