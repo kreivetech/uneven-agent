@@ -83,6 +83,7 @@ fn App() -> Element {
         }
         Signal::new(state)
     });
+    let _editor_state = use_context_provider(|| Signal::new(crate::state::EditorState::default()));
 
     use_effect(move || {
         spawn(async move {

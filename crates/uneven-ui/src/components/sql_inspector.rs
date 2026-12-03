@@ -1,4 +1,4 @@
-use crate::state::{AppState, MessageRole};
+use crate::state::{AppState, EditorState, MessageRole};
 use dioxus::prelude::*;
 use std::sync::Arc;
 use uneven_core::infrastructure::knowledge::analysis_service::is_safe_query;
@@ -9,6 +9,7 @@ use uneven_core::infrastructure::security::SecurityContext;
 #[component]
 pub fn SqlInspector() -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let mut editor_state = use_context::<Signal<EditorState>>();
     let mut is_executing = use_signal(|| false);
     let mut error_msg = use_signal(|| Option::<String>::None);
 
@@ -173,7 +174,7 @@ pub fn SqlInspector() -> Element {
                                 );
 
                                 state.write().push_message(MessageRole::Assistant, summary_msg, Vec::new());
-                                state.write().open_file_tab(rel_path);
+                                editor_state.write().open_file_tab(rel_path);
                                 state.write().pending_sql = None;
                                 state.write().show_sql_inspector = false;
                                 is_executing.set(false);
