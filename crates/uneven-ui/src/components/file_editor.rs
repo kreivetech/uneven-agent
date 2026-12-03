@@ -102,6 +102,7 @@ fn EditorTabPane(rel_path: String, is_active: bool) -> Element {
 
     let lang = detect_language(&rel_path);
     let is_attached = state.read().attached_files.contains(&rel_path);
+    let is_env_file = get_file_basename(&rel_path).starts_with(".env");
     let rel_attach = rel_path.clone();
     let rel_save_btn = rel_path.clone();
     let rel_save_key = rel_path.clone();
@@ -176,23 +177,25 @@ fn EditorTabPane(rel_path: String, is_active: bool) -> Element {
                         }
                     }
 
-                    button {
-                        class: if is_attached {
-                            "px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-950/50 border border-cyan-700/60 text-cyan-300 cursor-pointer transition-colors"
-                        } else {
-                            "px-2 py-0.5 text-[11px] font-mono rounded bg-[#1c1c1c] hover:bg-[#262626] border border-[#303030] text-neutral-300 hover:text-white cursor-pointer transition-colors"
-                        },
-                        onclick: move |_| {
-                            if is_attached {
-                                let pos = state.read().attached_files.iter().position(|f| f == &rel_attach);
-                                if let Some(p) = pos {
-                                    state.write().remove_attached_file(p);
-                                }
+                    if !is_env_file {
+                        button {
+                            class: if is_attached {
+                                "px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-950/50 border border-cyan-700/60 text-cyan-300 cursor-pointer transition-colors"
                             } else {
-                                state.write().attach_file(rel_attach.clone());
-                            }
-                        },
-                        if is_attached { "Attached" } else { "Attach" }
+                                "px-2 py-0.5 text-[11px] font-mono rounded bg-[#1c1c1c] hover:bg-[#262626] border border-[#303030] text-neutral-300 hover:text-white cursor-pointer transition-colors"
+                            },
+                            onclick: move |_| {
+                                if is_attached {
+                                    let pos = state.read().attached_files.iter().position(|f| f == &rel_attach);
+                                    if let Some(p) = pos {
+                                        state.write().remove_attached_file(p);
+                                    }
+                                } else {
+                                    state.write().attach_file(rel_attach.clone());
+                                }
+                            },
+                            if is_attached { "Attached" } else { "Attach" }
+                        }
                     }
                 }
             }
