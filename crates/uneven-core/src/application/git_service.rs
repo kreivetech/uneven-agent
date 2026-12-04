@@ -23,6 +23,15 @@ impl GitService {
             .map_err(|e| UnevenError::GitError(format!("Git diff task failed: {}", e)))?
     }
 
+    pub async fn get_commit_details(
+        repo_path: String,
+        commit_id: String,
+    ) -> Result<String, UnevenError> {
+        tokio::task::spawn_blocking(move || git::get_commit_details(&repo_path, &commit_id))
+            .await
+            .map_err(|e| UnevenError::GitError(format!("Git commit details task failed: {}", e)))?
+    }
+
     pub async fn create_branch(
         repo_path: String,
         name: String,

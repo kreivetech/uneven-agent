@@ -613,30 +613,52 @@ pub fn GitPanel() -> Element {
                         }
                     } else {
                         for commit in commits.iter() {
-                            div {
-                                key: "{commit.id}",
-                                class: "px-2.5 py-2 rounded-lg bg-[#131313] border border-[#1f1f1f] flex flex-col gap-1",
-                                div { class: "flex items-center justify-between gap-2",
-                                    div { class: "flex items-center gap-1.5 flex-wrap min-w-0",
-                                        span { class: "text-[10px] font-mono text-cyan-400 font-semibold", "{commit.short_id}" }
-                                        for r_label in commit.refs.iter() {
-                                            span { class: "px-1 py-0.2 rounded bg-emerald-950/50 border border-emerald-800/40 text-emerald-300 text-[9px] font-mono",
-                                                "{r_label}"
+                            {
+                                let r_commit = root_str.clone();
+                                let c_id = commit.id.clone();
+                                let c_short = commit.short_id.clone();
+
+                                rsx! {
+                                    div {
+                                        key: "{commit.id}",
+                                        class: "px-2.5 py-2 rounded-lg bg-[#131313] hover:bg-[#181818] border border-[#1f1f1f] hover:border-cyan-800/50 flex flex-col gap-1 cursor-pointer transition-colors",
+                                        title: "View commit diff in editor",
+                                        onclick: move |_| {
+                                            let r = r_commit.clone();
+                                            let id = c_id.clone();
+                                            let short = c_short.clone();
+                                            spawn(async move {
+                                                match GitService::get_commit_details(r, id).await {
+                                                    Ok(details) => {
+                                                        editor_state.write().open_diff_tab(format!("commit: {}", short), details);
+                                                    }
+                                                    Err(e) => error_msg.set(Some(e.to_string())),
+                                                }
+                                            });
+                                        },
+                                        div { class: "flex items-center justify-between gap-2",
+                                            div { class: "flex items-center gap-1.5 flex-wrap min-w-0",
+                                                span { class: "text-[10px] font-mono text-cyan-400 font-semibold", "{commit.short_id}" }
+                                                for r_label in commit.refs.iter() {
+                                                    span { class: "px-1 py-0.2 rounded bg-emerald-950/50 border border-emerald-800/40 text-emerald-300 text-[9px] font-mono",
+                                                        "{r_label}"
+                                                    }
+                                                }
+                                            }
+                                            if commit.parent_ids.len() > 1 {
+                                                span { class: "text-[9px] font-mono text-amber-300 shrink-0", "merge" }
                                             }
                                         }
-                                    }
-                                    if commit.parent_ids.len() > 1 {
-                                        span { class: "text-[9px] font-mono text-amber-300 shrink-0", "merge" }
-                                    }
-                                }
-                                div { class: "text-[11px] font-sans text-neutral-200 leading-snug line-clamp-2",
-                                    "{commit.message}"
-                                }
-                                div { class: "text-[10px] font-mono text-neutral-500 flex items-center justify-between",
-                                    span { class: "truncate", "{commit.author}" }
-                                    if let Some(first_parent) = commit.parent_ids.first() {
-                                        span { class: "text-[9px] text-neutral-600",
-                                            "↳ {first_parent.chars().take(7).collect::<String>()}"
+                                        div { class: "text-[11px] font-sans text-neutral-200 leading-snug line-clamp-2",
+                                            "{commit.message}"
+                                        }
+                                        div { class: "text-[10px] font-mono text-neutral-500 flex items-center justify-between",
+                                            span { class: "truncate", "{commit.author}" }
+                                            if let Some(first_parent) = commit.parent_ids.first() {
+                                                span { class: "text-[9px] text-neutral-600",
+                                                    "↳ {first_parent.chars().take(7).collect::<String>()}"
+                                                }
+                                            }
                                         }
                                     }
                                 }

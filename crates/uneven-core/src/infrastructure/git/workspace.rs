@@ -509,3 +509,49 @@ pub fn get_file_diff(repo_path: &str, rel_path: &str) -> Result<String, UnevenEr
         Ok(patch)
     }
 }
+
+/// Returns commit metadata and unified diff against its first parent (or empty tree).
+pub fn get_commit_details(repo_path: &str, commit_id: &str) -> Result<String, UnevenError> {
+    let repo = open_repo(repo_path)?;
+    let oid = git2::Oid::from_str(commit_id.trim())
+        .map_err(|e| UnevenError::GitError(format!("Invalid commit id: {}", e)))?;
+    let commit = repo
+        .find_commit(oid)
+        .map_err(|e| UnevenError::GitError(format!("Commit not found: {}", e)))?;
+
+    let commit_tree = commit
+        .tree()
+        .map_err(|e| UnevenError::GitError(format!("Failed to load commit tree: {}", e)))?;
+    let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
+
+    let mut opts = DiffOptions::new();
+    let diff = repo
+        .diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), Some(&mut opts))
+        .map_err(|e| UnevenError::GitError(format!("Failed to compute commit diff: {}", e)))?;
+
+    let author_name = commit.author().name().unwrap_or("unknown").to_string();
+    let author_email = commit.author().email().unwrap_or("").to_string();
+    let msg = commit.message().unwrap_or("").trim().to_string();
+
+    let mut out = format!(
+        "Commit: {}\nAuthor: {} <{}>\n\n{}\n\n",
+        commit.id(),
+        author_name,
+        author_email,
+        msg
+    );
+
+    diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
+        let origin = line.origin();
+        if origin == '+' || origin == '-' || origin == ' ' {
+            out.push(origin);
+        }
+        if let Ok(text) = std::str::from_utf8(line.content()) {
+            out.push_str(text);
+        }
+        true
+    })
+    .map_err(|e| UnevenError::GitError(format!("Failed to format commit diff: {}", e)))?;
+
+    Ok(out)
+}

@@ -12,8 +12,8 @@ pub use types::{
     GitBranchInfo, GitCommitNode, GitFileStatus, GitRemoteInfo, GitRepoSnapshot,
 };
 pub use workspace::{
-    checkout_branch, commit_changes, create_branch, delete_branch, get_file_diff,
-    get_repo_snapshot, stage_all, stage_file, unstage_file,
+    checkout_branch, commit_changes, create_branch, delete_branch, get_commit_details,
+    get_file_diff, get_repo_snapshot, stage_all, stage_file, unstage_file,
 };
 
 use crate::UnevenError;
@@ -266,6 +266,9 @@ mod tests {
         stage_all(root_str).unwrap();
         let first_oid = commit_changes(root_str, "chore: initial commit").unwrap();
         assert!(!first_oid.is_empty());
+        let details = get_commit_details(root_str, &first_oid).unwrap();
+        assert!(details.contains("chore: initial commit"));
+        assert!(details.contains("+# Test"));
 
         // Invalid branch and empty commit message must be rejected
         assert!(create_branch(root_str, "../bad", false).is_err());
