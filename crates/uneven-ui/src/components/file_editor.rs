@@ -116,6 +116,7 @@ fn save_tab_to_disk(
     state: Signal<AppState>,
     mut editor_state: Signal<EditorState>,
     mut is_modified: Signal<bool>,
+    mut save_error: Signal<Option<String>>,
     content: Signal<String>,
     path_to_save: &str,
     abs_path: Option<&PathBuf>,
@@ -123,11 +124,20 @@ fn save_tab_to_disk(
     let target_opt = abs_path
         .cloned()
         .or_else(|| state.read().project_root.as_ref().map(|r| r.join(path_to_save)));
-    if let Some(full_path) = target_opt
-        && std::fs::write(&full_path, content.read().as_str()).is_ok()
-    {
-        is_modified.set(false);
-        editor_state.write().set_tab_modified(path_to_save, false);
+    match target_opt {
+        Some(full_path) => match std::fs::write(&full_path, content.read().as_str()) {
+            Ok(_) => {
+                save_error.set(None);
+                is_modified.set(false);
+                editor_state.write().set_tab_modified(path_to_save, false);
+            }
+            Err(_) => {
+                save_error.set(Some("[UE-03000001] Failed to save file.".to_string()));
+            }
+        },
+        None => {
+            save_error.set(Some("[UE-03000001] Failed to resolve target file path.".to_string()));
+        }
     }
 }
 
@@ -157,6 +167,7 @@ fn EditorTabPane(
             .unwrap_or_default()
     });
     let mut is_modified = use_signal(|| false);
+    let save_error = use_signal(|| Option::<String>::None);
     let is_html_file = rel_path.ends_with(".html") || rel_path.ends_with(".htm");
     let mut is_preview_mode = use_signal(move || is_html_file);
     let mut scroll_top = use_signal(|| 0.0_f64);
@@ -246,6 +257,11 @@ fn EditorTabPane(
                     }
 
                     if !is_diff_tab {
+                        if let Some(err) = save_error.read().as_ref() {
+                            span { class: "text-[10px] font-mono text-rose-400 bg-rose-950/40 border border-rose-800/40 px-1.5 py-0.5 rounded",
+                                "{err}"
+                            }
+                        }
                         if *is_modified.read() {
                             span { class: "text-[10px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded",
                                 "Modified"
@@ -253,7 +269,7 @@ fn EditorTabPane(
                             button {
                                 class: "px-2.5 py-0.5 text-[11px] font-mono font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors",
                                 title: "Save changes to disk (Ctrl+S)",
-                                onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_btn, abs_save_btn.as_ref()),
+                                onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, save_error, content, &rel_save_btn, abs_save_btn.as_ref()),
                                 "Save"
                             }
                         } else {
@@ -599,7 +615,7 @@ fn EditorTabPane(
                             onkeydown: move |evt| {
                                 if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
                                     evt.prevent_default();
-                                    save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_key, abs_save_key.as_ref());
+                                    save_tab_to_disk(state, editor_state, is_modified, save_error, content, &rel_save_key, abs_save_key.as_ref());
                                 } else if evt.key() == Key::Escape {
                                     editor_state.write().close_all_tabs();
                                 }

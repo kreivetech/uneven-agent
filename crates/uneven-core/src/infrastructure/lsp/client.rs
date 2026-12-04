@@ -347,11 +347,7 @@ impl LspClient {
         }
         set_indexing_token(&lang_id, session_id, "__init__".to_string(), false);
         client.notify("initialized", json!({}))?;
-        eprintln!(
-            "[LSP] initialized '{}' at {}",
-            spec.command,
-            workspace_root.display()
-        );
+        eprintln!("[LSP] initialized '{}' ({})", spec.command, spec.language_id);
         Ok(client)
     }
 
