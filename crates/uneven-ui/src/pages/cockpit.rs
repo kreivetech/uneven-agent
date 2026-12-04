@@ -97,14 +97,14 @@ pub fn CockpitPage() -> Element {
                                         img {
                                             src: icon_logo_data_uri(),
                                             class: "w-full h-full object-contain",
-                                            alt: "Uneven Studio",
+                                            alt: "Uneven IDE",
                                         }
                                     }
                                     h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
-                                        "Uneven Studio"
+                                        "Uneven IDE"
                                     }
                                     p { class: "text-xs text-neutral-500 max-w-xs font-mono",
-                                        "Autonomous engineering agents ready."
+                                        "Ready for your prompt or code."
                                     }
                                 }
                             }

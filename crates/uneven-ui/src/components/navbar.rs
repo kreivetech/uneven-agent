@@ -16,8 +16,13 @@ pub fn Navbar() -> Element {
 
     rsx! {
         header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
-            // Left: Sidebar toggle + logo
+            // Left: Logo icon + Sidebar collapse toggle on its right
             div { class: "flex items-center gap-2.5",
+                img {
+                    src: icon_logo_data_uri(),
+                    class: "w-5 h-5 rounded-md object-contain shrink-0",
+                    alt: "Uneven",
+                }
                 button {
                     class: if show_sidebar {
                         "p-1.5 rounded-lg bg-[#181818] border border-[#2a2a2a] text-neutral-200 hover:text-white cursor-pointer transition-colors flex items-center justify-center"
@@ -31,12 +36,6 @@ pub fn Navbar() -> Element {
                     },
                     span { class: "ui-icon icon-sidebar text-sm" }
                 }
-                img {
-                    src: icon_logo_data_uri(),
-                    class: "w-5 h-5 rounded-md object-contain shrink-0",
-                    alt: "Uneven Icon",
-                }
-                span { class: "text-white font-bold text-sm tracking-tight font-sans", "Uneven" }
             }
 
             // Center: Active Project Pill / Open Project trigger

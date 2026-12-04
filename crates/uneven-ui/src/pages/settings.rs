@@ -585,9 +585,6 @@ pub fn SettingsPage() -> Element {
                                 }
                             }
                         }
-                        div { class: "text-[10px] text-neutral-500 font-mono",
-                            "Persisted locally in ~/.config/uneven-ai/license.json (shared with CLI)."
-                        }
                     }
                 }
             }

@@ -38,7 +38,7 @@ pub fn StatusBar() -> Element {
         Some(uneven_core::application::think_service::ThoughtPhase::RubberDuckingSimulation) => "Simulating",
         Some(uneven_core::application::think_service::ThoughtPhase::Synthesizing) => "Synthesizing",
         Some(uneven_core::application::think_service::ThoughtPhase::Completed) => "Done",
-        None => "Idle",
+        None => "Ready",
     };
     let subagent_info = current_state.active_subagent_info.clone();
 
@@ -125,7 +125,7 @@ pub fn StatusBar() -> Element {
                     }
                 }
                 span { class: "text-neutral-600", "•" }
-                span { class: "text-neutral-500", "Uneven IDE 0.2.2" }
+                span { class: "text-neutral-500", {format!("Uneven IDE {}", env!("CARGO_PKG_VERSION"))} }
             }
         }
     }
