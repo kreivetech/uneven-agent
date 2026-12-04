@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use crate::state::AppState;
+use crate::state::{AppState, EditorState};
 use dioxus::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,18 +17,6 @@ fn scan_single_dir(dir: &Path) -> Vec<FileEntry> {
     if let Ok(read_dir) = fs::read_dir(dir) {
         for entry in read_dir.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            // Ignore hidden and heavy build directories
-            if name.starts_with('.')
-                || name == "target"
-                || name == "node_modules"
-                || name == "dist"
-                || name == "obsolete"
-                || name == "build"
-                || name == ".git"
-            {
-                continue;
-            }
-
             let path = entry.path();
             let is_dir = path.is_dir();
 
@@ -54,6 +42,7 @@ fn scan_single_dir(dir: &Path) -> Vec<FileEntry> {
 #[component]
 fn FileNode(entry: FileEntry, depth: usize) -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let mut editor_state = use_context::<Signal<EditorState>>();
     let mut is_open = use_signal(|| false);
     let mut children = use_signal(Vec::<FileEntry>::new);
     let mut is_loaded = use_signal(|| false);
@@ -70,17 +59,15 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
         entry.name.clone()
     };
 
-    let is_active_tab = state
-        .read()
+    let ed_read = editor_state.read();
+    let is_active_tab = ed_read
         .active_file_tab()
         .map(|v| v.rel_path == rel_path)
         .unwrap_or(false);
-    let is_open_in_tab = state
-        .read()
-        .open_tabs
-        .iter()
-        .any(|v| v.rel_path == rel_path);
+    let is_open_in_tab = ed_read.open_tabs.iter().any(|v| v.rel_path == rel_path);
+    drop(ed_read);
     let is_attached = !entry.is_dir && state.read().attached_files.contains(&rel_path);
+    let is_env_file = !entry.is_dir && entry.name.starts_with(".env");
 
     let rel_click = rel_path.clone();
     let rel_attach = rel_path.clone();
@@ -114,7 +101,7 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
                         }
                         is_open.set(next_open);
                     } else {
-                        state.write().open_file_tab(rel_click.clone());
+                        editor_state.write().open_file_tab(rel_click.clone());
                     }
                 },
 
@@ -167,7 +154,7 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
                     span { class: "text-[8px] text-neutral-600 group-hover:text-neutral-400 ml-auto font-mono",
                         if *is_open.read() { "▼" } else { "▶" }
                     }
-                } else {
+                } else if !is_env_file {
                     button {
                         class: if is_attached {
                             "text-[10px] text-cyan-400 p-0.5 rounded hover:bg-cyan-900/40 ml-auto cursor-pointer"

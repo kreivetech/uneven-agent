@@ -15,6 +15,7 @@ Cargo.lock.bak
 Thumbs.db
 
 # Agents
+.agents/
 .claude
 .antigravitycli
 
@@ -44,6 +45,7 @@ test_output.txt
 # Internal Logic Documentation
 cloudflare-worker.ts
 cloudflare-worker.js
+worker.js
 schema.sql
 uneven-contexts/
 agentic_file_recovery_design.md

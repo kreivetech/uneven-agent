@@ -11,17 +11,31 @@ pub fn Navbar() -> Element {
     let active_project = current_state.active_project.clone();
     let show_pods = current_state.show_pods;
     let show_terminal = current_state.show_terminal;
+    let show_git_panel = current_state.show_git_panel;
+    let show_sidebar = current_state.show_sidebar;
 
     rsx! {
         header { class: "h-12 bg-[#0c0c0c] border-b border-[#1c1c1c] px-4 flex items-center justify-between text-neutral-200 select-none z-10 shrink-0",
-            // Left: Minimal clean logo with Crystal Icon
+            // Left: Logo icon + Sidebar collapse toggle on its right
             div { class: "flex items-center gap-2.5",
                 img {
                     src: icon_logo_data_uri(),
                     class: "w-5 h-5 rounded-md object-contain shrink-0",
-                    alt: "Uneven Icon",
+                    alt: "Uneven",
                 }
-                span { class: "text-white font-bold text-sm tracking-tight font-sans", "Uneven" }
+                button {
+                    class: if show_sidebar {
+                        "p-1.5 rounded-lg bg-[#181818] border border-[#2a2a2a] text-neutral-200 hover:text-white cursor-pointer transition-colors flex items-center justify-center"
+                    } else {
+                        "p-1.5 rounded-lg bg-transparent border border-transparent hover:border-[#262626] text-neutral-500 hover:text-white cursor-pointer transition-colors flex items-center justify-center"
+                    },
+                    title: if show_sidebar { "Collapse Projects Sidebar" } else { "Expand Projects Sidebar" },
+                    onclick: move |_| {
+                        let cur = state.read().show_sidebar;
+                        state.write().show_sidebar = !cur;
+                    },
+                    span { class: "ui-icon icon-sidebar text-sm" }
+                }
             }
 
             // Center: Active Project Pill / Open Project trigger
@@ -123,8 +137,23 @@ pub fn Navbar() -> Element {
                         let cur = state.read().show_terminal;
                         state.write().show_terminal = !cur;
                     },
-                    span { class: "font-bold", ">_" }
+                    span { class: "ui-icon icon-terminal text-xs" }
                     span { "Terminal" }
+                }
+
+                button {
+                    class: if show_git_panel {
+                        "px-2.5 py-1 rounded-lg bg-[#222222] border border-[#383838] text-cyan-400 font-medium transition-all shadow-sm flex items-center gap-1.5 cursor-pointer font-mono"
+                    } else {
+                        "px-2.5 py-1 rounded-lg bg-transparent border border-transparent hover:border-[#262626] text-neutral-400 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer font-mono"
+                    },
+                    title: "Toggle Git & GitHub Panel",
+                    onclick: move |_| {
+                        let cur = state.read().show_git_panel;
+                        state.write().show_git_panel = !cur;
+                    },
+                    span { class: "ui-icon icon-git-branch text-xs" }
+                    span { "Git" }
                 }
 
                 button {

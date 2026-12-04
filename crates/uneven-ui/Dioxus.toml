@@ -6,12 +6,19 @@ default_platform = "desktop"
 name = "Uneven IDE"
 publisher = "Kreive Tech"
 identifier = "dev.uneven.ide"
+copyright = "Copyright (c) 2026 Kreive Tech"
+category = "Development"
+short_description = "IDE with preemptive security audits, surgical diffs, and safe analytics"
+long_description = "Uneven IDE is a high-velocity development environment engineered for building scalable and secure software with pre-production security audits, surgical visual diffs, and non-destructive data analysis."
 icon = [
     "icons/32x32.png",
     "icons/128x128.png",
     "icons/256x256.png",
     "icons/icon.ico",
 ]
+
+[bundle.deb]
+depends = ["libwebkit2gtk-4.1-0", "libssl3", "libayatana-appindicator3-1"]
 
 [desktop.app]
 title = "Uneven IDE"

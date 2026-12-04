@@ -201,8 +201,17 @@ pub fn TerminalPanel() -> Element {
                                     onclick: move |_| {
                                         state.write().terminal.select_tab(tab_idx);
                                     },
-                                    span { class: if is_active { "text-emerald-400 font-bold" } else { "text-neutral-500" }, ">_" }
-                                    span { class: "truncate max-w-[100px]", "{tab_name}" }
+                                    span { class: "ui-icon icon-terminal text-[10px]" }
+                                    span { class: "truncate max-w-[140px]",
+                                        {
+                                            tab.current_dir
+                                                .as_ref()
+                                                .or(current_state.project_root.as_ref())
+                                                .and_then(|p| p.file_name())
+                                                .map(|n| n.to_string_lossy().to_string())
+                                                .unwrap_or(tab_name)
+                                        }
+                                    }
                                     if is_tab_running {
                                         span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" }
                                     }
@@ -231,11 +240,6 @@ pub fn TerminalPanel() -> Element {
                             state.write().terminal.add_tab(root);
                         },
                         "+"
-                    }
-                    div {
-                        class: "px-2 py-0.5 rounded bg-[#161616] border border-[#262626] text-[10px] text-neutral-400 truncate max-w-xs ml-1.5",
-                        title: "{active_dir.display()}",
-                        "📁 {dir_display}"
                     }
                 }
 
@@ -282,7 +286,7 @@ pub fn TerminalPanel() -> Element {
                 },
                 if current_state.terminal.lines.is_empty() {
                     div { class: "text-neutral-500 mb-2 select-none",
-                        div { class: "text-neutral-400 font-bold", "Uneven Integrated Terminal v0.2.2" }
+                        div { class: "text-neutral-400 font-bold", {format!("Uneven Integrated Terminal v{}", env!("CARGO_PKG_VERSION"))} }
                         div { "Project: {active_dir.display()}" }
                         div { class: "text-neutral-600 mt-1", "Type shell commands (e.g. cargo check, git status, ls) or use ^C to abort." }
                     }

@@ -20,6 +20,10 @@ pub fn global_config_skills_dir() -> PathBuf {
     global_uneven_dir().join("config").join("skills")
 }
 
+pub fn global_lsp_config_path() -> PathBuf {
+    global_uneven_dir().join("config").join("lsp.json")
+}
+
 pub fn binary_root_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
         && let Some(parent) = exe.parent()

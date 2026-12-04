@@ -2,6 +2,22 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.7.0] — December 2026
+
+### Added
+- **Integrated Git & GitHub Panel (`uneven-ui` `v0.3.0`)**: Added `GitService` in `uneven-core` (repository snapshots, branch management, staging, commits, and remote operations) and the `GitPanel` side drawer in `uneven-ui` with commit tree browsing, commit detail views, and unified diff/patch tabs.
+- **Language-Agnostic LSP Hover Documentation**: Added a generic stdio JSON-RPC LSP client in `uneven-core` backed by `~/.uneven/config/lsp.json` (with defaults for Rust, TypeScript/JavaScript, Python, Go, C/C++, HTML, CSS, and JSON), editable directly from IDE **Config**. Includes instant per-word hover and selection triggers, a scrollable Markdown popover with a 5-second cursor grace window, project-selection warmup, and a footer indexing spinner (`<lang> indexing`).
+- **Dotfiles & Protected `.env` Handling in Explorer**: Exposed dotfiles and build directories in `FileTree` while disabling `Attach` for `.env*` files.
+
+### Changed
+- **Virtualized Multi-Tab Code Editor**: Decoupled `EditorState` and mounted per-tab `EditorTabPane` instances with windowed line rendering for smoother editing on large files.
+- **LSP Resource & Queue Discipline**: Capped LSP child processes to 2 CPU threads/cores with lowered scheduling priority (`configure_lsp_resource_limits`) and serialized initialization/indexing via a FIFO queue (`LSP_INIT_QUEUE`).
+- **Documentation & Repository Sync**: Updated root and IDE `README.md` files to reflect the assisted (non-autonomous) positioning, added CLI (`~/.local/share/.uneven/`) and IDE (`uneven.dev/ide` `.deb`/`.dmg`/`.msi`) installation guides, and configured dual `pushurl` on `origin` to push commits and tags to both private and public repositories.
+
+### Fixed
+- **Malware Scan & Static Pentest Deduplication and AI Reports**: Captured real line numbers and matched snippets in `malware_scanner` so `MalwareStrategy` findings reach `LLMSecurityReviewer`; deduplicated overlapping cross-strategy findings on `(file, line)` before LLM review; added AI-proposed fixes (`FIX:`) to batch review parsing; and updated `scan` and `pentest` chat summaries and Markdown/HTML reports to filter false positives and display AI verdicts, notes, and fixes.
+- **UI Error Codes & Telemetry**: Surfaced canonical `[UE-02000001]` / `[UE-03000001]` error codes in `Edit lsp.json` and file save flows, sanitized LSP initialization logs, scoped CLI active telemetry pings to interactive UI, and polished navbar, sidebar, status bar, and terminal tab titles.
+
 ## [v2.6.0] — November 2026
 
 - **Global System Skills & On-Demand `[USE_SKILL]` Bundles** — Embedded the 12 default system skills into `uneven-core` and synced them idempotently on CLI and IDE (`uneven-ui` `v0.2.6`) startup to `~/.uneven/config/skills/`; removed hardcoded `explain`/`docs` skills and workspace `.agents/skills`/`.uneven/skills` prompt dumping in `laws.rs` (retaining `zeroday` as built-in); and exposed the compact skill index through `with_directives_protocol` so `[USE_SKILL: skill_name]` loads `SKILL.md` plus auxiliary reference files on demand with `catfive` and canonical path validation.

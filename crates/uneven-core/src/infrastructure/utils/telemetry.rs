@@ -7,7 +7,10 @@ pub async fn send_telemetry_ping() {
     let os = std::env::consts::OS;
     let arch = std::env::consts::ARCH;
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
     let _ = client.post(obfstr::obfstr!("https://edge.uneven.dev/api/telemetry/active"))
         .header("X-Device-ID", &device_id)
         .json(&serde_json::json!({

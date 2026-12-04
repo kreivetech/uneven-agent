@@ -100,8 +100,14 @@ impl ScanResult {
                     f.description,
                     f.recommendation
                 );
+                if let Some(ref verdict) = f.llm_verdict {
+                    detail.push_str(&format!("- **AI Verdict**: `{}`\n", verdict));
+                }
                 if let Some(ref note) = f.llm_note {
                     detail.push_str(&format!("- **AI Audit Note**: {}\n", note));
+                }
+                if let Some(ref fix) = f.llm_fix {
+                    detail.push_str(&format!("- **AI Proposed Fix**: {}\n", fix));
                 }
                 detail.push('\n');
                 md.push_str(&detail);
@@ -224,16 +230,51 @@ impl ScanResult {
             return out;
         }
 
+        let false_positives_filtered = self
+            .findings
+            .iter()
+            .filter(|f| f.llm_verdict.as_deref() == Some("false_positive"))
+            .count();
+
         out.push_str(&format!(
-            "**Findings Breakdown:**\n- 🔴 Critical: {}\n- 🟠 High: {}\n- 🟡 Medium: {}\n- 🔵 Low: {}\n\n",
+            "**Findings Breakdown:**\n- Critical: {}\n- High: {}\n- Medium: {}\n- Low: {}\n",
             self.summary.critical, self.summary.high, self.summary.medium, self.summary.low
         ));
+        if false_positives_filtered > 0 {
+            out.push_str(&format!(
+                "- Filtered by AI (False Positives): {}\n",
+                false_positives_filtered
+            ));
+        }
+        out.push('\n');
 
         for group in &self.grouped_findings {
-            out.push_str(&format!("#### {} {} ({})\n", group.icon, group.title, group.findings.len()));
-            for f in &group.findings {
-                let loc = f.file.as_deref().unwrap_or("general");
-                out.push_str(&format!("- `[{:?}]` `{}`: {}\n  *Fix*: {}\n", f.severity, loc, f.description, f.recommendation));
+            let active_findings: Vec<&SecurityFinding> = group
+                .findings
+                .iter()
+                .filter(|f| f.llm_verdict.as_deref() != Some("false_positive"))
+                .collect();
+            if active_findings.is_empty() {
+                continue;
+            }
+            out.push_str(&format!("#### {} {} ({})\n", group.icon, group.title, active_findings.len()));
+            for f in active_findings {
+                let loc = match (f.file.as_deref(), f.line) {
+                    (Some(file), Some(line)) => format!("{}:{}", file, line),
+                    (Some(file), None) => file.to_string(),
+                    _ => "general".to_string(),
+                };
+                let verdict_tag = match f.llm_verdict.as_deref() {
+                    Some("confirmed") => " [AI: Confirmed]",
+                    Some("uncertain") => " [AI: Uncertain]",
+                    _ => "",
+                };
+                let fix_text = f.llm_fix.as_deref().unwrap_or(&f.recommendation);
+                out.push_str(&format!("- `[{:?}]`{} `{}`: {}\n", f.severity, verdict_tag, loc, f.description));
+                if let Some(ref note) = f.llm_note {
+                    out.push_str(&format!("  *AI Note*: {}\n", note));
+                }
+                out.push_str(&format!("  *Fix*: {}\n", fix_text));
             }
             out.push('\n');
         }
@@ -319,9 +360,10 @@ impl ScanService {
                 .await
                 .unwrap_or_else(|e| (vec![], true, Some(e.to_string())));
 
-        // 4. Combine findings
+        // 4. Combine and deduplicate overlapping cross-strategy findings before LLM review
         let mut all_findings = static_findings;
         all_findings.extend(supply_findings);
+        all_findings = deduplicate_findings(all_findings);
 
         // 5. AI review to minimize false positives
         if let Some(ref mut cb) = progress_callback {
@@ -329,7 +371,9 @@ impl ScanService {
         }
         let scan_brain = config.get_brain_for_command("scan");
         let reviewer = LLMSecurityReviewer::new(&scan_brain);
-        let _ = reviewer.review_findings(&mut all_findings).await;
+        if let Err(err) = reviewer.review_findings(&mut all_findings).await {
+            tracing::warn!("LLM scan review skipped: {}", err);
+        }
 
         let duration_ms = start_time.elapsed().as_millis();
         let target_for_count = target_str.clone();
@@ -448,6 +492,8 @@ pub fn count_findings_by_severity(findings: &[SecurityFinding]) -> ScanSummary {
     }
     c
 }
+
+pub use crate::infrastructure::pentester::deduplicate_findings;
 
 pub fn compute_risk_level(findings: &[SecurityFinding]) -> Severity {
     if findings.is_empty() {
@@ -621,5 +667,74 @@ mod tests {
         assert!(report.contains("Security Audit Report"));
         assert!(report.contains("Exposed AWS Access Key"));
         assert!(report.contains("High"));
+    }
+
+    #[test]
+    fn test_deduplicate_findings_merges_same_file_and_line() {
+        let findings = vec![
+            SecurityFinding {
+                severity: Severity::Medium,
+                finding_type: "obfuscation:base64_eval".to_string(),
+                file: Some("src/evil.js".to_string()),
+                line: Some(12),
+                ..Default::default()
+            },
+            SecurityFinding {
+                severity: Severity::High,
+                finding_type: "malware:obfuscated_payload_base64_eval".to_string(),
+                file: Some("src/evil.js".to_string()),
+                line: Some(12),
+                ..Default::default()
+            },
+        ];
+        let deduped = deduplicate_findings(findings);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].severity, Severity::High);
+        assert_eq!(deduped[0].finding_type, "malware:obfuscated_payload_base64_eval");
+    }
+
+    #[test]
+    fn test_chat_summary_filters_false_positives_and_shows_ai_fix() {
+        let confirmed = SecurityFinding {
+            severity: Severity::High,
+            finding_type: "malware:reverse_shell_bash_tcp".to_string(),
+            file: Some("src/app.js".to_string()),
+            line: Some(4),
+            description: "Reverse shell".to_string(),
+            recommendation: "Static rec".to_string(),
+            llm_verdict: Some("confirmed".to_string()),
+            llm_note: Some("Spawns interactive bash to remote IP.".to_string()),
+            llm_fix: Some("Remove the exec call.".to_string()),
+            ..Default::default()
+        };
+        let fp = SecurityFinding {
+            severity: Severity::Info,
+            finding_type: "malware:credential_theft_env_dump".to_string(),
+            file: Some("src/test.js".to_string()),
+            line: Some(9),
+            description: "Env dump".to_string(),
+            llm_verdict: Some("false_positive".to_string()),
+            llm_note: Some("Unit test fixture.".to_string()),
+            ..Default::default()
+        };
+        let findings = vec![confirmed.clone(), fp.clone()];
+        let grouped = group_by_category(&findings);
+        let result = ScanResult {
+            findings,
+            vulnerabilities: vec![],
+            audit_skipped: true,
+            audit_error: None,
+            files_scanned: 2,
+            dependencies_scanned: 0,
+            duration_ms: 10,
+            risk_level: Severity::High,
+            summary: ScanSummary { high: 1, info: 1, ..Default::default() },
+            grouped_findings: grouped,
+        };
+        let summary = result.to_chat_summary();
+        assert!(summary.contains("Filtered by AI (False Positives): 1"));
+        assert!(summary.contains("[AI: Confirmed]"));
+        assert!(summary.contains("Remove the exec call."));
+        assert!(!summary.contains("src/test.js:9"));
     }
 }

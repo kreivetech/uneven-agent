@@ -1,7 +1,7 @@
 use crate::components::{
     FileEditor, MessageBubble, PatchViewer, PodFlow, PromptInput, SqlInspector, ThinkStepper,
 };
-use crate::state::AppState;
+use crate::state::{AppState, EditorState};
 use crate::utils::icon_logo_data_uri;
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
@@ -9,9 +9,10 @@ use dioxus::prelude::*;
 #[component]
 pub fn CockpitPage() -> Element {
     let state = use_context::<Signal<AppState>>();
+    let editor_state = use_context::<Signal<EditorState>>();
     let current_state = state.read();
     let has_project = current_state.active_project.is_some();
-    let has_open_tabs = !current_state.open_tabs.is_empty();
+    let has_open_tabs = !editor_state.read().open_tabs.is_empty();
     let messages = current_state.active_messages();
     let show_pods = current_state.show_pods;
     let has_pending_patch = current_state.pending_patch.is_some();
@@ -96,14 +97,14 @@ pub fn CockpitPage() -> Element {
                                         img {
                                             src: icon_logo_data_uri(),
                                             class: "w-full h-full object-contain",
-                                            alt: "Uneven Studio",
+                                            alt: "Uneven IDE",
                                         }
                                     }
                                     h2 { class: "text-sm font-medium text-neutral-300 mb-1 tracking-tight font-sans",
-                                        "Uneven Studio"
+                                        "Uneven IDE"
                                     }
                                     p { class: "text-xs text-neutral-500 max-w-xs font-mono",
-                                        "Autonomous engineering agents ready."
+                                        "Ready for your prompt or code."
                                     }
                                 }
                             }

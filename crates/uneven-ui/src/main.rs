@@ -83,6 +83,16 @@ fn App() -> Element {
         }
         Signal::new(state)
     });
+    let _editor_state = use_context_provider(|| Signal::new(crate::state::EditorState::default()));
+
+    let active_project_root = app_state.read().project_root.clone();
+    use_effect(use_reactive(&active_project_root, move |root_opt| {
+        if let Some(root) = root_opt {
+            spawn(async move {
+                uneven_core::application::LspService::warmup_project(&root).await;
+            });
+        }
+    }));
 
     use_effect(move || {
         spawn(async move {

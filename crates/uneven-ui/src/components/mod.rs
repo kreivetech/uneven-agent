@@ -1,5 +1,6 @@
 pub mod file_editor;
 pub mod file_tree;
+pub mod git_panel;
 pub mod layout;
 pub mod markdown_view;
 pub mod message_bubble;
@@ -17,6 +18,8 @@ pub mod think_stepper;
 pub use file_editor::FileEditor;
 #[allow(unused_imports)]
 pub use file_tree::FileTree;
+#[allow(unused_imports)]
+pub use git_panel::GitPanel;
 pub use layout::AppLayout;
 #[allow(unused_imports)]
 pub use markdown_view::MarkdownView;

@@ -3,7 +3,9 @@ pub mod command_guard;
 pub mod context_assembler;
 pub mod context_compactor;
 pub mod engine_service;
+pub mod git_service;
 pub mod license_service;
+pub mod lsp_service;
 pub mod model_routing;
 pub mod multi_agent_service;
 pub mod pentest_service;
@@ -20,7 +22,9 @@ pub use command_guard::*;
 pub use context_assembler::ContextAssembler;
 pub use context_compactor::{CompactionOutcome, ContextCompactorService};
 pub use engine_service::UnevenEngine;
+pub use git_service::GitService;
 pub use license_service::{LicenseCache, LicenseService};
+pub use lsp_service::LspService;
 pub use model_routing::{allocate_brains, match_model_string, parse_multi_brains};
 pub use multi_agent_service::{
     execute_multi_agent_workflow, MultiAgentResult, SubtaskSpec, SupervisorEvent,

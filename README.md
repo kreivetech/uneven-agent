@@ -1,36 +1,60 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Uneven Agent - Coding Agent, Security Scanner and Desktop IDE" width="100%" />
+  <img src="docs/assets/banner.png" alt="Uneven Agent - Assisted Coding Agent, Security Scanner and Desktop IDE" width="100%" />
 </p>
 
-# Uneven Agent: Coding Agent, Security Scanner & Desktop IDE
+# Uneven Agent: Assisted Coding Agent, Security Scanner & Desktop IDE
 
-![version](https://img.shields.io/badge/CLI-v2.5.0-10b981)
-![ide](https://img.shields.io/badge/Desktop%20IDE-v0.2.4-06b6d4)
+![version](https://img.shields.io/badge/CLI-v2.7.0-10b981)
+![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.0-06b6d4)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-neutral)
 
-> Uneven is a coding agent with a CLI and native Desktop IDE. Write and review code, detect security issues and malware early, resolve terminal errors with rollback support, and analyze data to build dashboards from natural language without exposing sensitive data, using local models or your own API keys.
+> Uneven is an assisted coding agent (not autonomous) for the terminal and its native Desktop IDE. Designed for predictable token usage and human-in-the-loop control, it lets you review diffs before applying changes, watch long-running terminal commands for instant error fixes, run security audits, and analyze databases safely using local models and your own API keys simultaneously.
 
 ---
 
 ## Core Capabilities
 
-- **Pre-Deploy Security & Malware Scanning**: Detect OWASP Top 10 vulnerabilities, hardcoded secrets, malicious code patterns, and supply-chain risks (CycloneDX SBOM) before code reaches production.
-- **Privacy-Safe Data Analysis & Dashboards**: Query connected databases using natural language with automatic sensitive-column masking, generating interactive HTML dashboards and Excel reports without exposing sensitive data.
-- **Coding Assistance & Real-Time Error Fixing**: Investigate your codebase, plan changes, run approved terminal commands during reasoning, and resolve build or runtime errors with automatic backups and rollback.
-- **Layered Engineering Pods & Multi-Agent Workflows**: Organize work across isolated Database, Backend, Frontend, and DevOps layers with clear contract handoffs.
-- **CLI + Native Desktop IDE**: Work from the terminal or launch the Desktop IDE directly in any repository with multi-tab terminals, visual diff inspection, and live token/cost telemetry.
-- **Offline Models or Bring Your Own Key (BYOK)**: Run quantized local models offline, connect Ollama, or use your own OpenAI, Anthropic Claude, Google Gemini, or DeepSeek API keys.
+- **Human-Controlled Assisted Workflow**: Reviews plans and transparent file diffs with you before applying edits, keeping cost predictable and changes reversible.
+- **Real-Time Terminal Autofix**: Monitors continuous commands (such as `npm run dev`) natively and triggers a fix agent the moment an error appears, without waiting for the process to exit.
+- **Isolated Pods & Subagents**: Runs specialist agent clusters and parallel subagents in isolated contexts without polluting the main session.
+- **Group-Based Local Indexing (No Embeddings)**: Builds a compact, group-organized repository tree locally to cut token consumption on large codebases without embedding pipelines.
+- **Simultaneous Hybrid Execution (Local + BYOK)**: Loads local model weights on demand and unloads them immediately after use (with iGPU acceleration support), while allowing local models and remote API keys (BYOK) to run together for specialized tasks.
+- **Integrated Desktop IDE (`uneven-ui`)**: Provides a multi-tab code editor with LSP hover documentation, integrated multi-tab terminal, Git commit tree and patch inspection, and live token telemetry.
+- **Security, Malware & DevSecOps Auditing**: Scans for malware, OWASP Top 10 vulnerabilities, exposed credentials, and dependency risks with severity reports and dashboards, plus controlled penetration testing and zero-day analysis.
+- **Terminal Data Analysis & Web Scraping**: Executes safe, non-destructive database queries with sensitive-column masking and Analyzer BI reporting from the terminal, alongside built-in web scraping tools.
 
 ---
 
 ## Installation
 
+### Uneven CLI (`uneven`)
+
+**Linux & macOS:**
 ```bash
 curl -fsSL https://uneven.dev/install.sh | bash
 ```
 
-Native installers (`.deb`, `.dmg`, `.exe`) are available on the [Releases](https://github.com/kreivetech/uneven-agent/releases) page.
+**Windows (PowerShell):**
+```powershell
+irm https://uneven.dev/install.ps1 | iex
+```
+
+On Linux and macOS, the installer places the CLI runtime under `~/.local/share/.uneven/` and updates your shell profile `PATH` (run `source ~/.bashrc` or `source ~/.zshrc` if needed in the current terminal). Then navigate to your project directory and run `uneven`.
+
+### Uneven IDE (`uneven-ui`)
+
+Download native installers and binaries for your platform at [uneven.dev/ide](https://uneven.dev/ide):
+
+- **Ubuntu / Debian (`.deb`)**: Open the downloaded `.deb` package with **Ubuntu App Center** and click **Install**, or install via terminal (`sudo apt install ./uneven-ide_<version>_amd64.deb`). To extract and run manually without `apt`:
+  ```bash
+  dpkg-deb -x uneven-ide_<version>_amd64.deb ./uneven-ide-extracted
+  ./uneven-ide-extracted/usr/bin/uneven-ui
+  ```
+- **macOS (Apple Silicon `.dmg` / `.app.zip`)**: Open the `.dmg` and drag **Uneven IDE** to **Applications**, or unzip `.app.zip` and move `Uneven IDE.app` to `/Applications`. If Gatekeeper blocks first launch, right-click the app and select **Open** (or run `xattr -dr com.apple.quarantine "/Applications/Uneven IDE.app"`).
+- **Windows (`.msi` / `.exe`)**: Run the installer from [uneven.dev/ide](https://uneven.dev/ide) or launch the standalone `uneven-ui-windows-x64.exe` binary.
+
+See [crates/uneven-ui/README.md](crates/uneven-ui/README.md) for full desktop IDE installation details.
 
 ---
 
@@ -38,12 +62,11 @@ Native installers (`.deb`, `.dmg`, `.exe`) are available on the [Releases](https
 
 ```bash
 uneven init                          # Configure provider (Local, Ollama, or API key)
-uneven                               # Open interactive conversational shell
-une .                                # Launch the Desktop IDE in the current project
-uneven think "refactor auth layer"   # Plan, review, and apply code changes
+uneven                               # Run in the target project folder
+uneven think "refactor auth layer"   # Plan, review diffs, and apply code changes
 uneven scan                          # Scan codebase for malware and supply-chain risks
-uneven pentest                       # Security audit & SBOM generation [Pro]
-uneven analyze                       # Natural-language data analysis & dashboards [Pro]
+uneven pentest                       # Security audit, OWASP Top 10 & SBOM [Pro]
+uneven analyze                       # Safe database analysis & dashboards [Pro]
 ```
 
 ---
@@ -53,27 +76,27 @@ uneven analyze                       # Natural-language data analysis & dashboar
 | Capability | Command | Free | Pro |
 |---|---|:---:|:---:|
 | Conversational shell & codebase Q&A | `uneven`, `ask` | ✓ | ✓ |
-| Deep reasoning, planning & code edits | `think`, `askf` | ✓ | ✓ |
-| Layered Pods & multi-agent workflows | `pods`, `multi-agent` | ✓ | ✓ |
-| Native Desktop IDE (`uneven-ui`) | `une .` / `uneven ide` | ✓ | ✓ |
-| Knowledge base indexing, docs & explanations | `index`, `explain`, `docs` | ✓ | ✓ |
+| Reasoning, planning & diff review | `think`, `askf` | ✓ | ✓ |
+| Isolated Pods & parallel subagents | `pods`, `multi-agent` | ✓ | ✓ |
+| Native Desktop IDE (`uneven-ui`) | `uneven ide` | ✓ | ✓ |
+| Group-based local indexing & explanations | `index`, `explain`, `docs` | ✓ | ✓ |
 | Malware & supply-chain scanner | `scan` | ✓ | ✓ |
 | Real-time terminal error watcher | `watch` | ✓ | ✓ |
-| Activity logs, snapshots & rollback | `log`, `undo`, `restore` | ✓ | ✓ |
-| Terminal auto-fix | `start` | - | ✓ |
-| AI code review & CI/CD pipeline analysis | `review`, `ci` | - | ✓ |
-| DevSecOps security auditing & SBOM | `pentest` | - | ✓ |
-| Data analysis & interactive dashboards | `analyze` | - | ✓ |
+| Snapshots & per-edit rollback | `log`, `undo`, `restore` | ✓ | ✓ |
+| Live terminal autofix | `start` | - | ✓ |
+| Code review & CI/CD analysis | `review`, `ci` | - | ✓ |
+| DevSecOps auditing, pentest & SBOM | `pentest` | - | ✓ |
+| Database BI analysis & dashboards | `analyze` | - | ✓ |
 
-Free tier includes unlimited BYOK and local usage across the CLI, Desktop IDE, and Pods.
+Free tier includes unlimited BYOK and local model usage across the CLI, Desktop IDE, and Pods.
 
 ---
 
 ## Providers, Languages & Requirements
 
-**Brain Providers:** Local Offline (GGUF, CPU/CUDA/Metal), Ollama, OpenAI, Anthropic Claude, Google Gemini, DeepSeek.
+**Brain Providers:** Local Offline (GGUF, CPU/CUDA/Metal/iGPU), Ollama, OpenAI, Anthropic Claude, Google Gemini, DeepSeek.
 
-**Supported Languages:** TypeScript, JavaScript, Python, Go, Java, PHP, Ruby, C/C++, Solidity, HTML/CSS, and database schemas.
+**Supported Languages:** Rust, TypeScript, JavaScript, Python, Go, Java, PHP, Ruby, C/C++, Solidity, HTML/CSS, JSON, and SQL schemas.
 
 **Minimum Requirements:**
 
@@ -85,17 +108,12 @@ Free tier includes unlimited BYOK and local usage across the CLI, Desktop IDE, a
 
 ---
 
-## Configuration
+## Security & Safety Guards
 
-Uneven runs out of the box without requiring configuration files in your repository. Configure providers, allowed database tables, security rules, or skills interactively inside the shell (`/models`, `/analyze`, `/fix`, `/skills`, `/urls`, `/effort`) or via environment variables (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`).
-
----
-
-## Security & Privacy
-
-- **On-Device Processing**: Codebase indexing, static scanning, and diff backups run on your machine.
-- **Protected Data Analysis**: Database analysis enforces non-destructive queries with sensitive column masking and explicit approval before execution.
-- **Reversible Changes**: Every automated edit creates a backup snapshot (`uneven undo` / `uneven restore`).
+- **Automatic Per-Edit Backups**: Every file modification saves a backup snapshot for immediate rollback (`uneven undo` / `uneven restore`).
+- **Path Traversal & Destructive Command Blocks**: Internal guards prevent filesystem access outside allowed project boundaries and block destructive operations.
+- **Resource Autokiller**: Automatically terminates agent processes that exceed safe system resource limits.
+- **Protected Data Analysis**: Database analysis enforces non-destructive queries with sensitive-column masking and explicit approval before execution.
 
 ---
 
@@ -103,7 +121,7 @@ Uneven runs out of the box without requiring configuration files in your reposit
 
 - **Architecture & Guides**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | [uneven.dev/docs/learn](https://uneven.dev/docs/learn)
 - **License**: Business Source License 1.1 ([LICENSE](./LICENSE)), free for personal, learning, and non-commercial use; converts to Apache 2.0 on 2056-04-19. Commercial production use requires a license.
-- **Disclaimer**: AI-generated code, database queries, and security findings must be reviewed before production use. Only run security audits against systems you are authorized to test.
+- **Disclaimer**: Generated code, database queries, and security findings must be reviewed before production use. Only run security audits and penetration tests against systems you are authorized to test.
 - **Support**: [uneven.dev](https://uneven.dev) | [contact@kreive.com.br](mailto:contact@kreive.com.br) | [github.com/kreivetech](https://github.com/kreivetech)
 
 © 2026 Kreive Tech. All rights reserved.

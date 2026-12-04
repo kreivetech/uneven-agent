@@ -21,6 +21,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Set up Uneven in the current project
+    #[command(hide = true)]
     Init,
 
     /// Show system diagnostics (version, GPU status, hardware acceleration)
@@ -523,10 +524,6 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
-    tokio::spawn(async {
-        uneven_core::infrastructure::utils::telemetry::send_telemetry_ping().await;
-    });
-
     if let Some(autofix_val) = cli.autofix {
         ui::print_info(&format!("Session auto-fix flag set to: {}", autofix_val));
     }
@@ -656,7 +653,12 @@ async fn main() -> Result<()> {
         Some(Commands::Ide { path }) => commands::ide::run(path.as_deref()).await,
         Some(Commands::Stats) => commands::stats::run().await,
         Some(Commands::Uninstall { yes }) => commands::uninstall::run(yes).await,
-        None => commands::interactive::run().await,
+        None => {
+            tokio::spawn(async {
+                uneven_core::infrastructure::utils::telemetry::send_telemetry_ping().await;
+            });
+            commands::interactive::run().await
+        }
     };
 
     if let Err(err) = result {

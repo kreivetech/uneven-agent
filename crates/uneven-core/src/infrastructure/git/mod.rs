@@ -1,6 +1,20 @@
-//! Native Git operations using libgit2.
+//! Native Git operations using libgit2 and deterministic CLI remote helpers.
 //!
-//! Provides high-performance access to repository history, diffs, and status.
+//! Provides high-performance access to repository history, diffs, status,
+//! branches, staging, commits, and remote synchronization.
+
+pub mod remote;
+pub mod types;
+pub mod workspace;
+
+pub use remote::{delete_remote_branch, fetch_remotes, pull_branch, push_branch};
+pub use types::{
+    GitBranchInfo, GitCommitNode, GitFileStatus, GitRemoteInfo, GitRepoSnapshot,
+};
+pub use workspace::{
+    checkout_branch, commit_changes, create_branch, delete_branch, get_commit_details,
+    get_file_diff, get_repo_snapshot, stage_all, stage_file, unstage_file,
+};
 
 use crate::UnevenError;
 use git2::{Repository, DiffOptions, StatusOptions};
@@ -237,6 +251,48 @@ mod tests {
         let status = get_status(repo_str).unwrap();
         // Since we are editing files, status should likely not be empty
         println!("Modified files: {:?}", status);
+    }
+
+    #[test]
+    fn test_snapshot_branches_and_commit_flow() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = Repository::init(temp.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "Test User").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+
+        let root_str = temp.path().to_str().unwrap();
+        std::fs::write(temp.path().join("README.md"), "# Test\n").unwrap();
+        stage_all(root_str).unwrap();
+        let first_oid = commit_changes(root_str, "chore: initial commit").unwrap();
+        assert!(!first_oid.is_empty());
+        let details = get_commit_details(root_str, &first_oid).unwrap();
+        assert!(details.contains("chore: initial commit"));
+        assert!(details.contains("+# Test"));
+
+        // Invalid branch and empty commit message must be rejected
+        assert!(create_branch(root_str, "../bad", false).is_err());
+        assert!(commit_changes(root_str, "   ").is_err());
+
+        // Create and checkout a new branch
+        create_branch(root_str, "feat/ui-git", true).unwrap();
+        let snap = get_repo_snapshot(root_str, 20).unwrap();
+        assert_eq!(snap.current_branch, "feat/ui-git");
+        assert!(snap.branches.iter().any(|b| b.name == "feat/ui-git" && b.is_current));
+        assert!(!snap.commits.is_empty());
+
+        // Cannot delete active branch
+        assert!(delete_branch(root_str, "feat/ui-git", true).is_err());
+
+        // Switch back and delete feature branch
+        let default_branch = snap
+            .branches
+            .iter()
+            .find(|b| !b.is_current && !b.is_remote)
+            .map(|b| b.name.clone())
+            .unwrap();
+        checkout_branch(root_str, &default_branch).unwrap();
+        delete_branch(root_str, "feat/ui-git", true).unwrap();
     }
 }
 
