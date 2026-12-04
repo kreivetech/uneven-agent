@@ -3,7 +3,7 @@ use super::types::{
 };
 use crate::UnevenError;
 use catfive::{string, Validator};
-use git2::{Branch, BranchType, IndexAddOption, Repository, Status, StatusOptions};
+use git2::{Branch, BranchType, DiffOptions, IndexAddOption, Repository, Status, StatusOptions};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -458,4 +458,54 @@ pub fn commit_changes(repo_path: &str, message: &str) -> Result<String, UnevenEr
         .commit(Some("HEAD"), &sig, &sig, &clean_msg, &tree, &parents)
         .map_err(|e| UnevenError::GitError(format!("Commit failed: {}", e)))?;
     Ok(oid.to_string())
+}
+
+/// Returns the unified diff of a single file (staged + unstaged + untracked) against `HEAD`.
+pub fn get_file_diff(repo_path: &str, rel_path: &str) -> Result<String, UnevenError> {
+    let repo = open_repo(repo_path)?;
+    let head_tree = repo.head().and_then(|h| h.peel_to_tree()).ok();
+
+    let mut opts = DiffOptions::new();
+    opts.pathspec(rel_path)
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .show_untracked_content(true);
+
+    let diff = repo
+        .diff_tree_to_workdir_with_index(head_tree.as_ref(), Some(&mut opts))
+        .map_err(|e| UnevenError::GitError(format!("Failed to compute diff: {}", e)))?;
+
+    let mut patch = String::new();
+    diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
+        let origin = line.origin();
+        if origin == '+' || origin == '-' || origin == ' ' {
+            patch.push(origin);
+        }
+        if let Ok(text) = std::str::from_utf8(line.content()) {
+            patch.push_str(text);
+        }
+        true
+    })
+    .map_err(|e| UnevenError::GitError(format!("Failed to format diff: {}", e)))?;
+
+    if patch.trim().is_empty() {
+        let workdir = repo.workdir().unwrap_or_else(|| Path::new(repo_path));
+        let full_path = workdir.join(rel_path);
+        if full_path.is_file()
+            && let Ok(content) = std::fs::read_to_string(&full_path)
+        {
+            patch.push_str(&format!("--- /dev/null\n+++ b/{}\n", rel_path));
+            for line in content.lines() {
+                patch.push('+');
+                patch.push_str(line);
+                patch.push('\n');
+            }
+        }
+    }
+
+    if patch.trim().is_empty() {
+        Ok(format!("(No textual diff available for {})", rel_path))
+    } else {
+        Ok(patch)
+    }
 }

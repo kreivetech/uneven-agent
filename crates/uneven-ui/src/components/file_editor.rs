@@ -79,12 +79,16 @@ fn save_tab_to_disk(
 }
 
 #[component]
-fn EditorTabPane(rel_path: String, is_active: bool) -> Element {
+fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>) -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut editor_state = use_context::<Signal<EditorState>>();
 
+    let is_diff_tab = diff_content.is_some();
     let rel_for_load = rel_path.clone();
     let mut content = use_signal(move || {
+        if let Some(diff) = diff_content {
+            return diff;
+        }
         let root = state.read().project_root.clone();
         root.and_then(|r| std::fs::read_to_string(r.join(&rel_for_load)).ok())
             .unwrap_or_default()
@@ -161,23 +165,29 @@ fn EditorTabPane(rel_path: String, is_active: bool) -> Element {
                         }
                     }
 
-                    if *is_modified.read() {
-                        span { class: "text-[10px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded",
-                            "Modified"
-                        }
-                        button {
-                            class: "px-2.5 py-0.5 text-[11px] font-mono font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors",
-                            title: "Save changes to disk (Ctrl+S)",
-                            onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_btn),
-                            "Save"
+                    if !is_diff_tab {
+                        if *is_modified.read() {
+                            span { class: "text-[10px] font-mono text-amber-400 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded",
+                                "Modified"
+                            }
+                            button {
+                                class: "px-2.5 py-0.5 text-[11px] font-mono font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors",
+                                title: "Save changes to disk (Ctrl+S)",
+                                onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_btn),
+                                "Save"
+                            }
+                        } else {
+                            span { class: "text-[10px] font-mono text-emerald-400/80 bg-emerald-950/20 border border-emerald-800/30 px-1.5 py-0.5 rounded",
+                                "Saved"
+                            }
                         }
                     } else {
-                        span { class: "text-[10px] font-mono text-emerald-400/80 bg-emerald-950/20 border border-emerald-800/30 px-1.5 py-0.5 rounded",
-                            "Saved"
+                        span { class: "text-[10px] font-mono text-cyan-300 bg-cyan-950/40 border border-cyan-800/40 px-1.5 py-0.5 rounded",
+                            "Diff"
                         }
                     }
 
-                    if !is_env_file {
+                    if !is_env_file && !is_diff_tab {
                         button {
                             class: if is_attached {
                                 "px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-950/50 border border-cyan-700/60 text-cyan-300 cursor-pointer transition-colors"
@@ -200,7 +210,28 @@ fn EditorTabPane(rel_path: String, is_active: bool) -> Element {
                 }
             }
 
-            if is_html_file && *is_preview_mode.read() {
+            if is_diff_tab {
+                div { class: "flex-1 overflow-auto p-3 font-mono text-xs leading-5 bg-[#0a0a0a] select-text",
+                    for (idx, line) in current_content.lines().enumerate() {
+                        {
+                            let line_cls = if line.starts_with('+') && !line.starts_with("+++") {
+                                "bg-emerald-950/35 text-emerald-300 px-2 whitespace-pre"
+                            } else if line.starts_with('-') && !line.starts_with("---") {
+                                "bg-rose-950/35 text-rose-300 px-2 whitespace-pre"
+                            } else if line.starts_with("@@") {
+                                "text-cyan-400 bg-cyan-950/20 px-2 whitespace-pre"
+                            } else if line.starts_with("diff ") || line.starts_with("---") || line.starts_with("+++") {
+                                "text-neutral-400 font-semibold px-2 whitespace-pre"
+                            } else {
+                                "text-neutral-300 px-2 whitespace-pre"
+                            };
+                            rsx! {
+                                div { key: "{idx}", class: "{line_cls}", "{line}" }
+                            }
+                        }
+                    }
+                }
+            } else if is_html_file && *is_preview_mode.read() {
                 div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0c0c0c] relative select-auto",
                     iframe {
                         srcdoc: "{current_content}",
@@ -423,6 +454,7 @@ pub fn FileEditor() -> Element {
                     key: "{tab.rel_path}",
                     rel_path: tab.rel_path.clone(),
                     is_active: idx == active_idx,
+                    diff_content: tab.diff_content.clone(),
                 }
             }
         }

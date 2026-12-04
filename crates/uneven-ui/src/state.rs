@@ -102,6 +102,7 @@ pub fn save_recent_projects(projects: &[ProjectInfo]) {
 pub struct EditorTab {
     pub rel_path: String,
     pub is_modified: bool,
+    pub diff_content: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -116,13 +117,28 @@ impl EditorState {
     }
 
     pub fn open_file_tab(&mut self, rel_path: String) {
-        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == rel_path) {
+        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == rel_path && t.diff_content.is_none()) {
             self.active_tab_index = pos;
             return;
         }
         self.open_tabs.push(EditorTab {
             rel_path,
             is_modified: false,
+            diff_content: None,
+        });
+        self.active_tab_index = self.open_tabs.len() - 1;
+    }
+
+    pub fn open_diff_tab(&mut self, title: String, diff_content: String) {
+        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == title && t.diff_content.is_some()) {
+            self.open_tabs[pos].diff_content = Some(diff_content);
+            self.active_tab_index = pos;
+            return;
+        }
+        self.open_tabs.push(EditorTab {
+            rel_path: title,
+            is_modified: false,
+            diff_content: Some(diff_content),
         });
         self.active_tab_index = self.open_tabs.len() - 1;
     }
@@ -352,6 +368,8 @@ pub struct AppState {
     pub show_patch_viewer: bool,
     pub attached_files: Vec<String>,
     pub show_terminal: bool,
+    pub show_git_panel: bool,
+    pub show_sidebar: bool,
     pub terminal: TerminalState,
 }
 
@@ -683,6 +701,8 @@ impl Default for AppState {
             show_agent_dropdown: false,
             attached_files: Vec::new(),
             show_terminal: false,
+            show_git_panel: false,
+            show_sidebar: true,
             terminal: TerminalState::default(),
         }
     }

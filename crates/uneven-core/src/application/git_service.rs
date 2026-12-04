@@ -17,6 +17,12 @@ impl GitService {
             .map_err(|e| UnevenError::GitError(format!("Git snapshot task failed: {}", e)))?
     }
 
+    pub async fn get_file_diff(repo_path: String, rel_path: String) -> Result<String, UnevenError> {
+        tokio::task::spawn_blocking(move || git::get_file_diff(&repo_path, &rel_path))
+            .await
+            .map_err(|e| UnevenError::GitError(format!("Git diff task failed: {}", e)))?
+    }
+
     pub async fn create_branch(
         repo_path: String,
         name: String,

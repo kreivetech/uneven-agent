@@ -16,6 +16,7 @@ pub fn StatusBar() -> Element {
         &current_state.active_provider
     };
     let show_terminal = current_state.show_terminal;
+    let show_git_panel = current_state.show_git_panel;
     let is_terminal_running = current_state.terminal.is_running;
     let plan_label = match current_state.license_tier.as_str() {
         "team" => "TEAM",
@@ -77,11 +78,25 @@ pub fn StatusBar() -> Element {
                         let cur = state.read().show_terminal;
                         state.write().show_terminal = !cur;
                     },
-                    span { ">_" }
+                    span { class: "ui-icon icon-terminal text-[10px]" }
                     span { "Terminal" }
                     if is_terminal_running {
                         span { class: "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse ml-0.5" }
                     }
+                }
+                button {
+                    class: if show_git_panel {
+                        "flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#1e1e1e] border border-[#333333] text-cyan-400 font-medium text-[10px] cursor-pointer"
+                    } else {
+                        "flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-[#1a1a1a] text-neutral-400 hover:text-neutral-200 text-[10px] cursor-pointer transition-colors"
+                    },
+                    title: "Toggle Git & GitHub Panel",
+                    onclick: move |_| {
+                        let cur = state.read().show_git_panel;
+                        state.write().show_git_panel = !cur;
+                    },
+                    span { class: "ui-icon icon-git-branch text-[10px]" }
+                    span { "Git" }
                 }
             }
 

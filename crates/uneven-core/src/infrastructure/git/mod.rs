@@ -12,8 +12,8 @@ pub use types::{
     GitBranchInfo, GitCommitNode, GitFileStatus, GitRemoteInfo, GitRepoSnapshot,
 };
 pub use workspace::{
-    checkout_branch, commit_changes, create_branch, delete_branch, get_repo_snapshot, stage_all,
-    stage_file, unstage_file,
+    checkout_branch, commit_changes, create_branch, delete_branch, get_file_diff,
+    get_repo_snapshot, stage_all, stage_file, unstage_file,
 };
 
 use crate::UnevenError;

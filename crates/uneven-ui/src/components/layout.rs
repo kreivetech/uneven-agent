@@ -1,3 +1,4 @@
+use super::git_panel::GitPanel;
 use super::navbar::Navbar;
 use super::sidebar::Sidebar;
 use super::status_bar::StatusBar;
@@ -11,13 +12,17 @@ pub fn AppLayout() -> Element {
     let state = use_context::<Signal<AppState>>();
     let current_state = state.read();
     let show_terminal = current_state.show_terminal;
+    let show_git_panel = current_state.show_git_panel;
+    let show_sidebar = current_state.show_sidebar;
     let is_terminal_expanded = show_terminal && current_state.terminal.is_expanded;
 
     rsx! {
         div { class: "h-screen w-screen flex flex-col bg-neutral-950 text-neutral-100 overflow-hidden font-sans",
             Navbar {}
             div { class: "flex-1 flex overflow-hidden",
-                Sidebar {}
+                if show_sidebar {
+                    Sidebar {}
+                }
                 main { class: "flex-1 flex flex-col overflow-hidden min-w-0",
                     div {
                         class: if is_terminal_expanded {
@@ -26,6 +31,9 @@ pub fn AppLayout() -> Element {
                             "flex-1 flex overflow-hidden min-h-0"
                         },
                         Outlet::<Route> {}
+                        if show_git_panel {
+                            GitPanel {}
+                        }
                     }
                     if show_terminal {
                         TerminalPanel {}
