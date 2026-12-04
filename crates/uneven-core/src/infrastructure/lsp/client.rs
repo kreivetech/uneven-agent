@@ -12,11 +12,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdout, Command};
-use tokio::sync::{mpsc, oneshot, watch, Mutex, OnceCell};
+use tokio::sync::{mpsc, oneshot, watch, Mutex, OnceCell, Semaphore};
 
 type SessionKey = (PathBuf, String);
 static LSP_SESSIONS: Lazy<Mutex<HashMap<SessionKey, Arc<OnceCell<Arc<LspClient>>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
+static LSP_INIT_QUEUE: Lazy<Semaphore> = Lazy::new(|| Semaphore::new(1));
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 static INDEXING_TOKENS: Lazy<std::sync::Mutex<HashMap<String, HashSet<(u64, String)>>>> =
@@ -496,6 +497,27 @@ pub fn extract_hover_markdown(response: &Value) -> Option<String> {
     None
 }
 
+async fn wait_for_language_indexing_to_settle(language_id: &str) {
+    // Allow brief window for servers that emit `$/progress` right after `initialized`.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    if !active_indexing_languages()
+        .iter()
+        .any(|l| l == language_id)
+    {
+        return;
+    }
+
+    let mut rx = subscribe_indexing();
+    let _ = tokio::time::timeout(Duration::from_secs(30), async {
+        while rx.borrow().iter().any(|l| l == language_id) {
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    })
+    .await;
+}
+
 async fn get_or_init_client(
     file_path: &Path,
     spec: &LspServerSpec,
@@ -512,8 +534,20 @@ async fn get_or_init_client(
             .clone()
     };
 
+    if let Some(client) = cell.get() {
+        return Ok(client.clone());
+    }
+
     let res = cell
-        .get_or_try_init(|| async { LspClient::spawn(&ws_root, spec).await })
+        .get_or_try_init(|| async {
+            let _permit = LSP_INIT_QUEUE
+                .acquire()
+                .await
+                .map_err(|_| lsp_err("LSP initialization queue closed"))?;
+            let client = LspClient::spawn(&ws_root, spec).await?;
+            wait_for_language_indexing_to_settle(&spec.language_id).await;
+            Ok(client)
+        })
         .await;
 
     match res {
