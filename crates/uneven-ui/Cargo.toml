@@ -1,6 +1,6 @@
 [package]
 name = "uneven-ui"
-version = "0.2.6"
+version = "0.3.0"
 description = "Uneven IDE - Native desktop IDE for assisted coding, LSP hover, Git inspection, and security audits"
 edition.workspace = true
 authors.workspace = true

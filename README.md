@@ -4,8 +4,8 @@
 
 # Uneven Agent: Assisted Coding Agent, Security Scanner & Desktop IDE
 
-![version](https://img.shields.io/badge/CLI-v2.6.0-10b981)
-![ide](https://img.shields.io/badge/Desktop%20IDE-v0.2.6-06b6d4)
+![version](https://img.shields.io/badge/CLI-v2.7.0-10b981)
+![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.0-06b6d4)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-neutral)
 
