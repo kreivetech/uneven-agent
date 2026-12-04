@@ -142,6 +142,62 @@ pub async fn read_lsp_message(reader: &mut BufReader<ChildStdout>) -> Result<Val
     serde_json::from_slice(&buf).map_err(|e| lsp_err(format!("Invalid LSP JSON: {}", e)))
 }
 
+const MAX_LSP_THREADS: usize = 2;
+
+/// Caps LSP child process CPU usage to at most `MAX_LSP_THREADS` (2) threads/cores
+/// and lowers scheduling priority so large repositories never freeze the IDE UI.
+pub fn configure_lsp_resource_limits(cmd: &mut Command) {
+    let threads_str = MAX_LSP_THREADS.to_string();
+    cmd.env("RAYON_NUM_THREADS", &threads_str)
+        .env("TOKIO_WORKER_THREADS", &threads_str)
+        .env("GOMAXPROCS", &threads_str)
+        .env("UV_THREADPOOL_SIZE", &threads_str)
+        .env("OMP_NUM_THREADS", &threads_str);
+
+    #[cfg(unix)]
+    {
+        // SAFETY: Only async-signal-safe libc calls (`setpriority`, `sched_getaffinity`,
+        // `sched_setaffinity`) are executed between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| {
+                let _ = libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+
+                #[cfg(target_os = "linux")]
+                {
+                    let mut current_set: libc::cpu_set_t = std::mem::zeroed();
+                    if libc::sched_getaffinity(
+                        0,
+                        std::mem::size_of::<libc::cpu_set_t>(),
+                        &mut current_set,
+                    ) == 0
+                    {
+                        let mut capped_set: libc::cpu_set_t = std::mem::zeroed();
+                        let mut kept = 0usize;
+                        for cpu in 0..libc::CPU_SETSIZE as usize {
+                            if libc::CPU_ISSET(cpu, &current_set) {
+                                libc::CPU_SET(cpu, &mut capped_set);
+                                kept += 1;
+                                if kept >= MAX_LSP_THREADS {
+                                    break;
+                                }
+                            }
+                        }
+                        if kept > 0 {
+                            let _ = libc::sched_setaffinity(
+                                0,
+                                std::mem::size_of::<libc::cpu_set_t>(),
+                                &capped_set,
+                            );
+                        }
+                    }
+                }
+
+                Ok(())
+            });
+        }
+    }
+}
+
 impl LspClient {
     /// Spawns an LSP process with dedicated async writer and continuous stdout reader tasks.
     pub async fn spawn(workspace_root: &Path, spec: &LspServerSpec) -> Result<Arc<Self>, UnevenError> {
@@ -156,6 +212,7 @@ impl LspClient {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        configure_lsp_resource_limits(&mut cmd);
 
         let mut child = match cmd.spawn() {
             Ok(c) => c,
@@ -263,7 +320,7 @@ impl LspClient {
         });
 
         let root_uri = path_to_file_uri(workspace_root);
-        let init_params = json!({
+        let mut init_params = json!({
             "processId": std::process::id(),
             "rootUri": root_uri,
             "capabilities": {
@@ -277,6 +334,11 @@ impl LspClient {
                 }
             }
         });
+        if spec.language_id == "rust" {
+            init_params["initializationOptions"] = json!({
+                "numThreads": MAX_LSP_THREADS
+            });
+        }
 
         if let Err(e) = client.request("initialize", init_params, 20).await {
             set_indexing_token(&lang_id, session_id, "__init__".to_string(), false);

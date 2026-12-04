@@ -4,8 +4,8 @@ pub mod client;
 pub mod config;
 
 pub use client::{
-    active_indexing_languages, did_change, did_open, extract_hover_markdown, hover_at,
-    subscribe_indexing, warmup_project, LspClient,
+    active_indexing_languages, configure_lsp_resource_limits, did_change, did_open,
+    extract_hover_markdown, hover_at, subscribe_indexing, warmup_project, LspClient,
 };
 pub use config::{
     ensure_default_lsp_config, ensure_default_lsp_config_at, load_lsp_config,
@@ -130,5 +130,25 @@ while True:
             .await
             .unwrap();
         assert_eq!(extract_hover_markdown(&resp).as_deref(), Some("mock hover doc"));
+    }
+
+    #[tokio::test]
+    async fn test_configure_lsp_resource_limits_caps_threads_and_affinity() {
+        let mut cmd = tokio::process::Command::new("python3");
+        cmd.arg("-c").arg(
+            "import os; print(os.environ['RAYON_NUM_THREADS'], os.environ['GOMAXPROCS'], len(os.sched_getaffinity(0)))",
+        );
+        configure_lsp_resource_limits(&mut cmd);
+        let output = cmd.output().await.unwrap();
+        assert!(output.status.success());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let parts: Vec<&str> = stdout.split_whitespace().collect();
+        assert_eq!(parts[0], "2");
+        assert_eq!(parts[1], "2");
+        #[cfg(target_os = "linux")]
+        {
+            let cpus: usize = parts[2].parse().unwrap();
+            assert!(cpus <= 2);
+        }
     }
 }
