@@ -47,11 +47,39 @@ impl Provider {
             )),
         }
     }
+
+    /// Returns `llmcraft::ProviderCapabilities` for remote/Ollama providers, or `None` for local Candle.
+    pub fn capabilities(&self) -> Option<llmcraft::ProviderCapabilities> {
+        self.to_llmcraft_provider().ok().map(|p| p.capabilities())
+    }
+
+    pub fn supports_json_schema(&self) -> bool {
+        self.capabilities().map(|c| c.json_schema).unwrap_or(false)
+    }
+
+    pub fn supports_images(&self) -> bool {
+        self.capabilities().map(|c| c.images).unwrap_or(false)
+    }
+
+    pub fn supports_files(&self) -> bool {
+        self.capabilities().map(|c| c.files).unwrap_or(false)
+    }
+}
+
+fn map_llmcraft_error(err: llmcraft::LlmError) -> UnevenError {
+    match err {
+        llmcraft::LlmError::UnsupportedFeature { provider, feature } => UnevenError::LlmError(
+            format!("Provider '{}' does not support {}", provider, feature),
+        ),
+        llmcraft::LlmError::Validation(msg) => UnevenError::LlmError(format!("Invalid LLM request: {}", msg)),
+        other => UnevenError::LlmError(other.to_string()),
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct ProviderResponse {
     pub content: String,
+    pub parts: Vec<llmcraft::ContentPart>,
     pub prompt_tokens: Option<usize>,
     pub completion_tokens: Option<usize>,
     pub remaining_requests: Option<usize>,
@@ -125,19 +153,24 @@ pub async fn route_inference(
         }
         ref external => {
             let craft_provider = external.to_llmcraft_provider()?;
+            let params = build_llmcraft_params(prompt, system, history, max_tokens, temperature);
+            craft_provider
+                .validate_params(&params)
+                .map_err(map_llmcraft_error)?;
+
             let client = llmcraft::LlmClient::builder(craft_provider)
                 .model(model)
                 .build()
-                .map_err(|e| UnevenError::LlmError(e.to_string()))?;
+                .map_err(map_llmcraft_error)?;
 
-            let params = build_llmcraft_params(prompt, system, history, max_tokens, temperature);
             let res = client
                 .complete_with_params(params)
                 .await
-                .map_err(|e| UnevenError::LlmError(e.to_string()))?;
+                .map_err(map_llmcraft_error)?;
 
             Ok(ProviderResponse {
                 content: res.content,
+                parts: res.parts,
                 prompt_tokens: res.usage.as_ref().map(|u| u.prompt_tokens),
                 completion_tokens: res.usage.as_ref().map(|u| u.completion_tokens),
                 remaining_requests: res.rate_limits.remaining_requests,
@@ -184,19 +217,24 @@ where
         }
         ref external => {
             let craft_provider = external.to_llmcraft_provider()?;
+            let params = build_llmcraft_params(prompt, system, history, max_tokens, temperature);
+            craft_provider
+                .validate_params(&params)
+                .map_err(map_llmcraft_error)?;
+
             let client = llmcraft::LlmClient::builder(craft_provider)
                 .model(model)
                 .build()
-                .map_err(|e| UnevenError::LlmError(e.to_string()))?;
+                .map_err(map_llmcraft_error)?;
 
-            let params = build_llmcraft_params(prompt, system, history, max_tokens, temperature);
             let res = client
                 .stream_with_params(params, on_token)
                 .await
-                .map_err(|e| UnevenError::LlmError(e.to_string()))?;
+                .map_err(map_llmcraft_error)?;
 
             Ok(ProviderResponse {
                 content: res.content,
+                parts: res.parts,
                 prompt_tokens: res.usage.as_ref().map(|u| u.prompt_tokens),
                 completion_tokens: res.usage.as_ref().map(|u| u.completion_tokens),
                 remaining_requests: res.rate_limits.remaining_requests,
@@ -227,5 +265,18 @@ mod tests {
     fn unknown_provider_returns_err() {
         assert!(Provider::from_string("mistral-unknown").is_err());
         assert!(Provider::from_string("").is_err());
+    }
+
+    #[test]
+    fn test_provider_capabilities_respect_provider_matrix() {
+        assert!(Provider::OpenAi.supports_json_schema());
+        assert!(Provider::Claude.supports_json_schema());
+        assert!(Provider::Gemini.supports_json_schema());
+        assert!(!Provider::Local.supports_json_schema());
+
+        assert!(Provider::Gemini.supports_images());
+        assert!(Provider::Claude.supports_files());
+        assert!(!Provider::Local.supports_images());
+        assert!(!Provider::Local.supports_files());
     }
 }
