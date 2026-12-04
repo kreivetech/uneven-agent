@@ -2,25 +2,16 @@
 
 > Generic engineering, Dioxus 0.7, UI/copy, Git/GitHub, Snapcraft classic, and README/Changelog standards are loaded via `.agents/skills/` (`agent-execution-discipline`, `dioxus-app-patterns`, `clean-ui-copy-design`, `clean-code-engineering`, `git-github-workflow`, `snapcraft-classic-packaging`, `readme-and-changelog`).
 
-## 1. Dual-Remote & Commit Workflow
+## 1. Dual-Remote Push Workflow
 
-This workspace maintains two Git remotes:
+This workspace pushes directly to both repositories from `origin` (configured with dual `pushurl`s):
 
 | Remote | Repository | Visibility | Purpose |
 | :--- | :--- | :--- | :--- |
-| `origin` | `git@github.com:kreivesler/uneven.git` | Private | Full source of truth (includes `.snapcraftignore`, `AGENTS.md`, `.agents/`, `scripts/sync-org.sh`) |
-| `org` | `git@github.com:kreivetech/uneven-agent.git` | Public | Open-source distribution & free GitHub Actions CI/Release runners |
+| `origin` (fetch/push) | `git@github.com:kreivesler/uneven.git` | Private | Private source mirror |
+| `origin` (push) / `org` | `git@github.com:kreivetech/uneven-agent.git` | Public | Open-source distribution & free GitHub Actions CI/Release runners |
 
-### Excluded Paths on `org` (Public Mirror)
-
-When syncing commits to `org` via `./scripts/sync-org.sh` (or `./scripts/sync-org.sh --tag vX.Y.Z`), private packaging and agent-config files are stripped:
-- `.snapcraftignore`
-- `AGENTS.md` and `crates/uneven-ui/AGENTS.md`
-- `.agents/`
-- `scripts/sync-org.sh`
-- `snap/local`
-
-`.github/workflows/release.yml` **is included** on `org` so release tags (`v*`) run on public GitHub Actions runners (using `RELEASES_REPO_TOKEN` secret to publish artifacts to `kreivesler/uneven-releases`).
+A single `git push` on `origin` (for branches or release tags `v*`) pushes the same commit to both repositories. `.github/workflows/release.yml` runs on `org` using `RELEASES_REPO_TOKEN` to publish artifacts to `kreivesler/uneven-releases`.
 
 ## 2. Canonical Error Codes & Sanitization
 
