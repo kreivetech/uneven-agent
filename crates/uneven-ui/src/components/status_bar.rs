@@ -1,11 +1,22 @@
 use crate::state::AppState;
 use crate::utils::formatters::format_duration;
 use dioxus::prelude::*;
-use uneven_core::application::TokenQuotaService;
+use uneven_core::application::{LspService, TokenQuotaService};
 
 #[component]
 pub fn StatusBar() -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let mut indexing_langs = use_signal(LspService::active_indexing_languages);
+
+    use_effect(move || {
+        spawn(async move {
+            let mut rx = LspService::subscribe_indexing();
+            while rx.changed().await.is_ok() {
+                indexing_langs.set(rx.borrow().clone());
+            }
+        });
+    });
+
     let current_state = state.read();
 
     let telemetry = &current_state.telemetry;
@@ -41,6 +52,10 @@ pub fn StatusBar() -> Element {
         None => "Ready",
     };
     let subagent_info = current_state.active_subagent_info.clone();
+    let indexing_label = {
+        let langs = indexing_langs.read();
+        (!langs.is_empty()).then(|| format!("{} indexing", langs.join(", ")))
+    };
 
     rsx! {
         footer { class: "h-7 bg-neutral-900 border-t border-neutral-800 px-3 flex items-center justify-between text-[11px] text-neutral-400 font-mono select-none z-10",
@@ -57,6 +72,12 @@ pub fn StatusBar() -> Element {
                     span { class: "text-neutral-300 font-medium", "{phase_str}" }
                     if let Some(sub) = subagent_info {
                         span { class: "text-sky-400 font-medium", "· {sub}" }
+                    }
+                    if let Some(idx_text) = indexing_label {
+                        div { class: "flex items-center gap-1.5 ml-1.5 text-cyan-400/90 text-[10px]",
+                            span { class: "w-2.5 h-2.5 rounded-full border-[1.5px] border-cyan-400/30 border-t-cyan-400 animate-spin" }
+                            span { "{idx_text}" }
+                        }
                     }
                 }
                 span { class: "text-neutral-700", "|" }

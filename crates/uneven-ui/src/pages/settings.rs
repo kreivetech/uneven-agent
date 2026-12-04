@@ -1,5 +1,5 @@
 use crate::routes::Route;
-use crate::state::AppState;
+use crate::state::{AppState, EditorState};
 use crate::utils::env_manager::{
     load_all_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
 };
@@ -7,11 +7,13 @@ use crate::utils::icon_logo_data_uri;
 use catfive::{string, Validator};
 use dioxus::prelude::*;
 use std::collections::HashMap;
-use uneven_core::application::{LicenseService, TokenQuotaService};
+use uneven_core::application::{LicenseService, LspService, TokenQuotaService};
 
 #[component]
 pub fn SettingsPage() -> Element {
     let mut state = use_context::<Signal<AppState>>();
+    let mut editor_state = use_context::<Signal<EditorState>>();
+    let nav = use_navigator();
     let current_state = state.read();
     let root = current_state
         .project_root
@@ -584,6 +586,28 @@ pub fn SettingsPage() -> Element {
                                     "Deactivate"
                                 }
                             }
+                        }
+                    }
+
+                    // Language Servers (LSP) Configuration
+                    div { class: "p-6 rounded-2xl bg-[#111111] border border-[#222222] flex items-center justify-between gap-4",
+                        div { class: "flex flex-col gap-1",
+                            h2 { class: "text-sm font-semibold text-neutral-100",
+                                "Language Servers (LSP)"
+                            }
+                            p { class: "text-xs text-neutral-500 font-sans",
+                                "Map file extensions to installed language servers for hover documentation."
+                            }
+                        }
+                        button {
+                            class: "px-3.5 py-2 rounded-xl bg-[#1a1a1a] hover:bg-[#242424] border border-[#2e2e2e] text-xs font-mono text-neutral-200 cursor-pointer transition-colors shrink-0",
+                            onclick: move |_| {
+                                if let Ok(lsp_path) = LspService::ensure_config_path() {
+                                    editor_state.write().open_external_file_tab(lsp_path);
+                                    nav.push(Route::CockpitPage {});
+                                }
+                            },
+                            "Edit lsp.json"
                         }
                     }
                 }

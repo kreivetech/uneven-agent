@@ -103,6 +103,7 @@ pub struct EditorTab {
     pub rel_path: String,
     pub is_modified: bool,
     pub diff_content: Option<String>,
+    pub abs_path: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -117,7 +118,7 @@ impl EditorState {
     }
 
     pub fn open_file_tab(&mut self, rel_path: String) {
-        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == rel_path && t.diff_content.is_none()) {
+        if let Some(pos) = self.open_tabs.iter().position(|t| t.rel_path == rel_path && t.diff_content.is_none() && t.abs_path.is_none()) {
             self.active_tab_index = pos;
             return;
         }
@@ -125,6 +126,25 @@ impl EditorState {
             rel_path,
             is_modified: false,
             diff_content: None,
+            abs_path: None,
+        });
+        self.active_tab_index = self.open_tabs.len() - 1;
+    }
+
+    pub fn open_external_file_tab(&mut self, abs_path: PathBuf) {
+        let label = abs_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| abs_path.display().to_string());
+        if let Some(pos) = self.open_tabs.iter().position(|t| t.abs_path.as_ref() == Some(&abs_path)) {
+            self.active_tab_index = pos;
+            return;
+        }
+        self.open_tabs.push(EditorTab {
+            rel_path: label,
+            is_modified: false,
+            diff_content: None,
+            abs_path: Some(abs_path),
         });
         self.active_tab_index = self.open_tabs.len() - 1;
     }
@@ -139,6 +159,7 @@ impl EditorState {
             rel_path: title,
             is_modified: false,
             diff_content: Some(diff_content),
+            abs_path: None,
         });
         self.active_tab_index = self.open_tabs.len() - 1;
     }

@@ -1,12 +1,62 @@
-use crate::components::markdown_view::{tokenize_code_line, CodeToken};
+use crate::components::markdown_view::{tokenize_code_line, CodeToken, MarkdownView};
 use crate::state::{AppState, EditorState};
 use dioxus::prelude::*;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+use uneven_core::application::LspService;
 
 const LINE_HEIGHT_PX: f64 = 20.0;
+const CHAR_WIDTH_PX: f64 = 7.22;
+const EDITOR_PAD_PX: f64 = 12.0;
 const DEFAULT_VIEWPORT_LINES: usize = 50;
 const OVERSCAN_LINES: usize = 20;
+
+#[derive(Clone, Debug, PartialEq)]
+struct HoverPopup {
+    x: f64,
+    y: f64,
+    line: usize,
+    word_start: usize,
+    word_end: usize,
+    markdown: String,
+}
+
+fn symbol_word_bounds(content: &str, line_idx: usize, col_idx: usize) -> Option<(usize, usize)> {
+    let line_str = content.lines().nth(line_idx)?;
+    let chars: Vec<char> = line_str.chars().collect();
+    let ch = *chars.get(col_idx)?;
+    if !(ch.is_ascii_alphanumeric() || ch == '_') {
+        return None;
+    }
+    let mut start = col_idx;
+    while start > 0 && (chars[start - 1].is_ascii_alphanumeric() || chars[start - 1] == '_') {
+        start -= 1;
+    }
+    let mut end = col_idx + 1;
+    while end < chars.len() && (chars[end].is_ascii_alphanumeric() || chars[end] == '_') {
+        end += 1;
+    }
+    Some((start, end))
+}
+
+fn schedule_hover_close(
+    mut hover_doc: Signal<Option<HoverPopup>>,
+    mut last_hover_word: Signal<Option<(usize, usize, usize)>>,
+    hover_inside_popup: Signal<bool>,
+    mut hover_close_seq: Signal<u64>,
+    delay_ms: u64,
+) {
+    let next_close = *hover_close_seq.read() + 1;
+    hover_close_seq.set(next_close);
+    spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        if *hover_close_seq.read() == next_close && !*hover_inside_popup.read() {
+            hover_doc.set(None);
+            last_hover_word.set(None);
+        }
+    });
+}
 
 fn detect_language(path: &str) -> &'static str {
     if path.ends_with(".rs") {
@@ -68,26 +118,39 @@ fn save_tab_to_disk(
     mut is_modified: Signal<bool>,
     content: Signal<String>,
     path_to_save: &str,
+    abs_path: Option<&PathBuf>,
 ) {
-    if let Some(ref root) = state.read().project_root {
-        let full_path = root.join(path_to_save);
-        if std::fs::write(&full_path, content.read().as_str()).is_ok() {
-            is_modified.set(false);
-            editor_state.write().set_tab_modified(path_to_save, false);
-        }
+    let target_opt = abs_path
+        .cloned()
+        .or_else(|| state.read().project_root.as_ref().map(|r| r.join(path_to_save)));
+    if let Some(full_path) = target_opt
+        && std::fs::write(&full_path, content.read().as_str()).is_ok()
+    {
+        is_modified.set(false);
+        editor_state.write().set_tab_modified(path_to_save, false);
     }
 }
 
 #[component]
-fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>) -> Element {
+fn EditorTabPane(
+    rel_path: String,
+    is_active: bool,
+    diff_content: Option<String>,
+    abs_path: Option<PathBuf>,
+) -> Element {
     let mut state = use_context::<Signal<AppState>>();
     let mut editor_state = use_context::<Signal<EditorState>>();
 
     let is_diff_tab = diff_content.is_some();
+    let is_external = abs_path.is_some();
     let rel_for_load = rel_path.clone();
+    let abs_for_load = abs_path.clone();
     let mut content = use_signal(move || {
         if let Some(diff) = diff_content {
             return diff;
+        }
+        if let Some(abs) = abs_for_load {
+            return std::fs::read_to_string(abs).unwrap_or_default();
         }
         let root = state.read().project_root.clone();
         root.and_then(|r| std::fs::read_to_string(r.join(&rel_for_load)).ok())
@@ -97,7 +160,14 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
     let is_html_file = rel_path.ends_with(".html") || rel_path.ends_with(".htm");
     let mut is_preview_mode = use_signal(move || is_html_file);
     let mut scroll_top = use_signal(|| 0.0_f64);
+    let mut exact_scroll_top = use_signal(|| 0.0_f64);
+    let mut scroll_left = use_signal(|| 0.0_f64);
     let mut viewport_height = use_signal(|| (DEFAULT_VIEWPORT_LINES as f64) * LINE_HEIGHT_PX);
+    let mut hover_doc = use_signal(|| Option::<HoverPopup>::None);
+    let mut hover_seq = use_signal(|| 0_u64);
+    let mut last_hover_word = use_signal(|| Option::<(usize, usize, usize)>::None);
+    let mut hover_inside_popup = use_signal(|| false);
+    let mut hover_close_seq = use_signal(|| 0_u64);
 
     let dom_suffix = tab_dom_suffix(&rel_path);
     let ta_id = format!("code-editor-input-{}", dom_suffix);
@@ -111,6 +181,16 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
     let rel_save_btn = rel_path.clone();
     let rel_save_key = rel_path.clone();
     let rel_input = rel_path.clone();
+    let rel_mount = rel_path.clone();
+    let rel_change = rel_path.clone();
+    let rel_hover = rel_path.clone();
+    let rel_mouseup = rel_path.clone();
+    let abs_save_btn = abs_path.clone();
+    let abs_save_key = abs_path.clone();
+    let abs_mount = abs_path.clone();
+    let abs_change = abs_path.clone();
+    let abs_hover = abs_path.clone();
+    let abs_mouseup = abs_path.clone();
 
     let ta_id_mount = ta_id.clone();
     let hl_id_mount = hl_id.clone();
@@ -173,7 +253,7 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
                             button {
                                 class: "px-2.5 py-0.5 text-[11px] font-mono font-medium rounded bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors",
                                 title: "Save changes to disk (Ctrl+S)",
-                                onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_btn),
+                                onclick: move |_| save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_btn, abs_save_btn.as_ref()),
                                 "Save"
                             }
                         } else {
@@ -187,7 +267,7 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
                         }
                     }
 
-                    if !is_env_file && !is_diff_tab {
+                    if !is_env_file && !is_diff_tab && !is_external {
                         button {
                             class: if is_attached {
                                 "px-2 py-0.5 text-[11px] font-mono rounded bg-cyan-950/50 border border-cyan-700/60 text-cyan-300 cursor-pointer transition-colors"
@@ -340,10 +420,27 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
                                     hl = hl_js,
                                     gutter = gutter_js,
                                 ));
+                                if !is_diff_tab {
+                                    let root_opt = state.read().project_root.clone();
+                                    let file_opt = abs_mount
+                                        .clone()
+                                        .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_mount)));
+                                    if let Some(file_path) = file_opt {
+                                        let text_snapshot = content.read().clone();
+                                        spawn(async move {
+                                            LspService::did_open(&file_path, &text_snapshot).await;
+                                        });
+                                    }
+                                }
                             },
                             onscroll: move |evt| {
                                 let top = evt.scroll_top() as f64;
+                                let left = evt.scroll_left() as f64;
                                 let height = evt.client_height() as f64;
+                                exact_scroll_top.set(top);
+                                scroll_left.set(left);
+                                hover_doc.set(None);
+                                last_hover_word.set(None);
                                 if height > 0.0 && (*viewport_height.read() - height).abs() > 20.0 {
                                     viewport_height.set(height);
                                 }
@@ -351,20 +448,184 @@ fn EditorTabPane(rel_path: String, is_active: bool, diff_content: Option<String>
                                     scroll_top.set(top);
                                 }
                             },
+                            onmousemove: move |evt| {
+                                let coords = evt.element_coordinates();
+                                let raw_y = (coords.y + *exact_scroll_top.read() - EDITOR_PAD_PX).max(0.0);
+                                let raw_x = (coords.x + *scroll_left.read() - EDITOR_PAD_PX).max(0.0);
+                                let line_u = (raw_y / LINE_HEIGHT_PX).floor() as usize;
+                                let col_u = (raw_x / CHAR_WIDTH_PX).floor() as usize;
+
+                                let Some((w_start, w_end)) = symbol_word_bounds(&content.read(), line_u, col_u) else {
+                                    last_hover_word.set(None);
+                                    let next_seq = *hover_seq.read() + 1;
+                                    hover_seq.set(next_seq);
+                                    if hover_doc.read().is_some() && !*hover_inside_popup.read() {
+                                        schedule_hover_close(
+                                            hover_doc,
+                                            last_hover_word,
+                                            hover_inside_popup,
+                                            hover_close_seq,
+                                            5000,
+                                        );
+                                    }
+                                    return;
+                                };
+
+                                let word_key = (line_u, w_start, w_end);
+                                if *last_hover_word.read() == Some(word_key) {
+                                    return;
+                                }
+                                last_hover_word.set(Some(word_key));
+
+                                let next_seq = *hover_seq.read() + 1;
+                                hover_seq.set(next_seq);
+                                let cancel_close = *hover_close_seq.read() + 1;
+                                hover_close_seq.set(cancel_close);
+                                let root_opt = state.read().project_root.clone();
+                                let file_opt = abs_hover
+                                    .clone()
+                                    .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_hover)));
+                                let popup_x = coords.x;
+                                let popup_y = coords.y;
+
+                                if let Some(file_path) = file_opt {
+                                    spawn(async move {
+                                        match LspService::hover(&file_path, line_u as u32, col_u as u32).await {
+                                            Ok(Some(md)) if *hover_seq.read() == next_seq => {
+                                                let cancel_close = *hover_close_seq.read() + 1;
+                                                hover_close_seq.set(cancel_close);
+                                                hover_doc.set(Some(HoverPopup {
+                                                    x: popup_x,
+                                                    y: popup_y,
+                                                    line: line_u,
+                                                    word_start: w_start,
+                                                    word_end: w_end,
+                                                    markdown: md,
+                                                }));
+                                            }
+                                            _ if *hover_seq.read() == next_seq => {
+                                                last_hover_word.set(None);
+                                            }
+                                            _ => {}
+                                        }
+                                    });
+                                }
+                            },
+                            onmouseup: move |evt| {
+                                let coords = evt.element_coordinates();
+                                let raw_y = (coords.y + *exact_scroll_top.read() - EDITOR_PAD_PX).max(0.0);
+                                let raw_x = (coords.x + *scroll_left.read() - EDITOR_PAD_PX).max(0.0);
+                                let line_u = (raw_y / LINE_HEIGHT_PX).floor() as usize;
+                                let col_u = (raw_x / CHAR_WIDTH_PX).floor() as usize;
+
+                                // Support text highlighted/selected up to the end of a word (col_u - 1)
+                                let bounds = symbol_word_bounds(&content.read(), line_u, col_u)
+                                    .map(|(s, e)| (col_u, s, e))
+                                    .or_else(|| {
+                                        col_u.checked_sub(1).and_then(|prev| {
+                                            symbol_word_bounds(&content.read(), line_u, prev)
+                                                .map(|(s, e)| (prev, s, e))
+                                        })
+                                    });
+
+                                if let Some((target_col, w_start, w_end)) = bounds {
+                                    let next_seq = *hover_seq.read() + 1;
+                                    hover_seq.set(next_seq);
+                                    last_hover_word.set(Some((line_u, w_start, w_end)));
+                                    let root_opt = state.read().project_root.clone();
+                                    let file_opt = abs_mouseup
+                                        .clone()
+                                        .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_mouseup)));
+                                    let popup_x = coords.x;
+                                    let popup_y = coords.y;
+
+                                    if let Some(file_path) = file_opt {
+                                        spawn(async move {
+                                            match LspService::hover(&file_path, line_u as u32, target_col as u32).await {
+                                                Ok(Some(md)) if *hover_seq.read() == next_seq => {
+                                                    let cancel_close = *hover_close_seq.read() + 1;
+                                                    hover_close_seq.set(cancel_close);
+                                                    hover_doc.set(Some(HoverPopup {
+                                                        x: popup_x,
+                                                        y: popup_y,
+                                                        line: line_u,
+                                                        word_start: w_start,
+                                                        word_end: w_end,
+                                                        markdown: md,
+                                                    }));
+                                                }
+                                                _ if *hover_seq.read() == next_seq => {
+                                                    last_hover_word.set(None);
+                                                }
+                                                _ => {}
+                                            }
+                                        });
+                                    }
+                                }
+                            },
+                            onmouseleave: move |_| {
+                                last_hover_word.set(None);
+                                let next_seq = *hover_seq.read() + 1;
+                                hover_seq.set(next_seq);
+                                if hover_doc.read().is_some() {
+                                    schedule_hover_close(
+                                        hover_doc,
+                                        last_hover_word,
+                                        hover_inside_popup,
+                                        hover_close_seq,
+                                        5000,
+                                    );
+                                }
+                            },
                             oninput: move |evt| {
-                                content.set(evt.value());
+                                let new_val = evt.value();
+                                hover_doc.set(None);
+                                last_hover_word.set(None);
+                                content.set(new_val.clone());
                                 if !*is_modified.read() {
                                     is_modified.set(true);
                                     editor_state.write().set_tab_modified(&rel_input, true);
+                                }
+                                let root_opt = state.read().project_root.clone();
+                                let file_opt = abs_change
+                                    .clone()
+                                    .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_change)));
+                                if let Some(file_path) = file_opt {
+                                    spawn(async move {
+                                        LspService::did_change(&file_path, &new_val).await;
+                                    });
                                 }
                             },
                             onkeydown: move |evt| {
                                 if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
                                     evt.prevent_default();
-                                    save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_key);
+                                    save_tab_to_disk(state, editor_state, is_modified, content, &rel_save_key, abs_save_key.as_ref());
                                 } else if evt.key() == Key::Escape {
                                     editor_state.write().close_all_tabs();
                                 }
+                            }
+                        }
+
+                        if let Some(ref popup) = *hover_doc.read() {
+                            div {
+                                class: "absolute z-30 max-w-lg max-h-64 overflow-y-auto overflow-x-auto bg-[#121212] border border-[#2e2e2e] rounded-xl p-3 shadow-2xl select-text",
+                                style: "left: {popup.x}px; top: {popup.y + 18.0}px;",
+                                onmouseenter: move |_| {
+                                    hover_inside_popup.set(true);
+                                    let cancel_close = *hover_close_seq.read() + 1;
+                                    hover_close_seq.set(cancel_close);
+                                },
+                                onmouseleave: move |_| {
+                                    hover_inside_popup.set(false);
+                                    schedule_hover_close(
+                                        hover_doc,
+                                        last_hover_word,
+                                        hover_inside_popup,
+                                        hover_close_seq,
+                                        300,
+                                    );
+                                },
+                                MarkdownView { content: Some(popup.markdown.clone()) }
                             }
                         }
                     }
@@ -455,6 +716,7 @@ pub fn FileEditor() -> Element {
                     rel_path: tab.rel_path.clone(),
                     is_active: idx == active_idx,
                     diff_content: tab.diff_content.clone(),
+                    abs_path: tab.abs_path.clone(),
                 }
             }
         }
