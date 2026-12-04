@@ -153,13 +153,13 @@ pub async fn run() -> Result<()> {
         };
 
         model_id = match provider {
-            "openai" => "gpt-5.4-mini".to_string(),
-            "claude" => "claude-opus-4-8".to_string(),
-            "deepseek" => "deepseek-v4-flash".to_string(),
+            "openai" => "gpt-6.2-sol".to_string(),
+            "claude" => "claude-sonnet-5-5".to_string(),
+            "deepseek" => "deepseek-flash".to_string(),
             "mistral" => "mistral-large-latest".to_string(),
             "groq" => "llama-3.3-70b-versatile".to_string(),
             "ollama" => "llama3.2".to_string(),
-            _ => "gemini-3.5-flash".to_string(),
+            _ => "gemini-3.8-flash".to_string(),
         };
     } else {
         provider = "local";

@@ -2,6 +2,14 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.7.1] — December 2026
+
+### Changed
+- **Cloud Model Catalog & Routing (`uneven-ui` `v0.3.1`)**: Updated the cloud model catalog, default fallbacks, output token limits, and CLI `/models` + `init` selections to Gemini 4 (`gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`) and `gemini-3.8-flash` / `gemini-3.6-flash` (replacing the deprecated `gemini-2.5-flash` default), Claude 5.5 / Fable 5.2 (`claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`), OpenAI GPT-6 (`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`), and DeepSeek V4.1 Flash (`deepseek-flash`).
+
+### Fixed
+- **IDE Self-Update Execution & Restart (`Navbar` / `UpdateService`)**: Executed IDE update downloads on a dedicated background thread (`uneven-ide-updater`), added visible download spinner and error/status feedback directly in the `Navbar`, added OS installer fallback extensions (`.deb`, `.dmg`, `.msi`), and exited the running instance (`std::process::exit(0)`) after launching the replacement binary or installer.
+
 ## [v2.7.0] — December 2026
 
 ### Added

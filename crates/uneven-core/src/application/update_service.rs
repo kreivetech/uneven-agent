@@ -12,6 +12,12 @@ pub struct IdeUpdateInfo {
     pub latest_version: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdeUpdateOutcome {
+    pub should_exit: bool,
+    pub message: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct IdeVersionResponse {
     version: String,
@@ -121,8 +127,8 @@ impl UpdateService {
     }
 
     /// Downloads the IDE binary from `/api/ide/download` and replaces the current executable
-    /// (or downloads the OS installer to `~/.cache/uneven-ide/` if the binary path is read-only).
-    pub async fn apply_ide_update() -> Result<String, UnevenError> {
+    /// (or downloads and opens the OS installer if the binary path is read-only).
+    pub async fn apply_ide_update() -> Result<IdeUpdateOutcome, UnevenError> {
         let target = get_target_platform()?;
         let current_exe = std::env::current_exe().map_err(|_| {
             UnevenError::ConfigError("[UE-03000001] Could not locate current executable.".to_string())
@@ -176,13 +182,25 @@ impl UpdateService {
             ));
         }
 
+        let default_filename = if can_self_replace {
+            "uneven-ide-update"
+        } else if cfg!(target_os = "linux") {
+            "uneven-ide-update.deb"
+        } else if cfg!(target_os = "macos") {
+            "uneven-ide-update.dmg"
+        } else if cfg!(target_os = "windows") {
+            "uneven-ide-update.msi"
+        } else {
+            "uneven-ide-update"
+        };
+
         let filename = res
             .headers()
             .get(reqwest::header::CONTENT_DISPOSITION)
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.split("filename=\"").nth(1))
             .and_then(|s| s.split('"').next())
-            .unwrap_or("uneven-ide-update")
+            .unwrap_or(default_filename)
             .to_string();
 
         let bytes = res.bytes().await.map_err(|_| {
@@ -213,7 +231,10 @@ impl UpdateService {
             let _ = fs::remove_file(&old_path);
 
             let _ = SysCommand::new(&current_exe).spawn();
-            Ok("Updated. Restarting...".to_string())
+            Ok(IdeUpdateOutcome {
+                should_exit: true,
+                message: "Updated. Restarting Uneven IDE...".to_string(),
+            })
         } else {
             let mut cache_dir = get_home_dir().unwrap_or_else(|| PathBuf::from("."));
             cache_dir.push(".cache");
@@ -231,7 +252,10 @@ impl UpdateService {
                 .args(["/C", "start", "", &pkg_path.to_string_lossy()])
                 .spawn();
 
-            Ok(format!("Installer downloaded to {}", pkg_path.display()))
+            Ok(IdeUpdateOutcome {
+                should_exit: true,
+                message: format!("Installer launched ({}). Closing old instance...", filename),
+            })
         }
     }
 }

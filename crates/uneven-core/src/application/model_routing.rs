@@ -7,8 +7,8 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
     let clean = s.to_lowercase().replace(' ', "-");
 
     let known_providers = [
-        "gemini", "gpt", "openai", "claude", "sonnet", "haiku", "opus", "deepseek", "mistral",
-        "groq", "ollama", "llama", "qwen",
+        "gemini", "gpt", "openai", "claude", "fable", "sonnet", "haiku", "opus", "deepseek",
+        "mistral", "groq", "ollama", "llama", "qwen",
     ];
 
     let has_known_keyword = known_providers.iter().any(|&k| clean.contains(k));
@@ -40,13 +40,33 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
     }
 
     if clean.contains("gemini") {
-        if clean.contains("3.5") {
+        if clean.contains("carbon") || clean.contains("4-carbon") {
+            Ok(("gemini-4-carbon".to_string(), "gemini".to_string()))
+        } else if clean.contains("neon") || clean.contains("4-neon") {
+            Ok(("gemini-4-neon".to_string(), "gemini".to_string()))
+        } else if clean.contains("hydrogen") || clean.contains("4") {
+            Ok(("gemini-4-hydrogen".to_string(), "gemini".to_string()))
+        } else if clean.contains("3.8") {
+            Ok(("gemini-3.8-flash".to_string(), "gemini".to_string()))
+        } else if clean.contains("3.6") {
+            Ok(("gemini-3.6-flash".to_string(), "gemini".to_string()))
+        } else if clean.contains("3.5") && clean.contains("lite") {
+            Ok(("gemini-3.5-flash-lite".to_string(), "gemini".to_string()))
+        } else if clean.contains("3.5") {
             Ok(("gemini-3.5-flash".to_string(), "gemini".to_string()))
         } else {
-            Ok(("gemini-2.5-flash".to_string(), "gemini".to_string()))
+            Ok(("gemini-3.8-flash".to_string(), "gemini".to_string()))
         }
     } else if clean.contains("gpt") || clean.contains("openai") {
-        if clean.contains("5.5") || clean.contains("5") {
+        if clean.contains("astra") || clean.contains("6.2-astra") {
+            Ok(("gpt-6.2-astra".to_string(), "openai".to_string()))
+        } else if clean.contains("sol") || clean.contains("6.2") {
+            Ok(("gpt-6.2-sol".to_string(), "openai".to_string()))
+        } else if clean.contains("terra") || clean.contains("6.1") {
+            Ok(("gpt-6.1-terra".to_string(), "openai".to_string()))
+        } else if clean.contains("luna") || clean.contains("6") {
+            Ok(("gpt-6-luna".to_string(), "openai".to_string()))
+        } else if clean.contains("5.5") || clean.contains("5") {
             if clean.contains("pro") {
                 Ok(("gpt-5.5-pro".to_string(), "openai".to_string()))
             } else {
@@ -54,32 +74,45 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
             }
         } else if clean.contains("4o") && clean.contains("mini") {
             Ok(("gpt-4o-mini".to_string(), "openai".to_string()))
-        } else if clean.contains("3.5") {
-            Ok(("gpt-3.5-turbo".to_string(), "openai".to_string()))
-        } else {
+        } else if clean.contains("4o") {
             Ok(("gpt-4o".to_string(), "openai".to_string()))
+        } else {
+            Ok(("gpt-6.2-sol".to_string(), "openai".to_string()))
         }
     } else if clean.contains("claude")
+        || clean.contains("fable")
         || clean.contains("sonnet")
         || clean.contains("haiku")
         || clean.contains("opus")
     {
-        if clean.contains("haiku") {
-            Ok(("claude-haiku-4-5".to_string(), "claude".to_string()))
+        if clean.contains("fable") || clean.contains("5.2") {
+            Ok(("claude-fable-5-2".to_string(), "claude".to_string()))
+        } else if clean.contains("haiku") {
+            if clean.contains("4") {
+                Ok(("claude-haiku-4-5".to_string(), "claude".to_string()))
+            } else {
+                Ok(("claude-haiku-5-5".to_string(), "claude".to_string()))
+            }
         } else if clean.contains("opus") {
-            if clean.contains("4.8") || clean.contains("4") || clean.contains("4.6") {
+            if clean.contains("5.5") || clean.contains("5") {
+                Ok(("claude-opus-5-5".to_string(), "claude".to_string()))
+            } else if clean.contains("4.8") || clean.contains("4.6") || clean.contains("4") {
                 Ok(("claude-opus-4".to_string(), "claude".to_string()))
             } else {
-                Ok(("claude-3-opus-20240229".to_string(), "claude".to_string()))
+                Ok(("claude-opus-5-5".to_string(), "claude".to_string()))
             }
+        } else if clean.contains("4.6") || clean.contains("4") {
+            Ok(("claude-sonnet-4-6".to_string(), "claude".to_string()))
         } else {
-            Ok(("claude-3-5-sonnet-latest".to_string(), "claude".to_string()))
+            Ok(("claude-sonnet-5-5".to_string(), "claude".to_string()))
         }
     } else if clean.contains("deepseek") {
-        if clean.contains("r1") {
-            Ok(("deepseek-r1".to_string(), "deepseek".to_string()))
+        if clean.contains("r1") || clean.contains("reasoner") {
+            Ok(("deepseek-reasoner".to_string(), "deepseek".to_string()))
+        } else if clean.contains("pro") {
+            Ok(("deepseek-v4-pro".to_string(), "deepseek".to_string()))
         } else {
-            Ok(("deepseek-v4-flash".to_string(), "deepseek".to_string()))
+            Ok(("deepseek-flash".to_string(), "deepseek".to_string()))
         }
     } else if clean.contains("mistral") {
         Ok(("mistral-large-latest".to_string(), "mistral".to_string()))
@@ -214,11 +247,27 @@ pub fn allocate_brains(
         } else {
             let score = |b: &BrainConfig| -> i32 {
                 let name = b.model.to_lowercase();
-                if name.contains("opus") || name.contains("r1") || name.contains("gpt-5") {
+                if name.contains("fable")
+                    || name.contains("opus")
+                    || name.contains("r1")
+                    || name.contains("reasoner")
+                    || name.contains("gpt-6.2")
+                    || name.contains("gpt-5")
+                    || name.contains("carbon")
+                {
                     100
-                } else if name.contains("sonnet") || name.contains("gpt-4o") || name.contains("gpt-4-") {
-                    if name.contains("mini") { 40 } else { 80 }
-                } else if name.contains("flash") || name.contains("haiku") || name.contains("mini") {
+                } else if name.contains("sonnet")
+                    || name.contains("gpt-6")
+                    || name.contains("gpt-4o")
+                    || name.contains("neon")
+                {
+                    if name.contains("mini") || name.contains("luna") { 40 } else { 80 }
+                } else if name.contains("flash")
+                    || name.contains("haiku")
+                    || name.contains("mini")
+                    || name.contains("hydrogen")
+                    || name.contains("luna")
+                {
                     30
                 } else {
                     10

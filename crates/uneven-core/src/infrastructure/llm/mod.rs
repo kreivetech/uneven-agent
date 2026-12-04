@@ -77,14 +77,26 @@ pub fn get_default_max_output_tokens(provider: &str, model: &str) -> usize {
     let m = model.to_lowercase();
     match p.as_str() {
         "gemini" => {
-            if m.contains("2.5") || m.contains("2.0") || m.contains("3.5") {
+            if m.contains("4-")
+                || m.contains("3.8")
+                || m.contains("3.6")
+                || m.contains("3.5")
+                || m.contains("2.5")
+                || m.contains("2.0")
+            {
                 65536
             } else {
                 8192
             }
         }
         "anthropic" | "claude" => {
-            if m.contains("3-7") || m.contains("3.7") || m.contains("4") {
+            if m.contains("5-2")
+                || m.contains("5-5")
+                || m.contains("5.")
+                || m.contains("3-7")
+                || m.contains("3.7")
+                || m.contains("4")
+            {
                 64000
             } else if m.contains("3-5") || m.contains("3.5") {
                 8192
@@ -95,8 +107,8 @@ pub fn get_default_max_output_tokens(provider: &str, model: &str) -> usize {
         "openai" => {
             if m.contains("o1") || m.contains("o3") {
                 100000
-            } else if m.contains("gpt-4o") || m.contains("gpt-5") {
-                16384
+            } else if m.contains("gpt-6") || m.contains("gpt-5") || m.contains("gpt-4o") {
+                32768
             } else {
                 4096
             }

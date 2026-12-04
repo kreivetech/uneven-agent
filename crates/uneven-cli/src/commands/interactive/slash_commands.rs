@@ -175,13 +175,13 @@ pub async fn handle_slash_command(
                                 }
                             } else {
                                 let mapped = match idx {
-                                    0 => ("gpt-5.5", "openai"),
-                                    1 => ("gpt-4o", "openai"),
-                                    2 => ("gemini-3.5-flash", "gemini"),
-                                    3 => ("gemini-2.5-flash", "gemini"),
-                                    4 => ("claude-opus-4-8", "claude"),
-                                    5 => ("claude-sonnet-4-6", "claude"),
-                                    6 => ("deepseek-v4-flash", "deepseek"),
+                                    0 => ("gpt-6.2-sol", "openai"),
+                                    1 => ("gpt-6.2-astra", "openai"),
+                                    2 => ("gemini-3.8-flash", "gemini"),
+                                    3 => ("gemini-4-carbon", "gemini"),
+                                    4 => ("claude-opus-5-5", "claude"),
+                                    5 => ("claude-sonnet-5-5", "claude"),
+                                    6 => ("deepseek-flash", "deepseek"),
                                     7 => ("deepseek-v4-pro", "deepseek"),
                                     8 => ("llama-3.2-1b-q4", "local"),
                                     9 => ("qwen-2.5-1.5b-q8", "local"),
@@ -1246,13 +1246,13 @@ pub async fn handle_slash_command(
                                     }
                                 } else {
                                     let mapped = match idx {
-                                        0 => ("gpt-5.5", "openai"),
-                                        1 => ("gpt-4o", "openai"),
-                                        2 => ("gemini-3.5-flash", "gemini"),
-                                        3 => ("gemini-2.5-flash", "gemini"),
-                                        4 => ("claude-opus-4-8", "claude"),
-                                        5 => ("claude-sonnet-4-6", "claude"),
-                                        6 => ("deepseek-v4-flash", "deepseek"),
+                                        0 => ("gpt-6.2-sol", "openai"),
+                                        1 => ("gpt-6.2-astra", "openai"),
+                                        2 => ("gemini-3.8-flash", "gemini"),
+                                        3 => ("gemini-4-carbon", "gemini"),
+                                        4 => ("claude-opus-5-5", "claude"),
+                                        5 => ("claude-sonnet-5-5", "claude"),
+                                        6 => ("deepseek-flash", "deepseek"),
                                         7 => ("deepseek-v4-pro", "deepseek"),
                                         8 => ("llama-3.2-1b-q4", "local"),
                                         9 => ("qwen-2.5-1.5b-q8", "local"),

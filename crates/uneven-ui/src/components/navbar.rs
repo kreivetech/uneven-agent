@@ -65,47 +65,102 @@ pub fn Navbar() -> Element {
 
             // Right: Update button (when available), Config link & Terminal/Pods toggles
             div { class: "flex items-center gap-2 text-xs font-sans",
-                if current_state.available_ide_update.is_some() {
-                    {
-                        let is_updating = current_state.is_updating_ide;
-                        rsx! {
-                            button {
-                                class: "px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/50 text-emerald-300 font-medium cursor-pointer transition-colors disabled:opacity-50",
-                                disabled: is_updating,
-                                onclick: move |_| {
-                                    state.write().is_updating_ide = true;
-                                    spawn(async move {
-                                        let res = tokio::spawn(async move {
-                                            uneven_core::application::UpdateService::apply_ide_update().await
-                                        })
-                                        .await
-                                        .unwrap_or_else(|_| {
-                                            Err(uneven_core::UnevenError::ConfigError(
-                                                "[UE-01999999] Update task failed.".to_string(),
-                                            ))
-                                        });
+                {
+                    let mut update_error = use_signal(|| Option::<String>::None);
+                    let mut update_status = use_signal(|| Option::<String>::None);
+                    rsx! {
+                        if let Some(err) = update_error.read().as_ref() {
+                            span {
+                                class: "px-2 py-1 rounded-lg bg-rose-950/50 border border-rose-800/50 text-rose-300 text-[11px] font-mono max-w-xs truncate",
+                                title: "{err}",
+                                "{err}"
+                            }
+                        } else if let Some(status) = update_status.read().as_ref() {
+                            span {
+                                class: "px-2 py-1 rounded-lg bg-emerald-950/50 border border-emerald-800/50 text-emerald-300 text-[11px] font-mono",
+                                "{status}"
+                            }
+                        }
 
-                                        match res {
-                                            Ok(msg) => {
-                                                state.write().available_ide_update = None;
-                                                state.write().push_message(
-                                                    crate::state::MessageRole::Assistant,
-                                                    msg,
-                                                    Vec::new(),
-                                                );
-                                            }
-                                            Err(e) => {
-                                                state.write().push_message(
-                                                    crate::state::MessageRole::Assistant,
-                                                    e.to_string(),
-                                                    Vec::new(),
-                                                );
-                                            }
+                        if current_state.available_ide_update.is_some() {
+                            {
+                                let is_updating = current_state.is_updating_ide;
+                                rsx! {
+                                    button {
+                                        class: "px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/50 text-emerald-300 font-medium cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1.5",
+                                        disabled: is_updating,
+                                        onclick: move |_| {
+                                            state.write().is_updating_ide = true;
+                                            update_error.set(None);
+                                            update_status.set(Some("Downloading update...".to_string()));
+                                            spawn(async move {
+                                                let (tx, rx) = tokio::sync::oneshot::channel();
+                                                let spawn_res = std::thread::Builder::new()
+                                                    .name("uneven-ide-updater".to_string())
+                                                    .spawn(move || {
+                                                        let outcome = tokio::runtime::Builder::new_current_thread()
+                                                            .enable_all()
+                                                            .build()
+                                                            .map_err(|_| {
+                                                                uneven_core::UnevenError::ConfigError(
+                                                                    "[UE-01999999] Update runtime init failed.".to_string(),
+                                                                )
+                                                            })
+                                                            .and_then(|rt| {
+                                                                rt.block_on(
+                                                                    uneven_core::application::UpdateService::apply_ide_update(),
+                                                                )
+                                                            });
+                                                        let _ = tx.send(outcome);
+                                                    });
+
+                                                let res = match spawn_res {
+                                                    Ok(_) => rx.await.unwrap_or_else(|_| {
+                                                        Err(uneven_core::UnevenError::ConfigError(
+                                                            "[UE-01999999] Update task failed.".to_string(),
+                                                        ))
+                                                    }),
+                                                    Err(_) => Err(uneven_core::UnevenError::ConfigError(
+                                                        "[UE-01999999] Failed to spawn updater thread.".to_string(),
+                                                    )),
+                                                };
+
+                                                match res {
+                                                    Ok(outcome) => {
+                                                        state.write().available_ide_update = None;
+                                                        update_status.set(Some(outcome.message.clone()));
+                                                        state.write().push_message(
+                                                            crate::state::MessageRole::Assistant,
+                                                            outcome.message,
+                                                            Vec::new(),
+                                                        );
+                                                        if outcome.should_exit {
+                                                            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                                                            std::process::exit(0);
+                                                        }
+                                                    }
+                                                    Err(e) => {
+                                                        let msg = e.to_string();
+                                                        update_status.set(None);
+                                                        update_error.set(Some(msg.clone()));
+                                                        state.write().push_message(
+                                                            crate::state::MessageRole::Assistant,
+                                                            msg,
+                                                            Vec::new(),
+                                                        );
+                                                    }
+                                                }
+                                                state.write().is_updating_ide = false;
+                                            });
+                                        },
+                                        if is_updating {
+                                            span { class: "w-2.5 h-2.5 rounded-full border-[1.5px] border-emerald-300/30 border-t-emerald-300 animate-spin" }
+                                            span { "Updating..." }
+                                        } else {
+                                            span { "update available" }
                                         }
-                                        state.write().is_updating_ide = false;
-                                    });
-                                },
-                                if is_updating { "update now" } else { "update available" }
+                                    }
+                                }
                             }
                         }
                     }

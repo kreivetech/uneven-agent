@@ -38,7 +38,7 @@ fn get_defaults() -> UnevenConfig {
         brain: crate::domain::config::BrainConfig {
             id: None,
             provider: "gemini".to_string(),
-            model: "gemini-2.5-flash".to_string(),
+            model: "gemini-3.8-flash".to_string(),
             api_key: None,
             temperature: 0.3,
             max_tokens: 2048,
