@@ -493,37 +493,7 @@ pub fn count_findings_by_severity(findings: &[SecurityFinding]) -> ScanSummary {
     c
 }
 
-/// Deduplicates overlapping cross-strategy findings on the same `(file, line)`,
-/// keeping the highest-severity entry (preferring `malware:` on tie).
-pub fn deduplicate_findings(findings: Vec<SecurityFinding>) -> Vec<SecurityFinding> {
-    let mut index_by_key: HashMap<(Option<String>, Option<usize>, Option<String>), usize> =
-        HashMap::new();
-    let mut deduped: Vec<SecurityFinding> = Vec::with_capacity(findings.len());
-
-    for f in findings {
-        let key = if f.file.is_some() && f.line.is_some() {
-            (f.file.clone(), f.line, None)
-        } else {
-            (f.file.clone(), None, Some(f.finding_type.clone()))
-        };
-
-        if let Some(&existing_idx) = index_by_key.get(&key) {
-            let existing = &deduped[existing_idx];
-            let replace = f.severity > existing.severity
-                || (f.severity == existing.severity
-                    && f.finding_type.starts_with("malware:")
-                    && !existing.finding_type.starts_with("malware:"));
-            if replace {
-                deduped[existing_idx] = f;
-            }
-        } else {
-            index_by_key.insert(key, deduped.len());
-            deduped.push(f);
-        }
-    }
-
-    deduped
-}
+pub use crate::infrastructure::pentester::deduplicate_findings;
 
 pub fn compute_risk_level(findings: &[SecurityFinding]) -> Severity {
     if findings.is_empty() {
