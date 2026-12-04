@@ -28,11 +28,33 @@
 
 ## Installation
 
+### Uneven CLI (`uneven`)
+
+**Linux & macOS:**
 ```bash
 curl -fsSL https://uneven.dev/install.sh | bash
 ```
 
-Native installers (`.deb`, `.dmg`, `.exe`) are available on the [Releases](https://github.com/kreivetech/uneven-agent/releases) page.
+**Windows (PowerShell):**
+```powershell
+irm https://uneven.dev/install.ps1 | iex
+```
+
+On Linux and macOS, the installer places the CLI runtime under `~/.local/share/.uneven/` and updates your shell profile `PATH` (run `source ~/.bashrc` or `source ~/.zshrc` if needed in the current terminal). Then navigate to your project directory and run `uneven`.
+
+### Uneven IDE (`uneven-ui`)
+
+Download native installers and binaries for your platform at [uneven.dev/ide](https://uneven.dev/ide):
+
+- **Ubuntu / Debian (`.deb`)**: Open the downloaded `.deb` package with **Ubuntu App Center** and click **Install**, or install via terminal (`sudo apt install ./uneven-ide_<version>_amd64.deb`). To extract and run manually without `apt`:
+  ```bash
+  dpkg-deb -x uneven-ide_<version>_amd64.deb ./uneven-ide-extracted
+  ./uneven-ide-extracted/usr/bin/uneven-ui
+  ```
+- **macOS (Apple Silicon `.dmg` / `.app.zip`)**: Open the `.dmg` and drag **Uneven IDE** to **Applications**, or unzip `.app.zip` and move `Uneven IDE.app` to `/Applications`. If Gatekeeper blocks first launch, right-click the app and select **Open** (or run `xattr -dr com.apple.quarantine "/Applications/Uneven IDE.app"`).
+- **Windows (`.msi` / `.exe`)**: Run the installer from [uneven.dev/ide](https://uneven.dev/ide) or launch the standalone `uneven-ui-windows-x64.exe` binary.
+
+See [crates/uneven-ui/README.md](crates/uneven-ui/README.md) for full desktop IDE installation details.
 
 ---
 
@@ -67,17 +89,6 @@ uneven analyze                       # Safe database analysis & dashboards [Pro]
 | Database BI analysis & dashboards | `analyze` | - | ✓ |
 
 Free tier includes unlimited BYOK and local model usage across the CLI, Desktop IDE, and Pods.
-
----
-
-## Workspace Architecture
-
-```text
-uneven/
-├── crates/uneven-core/   # Core domain, LSP client, indexing, security scanners, providers, and safety guards
-├── crates/uneven-cli/    # `uneven` CLI binary, interactive shell, and terminal autofix runner
-└── crates/uneven-ui/     # Native Desktop IDE built with Rust and Dioxus 0.7
-```
 
 ---
 

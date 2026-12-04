@@ -13,21 +13,6 @@ The native desktop interface for **Uneven Agent**, an assisted coding and DevSec
 
 Uneven IDE brings the Uneven Agent workflow into a desktop workspace featuring a multi-tab code editor, language-agnostic LSP hover documentation, Git commit tree and patch inspection, multi-tab integrated terminals, and provider/telemetry settings.
 
-```text
-crates/uneven-ui/
-├── assets/         # Stylesheets (tailwind.css, main.css) and desktop entry metadata
-├── icons/          # Multi-resolution desktop icons
-├── src/
-│   ├── components/ # File tree, multi-tab editor, LSP hover popover, MarkdownView, GitPanel, terminal tabs, status bar
-│   ├── pages/      # Main Cockpit workspace and Settings/Telemetry page
-│   ├── routes/     # Type-safe Dioxus router
-│   ├── state/      # Reactive AppState and EditorState
-│   ├── utils/      # Native window sizing, file dialogs (rfd), and settings helpers
-│   └── main.rs     # Desktop entry point with CLI project path resolution
-├── Cargo.toml      # Package manifest (v0.2.6)
-└── Dioxus.toml     # Desktop bundle configuration
-```
-
 ---
 
 ## Key Features
@@ -65,6 +50,39 @@ Launch **Uneven IDE** from your desktop application menu or build/run it from so
 ```bash
 uneven-ui /path/to/project
 ```
+
+---
+
+## Installation
+
+Download the package or standalone binary for your platform from [uneven.dev/ide](https://uneven.dev/ide).
+
+### Ubuntu / Debian (`.deb`)
+
+- **App Center (GUI)**: Double-click `uneven-ide_<version>_amd64.deb` (or open it with **Ubuntu App Center**) and click **Install**.
+- **Terminal (`apt`)**:
+  ```bash
+  sudo apt install ./uneven-ide_<version>_amd64.deb
+  ```
+- **Manual Extraction (without `apt`)**:
+  ```bash
+  dpkg-deb -x uneven-ide_<version>_amd64.deb ./uneven-ide-extracted
+  ./uneven-ide-extracted/usr/bin/uneven-ui
+  ```
+  Optionally copy the binary to `~/.local/bin/` and the `.desktop` entry from `usr/share/applications/` to `~/.local/share/applications/`.
+
+### macOS (Apple Silicon `.dmg` / `.app.zip`)
+
+- **DMG Installer**: Open `uneven-ide_<version>_darwin-arm64.dmg` and drag **Uneven IDE** into **Applications**.
+- **ZIP Archive**: Unzip `uneven-ide_<version>_darwin-arm64.app.zip` and move `Uneven IDE.app` into `/Applications`.
+- **First Launch (Gatekeeper)**: If macOS blocks the first launch, right-click `Uneven IDE.app` and choose **Open**, or run:
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Uneven IDE.app"
+  ```
+
+### Windows (`.msi` / `.exe`)
+
+Run the `.msi`/setup installer from [uneven.dev/ide](https://uneven.dev/ide) and follow the wizard, or run the standalone `uneven-ui-windows-x64.exe` binary directly.
 
 ---
 
