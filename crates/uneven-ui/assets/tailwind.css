@@ -60,6 +60,7 @@
     --container-xs: 20rem;
     --container-sm: 24rem;
     --container-md: 28rem;
+    --container-lg: 32rem;
     --container-2xl: 42rem;
     --container-3xl: 48rem;
     --container-4xl: 56rem;
@@ -465,6 +466,9 @@
   .max-h-32 {
     max-height: calc(var(--spacing) * 32);
   }
+  .max-h-64 {
+    max-height: calc(var(--spacing) * 64);
+  }
   .max-h-72 {
     max-height: calc(var(--spacing) * 72);
   }
@@ -552,14 +556,14 @@
   .max-w-\[70\%\] {
     max-width: 70%;
   }
-  .max-w-\[100px\] {
-    max-width: 100px;
-  }
   .max-w-\[140px\] {
     max-width: 140px;
   }
   .max-w-full {
     max-width: 100%;
+  }
+  .max-w-lg {
+    max-width: var(--container-lg);
   }
   .max-w-md {
     max-width: var(--container-md);
@@ -749,6 +753,10 @@
     border-style: var(--tw-border-style);
     border-width: 2px;
   }
+  .border-\[1\.5px\] {
+    border-style: var(--tw-border-style);
+    border-width: 1.5px;
+  }
   .border-x {
     border-inline-style: var(--tw-border-style);
     border-inline-width: 1px;
@@ -868,6 +876,12 @@
     border-color: color-mix(in srgb, oklch(42.4% 0.199 265.638) 40%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--color-blue-800) 40%, transparent);
+    }
+  }
+  .border-cyan-400\/30 {
+    border-color: color-mix(in srgb, oklch(78.9% 0.154 211.53) 30%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-cyan-400) 30%, transparent);
     }
   }
   .border-cyan-700\/40 {
@@ -1034,6 +1048,9 @@
   }
   .border-t-black {
     border-top-color: var(--color-black);
+  }
+  .border-t-cyan-400 {
+    border-top-color: var(--color-cyan-400);
   }
   .border-t-white {
     border-top-color: var(--color-white);
@@ -1954,6 +1971,16 @@
     &:hover {
       @media (hover: hover) {
         border-color: #383838;
+      }
+    }
+  }
+  .hover\:border-cyan-800\/50 {
+    &:hover {
+      @media (hover: hover) {
+        border-color: color-mix(in srgb, oklch(45% 0.085 224.283) 50%, transparent);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--color-cyan-800) 50%, transparent);
+        }
       }
     }
   }

@@ -23,7 +23,7 @@ trap cleanup EXIT
 git worktree add --detach "$TMP_DIR" HEAD >/dev/null
 pushd "$TMP_DIR" >/dev/null
 
-rm -rf .snapcraftignore AGENTS.md scripts/sync-org.sh snap/local
+rm -rf .snapcraftignore AGENTS.md crates/uneven-ui/AGENTS.md .agents scripts/sync-org.sh snap/local
 git add -A
 
 TREE_SHA="$(git write-tree)"
