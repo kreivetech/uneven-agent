@@ -2,6 +2,13 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Modular Media Subagent (`MediaService`)**: Added `crates/uneven-core/src/application/media_service.rs` and `[ANALYZE_MEDIA]` / `[GENERATE_IMAGE]` directives in `DIRECTIVES_PROTOCOL`, integrated into both `think` and `ask` (`absorb_stage_directives`) with path-traversal guards, 20 MB input limit, per-turn deduplication, `.uneven/cache/media/` output storage, and clickable `file://` links.
+- **Multimodal Attachment Bridge (`ContextAssembler`)**: Surfaced attached image/audio paths in `ContextAssembler` so files selected via the IDE `+` picker or explorer can be inspected by `MediaService`.
+- **Provider Capability Checks (`llmcraft` `0.3.0`)**: Upgraded `llmcraft` to `0.3.0`, added `Provider::capabilities()` / `validate_params` pre-flight checks in `providers.rs`, and added `route_multimodal_inference`.
+
 ## [v2.7.1] — December 2026
 
 ### Changed

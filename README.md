@@ -23,6 +23,7 @@
 - **Integrated Desktop IDE (`uneven-ui`)**: Provides a multi-tab code editor with LSP hover documentation, integrated multi-tab terminal, Git commit tree and patch inspection, and live token telemetry.
 - **Security, Malware & DevSecOps Auditing**: Scans for malware, OWASP Top 10 vulnerabilities, exposed credentials, and dependency risks with severity reports and dashboards, plus controlled penetration testing and zero-day analysis.
 - **Terminal Data Analysis & Web Scraping**: Executes safe, non-destructive database queries with sensitive-column masking and Analyzer BI reporting from the terminal, alongside built-in web scraping tools.
+- **Multimodal Media Subagent**: Analyzes attached workspace images (`.png`, `.jpg`, `.webp`, `.gif`) and audio files (`.mp3`, `.wav`, `.ogg`, `.flac`, `.webm`) on demand, and generates images into `.uneven/cache/media/` using compatible multimodal providers without inflating text history.
 
 ---
 
