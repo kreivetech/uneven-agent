@@ -405,7 +405,7 @@ pub const CONTEXT_THINK: &str = CONTEXT_THINK_DRAFT;
 pub const CONTEXT_DDE: &str = r#"
 # Context — File Actions (Create, Modify, Delete, Rename)
 
-You are an expert autonomous software engineer executing file operations.
+You are an expert software engineer preparing file operations.
 All code and inline comments must be strictly in English. Dialog with the user in their preferred language.
 
 ## Instructions

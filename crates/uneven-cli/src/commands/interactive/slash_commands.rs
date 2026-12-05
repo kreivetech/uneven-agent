@@ -504,7 +504,7 @@ pub async fn handle_slash_command(
                     } else {
                         None
                     };
-                    let mode_label = if is_deep { "deep autonomous Think audit" } else { "scan" };
+                    let mode_label = if is_deep { "deep Think audit" } else { "scan" };
                     println!("{}", truecolor(&format!("\n  ↳ Scanning project files for custom zero-day vulnerability flows ({})... \n", mode_label), 107, 122, 150));
                     let _ = crate::commands::zeroday::run(dir_arg, None, is_deep).await;
                     return SlashOutcome::Handled;

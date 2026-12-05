@@ -780,7 +780,7 @@ pub async fn run() -> Result<()> {
             ShellAction::Zeroday => {
                 let is_deep = intent.is_deep();
                 let target_dir = intent.clean_target_dir();
-                let mode_label = if is_deep { "deep autonomous Think audit" } else { "taint scan" };
+                let mode_label = if is_deep { "deep Think audit" } else { "taint scan" };
                 println!("{}", truecolor(&format!("\n  ↳ Running Snatchy zero-day vulnerability {}…\n", mode_label), 107, 122, 150));
                 let _ = crate::commands::zeroday::run(target_dir, None, is_deep).await;
                 0

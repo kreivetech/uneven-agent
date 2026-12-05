@@ -428,7 +428,7 @@ pub async fn run() -> Result<()> {
     println!();
     ui::cmd_line("uneven index", "— index your codebase for semantic search");
     ui::cmd_line("uneven ask \"hello\"", "— test the brain");
-    ui::cmd_line("uneven start", "— launch the full autonomous agent");
+    ui::cmd_line("uneven start", "— launch the full agent");
     ui::cmd_line("uneven pentest", "— run a security analysis");
     ui::blank();
 

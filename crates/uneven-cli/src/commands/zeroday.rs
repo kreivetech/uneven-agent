@@ -12,7 +12,7 @@ pub async fn run(dir: Option<String>, report: Option<String>, deep: bool) -> Res
     // 2. Setup Progress Spinner
     let pb = ProgressBar::new_spinner();
     let initial_msg = if deep {
-        "Starting autonomous Think Zero-Day audit and multi-file taint tracing..."
+        "Starting Think Zero-Day audit and multi-file taint tracing..."
     } else {
         "Running Zero-Day static analysis and taint tracking..."
     };

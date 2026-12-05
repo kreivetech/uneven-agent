@@ -12,7 +12,7 @@ SEP="─────────────────────────
 
 echo ""
 echo "════════════════════════════════════════════════════════════"
-echo "  UNEVEN — Autonomous Local Development Agent"
+echo "  UNEVEN, Coding Agent"
 echo "  CLI Demo"
 echo "════════════════════════════════════════════════════════════"
 echo ""

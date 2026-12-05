@@ -16,7 +16,7 @@ pub async fn run() -> Result<()> {
 
     let version_tag = format!("v{}", version);
     println!("  {} {}", b("◈  U N E V E N"), d(&version_tag));
-    println!("  {}", d("Autonomous local development agent"));
+    println!("  {}", d("Coding agent"));
     println!();
 
     println!("{}", b("  What is Uneven?"));

@@ -68,7 +68,7 @@ const W: usize = 52; // Internal dialog box width
 
 pub fn box_header(version: &str) {
     let line1 = format!("◈  𝗨 𝗡 𝗘 𝗩 𝗘 𝗡   𝗔 𝗚 𝗘 𝗡 𝗧   v{}  ◈", version);
-    let line2 = "autonomous development agent";
+    let line2 = "Coding agent";
     println!();
     println!("  {}", bright(&line1));
     println!("  {}", dim(line2));

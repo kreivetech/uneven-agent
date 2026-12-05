@@ -7,7 +7,7 @@ mod ui;
 
 #[derive(Parser)]
 #[command(name = "uneven")]
-#[command(about = "Autonomous local development agent.", long_about = None)]
+#[command(about = "Coding agent.", long_about = None)]
 #[command(version)]
 struct Cli {
     /// Enable or disable auto-fix for the current session
@@ -262,7 +262,7 @@ enum Commands {
         #[arg(short, long, value_name = "format")]
         report: Option<String>,
 
-        /// Run deep multi-turn autonomous taint tracing with Think reasoning
+        /// Run deep multi-turn taint tracing with Think reasoning
         #[arg(long)]
         deep: bool,
     },

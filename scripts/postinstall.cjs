@@ -48,7 +48,7 @@ if (!binaryExists) {
 
 console.log(`
 ╔══════════════════════════════════════════════════════════════╗
-║  Uneven AI — Autonomous Local Development Agent              ║
+║  Uneven AI, Coding Agent                                     ║
 ╠══════════════════════════════════════════════════════════════╣
 ║                                                              ║
 ║  Quick start:                                                ║

@@ -65,7 +65,7 @@ async function ask(rl: readline.Interface, prompt: string): Promise<string> {
 async function runDemo(): Promise<void> {
   print('')
   print(separator('═'))
-  print('  UNEVEN — Autonomous Local Development Agent')
+  print('  UNEVEN, Coding Agent')
   print('  Interactive Demo')
   print(separator('═'))
   print('')

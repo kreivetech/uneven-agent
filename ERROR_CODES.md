@@ -88,7 +88,7 @@ Error codes and sanitization are used to avoid exposing internal system/engine e
 | Code | File | User Message | Technical Detail |
 |------|------|--------------|------------------|
 | `UE-06000001` | `error.rs` | Watcher error. | Failure in the file system watcher (inotify/fsevents). |
-| `UE-06000002` | `error.rs` | Agent error. | Failure in the autonomous agent logic or fix loop. |
+| `UE-06000002` | `error.rs` | Agent error. | Failure in the agent logic or fix loop. |
 | `UE-06000004` | `helpers.ts` | API Quota exceeded. | LLM provider rate limit or quota reached. |
 | `UE-06000005` | `helpers.ts` | Invalid API key. | Provided LLM credentials were rejected. |
 | `UE-06000006` | `helpers.ts` | Model not found. | Requested model ID is invalid or unavailable for this provider. |

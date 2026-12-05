@@ -45,7 +45,7 @@ The shell is available on the **free tier**. Special commands like `review`, `ci
 A lightweight, high-performance in-process HTTP/HTTPS server that exposes Uneven's capabilities to external integrations (like IDE extensions). It handles stateful chat sessions, configuration updates, and message routing.
 
 ### Web Search & Scraping
-An autonomous, keyless web search and crawling engine utilizing DuckDuckGo Lite HTML scraping and Wikipedia search APIs. Web pages can be scraped on-demand using a regex-based HTML cleaner that transforms pages into markdown. Domain sitemaps are crawled in the background and cached locally to speed up subsequent resource lookups.
+A keyless web search and crawling engine utilizing DuckDuckGo Lite HTML scraping and Wikipedia search APIs. Web pages can be scraped on-demand using a regex-based HTML cleaner that transforms pages into markdown. Domain sitemaps are crawled in the background and cached locally to speed up subsequent resource lookups.
 
 ---
 
@@ -77,7 +77,7 @@ Scans directories listed in `knowledge.dirs` and independent configuration files
 ### 3. `ask` (CLI Q&A Interface)
 Executes a single-turn question over the codebase. It triggers the `ContextAssembler` to identify relevant files via vector lookup or semantic routing, loads their contents, formats the context instructions, and calls the brain model to provide a precise, offline-validated response.
 
-### 4. `askf` (Autonomous File Generator)
+### 4. `askf` (File Generator)
 Translates complex coding tasks into ready-to-compile file updates:
 * It reads the request context and prompts the brain.
 * The output is parsed for structured markers: `FILE: <relative_path> \n ```code\n ``` \n END_FILE`.
@@ -85,7 +85,7 @@ Translates complex coding tasks into ready-to-compile file updates:
 * **Obsolete Fallback Backups**: Before any file is deleted or completely overwritten by `askf`, the Rust engine automatically copies the original file to `.uneven/obsolete` inside the project root (mirroring the relative directory structure and appending a `_YYYYMMDD_HHMMSS` timestamp suffix). This ensures that if the project lacks Git or the automatic restore system fails, the user can always manually recover their files.
 
 
-### 5. `watch` / `start` (Autonomous Terminal Watcher)
+### 5. `watch` / `start` (Terminal Watcher)
 Spawns target commands (like `npm run dev`) in a monitored subprocess. It intercepts standard error streams (stderr) to detect compilation failures, exceptions, and runtime crashes:
 * It parses the traceback, finds the failing code file and line, and queries the local knowledge database for matching context.
 * It feeds the error and context into the `fix` brain.
