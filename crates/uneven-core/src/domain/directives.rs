@@ -10,7 +10,9 @@ You may emit ONE or MORE of the following triggers in any stage when needed; res
 - `[WEB_URL: url]` — Fetch full documentation content from an `http(s)://` web page.
 - `[USE_SKILL: skill_name]` — Dynamically load specialized operational guidelines for any skill listed under Available Skills below.
 - `[EXEC_CMD: <single-line command>]` — Request execution of a single-line terminal command (no `]` inside the command). Requires user approval; when approved, its exit code and output are returned to context before the next step (or listed as final commands in synthesis).
-- `[CREATE_POD: <Pod Title> | <Prime Specialist Role> | <Instructions> | <file1>, <file2>]` — Autonomously instantiate a domain-specialized Agent Pod when you identify an architectural subsystem that warrants isolated focus, specialized law, and domain boundaries (users cannot manually create Pods)."#;
+- `[CREATE_POD: <Pod Title> | <Prime Specialist Role> | <Instructions> | <file1>, <file2>]` — Autonomously instantiate a domain-specialized Agent Pod when you identify an architectural subsystem that warrants isolated focus, specialized law, and domain boundaries (users cannot manually create Pods).
+- `[ANALYZE_MEDIA: relative/path/to/media | <specific question>]` — Analyze an image or audio file (`.png`, `.jpg`, `.webp`, `.gif`, `.mp3`, `.wav`) via the media subagent and return a text description. Check conversation history first: if the user already confirmed a compatible multimodal model (e.g. Gemini or OpenAI/Claude for images; Gemini/OpenAI for audio), invoke immediately; otherwise ask ONE brief confirmation question before calling.
+- `[GENERATE_IMAGE: <clean_filename.png> | <detailed visual prompt>]` — Generate an image via the media subagent and save it to `.uneven/cache/media/<clean_filename.png>` (never overwrites source files). Check conversation history FIRST: (1) if the user already confirmed a compatible image-generation model (e.g. Gemini), DO NOT ask for model confirmation again; (2) if the prompt is partial/vague (missing key details like style, composition, or colors) and not yet clarified, ask concise clarifying questions combined into ONE single message (alongside model confirmation if unconfirmed); (3) once answered, or if the prompt is already detailed and compatibility is confirmed, invoke immediately without further questions."#;
 
 /// Appends the fixed `DIRECTIVES_PROTOCOL` and the compact available skills list
 /// to a stage-specific `base_law`.
@@ -53,6 +55,14 @@ pub enum AgentDirective {
         instructions: String,
         files: Vec<String>,
     },
+    AnalyzeMedia {
+        path: String,
+        question: String,
+    },
+    GenerateImage {
+        filename: String,
+        prompt: String,
+    },
 }
 
 const KNOWN_TAGS: &[&str] = &[
@@ -63,6 +73,8 @@ const KNOWN_TAGS: &[&str] = &[
     "WEB_SEARCH",
     "WEB_URL",
     "CREATE_POD",
+    "ANALYZE_MEDIA",
+    "GENERATE_IMAGE",
 ];
 
 fn clean_payload(raw: &str) -> String {
@@ -170,6 +182,32 @@ fn build_directive(tag: &str, raw_payload: &str) -> Option<AgentDirective> {
                     instructions: parts[2].to_string(),
                     files,
                 })
+            } else {
+                None
+            }
+        }
+        "ANALYZE_MEDIA" => {
+            if let Some((raw_path, raw_q)) = raw_payload.split_once('|') {
+                let path = clean_payload(raw_path);
+                let question = raw_q.trim().to_string();
+                if validate_safe_rel_path(&path) && validate_non_empty(&question) {
+                    Some(AgentDirective::AnalyzeMedia { path, question })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+        "GENERATE_IMAGE" => {
+            if let Some((raw_file, raw_prompt)) = raw_payload.split_once('|') {
+                let filename = clean_payload(raw_file);
+                let prompt = raw_prompt.trim().to_string();
+                if validate_safe_rel_path(&filename) && validate_non_empty(&prompt) {
+                    Some(AgentDirective::GenerateImage { filename, prompt })
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -313,6 +351,28 @@ mod tests {
         assert!(resolve_skill("docs").is_none());
         assert!(resolve_skill("../etc/passwd").is_none());
         assert!(resolve_skill("nonexistent").is_none());
+    }
+
+    #[test]
+    fn test_parse_media_directives() {
+        let input = "\
+            [ANALYZE_MEDIA: assets/screen.png | What error is shown?] \
+            [GENERATE_IMAGE: hero.png | Dark minimal vector logo] \
+            [ANALYZE_MEDIA: ../../secret.png | leak]";
+        let parsed = parse_directives(input);
+        assert_eq!(
+            parsed,
+            vec![
+                AgentDirective::AnalyzeMedia {
+                    path: "assets/screen.png".to_string(),
+                    question: "What error is shown?".to_string(),
+                },
+                AgentDirective::GenerateImage {
+                    filename: "hero.png".to_string(),
+                    prompt: "Dark minimal vector logo".to_string(),
+                },
+            ]
+        );
     }
 
     #[test]

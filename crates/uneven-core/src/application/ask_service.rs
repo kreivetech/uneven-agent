@@ -192,6 +192,7 @@ pub async fn execute_ask_with_options(
             &mut directive_state,
             &safety,
             cmd_approval.as_ref(),
+            Some(&brain),
             &mut next_turns,
         )
         .await;

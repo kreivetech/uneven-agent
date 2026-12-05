@@ -175,6 +175,8 @@ pub(crate) struct DirectiveState {
     pub executed_cmds: HashSet<String>,
     pub fetched_urls: HashSet<String>,
     pub searched_queries: HashSet<String>,
+    pub analyzed_media: HashSet<(String, String)>,
+    pub generated_images: HashSet<(String, String)>,
     pub created_pods: bool,
     pub pending_commands: Vec<String>,
 }
@@ -231,6 +233,7 @@ pub(crate) async fn absorb_stage_directives(
     state: &mut DirectiveState,
     safety: &SafetyGuard,
     cmd_approval: Option<&CmdApprovalFn>,
+    brain: Option<&BrainConfig>,
     history: &mut Vec<BrainTurn>,
 ) -> bool {
     let mut added_blocks: Vec<String> = Vec::new();
@@ -334,6 +337,49 @@ pub(crate) async fn absorb_stage_directives(
                         "### Command Declined: `{}`\nUser declined executing this command.",
                         cmd
                     ));
+                }
+            }
+            AgentDirective::AnalyzeMedia { path, question } => {
+                if state.analyzed_media.insert((path.clone(), question.clone())) {
+                    let result_block = if let Some(b) = brain {
+                        match super::media_service::MediaService::analyze_media(
+                            root, &path, &question, b,
+                        )
+                        .await
+                        {
+                            Ok(desc) => format!("### Media Analysis (`{}`)\n{}", path, desc),
+                            Err(e) => format!("### Media Analysis Failed (`{}`)\n{}", path, e),
+                        }
+                    } else {
+                        format!(
+                            "### Media Analysis Unavailable (`{}`)\nNo active brain configuration.",
+                            path
+                        )
+                    };
+                    added_blocks.push(result_block);
+                }
+            }
+            AgentDirective::GenerateImage { filename, prompt } => {
+                if state.generated_images.insert((filename.clone(), prompt.clone())) {
+                    let result_block = if let Some(b) = brain {
+                        match super::media_service::MediaService::generate_image(
+                            root, &filename, &prompt, b,
+                        )
+                        .await
+                        {
+                            Ok(saved_rel) => format!(
+                                "### Generated Image Saved\nSaved to `{}` (project cache). Inform the user of this path; copy to a project directory only if requested.",
+                                saved_rel
+                            ),
+                            Err(e) => format!("### Image Generation Failed (`{}`)\n{}", filename, e),
+                        }
+                    } else {
+                        format!(
+                            "### Image Generation Unavailable (`{}`)\nNo active brain configuration.",
+                            filename
+                        )
+                    };
+                    added_blocks.push(result_block);
                 }
             }
         }
@@ -706,6 +752,7 @@ where
         &mut directive_state,
         &safety,
         cmd_approval.as_ref(),
+        Some(&brain),
         &mut think_history,
     )
     .await;
@@ -743,6 +790,7 @@ where
         &mut directive_state,
         &safety,
         cmd_approval.as_ref(),
+        Some(&brain),
         &mut think_history,
     )
     .await;
@@ -779,6 +827,7 @@ where
         &mut directive_state,
         &safety,
         cmd_approval.as_ref(),
+        Some(&brain),
         &mut think_history,
     )
     .await;
@@ -815,6 +864,7 @@ where
         &mut directive_state,
         &safety,
         cmd_approval.as_ref(),
+        Some(&brain),
         &mut think_history,
     )
     .await;
@@ -852,6 +902,7 @@ where
         &mut directive_state,
         &safety,
         cmd_approval.as_ref(),
+        Some(&brain),
         &mut think_history,
     )
     .await;
@@ -1010,6 +1061,7 @@ mod tests {
             &mut state,
             &safety,
             Some(&approve_cb),
+            None,
             &mut history,
         )
         .await;
@@ -1026,6 +1078,7 @@ mod tests {
             &mut state,
             &safety,
             Some(&decline_cb),
+            None,
             &mut history,
         )
         .await;
@@ -1050,6 +1103,7 @@ mod tests {
             &mut state,
             &safety,
             None,
+            None,
             &mut history,
         )
         .await;
@@ -1062,6 +1116,7 @@ mod tests {
             &files_index,
             &mut state,
             &safety,
+            None,
             None,
             &mut history,
         )

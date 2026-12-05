@@ -248,6 +248,57 @@ where
     }
 }
 
+/// Sends a multimodal request (input `ContentPart`s and/or `OutputModality`) through `llmcraft`,
+/// enforcing `Provider::validate_params` pre-flight capability checks.
+pub async fn route_multimodal_inference(
+    provider: Provider,
+    model: &str,
+    parts: Vec<llmcraft::ContentPart>,
+    system: Option<&str>,
+    max_tokens: usize,
+    temperature: f64,
+    output_modalities: Option<Vec<llmcraft::OutputModality>>,
+) -> Result<ProviderResponse, UnevenError> {
+    let craft_provider = provider.to_llmcraft_provider()?;
+    let mut params = llmcraft::CompletionParams::new(llmcraft::MessageContent::Parts(parts))
+        .with_max_tokens(max_tokens)
+        .with_temperature(temperature);
+
+    if let Some(sys) = system {
+        params = params.with_system(sys);
+    }
+    if let Some(mods) = output_modalities {
+        params = params.with_output_modalities(mods);
+    }
+
+    craft_provider
+        .validate_params(&params)
+        .map_err(map_llmcraft_error)?;
+
+    let client = llmcraft::LlmClient::builder(craft_provider)
+        .model(model)
+        .build()
+        .map_err(map_llmcraft_error)?;
+
+    let res = client
+        .complete_with_params(params)
+        .await
+        .map_err(map_llmcraft_error)?;
+
+    Ok(ProviderResponse {
+        content: res.content,
+        parts: res.parts,
+        prompt_tokens: res.usage.as_ref().map(|u| u.prompt_tokens),
+        completion_tokens: res.usage.as_ref().map(|u| u.completion_tokens),
+        remaining_requests: res.rate_limits.remaining_requests,
+        remaining_tokens: res.rate_limits.remaining_tokens,
+        limit_requests: res.rate_limits.limit_requests,
+        limit_tokens: res.rate_limits.limit_tokens,
+        reset_requests: res.rate_limits.reset_requests,
+        reset_tokens: res.rate_limits.reset_tokens,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
