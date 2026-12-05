@@ -88,14 +88,6 @@ pub fn handle_slash_command(trimmed: &str, config: &UnevenConfig, root: &std::pa
                 return Err(anyhow::anyhow!("Invalid token number: {}", payload));
             }
         }
-        "/skills" => {
-            if payload.is_empty() {
-                format!("Skills Path: {}", config.skills.as_deref().unwrap_or("None"))
-            } else {
-                updated_config.skills = Some(payload.to_string());
-                format!("Custom skills path updated: {}", payload)
-            }
-        }
         "/dir" => {
             if payload.is_empty() {
                 format!("External Project Path: {}", config.knowledge.as_ref().and_then(|k| k.external_project.as_deref()).unwrap_or("None"))

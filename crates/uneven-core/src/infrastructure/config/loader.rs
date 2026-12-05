@@ -96,7 +96,6 @@ fn get_defaults() -> UnevenConfig {
             dirs: Some(vec!["./".to_string()]),
             low_cpu_mode: Some(false),
         }),
-        skills: None,
         persona: None,
         multi_agents: None,
     }
@@ -809,9 +808,6 @@ fn parse_config_ts(project_root: &Path) -> Option<serde_json::Value> {
 
     if let Some(persona) = str_val(&src, "persona") {
         map.insert("persona".to_string(), serde_json::Value::String(persona));
-    }
-    if let Some(skills) = str_val(&src, "skills") {
-        map.insert("skills".to_string(), serde_json::Value::String(skills));
     }
 
     Some(serde_json::Value::Object(map))

@@ -831,69 +831,6 @@ pub async fn handle_slash_command(
                     }
                     return SlashOutcome::Handled;
                 }
-                "/skills" => {
-                    let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
-                    if !payload.is_empty() {
-                        config.skills = Some(payload.to_string());
-
-                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
-                        if let Some(parent) = config_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                            let _ = std::fs::write(&config_path, config_json);
-                        }
-                        println!("\n  {} Custom skills path updated: {}\n", ui::green("✓"), payload);
-                        return SlashOutcome::Handled;
-                    }
-
-                    let mut temp_skills = config.skills.clone();
-                    loop {
-                        let current_skills = temp_skills.as_deref().unwrap_or("None");
-
-                        let options = [
-                            format!("Skills Path: {} (Click to change)", current_skills),
-                            "Apply and return to chat".to_string(),
-                            "Cancel and return to chat".to_string(),
-                        ];
-
-                        let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-
-                        match ui::select_item("Custom Skills Settings:", &opt_refs) {
-                            Some(0) => {
-                                println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
-                                print!("  › ");
-                                let _ = std::io::stdout().flush();
-                                let mut buf = String::new();
-                                if std::io::stdin().read_line(&mut buf).is_ok() {
-                                    let new_path = buf.trim().to_string();
-                                    if !new_path.is_empty() {
-                                        temp_skills = Some(new_path);
-                                    }
-                                }
-                            }
-                            Some(1) => {
-                                config.skills = temp_skills;
-
-                                let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
-                                if let Some(parent) = config_path.parent() {
-                                    let _ = std::fs::create_dir_all(parent);
-                                }
-                                if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                                    let _ = std::fs::write(&config_path, config_json);
-                                }
-                                println!("\n  {} Custom skills path saved successfully!\n", ui::green("✓"));
-                                break;
-                            }
-                            Some(2) | None => {
-                                println!("\n  Changes discarded.\n");
-                                break;
-                            }
-                            _ => {}
-                        }
-                    }
-                    return SlashOutcome::Handled;
-                }
                 "/person" | "/persona" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
                     if !payload.is_empty() {
@@ -1193,7 +1130,6 @@ pub async fn handle_slash_command(
                         "/zeroday    Zero-Day Scan",
                         "/fix        Auto-Fix / Watch Settings",
                         "/urls       Documentation URLs",
-                        "/skills     Custom Skills Path",
                         "/person     Custom Agent Persona",
                         "/max_tokens Max Output Tokens",
                         "/effort     Reasoning Effort Settings",
@@ -1685,53 +1621,6 @@ pub async fn handle_slash_command(
                             }
                         }
                         Some(8) => {
-                            let mut temp_skills = config.skills.clone();
-                            loop {
-                                let current_skills = temp_skills.as_deref().unwrap_or("None");
-
-                                let options = [
-                                    format!("Skills Path: {} (Click to change)", current_skills),
-                                    "Apply and return to chat".to_string(),
-                                    "Cancel and return to chat".to_string(),
-                                ];
-
-                                let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
-
-                                match ui::select_item("Custom Skills Settings:", &opt_refs) {
-                                    Some(0) => {
-                                        println!("\n  {} Enter the path to your custom skills directory (or press Enter to cancel):", ui::accent("›"));
-                                        print!("  › ");
-                                        let _ = std::io::stdout().flush();
-                                        let mut buf = String::new();
-                                        if std::io::stdin().read_line(&mut buf).is_ok() {
-                                            let new_path = buf.trim().to_string();
-                                            if !new_path.is_empty() {
-                                                temp_skills = Some(new_path);
-                                            }
-                                        }
-                                    }
-                                    Some(1) => {
-                                        config.skills = temp_skills;
-
-                                        let config_path = uneven_core::infrastructure::utils::paths::project_cache_dir(root).join("config.json");
-                                        if let Some(parent) = config_path.parent() {
-                                            let _ = std::fs::create_dir_all(parent);
-                                        }
-                                        if let Ok(config_json) = serde_json::to_string_pretty(&config) {
-                                            let _ = std::fs::write(&config_path, config_json);
-                                        }
-                                        println!("\n  {} Custom skills path saved successfully!\n", ui::green("✓"));
-                                        break;
-                                    }
-                                    Some(2) | None => {
-                                        println!("\n  Changes discarded.\n");
-                                        break;
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                        Some(9) => {
                             let mut temp_persona = config.persona.clone();
                             loop {
                                 let current_persona = temp_persona.as_deref().unwrap_or("Default (Senior Engineer)");
@@ -1780,7 +1669,7 @@ pub async fn handle_slash_command(
                                 }
                             }
                         }
-                        Some(10) => {
+                        Some(9) => {
                             let mut temp_tokens = config.brain.max_tokens;
                             loop {
                                 let options = [
@@ -1829,7 +1718,7 @@ pub async fn handle_slash_command(
                                 }
                             }
                         }
-                        Some(11) => {
+                        Some(10) => {
                             let mut temp_effort = config.brain.reasoning_effort.clone();
                             loop {
                                 let current_effort = temp_effort.as_deref().unwrap_or("Default (None / Provider Managed)");
@@ -1878,7 +1767,7 @@ pub async fn handle_slash_command(
                                 }
                             }
                         }
-                        Some(12) => {
+                        Some(11) => {
                             let mut temp_dir = config.knowledge.as_ref().and_then(|k| k.external_project.clone());
                             loop {
                                 let current_dir = temp_dir.as_deref().unwrap_or("None");
@@ -1947,7 +1836,7 @@ pub async fn handle_slash_command(
                                 }
                             }
                         }
-                        Some(13) => {
+                        Some(12) => {
                             let mut temp_agents = config.multi_agents.unwrap_or(false);
                             loop {
                                 let current_status = if temp_agents { "Enabled" } else { "Disabled" };
@@ -1982,14 +1871,14 @@ pub async fn handle_slash_command(
                                 }
                             }
                         }
-                        Some(14) => {
+                        Some(13) => {
                             let _ = crate::commands::stats::run().await;
                         }
                         _ => {}
                     }
                 }
                 _ => {
-                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /skills, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
+                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
                     return SlashOutcome::Unknown;
                 }
             }
