@@ -1172,17 +1172,21 @@ pub async fn run() -> Result<()> {
                     style("ℹ").yellow()
                 );
 
-                let pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
-                println!("  {}", style("Registered Project Pods:").bold());
-                for p in &pods {
-                    println!(
-                        "  {} {} {} [Prime: {}]\n     Scope: {}",
-                        p.category.icon(),
-                        style(&p.title).bold(),
-                        p.status.badge_class(),
-                        style(&p.prime_name).dim(),
-                        style(&p.instructions).dim()
-                    );
+                let pods = uneven_core::domain::pod::AgentPod::load_session_pods(&root, &interactive_session_id);
+                if pods.is_empty() {
+                    println!("  {}", style("No active pods in this session.").dim());
+                } else {
+                    println!("  {}", style("Active Session Pods:").bold());
+                    for p in &pods {
+                        println!(
+                            "  {} {} {} [Prime: {}]\n     Scope: {}",
+                            p.category.icon(),
+                            style(&p.title).bold(),
+                            p.status.badge_class(),
+                            style(&p.prime_name).dim(),
+                            style(&p.instructions).dim()
+                        );
+                    }
                 }
                 println!();
 

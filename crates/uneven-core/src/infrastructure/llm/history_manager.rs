@@ -158,12 +158,33 @@ pub fn get_history_from_disk(session_id: &str, root: &Path) -> Option<Vec<BrainT
 
 pub fn list_project_sessions(root: &Path) -> Vec<String> {
     let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
-    list_sessions(&history_cache_dir).unwrap_or_default()
+    list_sessions(&history_cache_dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| !s.ends_with(".pods") && !s.ends_with(".patch"))
+        .collect()
 }
 
 pub fn delete_history_from_disk(session_id: &str, root: &Path) -> std::io::Result<()> {
     let history_cache_dir = crate::infrastructure::utils::paths::project_cache_dir(root);
     let history_file = history_cache_dir.join(format!("{}.json", session_id));
+    let _ = crate::domain::pod::AgentPod::delete_session_pods(root, session_id);
+    let _ = clear_pending_patch_from_disk(session_id, root);
+
+    // Clean up any leftover per-pod turn files (`{session_id}_{pod_id}.json`)
+    let pod_prefix = format!("{}_", session_id);
+    if let Ok(entries) = std::fs::read_dir(&history_cache_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && name.starts_with(&pod_prefix)
+                && name.ends_with(".json")
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
     delete_session(&history_file).map_err(|e| match e {
         ContextError::Io(io_err) => io_err,
         other => std::io::Error::new(std::io::ErrorKind::Other, other),

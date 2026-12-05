@@ -87,7 +87,7 @@ pub fn Navbar() -> Element {
                                 let is_updating = current_state.is_updating_ide;
                                 rsx! {
                                     button {
-                                        class: "px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-700/50 text-emerald-300 font-medium cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1.5",
+                                        class: "px-2.5 py-1 rounded-lg bg-[#141414] hover:bg-[#1f1f1f] border border-emerald-500/50 text-neutral-200 font-medium cursor-pointer transition-colors disabled:opacity-50 flex items-center gap-1.5",
                                         disabled: is_updating,
                                         onclick: move |_| {
                                             state.write().is_updating_ide = true;
@@ -157,6 +157,7 @@ pub fn Navbar() -> Element {
                                             span { class: "w-2.5 h-2.5 rounded-full border-[1.5px] border-emerald-300/30 border-t-emerald-300 animate-spin" }
                                             span { "Updating..." }
                                         } else {
+                                            span { class: "w-2 h-2 rounded-full bg-emerald-400 animate-pulse" }
                                             span { "update available" }
                                         }
                                     }

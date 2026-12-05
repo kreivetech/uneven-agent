@@ -579,7 +579,8 @@ impl AppState {
         self.thought_phase = None;
         self.thought_result = None;
         self.active_pod_id = None;
-        self.pods = AgentPod::load_project_pods(&path);
+        self.pods.clear();
+        self.pods = AgentPod::load_session_pods(&path, &self.active_session);
 
         // Point integrated terminal to open project directory
         self.terminal.current_dir = Some(path.clone());
@@ -594,7 +595,9 @@ impl AppState {
         if let Some(ref root) = self.project_root {
             self.active_session = session_id.clone();
             self.active_pod_id = None;
+        self.pods.clear();
             self.pod_histories.clear();
+            self.pods = AgentPod::load_session_pods(root, &session_id);
             if let Some(turns) = uneven_core::infrastructure::llm::history_manager::get_history_from_disk(&session_id, root) {
                 self.messages = turns
                     .into_iter()
@@ -616,7 +619,9 @@ impl AppState {
             self.sessions.insert(0, new_id.clone());
             self.active_session = new_id;
             self.active_pod_id = None;
+        self.pods.clear();
             self.pod_histories.clear();
+            self.pods.clear();
             self.messages.clear();
         }
     }
@@ -647,6 +652,7 @@ impl AppState {
         self.thought_phase = None;
         self.thought_result = None;
         self.active_pod_id = None;
+        self.pods.clear();
         self.show_terminal = false;
         self.terminal = TerminalState::default();
     }
@@ -695,7 +701,7 @@ impl Default for AppState {
             active_project: None,
             recent_projects: recents,
             active_provider: "gemini".to_string(),
-            active_model: "gemini-2.5-flash".to_string(),
+            active_model: "gemini-4-carbon".to_string(),
             license_tier: uneven_core::application::LicenseService::active_tier().to_string(),
             available_ide_update: None,
             is_updating_ide: false,
@@ -711,7 +717,7 @@ impl Default for AppState {
             is_reasoning: false,
             multi_agent_mode: false,
             active_subagent_info: None,
-            pods: AgentPod::default_project_pods(),
+            pods: Vec::new(),
             active_pod_id: None,
             pod_histories: HashMap::new(),
             auto_translate_to_en: true,

@@ -36,9 +36,12 @@ pub async fn dispatch_pod_mission<F>(
 where
     F: FnMut(ThoughtPhase) + Send + Sync,
 {
-    let mut pods = AgentPod::load_project_pods(root);
+    let mut pods = AgentPod::load_session_pods(root, session_id);
     if pods.is_empty() {
-        pods = AgentPod::default_project_pods();
+        return Err(anyhow!(
+            "No pods registered for session '{}'.",
+            session_id
+        ));
     }
 
     let search_term = pod_id_or_keyword.trim().to_lowercase();
@@ -86,12 +89,10 @@ where
 
     // Mark as running
     pods[pod_idx].status = PodStatus::Running;
-    let _ = AgentPod::save_project_pods(root, &pods);
+    let _ = AgentPod::save_session_pods(root, session_id, &pods);
 
     let pod = pods[pod_idx].clone();
     let pod_sess_key = format!("{}_{}", session_id, pod.id);
-    let mut history_turns =
-        history_manager::get_history_from_disk(&pod_sess_key, root).unwrap_or_default();
 
     // Compose strict system law for the Pod
     let pod_law = laws::get_pod_context("think", &pod);
@@ -132,25 +133,12 @@ where
                     result.file_object.as_ref(),
                 );
 
-                // Update Pod metadata in .uneven/pods.json
-                let mut updated_pods = AgentPod::load_project_pods(root);
-                if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
-                    target.status = PodStatus::Completed;
-                    target.completed_tasks = (target.completed_tasks + 1).min(target.total_tasks.max(1));
-                    target.last_handoff = Some(handoff.clone());
-                    let _ = AgentPod::save_project_pods(root, &updated_pods);
-                }
-
-                // Persist the conversation turn in the pod's disk session
-                history_turns.push(history_manager::BrainTurn {
-                    role: "user".to_string(),
-                    content: mission.to_string(),
-                });
-                history_turns.push(history_manager::BrainTurn {
-                    role: "assistant".to_string(),
-                    content: result.final_response.clone(),
-                });
-                let _ = history_manager::save_history_to_disk(&history_turns, &pod_sess_key, root);
+                // Remove completed pod from session store (deletes .pods.json when empty)
+                // and remove temporary pod turn history now that Master AI receives the handoff.
+                let mut updated_pods = AgentPod::load_session_pods(root, session_id);
+                updated_pods.retain(|p| p.id != pod.id);
+                let _ = AgentPod::save_session_pods(root, session_id, &updated_pods);
+                let _ = history_manager::delete_history_from_disk(&pod_sess_key, root);
 
                 let summary_message = handoff.to_executive_summary();
 
@@ -175,10 +163,10 @@ where
                     );
                     continue;
                 } else {
-                    let mut updated_pods = AgentPod::load_project_pods(root);
+                    let mut updated_pods = AgentPod::load_session_pods(root, session_id);
                     if let Some(target) = updated_pods.iter_mut().find(|p| p.id == pod.id) {
                         target.status = PodStatus::Failed;
-                        let _ = AgentPod::save_project_pods(root, &updated_pods);
+                        let _ = AgentPod::save_session_pods(root, session_id, &updated_pods);
                     }
                     return Err(anyhow!(
                         "Pod '{}' failed after {} attempts. Last error: {}",
@@ -201,11 +189,20 @@ mod tests {
     async fn test_pod_search_by_category() {
         let temp = tempdir().unwrap();
         let root = temp.path();
-        let pods = AgentPod::default_project_pods();
-        AgentPod::save_project_pods(root, &pods).unwrap();
+        let pods = vec![AgentPod::create_new(
+            "Database",
+            Some("DB Architect"),
+            vec!["schema.sql".to_string()],
+            Some("Manage database schema"),
+        )];
+        AgentPod::save_session_pods(root, "test-sess", &pods).unwrap();
 
-        let loaded = AgentPod::load_project_pods(root);
-        assert_eq!(loaded.len(), 3);
-        assert_eq!(loaded[0].id, "pod-database");
+        let loaded = AgentPod::load_session_pods(root, "test-sess");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].title, "Database");
+
+        // Saving empty slice removes the session pods file completely
+        AgentPod::save_session_pods(root, "test-sess", &[]).unwrap();
+        assert!(!AgentPod::session_pods_path(root, "test-sess").exists());
     }
 }

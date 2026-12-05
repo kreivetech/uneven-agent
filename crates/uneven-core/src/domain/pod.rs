@@ -318,31 +318,82 @@ impl AgentPod {
         }
     }
 
-    /// Loads pods from `.uneven/pods.json` if available, or initializes default project pods.
-    pub fn load_project_pods(root: &std::path::Path) -> Vec<Self> {
-        let pods_file = root.join(".uneven").join("pods.json");
+    /// Returns the sanitized global cache path for a session's pods file:
+    /// `~/.uneven/cache/<project_hash>/<session_id>.pods.json`.
+    pub fn session_pods_path(root: &std::path::Path, session_id: &str) -> std::path::PathBuf {
+        let clean: String = session_id
+            .trim()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let key = if clean.is_empty() {
+            "default".to_string()
+        } else {
+            clean
+        };
+        crate::infrastructure::utils::paths::project_cache_dir(root)
+            .join(format!("{}.pods.json", key))
+    }
+
+    /// Loads pods for a specific session from global Uneven cache.
+    /// Returns an empty list if none exist (no default pods are auto-created).
+    pub fn load_session_pods(root: &std::path::Path, session_id: &str) -> Vec<Self> {
+        let pods_file = Self::session_pods_path(root, session_id);
         if pods_file.exists()
             && let Ok(content) = std::fs::read_to_string(&pods_file)
             && let Ok(pods) = serde_json::from_str::<Vec<Self>>(&content)
-            && !pods.is_empty()
         {
             return pods;
         }
-        let defaults = Self::default_project_pods();
-        let _ = Self::save_project_pods(root, &defaults);
-        defaults
+        Vec::new()
     }
 
-    /// Persists project pods to `.uneven/pods.json`.
-    pub fn save_project_pods(root: &std::path::Path, pods: &[Self]) -> std::io::Result<()> {
-        let dir = root.join(".uneven");
-        if !dir.exists() {
-            let _ = std::fs::create_dir_all(&dir);
+    /// Persists pods for a specific session in global Uneven cache.
+    /// Removes the file completely when `pods` is empty.
+    pub fn save_session_pods(
+        root: &std::path::Path,
+        session_id: &str,
+        pods: &[Self],
+    ) -> std::io::Result<()> {
+        let pods_file = Self::session_pods_path(root, session_id);
+        if pods.is_empty() {
+            if pods_file.exists() {
+                let _ = std::fs::remove_file(&pods_file);
+            }
+            return Ok(());
         }
-        let pods_file = dir.join("pods.json");
-        let json = serde_json::to_string_pretty(pods)
-            .map_err(std::io::Error::other)?;
+        if let Some(dir) = pods_file.parent()
+            && !dir.exists()
+        {
+            std::fs::create_dir_all(dir)?;
+        }
+        let json = serde_json::to_string_pretty(pods).map_err(std::io::Error::other)?;
         std::fs::write(pods_file, json)
+    }
+
+    /// Deletes the pods file for a specific session from global Uneven cache.
+    pub fn delete_session_pods(root: &std::path::Path, session_id: &str) -> std::io::Result<()> {
+        let pods_file = Self::session_pods_path(root, session_id);
+        if pods_file.exists() {
+            std::fs::remove_file(pods_file)?;
+        }
+        Ok(())
+    }
+
+    /// Loads pods for the default session from global Uneven cache.
+    pub fn load_project_pods(root: &std::path::Path) -> Vec<Self> {
+        Self::load_session_pods(root, "default")
+    }
+
+    /// Persists pods for the default session in global Uneven cache.
+    pub fn save_project_pods(root: &std::path::Path, pods: &[Self]) -> std::io::Result<()> {
+        Self::save_session_pods(root, "default", pods)
     }
 
     /// Extracts autonomous `[CREATE_POD: ...]` tags emitted by the AI.
@@ -379,14 +430,18 @@ impl AgentPod {
     }
 
     /// Autonomously processes any `[CREATE_POD: ...]` tags emitted by the AI in its response,
-    /// persisting newly instantiated pods to `.uneven/pods.json`.
-    pub fn process_autonomous_pod_creations(root: &std::path::Path, text: &str) -> Vec<Self> {
+    /// persisting newly instantiated pods to the session's global `.pods.json` file.
+    pub fn process_autonomous_pod_creations_for_session(
+        root: &std::path::Path,
+        session_id: &str,
+        text: &str,
+    ) -> Vec<Self> {
         let new_pods = Self::parse_create_pod_tags(text);
         if new_pods.is_empty() {
             return Vec::new();
         }
 
-        let mut current_pods = Self::load_project_pods(root);
+        let mut current_pods = Self::load_session_pods(root, session_id);
         let mut added = Vec::new();
 
         for new_p in new_pods {
@@ -398,10 +453,16 @@ impl AgentPod {
         }
 
         if !added.is_empty() {
-            let _ = Self::save_project_pods(root, &current_pods);
+            let _ = Self::save_session_pods(root, session_id, &current_pods);
         }
 
         added
+    }
+
+    /// Autonomously processes any `[CREATE_POD: ...]` tags emitted by the AI in its response,
+    /// persisting newly instantiated pods to the default session's global `.pods.json` file.
+    pub fn process_autonomous_pod_creations(root: &std::path::Path, text: &str) -> Vec<Self> {
+        Self::process_autonomous_pod_creations_for_session(root, "default", text)
     }
 }
 
@@ -445,5 +506,20 @@ Final plan ready.
         // Running again should not create duplicate
         let created_again = AgentPod::process_autonomous_pod_creations(root, text);
         assert!(created_again.is_empty());
+
+        // Cleanup global cache test artifact
+        let _ = AgentPod::delete_session_pods(root, "default");
+        assert!(!AgentPod::session_pods_path(root, "default").exists());
+    }
+
+    #[test]
+    fn test_load_session_pods_empty_without_defaults() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+
+        let pods = AgentPod::load_session_pods(root, "sess-empty");
+        assert!(pods.is_empty());
+        assert!(!AgentPod::session_pods_path(root, "sess-empty").exists());
+        assert!(!root.join(".uneven").join("pods.json").exists());
     }
 }

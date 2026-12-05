@@ -159,7 +159,7 @@ pub async fn run() -> Result<()> {
             "mistral" => "mistral-large-latest".to_string(),
             "groq" => "llama-3.3-70b-versatile".to_string(),
             "ollama" => "llama3.2".to_string(),
-            _ => "gemini-3.8-flash".to_string(),
+            _ => "gemini-4-carbon".to_string(),
         };
     } else {
         provider = "local";

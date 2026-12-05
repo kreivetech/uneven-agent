@@ -803,8 +803,8 @@ fn submit_prompt(
                         let final_msg = outcome.summary_message.clone();
                         let file_obj = outcome.file_object.clone();
 
-                        // Reload pods in state so the card displays Completed, updated tasks, and last_handoff
-                        state.write().pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+                        // Reload pods in state so completed pods are removed from the session panel
+                        state.write().pods = uneven_core::domain::pod::AgentPod::load_session_pods(&root, &active_session);
                         state.write().pending_patch = file_obj;
                         state.write().thought_phase = None;
                         state.write().telemetry = TelemetryData {
@@ -1157,17 +1157,15 @@ fn submit_prompt(
                                 let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                             }
 
-                            // Reload pods in state so any autonomously created pods or updated statuses immediately appear
-                            state.write().pods = uneven_core::domain::pod::AgentPod::load_project_pods(&root);
+                            // Reload pods in state for this session
+                            state.write().pods = uneven_core::domain::pod::AgentPod::load_session_pods(&root, &sess_id);
 
                             let current_pod_id = state.read().active_pod_id.clone();
                             if let Some(ref pid) = current_pod_id {
                                 let mut s = state.write();
-                                if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                                    p.status = uneven_core::domain::pod::PodStatus::Completed;
-                                    p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
-                                    let _ = uneven_core::domain::pod::AgentPod::save_project_pods(&root, &s.pods);
-                                }
+                                s.pods.retain(|p| &p.id != pid);
+                                let _ = uneven_core::domain::pod::AgentPod::save_session_pods(&root, &sess_id, &s.pods);
+                                s.active_pod_id = None;
                             }
                         }
                         Err(err) => {

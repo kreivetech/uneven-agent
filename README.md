@@ -62,8 +62,7 @@ See [crates/uneven-ui/README.md](crates/uneven-ui/README.md) for full desktop ID
 ## Quick Start
 
 ```bash
-uneven init                          # Configure provider (Local, Ollama, or API key)
-uneven                               # Run in the target project folder
+uneven                               # Run in the target project folder (interactive UI & setup)
 uneven think "refactor auth layer"   # Plan, review diffs, and apply code changes
 uneven scan                          # Scan codebase for malware and supply-chain risks
 uneven pentest                       # Security audit, OWASP Top 10 & SBOM [Pro]
