@@ -105,6 +105,13 @@ impl ContextAssembler {
             for rel_path in &paths_to_load {
                 let abs_path = root.join(rel_path);
                 if abs_path.exists() && abs_path.is_file() {
+                    if super::media_service::MediaService::is_supported_media_path(rel_path) {
+                        context.push_str(&format!(
+                            "**Attached Media:** `{}` (use `[ANALYZE_MEDIA: {} | <specific question>]` to inspect this file)\n\n",
+                            rel_path, rel_path
+                        ));
+                        continue;
+                    }
                     if is_binary_file(&abs_path) {
                         continue;
                     }

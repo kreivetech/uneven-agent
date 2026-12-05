@@ -87,6 +87,11 @@ fn sanitize_media_filename(raw: &str) -> String {
 pub struct MediaService;
 
 impl MediaService {
+    /// Returns `true` if `rel_path` has a supported image or audio extension.
+    pub fn is_supported_media_path(rel_path: &str) -> bool {
+        detect_media_kind(rel_path).is_some()
+    }
+
     /// Reads an image or audio file inside `root`, encodes it to base64, and asks the
     /// configured multimodal provider to analyze it with `question`.
     pub async fn analyze_media(

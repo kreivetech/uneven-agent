@@ -367,10 +367,22 @@ pub(crate) async fn absorb_stage_directives(
                         )
                         .await
                         {
-                            Ok(saved_rel) => format!(
-                                "### Generated Image Saved\nSaved to `{}` (project cache). Inform the user of this path; copy to a project directory only if requested.",
-                                saved_rel
-                            ),
+                            Ok(saved_rel) => {
+                                let abs_path = root.join(&saved_rel).to_string_lossy().replace('\\', "/");
+                                let file_link = if abs_path.starts_with('/') {
+                                    format!("file://{}", abs_path)
+                                } else {
+                                    format!("file:///{}", abs_path)
+                                };
+                                let label = std::path::Path::new(&saved_rel)
+                                    .file_name()
+                                    .and_then(|n| n.to_str())
+                                    .unwrap_or("image.png");
+                                format!(
+                                    "### Generated Image Saved\nSaved to `{}` (project cache). Share this clickable link with the user: `[{}]({})`. Copy to a project directory only if requested.",
+                                    saved_rel, label, file_link
+                                )
+                            }
                             Err(e) => format!("### Image Generation Failed (`{}`)\n{}", filename, e),
                         }
                     } else {
