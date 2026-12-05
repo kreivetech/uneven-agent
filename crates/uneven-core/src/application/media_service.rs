@@ -10,10 +10,36 @@ use std::path::Path;
 
 const MAX_MEDIA_BYTES: u64 = 20 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaViewerKind {
+    Image,
+    Audio,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum MediaKind {
     Image { mime: &'static str },
     Audio { format: AudioFormat },
+}
+
+fn detect_viewer_mime(path: &str) -> Option<(MediaViewerKind, &'static str)> {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())?
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => Some((MediaViewerKind::Image, "image/png")),
+        "jpg" | "jpeg" => Some((MediaViewerKind::Image, "image/jpeg")),
+        "webp" => Some((MediaViewerKind::Image, "image/webp")),
+        "gif" => Some((MediaViewerKind::Image, "image/gif")),
+        "svg" => Some((MediaViewerKind::Image, "image/svg+xml")),
+        "mp3" => Some((MediaViewerKind::Audio, "audio/mp3")),
+        "wav" => Some((MediaViewerKind::Audio, "audio/wav")),
+        "ogg" => Some((MediaViewerKind::Audio, "audio/ogg")),
+        "flac" => Some((MediaViewerKind::Audio, "audio/flac")),
+        "webm" => Some((MediaViewerKind::Audio, "audio/webm")),
+        _ => None,
+    }
 }
 
 fn detect_media_kind(rel_path: &str) -> Option<MediaKind> {
@@ -90,6 +116,35 @@ impl MediaService {
     /// Returns `true` if `rel_path` has a supported image or audio extension.
     pub fn is_supported_media_path(rel_path: &str) -> bool {
         detect_media_kind(rel_path).is_some()
+    }
+
+    /// Returns the viewer kind if `path` is a previewable image (including `.svg`) or audio file.
+    pub fn viewer_kind_for_path(path: &str) -> Option<MediaViewerKind> {
+        detect_viewer_mime(path).map(|(kind, _)| kind)
+    }
+
+    /// Reads an image or audio file from disk and encodes it as a `data:<mime>;base64,...` URI
+    /// for safe in-editor preview.
+    pub fn read_media_data_uri(abs_path: &Path) -> Result<(MediaViewerKind, String), UnevenError> {
+        let path_str = abs_path.to_string_lossy();
+        let (kind, mime) = detect_viewer_mime(&path_str).ok_or_else(|| {
+            UnevenError::LlmError("Unsupported media format for preview.".to_string())
+        })?;
+        if !abs_path.is_file() {
+            return Err(UnevenError::IoError(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "Media file not found.",
+            )));
+        }
+        let meta = fs::metadata(abs_path)?;
+        if meta.len() > MAX_MEDIA_BYTES {
+            return Err(UnevenError::LlmError(
+                "Media file exceeds the 20 MB preview limit.".to_string(),
+            ));
+        }
+        let bytes = fs::read(abs_path)?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok((kind, format!("data:{};base64,{}", mime, encoded)))
     }
 
     /// Reads an image or audio file inside `root`, encodes it to base64, and asks the

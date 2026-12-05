@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use uneven_core::application::LspService;
+use uneven_core::application::{LspService, MediaService, MediaViewerKind};
 
 const LINE_HEIGHT_PX: f64 = 20.0;
 const CHAR_WIDTH_PX: f64 = 7.22;
@@ -101,6 +101,10 @@ fn get_tab_badge(name: &str) -> (&'static str, &'static str) {
         ("md", "text-blue-400 bg-blue-950/40 border-blue-800/40")
     } else if name.ends_with(".css") || name.ends_with(".html") {
         ("web", "text-indigo-400 bg-indigo-950/40 border-indigo-800/40")
+    } else if matches!(MediaService::viewer_kind_for_path(name), Some(MediaViewerKind::Image)) {
+        ("img", "text-purple-300 bg-purple-950/40 border-purple-800/40")
+    } else if matches!(MediaService::viewer_kind_for_path(name), Some(MediaViewerKind::Audio)) {
+        ("aud", "text-amber-300 bg-amber-950/40 border-amber-800/40")
     } else {
         ("doc", "text-neutral-400 bg-neutral-900 border-neutral-700")
     }
@@ -153,11 +157,20 @@ fn EditorTabPane(
 
     let is_diff_tab = diff_content.is_some();
     let is_external = abs_path.is_some();
+    let media_kind = if is_diff_tab {
+        None
+    } else {
+        MediaService::viewer_kind_for_path(&rel_path)
+    };
+    let is_media_tab = media_kind.is_some();
     let rel_for_load = rel_path.clone();
     let abs_for_load = abs_path.clone();
     let mut content = use_signal(move || {
         if let Some(diff) = diff_content {
             return diff;
+        }
+        if is_media_tab {
+            return String::new();
         }
         if let Some(abs) = abs_for_load {
             return std::fs::read_to_string(abs).unwrap_or_default();
@@ -166,6 +179,14 @@ fn EditorTabPane(
         root.and_then(|r| std::fs::read_to_string(r.join(&rel_for_load)).ok())
             .unwrap_or_default()
     });
+    let media_preview = if is_media_tab {
+        let target_opt = abs_path
+            .clone()
+            .or_else(|| state.read().project_root.as_ref().map(|r| r.join(&rel_path)));
+        target_opt.map(|p| MediaService::read_media_data_uri(&p))
+    } else {
+        None
+    };
     let mut is_modified = use_signal(|| false);
     let save_error = use_signal(|| Option::<String>::None);
     let is_html_file = rel_path.ends_with(".html") || rel_path.ends_with(".htm");
@@ -256,7 +277,7 @@ fn EditorTabPane(
                         }
                     }
 
-                    if !is_diff_tab {
+                    if !is_diff_tab && !is_media_tab {
                         if let Some(err) = save_error.read().as_ref() {
                             span { class: "text-[10px] font-mono text-rose-400 bg-rose-950/40 border border-rose-800/40 px-1.5 py-0.5 rounded",
                                 "{err}"
@@ -276,6 +297,10 @@ fn EditorTabPane(
                             span { class: "text-[10px] font-mono text-emerald-400/80 bg-emerald-950/20 border border-emerald-800/30 px-1.5 py-0.5 rounded",
                                 "Saved"
                             }
+                        }
+                    } else if is_media_tab {
+                        span { class: "text-[10px] font-mono text-purple-300 bg-purple-950/40 border border-purple-800/40 px-1.5 py-0.5 rounded",
+                            "Media"
                         }
                     } else {
                         span { class: "text-[10px] font-mono text-cyan-300 bg-cyan-950/40 border border-cyan-800/40 px-1.5 py-0.5 rounded",
@@ -325,6 +350,35 @@ fn EditorTabPane(
                                 div { key: "{idx}", class: "{line_cls}", "{line}" }
                             }
                         }
+                    }
+                }
+            } else if is_media_tab {
+                div { class: "flex-1 flex flex-col items-center justify-center p-6 overflow-auto min-h-0 bg-[#0a0a0a]",
+                    match &media_preview {
+                        Some(Ok((MediaViewerKind::Image, uri))) => rsx! {
+                            img {
+                                src: "{uri}",
+                                alt: "{rel_path}",
+                                class: "max-w-full max-h-full object-contain rounded-lg border border-[#222222] shadow-2xl",
+                            }
+                        },
+                        Some(Ok((MediaViewerKind::Audio, uri))) => rsx! {
+                            div { class: "flex flex-col items-center gap-3 p-6 rounded-2xl bg-[#111111] border border-[#222222] max-w-md w-full shadow-xl",
+                                span { class: "text-xs font-mono text-neutral-300 truncate max-w-full",
+                                    "{rel_path}"
+                                }
+                                audio {
+                                    controls: true,
+                                    src: "{uri}",
+                                    class: "w-full",
+                                }
+                            }
+                        },
+                        Some(Err(_)) | None => rsx! {
+                            span { class: "text-xs font-mono text-rose-400 bg-rose-950/30 border border-rose-800/40 rounded-lg px-3 py-2",
+                                "[UE-03000001] Failed to load media file."
+                            }
+                        },
                     }
                 }
             } else if is_html_file && *is_preview_mode.read() {
