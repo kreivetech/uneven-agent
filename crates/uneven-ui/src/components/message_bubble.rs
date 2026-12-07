@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn MessageBubble(message: ChatMessage) -> Element {
     let is_user = message.role == MessageRole::User;
+    let mut copied = use_signal(|| false);
 
     rsx! {
         div {
@@ -44,6 +45,37 @@ pub fn MessageBubble(message: ChatMessage) -> Element {
 
                 // Message Text Content (rendered cleanly using pre-parsed blocks with 0 re-parsing on scroll!)
                 MarkdownView { blocks: message.blocks }
+            }
+
+            if !is_user {
+                div { class: "flex items-center gap-2 mt-1.5 px-1",
+                    button {
+                        class: "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono text-neutral-400 hover:text-neutral-200 hover:bg-[#1a1a1a] border border-transparent hover:border-[#2a2a2a] transition-colors cursor-pointer",
+                        title: "Copy response",
+                        onclick: {
+                            let text_to_copy = message.text.clone();
+                            move |_| {
+                                let payload = serde_json::to_string(&text_to_copy)
+                                    .unwrap_or_else(|_| "\"\"".to_string());
+                                let script = format!(
+                                    "navigator.clipboard.writeText({}).catch(() => {{}});",
+                                    payload
+                                );
+                                let _ = document::eval(&script);
+                                copied.set(true);
+                                spawn(async move {
+                                    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                                    copied.set(false);
+                                });
+                            }
+                        },
+                        if *copied.read() {
+                            span { class: "text-emerald-400", "✓ Copied" }
+                        } else {
+                            span { "Copy" }
+                        }
+                    }
+                }
             }
         }
     }

@@ -458,7 +458,7 @@ fn submit_prompt(
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                     }
                     Err(e) => {
-                        let err_msg = format!("❌ **Security scan execution failed:** {}", e);
+                        let err_msg = format!("❌ **Security scan execution failed:** {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string()));
                         state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
@@ -518,7 +518,7 @@ fn submit_prompt(
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                     }
                     Err(e) => {
-                        let err_msg = format!("❌ **Pentest execution failed:** {}", e);
+                        let err_msg = format!("❌ **Pentest execution failed:** {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string()));
                         state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
@@ -579,7 +579,7 @@ fn submit_prompt(
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
                     }
                     Err(e) => {
-                        let err_msg = format!("❌ **Zero-day scan execution failed:** {}", e);
+                        let err_msg = format!("❌ **Zero-day scan execution failed:** {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string()));
                         state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
@@ -726,7 +726,7 @@ fn submit_prompt(
                     }
                     Err(e) => {
                         state.write().thought_phase = None;
-                        let err_msg = format!("❌ **Failed to generate analytical query:** {}", e);
+                        let err_msg = format!("❌ **Failed to generate analytical query:** {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string()));
                         state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
@@ -832,7 +832,7 @@ fn submit_prompt(
                         state.write().thought_phase = None;
                         state.write().push_message(
                             MessageRole::Assistant,
-                            format!("⚠️ Pod mission execution failed: {}", err),
+                            format!("⚠️ Pod mission execution failed: {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&err.to_string())),
                             Vec::new(),
                         );
                     }
@@ -1171,7 +1171,7 @@ fn submit_prompt(
                         Err(err) => {
                             state.write().push_message(
                                 MessageRole::Assistant,
-                                format!("⚠️ Thought loop encountered an error: {}", err),
+                                format!("⚠️ Thought loop encountered an error: {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&err.to_string())),
                                 Vec::new(),
                             );
 

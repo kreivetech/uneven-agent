@@ -584,6 +584,8 @@ pub fn get_malware_category(finding_type: &str) -> &'static str {
         "crypto-mining"
     } else if finding_type.contains("Typosquatting") {
         "typosquatting"
+    } else if finding_type.starts_with("vulnerability:") {
+        "vulnerabilities"
     } else {
         "supply-chain"
     }

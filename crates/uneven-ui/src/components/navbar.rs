@@ -140,7 +140,7 @@ pub fn Navbar() -> Element {
                                                         }
                                                     }
                                                     Err(e) => {
-                                                        let msg = e.to_string();
+                                                        let msg = uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string());
                                                         update_status.set(None);
                                                         update_error.set(Some(msg.clone()));
                                                         state.write().push_message(
