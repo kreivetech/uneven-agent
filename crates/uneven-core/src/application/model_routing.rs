@@ -8,7 +8,7 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
 
     let known_providers = [
         "gemini", "gpt", "openai", "claude", "fable", "sonnet", "haiku", "opus", "deepseek",
-        "mistral", "groq", "ollama", "llama", "qwen",
+        "mistral", "groq", "xai", "grok", "ollama", "llama", "qwen",
     ];
 
     let has_known_keyword = known_providers.iter().any(|&k| clean.contains(k));
@@ -40,8 +40,12 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
     }
 
     if clean.contains("gemini") {
-        if clean.contains("carbon") || clean.contains("4-carbon") {
+        if clean.contains("image") {
+            Ok(("gemini-3.1-flash-image".to_string(), "gemini".to_string()))
+        } else if clean.contains("carbon") || clean.contains("4-carbon") {
             Ok(("gemini-4-carbon".to_string(), "gemini".to_string()))
+        } else if clean.contains("argon") || clean.contains("4-argon") {
+            Ok(("gemini-4-argon".to_string(), "gemini".to_string()))
         } else if clean.contains("neon") || clean.contains("4-neon") {
             Ok(("gemini-4-neon".to_string(), "gemini".to_string()))
         } else if clean.contains("hydrogen") || clean.contains("4") {
@@ -58,7 +62,9 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
             Ok(("gemini-3.8-flash".to_string(), "gemini".to_string()))
         }
     } else if clean.contains("gpt") || clean.contains("openai") {
-        if clean.contains("astra") || clean.contains("6.2-astra") {
+        if clean.contains("image") {
+            Ok(("gpt-image-2.6".to_string(), "openai".to_string()))
+        } else if clean.contains("astra") || clean.contains("6.2-astra") {
             Ok(("gpt-6.2-astra".to_string(), "openai".to_string()))
         } else if clean.contains("sol") || clean.contains("6.2") {
             Ok(("gpt-6.2-sol".to_string(), "openai".to_string()))
@@ -118,6 +124,16 @@ pub fn match_model_string(s: &str) -> Result<(String, String), String> {
         Ok(("mistral-large-latest".to_string(), "mistral".to_string()))
     } else if clean.contains("groq") {
         Ok(("llama-3.3-70b-versatile".to_string(), "groq".to_string()))
+    } else if clean.contains("xai") || clean.contains("grok") {
+        if clean.contains("image") || clean.contains("imagine") {
+            Ok(("grok-imagine-image-2.0".to_string(), "xai".to_string()))
+        } else if clean.contains("4.3") {
+            Ok(("grok-4.3".to_string(), "xai".to_string()))
+        } else if clean.contains("3") {
+            Ok(("grok-3".to_string(), "xai".to_string()))
+        } else {
+            Ok(("grok-4.7".to_string(), "xai".to_string()))
+        }
     } else if clean.contains("ollama") {
         Ok(("llama3.2".to_string(), "ollama".to_string()))
     } else if clean.contains("llama") {

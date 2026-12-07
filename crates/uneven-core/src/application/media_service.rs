@@ -4,11 +4,20 @@ use crate::infrastructure::llm::providers::{self, Provider};
 use crate::infrastructure::patch::is_safe_path;
 use crate::UnevenError;
 use base64::Engine as _;
-use llmcraft::{AudioFormat, ContentPart, ImageDetail, MediaSource, OutputModality};
+use llmcraft::{AudioFormat, ContentPart, ImageDetail, MediaSource};
 use std::fs;
 use std::path::Path;
 
 const MAX_MEDIA_BYTES: u64 = 20 * 1024 * 1024;
+
+/// Supported dedicated image-generation models (kept separate from chat/coding selectors).
+pub const IMAGE_MODEL_CATALOG: &[(&str, &str, &str, &str)] = &[
+    ("auto", "auto", "Auto (Available Key)", "Uses configured Gemini, OpenAI, or xAI key"),
+    ("gemini", "gemini-3.1-flash-image", "Gemini 3.1 Flash Image", "Google Gemini image generation"),
+    ("openai", "gpt-image-2.6", "GPT Image 2.6", "OpenAI image generation"),
+    ("openai", "gpt-image-2.5", "GPT Image 2.5", "OpenAI image generation"),
+    ("xai", "grok-imagine-image-2.0", "Grok Imagine 2.0", "xAI Grok image generation"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaViewerKind {
@@ -260,16 +269,7 @@ impl MediaService {
 
         let (provider, target_model) = Self::resolve_image_target(root, brain)?;
 
-        let resp = providers::route_multimodal_inference(
-            provider,
-            &target_model,
-            vec![ContentPart::Text(prompt.to_string())],
-            None,
-            brain.max_tokens.max(1024),
-            0.7,
-            Some(vec![OutputModality::Text, OutputModality::Image]),
-        )
-        .await?;
+        let resp = providers::route_image_generation(provider, &target_model, prompt).await?;
 
         if let (Some(pt), Some(ct)) = (resp.prompt_tokens, resp.completion_tokens) {
             let _ = pricing::register_call(root, &target_model, pt, ct);
@@ -294,7 +294,23 @@ impl MediaService {
                         return Ok(rel_cache_path);
                     }
                     MediaSource::Url(url) => {
-                        return Ok(format!("URL: {}", url));
+                        let bytes = reqwest::get(url)
+                            .await
+                            .map_err(|e| UnevenError::LlmError(format!("Failed to download generated image: {}", e)))?
+                            .bytes()
+                            .await
+                            .map_err(|e| UnevenError::LlmError(format!("Failed to read generated image bytes: {}", e)))?;
+                        if bytes.len() as u64 > MAX_MEDIA_BYTES {
+                            return Err(UnevenError::LlmError(
+                                "Generated image exceeds the 20 MB limit.".to_string(),
+                            ));
+                        }
+                        let full_path = root.join(&rel_cache_path);
+                        if let Some(parent) = full_path.parent() {
+                            fs::create_dir_all(parent)?;
+                        }
+                        fs::write(&full_path, &bytes)?;
+                        return Ok(rel_cache_path);
                     }
                     MediaSource::FileId(id) => {
                         return Ok(format!("FileId: {}", id));
@@ -308,10 +324,47 @@ impl MediaService {
                 .to_string(),
         ))
     }
+    /// Returns the persisted global image generation model `(provider, model)`, or `None` for Auto.
+    pub fn get_preferred_image_model() -> Option<(String, String)> {
+        let path = crate::infrastructure::utils::paths::global_bin_dir()
+            .join("config")
+            .join("image_model.txt");
+        let raw = fs::read_to_string(path).ok()?;
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+            return None;
+        }
+        let (prov, model) = trimmed.split_once(':')?;
+        let p = prov.trim().to_lowercase();
+        let m = model.trim().to_string();
+        if p.is_empty() || m.is_empty() {
+            None
+        } else {
+            Some((p, m))
+        }
+    }
+
+    /// Persists the global image generation model (`"auto"` clears the override).
+    pub fn set_preferred_image_model(provider: &str, model: &str) -> std::io::Result<()> {
+        let dir = crate::infrastructure::utils::paths::global_bin_dir().join("config");
+        let path = dir.join("image_model.txt");
+        if provider.eq_ignore_ascii_case("auto") || model.eq_ignore_ascii_case("auto") {
+            if path.exists() {
+                fs::remove_file(path)?;
+            }
+            return Ok(());
+        }
+        if !dir.exists() {
+            fs::create_dir_all(&dir)?;
+        }
+        fs::write(path, format!("{}:{}", provider.trim().to_lowercase(), model.trim()))
+    }
+
     /// Resolves the provider and image-capable model for generation:
-    /// 1. Explicit `routing["image"]` override in config, if configured.
-    /// 2. Active provider if it supports image generation (`gemini` -> `gemini-3.1-flash-image`, `openai` -> `gpt-image-1`).
-    /// 3. Automatic fallback to configured Gemini or OpenAI credentials when the active chat brain is another provider.
+    /// 1. Explicit `routing["image"]` override in project config, if configured.
+    /// 2. Global preferred image model (`image_model.txt`), if configured.
+    /// 3. Active provider if it supports image generation (`gemini`, `openai`, `xai`).
+    /// 4. Automatic fallback to configured Gemini, OpenAI, or xAI credentials.
     pub fn resolve_image_target(root: &Path, brain: &BrainConfig) -> Result<(Provider, String), UnevenError> {
         let cfg = crate::infrastructure::config::loader::load_config(root).ok();
 
@@ -324,10 +377,17 @@ impl MediaService {
             return Ok((prov, model));
         }
 
+        if let Some((pref_prov, pref_model)) = Self::get_preferred_image_model() {
+            let prov = Provider::from_string(&pref_prov)?;
+            let model = Self::normalize_image_model(&pref_prov, &pref_model);
+            return Ok((prov, model));
+        }
+
         let active_provider = brain.provider.trim().to_lowercase();
-        if active_provider == "gemini" || active_provider == "openai" {
+        if matches!(active_provider.as_str(), "gemini" | "openai" | "xai" | "grok") {
             let prov = Provider::from_string(&active_provider)?;
-            let model = Self::normalize_image_model(&active_provider, &brain.model);
+            let canonical_prov = if active_provider == "grok" { "xai" } else { active_provider.as_str() };
+            let model = Self::normalize_image_model(canonical_prov, &brain.model);
             return Ok((prov, model));
         }
 
@@ -349,11 +409,22 @@ impl MediaService {
         let has_openai_env = std::env::var("OPENAI_API_KEY").is_ok_and(|k| !k.trim().is_empty());
 
         if has_openai_brain || has_openai_env {
-            return Ok((Provider::OpenAi, "gpt-image-1".to_string()));
+            return Ok((Provider::OpenAi, "gpt-image-2.6".to_string()));
+        }
+
+        let has_xai_brain = cfg.as_ref().and_then(|c| c.brains.as_ref()).is_some_and(|bs| {
+            bs.iter()
+                .any(|b| (b.provider.eq_ignore_ascii_case("xai") || b.provider.eq_ignore_ascii_case("grok"))
+                    && b.api_key.as_deref().is_some_and(|k| !k.is_empty()))
+        });
+        let has_xai_env = std::env::var("XAI_API_KEY").is_ok_and(|k| !k.trim().is_empty());
+
+        if has_xai_brain || has_xai_env {
+            return Ok((Provider::Xai, "grok-imagine-image-2.0".to_string()));
         }
 
         Err(UnevenError::LlmError(
-            "Image generation requires a Gemini or OpenAI API key (or an explicit 'image' brain routing).".to_string(),
+            "Image generation requires a Gemini, OpenAI, or xAI API key (or an explicit 'image' brain routing).".to_string(),
         ))
     }
 
@@ -371,7 +442,14 @@ impl MediaService {
                 if lower.contains("image") || lower.contains("gpt-image") {
                     model.to_string()
                 } else {
-                    "gpt-image-1".to_string()
+                    "gpt-image-2.6".to_string()
+                }
+            }
+            "xai" | "grok" => {
+                if lower.contains("image") || lower.contains("imagine") {
+                    model.to_string()
+                } else {
+                    "grok-imagine-image-2.0".to_string()
                 }
             }
             _ => model.to_string(),
@@ -433,6 +511,15 @@ mod tests {
         };
         let (prov2, model2) = MediaService::resolve_image_target(temp.path(), &openai_text).unwrap();
         assert_eq!(prov2, Provider::OpenAi);
-        assert_eq!(model2, "gpt-image-1");
+        assert_eq!(model2, "gpt-image-2.6");
+
+        let xai_text = BrainConfig {
+            provider: "xai".to_string(),
+            model: "grok-4.7".to_string(),
+            ..Default::default()
+        };
+        let (prov3, model3) = MediaService::resolve_image_target(temp.path(), &xai_text).unwrap();
+        assert_eq!(prov3, Provider::Xai);
+        assert_eq!(model3, "grok-imagine-image-2.0");
     }
 }

@@ -16,6 +16,7 @@ pub enum Provider {
     DeepSeek,
     Mistral,
     Groq,
+    Xai,
 }
 
 impl Provider {
@@ -29,6 +30,7 @@ impl Provider {
             "deepseek" => Ok(Provider::DeepSeek),
             "mistral" => Ok(Provider::Mistral),
             "groq" => Ok(Provider::Groq),
+            "xai" | "grok" => Ok(Provider::Xai),
             _ => Err(UnevenError::LlmError(format!("Unknown provider: {}", s))),
         }
     }
@@ -42,6 +44,7 @@ impl Provider {
             Provider::DeepSeek => Ok(llmcraft::Provider::DeepSeek),
             Provider::Mistral => Ok(llmcraft::Provider::Mistral),
             Provider::Groq => Ok(llmcraft::Provider::Groq),
+            Provider::Xai => Ok(llmcraft::Provider::Xai),
             Provider::Local => Err(UnevenError::LlmError(
                 "Local provider is not routed through external client".to_string(),
             )),
@@ -63,6 +66,12 @@ impl Provider {
 
     pub fn supports_files(&self) -> bool {
         self.capabilities().map(|c| c.files).unwrap_or(false)
+    }
+
+    pub fn supports_image_generation(&self) -> bool {
+        self.capabilities()
+            .map(|c| c.image_generation)
+            .unwrap_or(false)
     }
 }
 
@@ -299,6 +308,38 @@ pub async fn route_multimodal_inference(
     })
 }
 
+/// Generates an image using `llmcraft::LlmClient::generate_image` across Gemini, OpenAI, and xAI.
+pub async fn route_image_generation(
+    provider: Provider,
+    model: &str,
+    prompt: &str,
+) -> Result<ProviderResponse, UnevenError> {
+    let craft_provider = provider.to_llmcraft_provider()?;
+    let params = llmcraft::ImageGenerationParams::new(prompt);
+    let client = llmcraft::LlmClient::builder(craft_provider)
+        .model(model)
+        .build()
+        .map_err(map_llmcraft_error)?;
+
+    let res = client
+        .generate_image(params)
+        .await
+        .map_err(map_llmcraft_error)?;
+
+    Ok(ProviderResponse {
+        content: res.content,
+        parts: res.parts,
+        prompt_tokens: res.usage.as_ref().map(|u| u.prompt_tokens),
+        completion_tokens: res.usage.as_ref().map(|u| u.completion_tokens),
+        remaining_requests: res.rate_limits.remaining_requests,
+        remaining_tokens: res.rate_limits.remaining_tokens,
+        limit_requests: res.rate_limits.limit_requests,
+        limit_tokens: res.rate_limits.limit_tokens,
+        reset_requests: res.rate_limits.reset_requests,
+        reset_tokens: res.rate_limits.reset_tokens,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,7 +347,7 @@ mod tests {
     #[test]
     fn all_valid_providers_parse() {
         for s in &[
-            "local", "openai", "claude", "gemini", "ollama", "deepseek", "mistral", "groq",
+            "local", "openai", "claude", "gemini", "ollama", "deepseek", "mistral", "groq", "xai", "grok",
         ] {
             assert!(Provider::from_string(s).is_ok(), "failed for: {s}");
         }
@@ -326,7 +367,11 @@ mod tests {
         assert!(!Provider::Local.supports_json_schema());
 
         assert!(Provider::Gemini.supports_images());
+        assert!(Provider::Gemini.supports_image_generation());
+        assert!(Provider::OpenAi.supports_image_generation());
+        assert!(Provider::Xai.supports_image_generation());
         assert!(Provider::Claude.supports_files());
+        assert!(!Provider::Claude.supports_image_generation());
         assert!(!Provider::Local.supports_images());
         assert!(!Provider::Local.supports_files());
     }

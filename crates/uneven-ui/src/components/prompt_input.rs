@@ -1303,6 +1303,7 @@ pub fn PromptInput() -> Element {
 
     let model_catalog: &[(&str, &str, &str, &str)] = &[
         ("gemini", "gemini-4-carbon", "Gemini 4 Carbon", "Max"),
+        ("gemini", "gemini-4-argon", "Gemini 4 Argon", "Max"),
         ("gemini", "gemini-4-neon", "Gemini 4 Neon", "Large"),
         ("gemini", "gemini-4-hydrogen", "Gemini 4 Hydrogen", "Lite"),
         ("gemini", "gemini-3.8-flash", "Gemini 3.8 Flash", "Fast"),
@@ -1319,8 +1320,12 @@ pub fn PromptInput() -> Element {
         ("openai", "gpt-6.2-sol", "GPT-6.2 Sol", "Large"),
         ("openai", "gpt-6.1-terra", "GPT-6.1 Terra", "Vision"),
         ("openai", "gpt-6-luna", "GPT-6 Luna", "Fast"),
+        ("openai", "gpt-5.5-pro", "GPT-5.5 Pro", "Max"),
         ("openai", "gpt-5.5", "GPT-5.5", "Large"),
-        ("deepseek", "deepseek-flash", "DeepSeek V4.1 Flash", "Fast"),
+        ("xai", "grok-4.7", "Grok 4.7", "Max"),
+        ("xai", "grok-4.3", "Grok 4.3", "Large"),
+        ("xai", "grok-3", "Grok 3", "Fast"),
+        ("deepseek", "deepseek-v4.1-flash", "DeepSeek V4.1 Flash", "Fast"),
         ("deepseek", "deepseek-v4-pro", "DeepSeek V4 Pro", "Large"),
         ("deepseek", "deepseek-reasoner", "DeepSeek Reasoner (R1)", "Reasoning"),
         ("groq", "llama-3.3-70b-versatile", "Groq Llama 3.3 70B", "Fast"),

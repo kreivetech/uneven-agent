@@ -36,6 +36,12 @@ pub const PROVIDER_KEY_VARS: &[(&str, &str, &str, &str)] = &[
         "Ultra-low latency Llama inference",
     ),
     (
+        "XAI_API_KEY",
+        "xAI (Grok)",
+        "xai-...",
+        "Grok reasoning and image generation",
+    ),
+    (
         "MISTRAL_API_KEY",
         "Mistral AI",
         "secret-...",

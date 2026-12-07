@@ -26,7 +26,7 @@ pub use engine_service::UnevenEngine;
 pub use git_service::GitService;
 pub use license_service::{LicenseCache, LicenseService};
 pub use lsp_service::LspService;
-pub use media_service::{MediaService, MediaViewerKind};
+pub use media_service::{MediaService, MediaViewerKind, IMAGE_MODEL_CATALOG};
 pub use model_routing::{allocate_brains, match_model_string, parse_multi_brains};
 pub use multi_agent_service::{
     execute_multi_agent_workflow, MultiAgentResult, SubtaskSpec, SupervisorEvent,

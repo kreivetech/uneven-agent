@@ -124,7 +124,8 @@ pub async fn run() -> Result<()> {
             ("4", "deepseek", "DeepSeek", "Advanced efficiency"),
             ("5", "mistral", "Mistral", "European open-weight"),
             ("6", "groq", "Groq", "Ultra-fast inference"),
-            ("7", "ollama", "Ollama", "Local API server"),
+            ("7", "xai", "xAI (Grok)", "Grok 4.7 & image generation"),
+            ("8", "ollama", "Ollama", "Local API server"),
         ];
         for p in &remote_providers {
             println!(
@@ -136,7 +137,7 @@ pub async fn run() -> Result<()> {
         }
         ui::blank();
 
-        print!("{}", ui::accent("  Selection [1-7] (default: 1): "));
+        print!("{}", ui::accent("  Selection [1-8] (default: 1): "));
         io::stdout().flush()?;
         let mut prov_choice = String::new();
         io::stdin().read_line(&mut prov_choice)?;
@@ -148,7 +149,8 @@ pub async fn run() -> Result<()> {
             "4" => "deepseek",
             "5" => "mistral",
             "6" => "groq",
-            "7" => "ollama",
+            "7" => "xai",
+            "8" => "ollama",
             _ => "gemini",
         };
 
@@ -158,6 +160,7 @@ pub async fn run() -> Result<()> {
             "deepseek" => "deepseek-flash".to_string(),
             "mistral" => "mistral-large-latest".to_string(),
             "groq" => "llama-3.3-70b-versatile".to_string(),
+            "xai" => "grok-4.7".to_string(),
             "ollama" => "llama3.2".to_string(),
             _ => "gemini-4-carbon".to_string(),
         };
@@ -393,6 +396,7 @@ pub async fn run() -> Result<()> {
             "claude" => &[("Set your API key", "export ANTHROPIC_API_KEY=sk-ant-...")],
             "openai" => &[("Set your API key", "export OPENAI_API_KEY=sk-...")],
             "gemini" => &[("Set your API key", "export GOOGLE_API_KEY=AI...")],
+            "xai" => &[("Set your API key", "export XAI_API_KEY=xai-...")],
             "deepseek" => &[("Set your API key", "export DEEPSEEK_API_KEY=sk-...")],
             "mistral" => &[("Set your API key", "export MISTRAL_API_KEY=...")],
             "groq" => &[("Set your API key", "export GROQ_API_KEY=gsk_...")],

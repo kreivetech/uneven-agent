@@ -7,7 +7,9 @@ use crate::utils::icon_logo_data_uri;
 use catfive::{string, Validator};
 use dioxus::prelude::*;
 use std::collections::HashMap;
-use uneven_core::application::{LicenseService, LspService, TokenQuotaService};
+use uneven_core::application::{
+    LicenseService, LspService, MediaService, TokenQuotaService, IMAGE_MODEL_CATALOG,
+};
 
 #[component]
 pub fn SettingsPage() -> Element {
@@ -32,6 +34,11 @@ pub fn SettingsPage() -> Element {
     let mut license_key_input = use_signal(String::new);
     let mut license_busy = use_signal(|| false);
     let mut license_feedback = use_signal(|| None::<String>);
+    let mut selected_image_model = use_signal(|| {
+        MediaService::get_preferred_image_model()
+            .map(|(p, m)| format!("{}:{}", p, m))
+            .unwrap_or_else(|| "auto:auto".to_string())
+    });
     let active_tier = current_state.license_tier.clone();
 
     rsx! {
@@ -245,6 +252,68 @@ pub fn SettingsPage() -> Element {
                             }
                         },
                         "Save All Changes"
+                    }
+                }
+
+                // Image Generation Model Card (uses provider API keys above)
+                div { class: "border border-[#222222] bg-[#121212] rounded-xl p-4 flex flex-col gap-3",
+                    div { class: "flex items-center justify-between gap-2 flex-wrap",
+                        div { class: "flex flex-col gap-0.5",
+                            span { class: "text-sm font-medium text-neutral-100", "Image Generation Model" }
+                            span { class: "text-xs text-neutral-500",
+                                "Select a dedicated model for image generation. The selected model only works when its provider API key is configured above."
+                            }
+                        }
+                        {
+                            let cur = selected_image_model.read().clone();
+                            let (cur_prov, _) = cur.split_once(':').unwrap_or(("auto", "auto"));
+                            let key_ok = match cur_prov {
+                                "gemini" => !env_keys.read().get("GOOGLE_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true),
+                                "openai" => !env_keys.read().get("OPENAI_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true),
+                                "xai" => !env_keys.read().get("XAI_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true),
+                                _ => !env_keys.read().get("GOOGLE_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true)
+                                    || !env_keys.read().get("OPENAI_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true)
+                                    || !env_keys.read().get("XAI_API_KEY").map(|s| s.trim().is_empty()).unwrap_or(true),
+                            };
+                            rsx! {
+                                span {
+                                    class: if key_ok {
+                                        "px-2.5 py-1 rounded-md text-[11px] font-mono bg-emerald-950/40 border border-emerald-800/50 text-emerald-300"
+                                    } else {
+                                        "px-2.5 py-1 rounded-md text-[11px] font-mono bg-amber-950/40 border border-amber-800/50 text-amber-300"
+                                    },
+                                    if key_ok { "Provider key ready" } else { "API key missing" }
+                                }
+                            }
+                        }
+                    }
+
+                    div { class: "flex flex-wrap gap-2",
+                        for (prov, model, label, _desc) in IMAGE_MODEL_CATALOG {
+                            {
+                                let key = format!("{}:{}", prov, model);
+                                let is_active = *selected_image_model.read() == key;
+                                let p_str = (*prov).to_string();
+                                let m_str = (*model).to_string();
+                                let l_str = (*label).to_string();
+                                rsx! {
+                                    button {
+                                        key: "{key}",
+                                        class: if is_active {
+                                            "px-3 py-1.5 rounded-lg text-xs font-mono bg-[#1f1f1f] border border-cyan-500/70 text-neutral-100 cursor-pointer transition-colors"
+                                        } else {
+                                            "px-3 py-1.5 rounded-lg text-xs font-mono bg-[#161616] hover:bg-[#1c1c1c] border border-[#282828] text-neutral-400 hover:text-neutral-200 cursor-pointer transition-colors"
+                                        },
+                                        onclick: move |_| {
+                                            let _ = MediaService::set_preferred_image_model(&p_str, &m_str);
+                                            selected_image_model.set(format!("{}:{}", p_str, m_str));
+                                            save_status.set(Some(format!("Image generation model set to {}.", l_str)));
+                                        },
+                                        "{label}"
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

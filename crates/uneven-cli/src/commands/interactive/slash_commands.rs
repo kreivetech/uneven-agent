@@ -135,14 +135,15 @@ pub async fn handle_slash_command(
                             }
                         }
                         let list_options = vec![
-                            "GPT 5.5                          | Cloud model",
-                            "GPT 4o                           | Cloud model",
-                            "Gemini 3.5 Flash                 | Cloud model",
-                            "Gemini 2.5 Flash                 | Cloud model",
-                            "Claude 4.8 Opus                  | Cloud model",
-                            "Claude 4.6 Sonnet                | Cloud model",
-                            "DeepSeek V4 Flash                | Cloud model",
+                            "GPT-6.2 Sol                      | Cloud model",
+                            "GPT-6.2 Astra                    | Cloud model",
+                            "Gemini 3.8 Flash                 | Cloud model",
+                            "Gemini 4 Carbon                  | Cloud model",
+                            "Claude Opus 5.5                  | Cloud model",
+                            "Claude Sonnet 5.5                | Cloud model",
+                            "DeepSeek V4.1 Flash              | Cloud model",
                             "DeepSeek V4 Pro                  | Cloud model",
+                            "Grok 4.7 (xAI)                   | Cloud model",
                             "Llama 3.2 1B Q4                  | Local model",
                             "Qwen 2.5 1.5B Q8                 | Local model",
                             "DeepSeek R1 Distill 8B Q4        | Local model",
@@ -151,7 +152,7 @@ pub async fn handle_slash_command(
                         ];
 
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                            if idx == 12 {
+                            if idx == 13 {
                                 println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
@@ -183,9 +184,10 @@ pub async fn handle_slash_command(
                                     5 => ("claude-sonnet-5-5", "claude"),
                                     6 => ("deepseek-flash", "deepseek"),
                                     7 => ("deepseek-v4-pro", "deepseek"),
-                                    8 => ("llama-3.2-1b-q4", "local"),
-                                    9 => ("qwen-2.5-1.5b-q8", "local"),
-                                    10 => ("deepseek-r1-8b-q4", "local"),
+                                    8 => ("grok-4.7", "xai"),
+                                    9 => ("llama-3.2-1b-q4", "local"),
+                                    10 => ("qwen-2.5-1.5b-q8", "local"),
+                                    11 => ("deepseek-r1-8b-q4", "local"),
                                     _ => ("phi-4-14b-q4", "local"),
                                 };
                                 selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
@@ -1136,20 +1138,22 @@ pub async fn handle_slash_command(
                         "/dir        External Project Path",
                         "/agents     Multi-Agent Settings",
                         "/tokens     Token Usage & Quotas",
+                        "/image      Default Image Model",
                         "ESC         Cancel / Exit",
                     ];
 
                     match ui::select_item("Slash Command Menu:", &menu_options) {
                         Some(0) => {
                             let list_options = [
-                                "GPT 5.5                          | Cloud model",
-                                "GPT 4o                           | Cloud model",
-                                "Gemini 3.5 Flash                 | Cloud model",
-                                "Gemini 2.5 Flash                 | Cloud model",
-                                "Claude 4.8 Opus                  | Cloud model",
-                                "Claude 4.6 Sonnet                | Cloud model",
-                                "DeepSeek V4 Flash                | Cloud model",
+                                "GPT-6.2 Sol                      | Cloud model",
+                                "GPT-6.2 Astra                    | Cloud model",
+                                "Gemini 3.8 Flash                 | Cloud model",
+                                "Gemini 4 Carbon                  | Cloud model",
+                                "Claude Opus 5.5                  | Cloud model",
+                                "Claude Sonnet 5.5                | Cloud model",
+                                "DeepSeek V4.1 Flash              | Cloud model",
                                 "DeepSeek V4 Pro                  | Cloud model",
+                                "Grok 4.7 (xAI)                   | Cloud model",
                                 "Llama 3.2 1B Q4                  | Local model",
                                 "Qwen 2.5 1.5B Q8                 | Local model",
                                 "DeepSeek R1 Distill 8B Q4        | Local model",
@@ -1159,7 +1163,7 @@ pub async fn handle_slash_command(
 
                             let mut selected_opt = None;
                             if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                                if idx == 12 {
+                                if idx == 13 {
                                     println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                                     print!("  › ");
                                     let _ = std::io::stdout().flush();
@@ -1190,9 +1194,10 @@ pub async fn handle_slash_command(
                                         5 => ("claude-sonnet-5-5", "claude"),
                                         6 => ("deepseek-flash", "deepseek"),
                                         7 => ("deepseek-v4-pro", "deepseek"),
-                                        8 => ("llama-3.2-1b-q4", "local"),
-                                        9 => ("qwen-2.5-1.5b-q8", "local"),
-                                        10 => ("deepseek-r1-8b-q4", "local"),
+                                        8 => ("grok-4.7", "xai"),
+                                        9 => ("llama-3.2-1b-q4", "local"),
+                                        10 => ("qwen-2.5-1.5b-q8", "local"),
+                                        11 => ("deepseek-r1-8b-q4", "local"),
                                         _ => ("phi-4-14b-q4", "local"),
                                     };
                                     selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
@@ -1874,11 +1879,77 @@ pub async fn handle_slash_command(
                         Some(13) => {
                             let _ = crate::commands::stats::run().await;
                         }
+                        Some(14) => {
+                            let options: Vec<String> = uneven_core::application::IMAGE_MODEL_CATALOG
+                                .iter()
+                                .map(|(_, _, label, desc)| format!("{:<26} | {}", label, desc))
+                                .collect();
+                            let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                            if let Some(idx) = ui::select_item("Choose Default Image Model:", &opt_refs)
+                                && let Some((prov, model, label, _)) = uneven_core::application::IMAGE_MODEL_CATALOG.get(idx)
+                            {
+                                let _ = uneven_core::application::MediaService::set_preferred_image_model(prov, model);
+                                println!(
+                                    "\n  {} Default image model set to: {}\n  {}\n",
+                                    ui::green("✓"),
+                                    label,
+                                    style("Note: Requires an API key configured for the selected provider.").dim()
+                                );
+                            }
+                        }
                         _ => {}
                     }
                 }
+                "/image" => {
+                    let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
+                    if !payload.is_empty() {
+                        let matched = uneven_core::application::IMAGE_MODEL_CATALOG
+                            .iter()
+                            .find(|(p, m, l, _)| {
+                                m.eq_ignore_ascii_case(payload)
+                                    || p.eq_ignore_ascii_case(payload)
+                                    || l.to_lowercase().contains(&payload.to_lowercase())
+                            });
+                        if let Some((prov, model, label, _)) = matched {
+                            let _ = uneven_core::application::MediaService::set_preferred_image_model(prov, model);
+                            println!(
+                                "\n  {} Default image model set to: {}\n  {}\n",
+                                ui::green("✓"),
+                                label,
+                                style("Note: Requires an API key configured for the selected provider.").dim()
+                            );
+                        } else {
+                            println!("\n  {} Unknown image model '{}'. Run /image to pick from supported models.\n", style("✗").red(), payload);
+                        }
+                        return SlashOutcome::Handled;
+                    }
+
+                    let current = uneven_core::application::MediaService::get_preferred_image_model()
+                        .map(|(_, m)| m)
+                        .unwrap_or_else(|| "auto".to_string());
+                    let options: Vec<String> = uneven_core::application::IMAGE_MODEL_CATALOG
+                        .iter()
+                        .map(|(_, m, label, desc)| {
+                            let active = if *m == current { " (active)" } else { "" };
+                            format!("{:<26} | {}{}", label, desc, active)
+                        })
+                        .collect();
+                    let opt_refs: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
+                    if let Some(idx) = ui::select_item("Choose Default Image Model:", &opt_refs)
+                        && let Some((prov, model, label, _)) = uneven_core::application::IMAGE_MODEL_CATALOG.get(idx)
+                    {
+                        let _ = uneven_core::application::MediaService::set_preferred_image_model(prov, model);
+                        println!(
+                            "\n  {} Default image model set to: {}\n  {}\n",
+                            ui::green("✓"),
+                            label,
+                            style("Note: Requires an API key configured for the selected provider.").dim()
+                        );
+                    }
+                    return SlashOutcome::Handled;
+                }
                 _ => {
-                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
+                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /image, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
                     return SlashOutcome::Unknown;
                 }
             }
