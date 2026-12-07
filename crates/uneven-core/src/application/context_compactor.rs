@@ -87,6 +87,15 @@ impl ContextCompactorService {
         let mut user_requests = Vec::new();
         let mut assistant_actions = Vec::new();
 
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    if s.chars().count() > max_chars {
+        let prefix: String = s.chars().take(max_chars.saturating_sub(3)).collect();
+        format!("{}…", prefix)
+    } else {
+        s.to_string()
+    }
+}
+
         for turn in turns {
             let content = turn.content.trim();
             if content.is_empty() {
@@ -97,11 +106,7 @@ impl ContextCompactorService {
                 "user" => {
                     // Extract first line or clean sentence from user request
                     let first_line = content.lines().next().unwrap_or(content).trim();
-                    let sanitized = if first_line.len() > 120 {
-                        format!("{}…", &first_line[..117])
-                    } else {
-                        first_line.to_string()
-                    };
+                    let sanitized = truncate_chars(first_line, 120);
                     if !user_requests.contains(&sanitized) {
                         user_requests.push(sanitized);
                     }
@@ -126,11 +131,7 @@ impl ContextCompactorService {
 
                     if action_highlights.is_empty() {
                         let first_line = content.lines().next().unwrap_or(content).trim();
-                        let summary_line = if first_line.len() > 120 {
-                            format!("{}…", &first_line[..117])
-                        } else {
-                            first_line.to_string()
-                        };
+                        let summary_line = truncate_chars(first_line, 120);
                         assistant_actions.push(summary_line);
                     } else {
                         for act in action_highlights.into_iter().take(4) {
@@ -227,5 +228,16 @@ mod tests {
         assert!(outcome.was_compacted);
         assert!(outcome.tokens_saved > 8_000);
         assert_eq!(history.len(), PRESERVED_RECENT_TURNS + 1);
+    }
+
+    #[test]
+    fn test_compaction_utf8_multibyte_boundary() {
+        let pt_text = format!("{}ção {}", "a".repeat(115), "b".repeat(40));
+        let turns = vec![
+            BrainTurn { role: "user".to_string(), content: pt_text.clone() },
+            BrainTurn { role: "assistant".to_string(), content: pt_text },
+        ];
+        let summary = ContextCompactorService::distill_older_turns(&turns);
+        assert!(summary.contains("…"));
     }
 }
