@@ -1,8 +1,13 @@
+use std::path::{Path, PathBuf};
 use dioxus::prelude::*;
 pub use uneven_core::domain::markdown::*;
+use crate::state::{AppState, EditorState};
 
 #[component]
 fn InlineSpansView(spans: Vec<InlineSpan>) -> Element {
+    let app_state = try_use_context::<Signal<AppState>>();
+    let editor_state = try_use_context::<Signal<EditorState>>();
+
     rsx! {
         for (idx, span) in spans.into_iter().enumerate() {
             match span {
@@ -21,6 +26,55 @@ fn InlineSpansView(spans: Vec<InlineSpan>) -> Element {
                 },
                 InlineSpan::Italic(s) => rsx! {
                     em { key: "{idx}", class: "italic text-neutral-300", "{s}" }
+                },
+                InlineSpan::Link { label, url } => {
+                    if let Some(raw_path) = url.strip_prefix("file://") {
+                        let raw_path = raw_path.to_string();
+                        let label_text = label.clone();
+                        let url_title = url.clone();
+                        rsx! {
+                            button {
+                                key: "{idx}",
+                                r#type: "button",
+                                title: "{url_title}",
+                                class: "inline text-cyan-400 hover:text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 cursor-pointer transition-colors",
+                                onclick: move |_| {
+                                    let decoded = if Path::new(&raw_path).exists() {
+                                        raw_path.clone()
+                                    } else {
+                                        raw_path.replace("%20", " ")
+                                    };
+                                    let abs_path = PathBuf::from(&decoded);
+                                    if let Some(mut ed) = editor_state {
+                                        let opened_rel = app_state.and_then(|app| {
+                                            let root = app.read().project_root.clone()?;
+                                            abs_path
+                                                .strip_prefix(&root)
+                                                .ok()
+                                                .map(|p| p.to_string_lossy().to_string())
+                                        });
+                                        if let Some(rel) = opened_rel {
+                                            ed.write().open_file_tab(rel);
+                                        } else {
+                                            ed.write().open_external_file_tab(abs_path);
+                                        }
+                                    }
+                                },
+                                "{label_text}"
+                            }
+                        }
+                    } else {
+                        rsx! {
+                            a {
+                                key: "{idx}",
+                                href: "{url}",
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                                class: "text-cyan-400 hover:text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 transition-colors",
+                                "{label}"
+                            }
+                        }
+                    }
                 },
             }
         }

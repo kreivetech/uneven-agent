@@ -6,6 +6,7 @@ pub enum InlineSpan {
     Bold(String),
     Code(String),
     Italic(String),
+    Link { label: String, url: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -297,6 +298,44 @@ pub fn parse_inline_spans(line: &str) -> Vec<InlineSpan> {
             continue;
         }
 
+        // Link: [label](url)
+        if chars[i] == '[' {
+            if let Some(close_bracket) = (i + 1..chars.len()).find(|&idx| chars[idx] == ']') {
+                if close_bracket + 1 < chars.len() && chars[close_bracket + 1] == '(' {
+                    let mut depth = 1usize;
+                    let mut j = close_bracket + 2;
+                    let mut close_paren = None;
+                    while j < chars.len() {
+                        match chars[j] {
+                            '(' => depth += 1,
+                            ')' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    close_paren = Some(j);
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        j += 1;
+                    }
+                    if let Some(end_paren) = close_paren {
+                        let label: String = chars[i + 1..close_bracket].iter().collect();
+                        let url: String = chars[close_bracket + 2..end_paren].iter().collect();
+                        if !label.is_empty() && !url.is_empty() {
+                            if !current_text.is_empty() {
+                                spans.push(InlineSpan::Text(current_text.clone()));
+                                current_text.clear();
+                            }
+                            spans.push(InlineSpan::Link { label, url });
+                            i = end_paren + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+
         current_text.push(chars[i]);
         i += 1;
     }
@@ -472,5 +511,22 @@ mod tests {
             .collect();
 
         assert_eq!(rendered, vec!["Antes", "bar", "Depois"]);
+    }
+
+    #[test]
+    fn test_parse_inline_spans_links() {
+        let line = "Generated image: [new-og-image-agi.webp](file:///tmp/new-og-image-agi.webp) and [docs](https://example.com/a(1))";
+        let spans = parse_inline_spans(line);
+
+        assert!(spans.iter().any(|s| matches!(
+            s,
+            InlineSpan::Link { label, url }
+            if label == "new-og-image-agi.webp" && url == "file:///tmp/new-og-image-agi.webp"
+        )));
+        assert!(spans.iter().any(|s| matches!(
+            s,
+            InlineSpan::Link { label, url }
+            if label == "docs" && url == "https://example.com/a(1)"
+        )));
     }
 }
