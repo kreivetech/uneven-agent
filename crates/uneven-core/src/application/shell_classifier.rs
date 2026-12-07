@@ -30,6 +30,7 @@ pub enum ShellAction {
     MultiAgents,
     CreatePod,
     DispatchPod,
+    Img,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -461,6 +462,10 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
             intent.action = ShellAction::Askf;
             intent.task = args.first().cloned();
         }
+        "img" | "image" | "generate_image" => {
+            intent.action = ShellAction::Img;
+            intent.task = args.first().cloned();
+        }
         "create_pod" | "new_pod" => {
             intent.action = ShellAction::CreatePod;
             intent.task = args.first().cloned();
@@ -469,7 +474,11 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
             intent.action = ShellAction::DispatchPod;
             intent.task = args.first().cloned();
         }
-        "think" | "plan" | "ask" | "review" => {
+        "ask" => {
+            intent.action = ShellAction::Ask;
+            intent.question = args.first().cloned();
+        }
+        "think" | "plan" | "review" => {
             intent.action = ShellAction::Think;
             intent.task = args.first().cloned();
         }

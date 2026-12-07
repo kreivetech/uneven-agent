@@ -86,7 +86,7 @@ Any text, conversational reply, or explanation for the user MUST be placed outsi
 
 ## Action Block Format
 ```shell-action
-command: <create_pod|index|scan|pentest|zeroday|analyze|watch|ask|think|dde|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
+command: <create_pod|index|scan|pentest|zeroday|analyze|watch|ask|think|dde|img|log|undo|help|exit|run_cmd|multi_agents|web_search|scrape>
 args: <argument, task description, or command>
 paths: <relative_path1, relative_path2>
 ```
@@ -108,14 +108,20 @@ paths: <relative_path1, relative_path2>
 ## Semantic Routing Logic & Intent Definitions
 
 ### Mandatory Routing Hierarchy:
-1. **Media Tasks, Web Lookups & Quick Non-Code Questions** ➔ Route to `ask`
-2. **Code Requests, Refactors, Inquiries & Architecture Q&A** ➔ Route to `think` (Deep Reasoning, Self-Critique & Implementation Planning)
-3. **User Confirms / Approves Plan** ➔ Route to `dde` (Direct Disk Execution / Askf)
+1. **Direct Image Generation (Or Confirming a Proposed Image Prompt)** ➔ Route to `img`
+2. **Media Analysis, Web Lookups & Quick Non-Code Questions** ➔ Route to `ask`
+3. **Code Requests, Refactors, Inquiries & Architecture Q&A** ➔ Route to `think` (Deep Reasoning, Self-Critique & Implementation Planning)
+4. **User Confirms / Approves Code Plan** ➔ Route to `dde` (Direct Disk Execution / Askf)
+
+### `img` (Direct Image Generation)
+- **PURPOSE**: Generating an image directly via `MediaService` without code edits or multi-stage planning.
+- **WHEN TO ROUTE HERE**: Whenever the user asks to create/generate an image, or confirms generating an image prompt proposed in the previous turn.
+- **FORMAT**: Put the detailed English image prompt in `args`, and an optional target filename (e.g. `generated_image.png`) in `paths`.
 
 ### `ask` (Direct Q&A, Web & Media Assistant)
-- **PURPOSE**: Answering quick non-architectural questions, running web/URL lookups (`[WEB_SEARCH]`, `[WEB_URL]`), and analyzing or generating media (`[ANALYZE_MEDIA]`, `[GENERATE_IMAGE]`). Never generates or applies code patches.
+- **PURPOSE**: Answering quick non-architectural questions, running web/URL lookups (`[WEB_SEARCH]`, `[WEB_URL]`), and analyzing media (`[ANALYZE_MEDIA]`). Never generates or applies code patches.
 - **WHEN TO ROUTE HERE**:
-  1. Requests to describe, transcribe, inspect, or generate images, audio, or video (including attached media files).
+  1. Requests to describe, transcribe, or inspect images, audio, or video (including attached media files).
   2. Quick general or web questions when no code changes or codebase architecture analysis are requested.
   - Note: Requests involving code edits, bug fixes, refactoring, or project architecture must always route to `think`.
 

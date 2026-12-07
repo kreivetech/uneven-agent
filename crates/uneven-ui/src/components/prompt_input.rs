@@ -892,6 +892,63 @@ fn submit_prompt(
                     }
                 }
             }
+            ShellAction::Img => {
+                let prompt_str = intent
+                    .task
+                    .clone()
+                    .or(intent.question.clone())
+                    .unwrap_or_else(|| effective_task_to_run.clone());
+                let filename = intent
+                    .paths
+                    .first()
+                    .and_then(|p| std::path::Path::new(p).file_name())
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("generated_image.png")
+                    .to_string();
+                let img_brain = config.get_brain_for_command("image");
+                let res = uneven_core::application::MediaService::generate_image(
+                    &root,
+                    &filename,
+                    &prompt_str,
+                    &img_brain,
+                )
+                .await;
+                state.write().thought_phase = None;
+
+                match res {
+                    Ok(saved_rel) => {
+                        let abs_path = root.join(&saved_rel).to_string_lossy().replace('\\', "/");
+                        let file_link = if abs_path.starts_with('/') {
+                            format!("file://{}", abs_path)
+                        } else {
+                            format!("file:///{}", abs_path)
+                        };
+                        let label = std::path::Path::new(&saved_rel)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(&filename);
+                        let msg = format!("Generated image: [{}]({})", label, file_link);
+                        state.write().push_message(MessageRole::Assistant, msg.clone(), Vec::new());
+                        history_turns.push(BrainTurn {
+                            role: "user".to_string(),
+                            content: task_to_run.clone(),
+                        });
+                        history_turns.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: msg,
+                        });
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                    }
+                    Err(e) => {
+                        let err_msg = format!(
+                            "⚠️ {}",
+                            uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string())
+                        );
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
+                    }
+                }
+            }
             ShellAction::Ask => {
                 let (cmd_cb, cmd_collector) = build_ui_cmd_approval(state);
                 let ask_res = execute_ask_with_options(

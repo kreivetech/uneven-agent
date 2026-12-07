@@ -917,6 +917,33 @@ pub async fn run() -> Result<()> {
                     1
                 }
             }
+            ShellAction::Img => {
+                let prompt_str = intent.task.or(intent.question).unwrap_or_else(|| input.clone());
+                let filename = intent
+                    .paths
+                    .first()
+                    .and_then(|p| std::path::Path::new(p).file_name())
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("generated_image.png")
+                    .to_string();
+                let img_brain = config.get_brain_for_command("image");
+                match uneven_core::application::MediaService::generate_image(&root, &filename, &prompt_str, &img_brain).await {
+                    Ok(saved_rel) => {
+                        println!("\n  {} Generated image saved to {}\n", ui::green("✓"), saved_rel);
+                        history.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: format!("Generated image saved to {}", saved_rel),
+                        });
+                        uneven_core::application::ContextCompactorService::auto_compact(&mut history);
+                        0
+                    }
+                    Err(e) => {
+                        println!("{}", style(format!("  Failed to generate image: {}", crate::errors::sanitize_error_msg(&e.to_string()))).red());
+                        1
+                    }
+                }
+            }
             ShellAction::Askf => {
                 // Askf: file-based question-answering / patch application
                 let task = match intent.task {
