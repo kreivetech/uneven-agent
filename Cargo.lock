@@ -10321,7 +10321,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-cli"
-version = "2.7.1"
+version = "2.7.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10351,7 +10351,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-core"
-version = "2.7.1"
+version = "2.7.2"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -10408,7 +10408,7 @@ dependencies = [
 
 [[package]]
 name = "uneven-ui"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "catfive 0.3.0",
  "dioxus",

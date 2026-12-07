@@ -281,8 +281,17 @@ fn submit_prompt(
 
         // ─── Shell Intent Classifier (Using laws::get_context("shell") & files_map) ───
         state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+        let classifier_input = if files_to_run.is_empty() {
+            effective_task_to_run.clone()
+        } else {
+            format!(
+                "{}\n\n[Attached files: {}]",
+                effective_task_to_run,
+                files_to_run.join(", ")
+            )
+        };
         let (intent, classifier_msg, _classifier_tokens) =
-            classify_shell_intent(&effective_task_to_run, &history_turns, &files_map, &config, None).await;
+            classify_shell_intent(&classifier_input, &history_turns, &files_map, &config, None).await;
 
         let mut run_think_pipeline = false;
         let mut is_executing_confirmed_plan = false;
@@ -378,19 +387,26 @@ fn submit_prompt(
             }
             ShellAction::RunCmd => {
                 let cmd_str = intent.question.clone().unwrap_or_else(|| effective_task_to_run.clone());
-                state.write().thought_phase = None;
-                let reply = match execute_safe_command(&cmd_str, &root, None).await {
+                let (reply, cmd_output_text) = match execute_safe_command(&cmd_str, &root, None).await {
                     Ok(res) => {
                         let status_badge = if res.success { "**Command executed:**" } else { "**Command failed:**" };
-                        let output_block = if res.output.trim().is_empty() {
+                        let trimmed_out = res.output.trim().to_string();
+                        let output_block = if trimmed_out.is_empty() {
                             "*(No output)*".to_string()
                         } else {
-                            format!("```\n{}\n```", res.output.trim())
+                            format!("```\n{}\n```", trimmed_out)
                         };
-                        format!("{}\n```bash\n{}\n```\n\n{}", status_badge, cmd_str, output_block)
+                        (
+                            format!("{}\n```bash\n{}\n```\n\n{}", status_badge, cmd_str, output_block),
+                            trimmed_out,
+                        )
                     }
                     Err(e) => {
-                        format!("**Command execution blocked:** `{}`\n\n> {}", cmd_str, e)
+                        let err_str = e.to_string();
+                        (
+                            format!("**Command execution blocked:** `{}`\n\n> {}", cmd_str, err_str),
+                            err_str,
+                        )
                     }
                 };
                 state.write().push_message(MessageRole::Assistant, reply.clone(), Vec::new());
@@ -402,7 +418,46 @@ fn submit_prompt(
                     role: "assistant".to_string(),
                     content: reply,
                 });
-                let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+
+                // Synthetic follow-up turn ("user fantasma") so the AI interprets the command output
+                // and completes the user's request (or invokes [ANALYZE_MEDIA] / [NEED_FILE] if needed).
+                let followup_prompt = format!(
+                    "Original user request: {}\n\nThe shell executed `{}` and produced:\n{}\n\nUse this output to answer the user's request directly (or invoke `[ANALYZE_MEDIA: <path>]` / `[NEED_FILE: <path>]` if further inspection is required).",
+                    effective_task_to_run,
+                    cmd_str,
+                    if cmd_output_text.is_empty() { "(no output)" } else { &cmd_output_text }
+                );
+                let (cmd_cb, cmd_collector) = build_ui_cmd_approval(state);
+                let ask_res = execute_ask_with_options(
+                    &followup_prompt,
+                    &files_to_run,
+                    &config,
+                    &root,
+                    None,
+                    None,
+                    Some(&mut history_turns),
+                    pod_ask_override.as_deref(),
+                    Some(cmd_cb),
+                )
+                .await;
+                cmd_collector.cancel();
+                state.write().pending_cmd_approval = None;
+                state.write().thought_phase = None;
+
+                match ask_res {
+                    Ok(result) => {
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                        state.write().push_message(MessageRole::Assistant, result.response, Vec::new());
+                    }
+                    Err(e) => {
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                        let err_msg = format!(
+                            "⚠️ {}",
+                            uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string())
+                        );
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
+                    }
+                }
             }
             ShellAction::Scan => {
                 state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
@@ -835,6 +890,38 @@ fn submit_prompt(
                             format!("⚠️ Pod mission execution failed: {}", uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&err.to_string())),
                             Vec::new(),
                         );
+                    }
+                }
+            }
+            ShellAction::Ask => {
+                let (cmd_cb, cmd_collector) = build_ui_cmd_approval(state);
+                let ask_res = execute_ask_with_options(
+                    &effective_task_to_run,
+                    &files_to_run,
+                    &config,
+                    &root,
+                    None,
+                    None,
+                    Some(&mut history_turns),
+                    pod_ask_override.as_deref(),
+                    Some(cmd_cb),
+                )
+                .await;
+                cmd_collector.cancel();
+                state.write().pending_cmd_approval = None;
+                state.write().thought_phase = None;
+
+                match ask_res {
+                    Ok(result) => {
+                        let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
+                        state.write().push_message(MessageRole::Assistant, result.response, Vec::new());
+                    }
+                    Err(e) => {
+                        let err_msg = format!(
+                            "⚠️ {}",
+                            uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string())
+                        );
+                        state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
                     }
                 }
             }

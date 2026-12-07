@@ -2,12 +2,19 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
-## [Unreleased]
+## [v2.7.2] — December 2026
 
 ### Added
-- **Modular Media Subagent (`MediaService`)**: Added `crates/uneven-core/src/application/media_service.rs` and `[ANALYZE_MEDIA]` / `[GENERATE_IMAGE]` directives in `DIRECTIVES_PROTOCOL`, integrated into both `think` and `ask` (`absorb_stage_directives`) with path-traversal guards, 20 MB input limit, per-turn deduplication, `.uneven/cache/media/` output storage, and clickable `file://` links.
-- **Multimodal Attachment Bridge (`ContextAssembler`)**: Surfaced attached image/audio paths in `ContextAssembler` so files selected via the IDE `+` picker or explorer can be inspected by `MediaService`.
-- **Provider Capability Checks (`llmcraft` `0.3.0`)**: Upgraded `llmcraft` to `0.3.0`, added `Provider::capabilities()` / `validate_params` pre-flight checks in `providers.rs`, and added `route_multimodal_inference`.
+- **Modular Media Subagent & IDE Media Viewer (`uneven-ui` `v0.3.2`)**: Added `MediaService` in `uneven-core`, `[ANALYZE_MEDIA]` / `[GENERATE_IMAGE]` directives in `DIRECTIVES_PROTOCOL`, `ContextAssembler` attachment bridging, `llmcraft` `0.3.0` capability checks, and native image/audio preview tabs inside `FileEditor`.
+- **AI Message Copy Button (`MessageBubble`)**: Added a `Copy` action below every assistant response in the IDE chat to copy the Markdown reply to the clipboard.
+
+### Changed
+- **Per-Session Global Pods & Auto-Cleanup**: Moved Pod storage from `<project>/.uneven/pods.json` into the global session cache (`~/.uneven/cache/<project_hash>/<session_id>.pods.json`), removed automatic default pod creation, and deleted completed pod state and temporary turn histories automatically once the handoff is delivered.
+- **Default Model & Copy Polish**: Set `gemini-4-carbon` as the default model across `uneven-core`, `uneven-cli`, and `uneven-ui`; removed the deprecated `/skills` slash command and `config.skills`; hid `uneven init` from `README.md` Quick Start; refined the IDE update button with a subtle emerald border and pulsing indicator; and standardized CLI/docs copy around `Coding agent`.
+
+### Fixed
+- **Static Security Scan Precision & Grouping**: Tightened `SecretsStrategy` high-entropy detection to contiguous quoted literals (excluding code expressions, Tailwind/CSS strings, and public URLs), refined `RE_SQLI` in `VulnerabilityStrategy` to target interpolated/concatenated queries rather than parameterized calls, added `line_number_at` tracking to `NetworkStrategy`, `ObfuscationStrategy`, and `VulnerabilityStrategy`, excluded RFC 5737 documentation and public DNS IPs, raised `LLMSecurityReviewer` batch capacity to 200 findings, excluded `false_positive` items from risk/severity counts, capped chat summaries per category, and grouped `vulnerability:*` findings under `Vulnerabilities`.
+- **Unified Error Sanitization (`uneven-core` & `uneven-ui`)**: Moved `sanitize_error_msg` into `uneven-core`, wired it into IDE chat/update error flows, fixed JSON offset detection when `[UE-XXXXXXXX]` follows a prefix, and condensed `429` / `RESOURCE_EXHAUSTED` quota payloads into concise messages with `retryDelay`.
 
 ## [v2.7.1] — December 2026
 

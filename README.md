@@ -4,8 +4,8 @@
 
 # Uneven Agent: Assisted Coding Agent, Security Scanner & Desktop IDE
 
-![version](https://img.shields.io/badge/CLI-v2.7.1-10b981)
-![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.1-06b6d4)
+![version](https://img.shields.io/badge/CLI-v2.7.2-10b981)
+![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.2-06b6d4)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-neutral)
 
@@ -114,6 +114,15 @@ Free tier includes unlimited BYOK and local model usage across the CLI, Desktop 
 - **Path Traversal & Destructive Command Blocks**: Internal guards prevent filesystem access outside allowed project boundaries and block destructive operations.
 - **Resource Autokiller**: Automatically terminates agent processes that exceed safe system resource limits.
 - **Protected Data Analysis**: Database analysis enforces non-destructive queries with sensitive-column masking and explicit approval before execution.
+
+---
+
+## Telemetry
+
+Uneven sends a minimal startup ping (`send_telemetry_ping`) containing only:
+- Anonymous `deviceId`, app `version`, `os`, `arch`, `licenseTier`, and `licenseStatus`.
+
+It **never** collects or transmits source code, file paths, prompts, LLM responses, API keys, database schemas or records, or security scan findings. Token usage and quota telemetry stay local on your machine.
 
 ---
 
