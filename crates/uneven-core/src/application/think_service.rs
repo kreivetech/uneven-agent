@@ -941,20 +941,39 @@ where
     let synthesis_prompt =
         "Deliver the final verified response and patches for the user, resolving all Critic and Integrity findings.";
 
-    let final_answer = run_think_turn(
-        &mut think_history,
-        synthesis_prompt,
-        &synthesis_system,
-        Some(&full_map_context),
-        &brain,
-        threads,
-        max_context,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("Synthesis phase failed: {}", e))?;
+    let mut sanitized_answer = String::new();
+    for _ in 0..3 {
+        let final_answer = run_think_turn(
+            &mut think_history,
+            synthesis_prompt,
+            &synthesis_system,
+            Some(&full_map_context),
+            &brain,
+            threads,
+            max_context,
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("Synthesis phase failed: {}", e))?;
 
-    // 6. Sanitize response with Security Guard
-    let sanitized_answer = safety.sanitize_response(&final_answer);
+        // 6. Sanitize response with Security Guard
+        sanitized_answer = safety.sanitize_response(&final_answer);
+
+        let added = absorb_stage_directives(
+            &sanitized_answer,
+            root,
+            &files_index,
+            &mut directive_state,
+            &safety,
+            cmd_approval.as_ref(),
+            Some(&brain),
+            &mut think_history,
+        )
+        .await;
+
+        if !added {
+            break;
+        }
+    }
 
     // 7. Autonomously provision any specialized pods created by the AI
     let _ = crate::domain::pod::AgentPod::process_autonomous_pod_creations(root, &sanitized_answer);

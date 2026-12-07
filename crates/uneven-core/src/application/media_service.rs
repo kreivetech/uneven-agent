@@ -258,26 +258,21 @@ impl MediaService {
             ));
         }
 
-        let provider = Provider::from_string(&brain.provider)?;
-        if provider == Provider::Local {
-            return Err(UnevenError::LlmError(
-                "Local provider does not support image generation.".to_string(),
-            ));
-        }
+        let (provider, target_model) = Self::resolve_image_target(root, brain)?;
 
         let resp = providers::route_multimodal_inference(
             provider,
-            &brain.model,
+            &target_model,
             vec![ContentPart::Text(prompt.to_string())],
             None,
             brain.max_tokens.max(1024),
             0.7,
-            Some(vec![OutputModality::Image]),
+            Some(vec![OutputModality::Text, OutputModality::Image]),
         )
         .await?;
 
         if let (Some(pt), Some(ct)) = (resp.prompt_tokens, resp.completion_tokens) {
-            let _ = pricing::register_call(root, &brain.model, pt, ct);
+            let _ = pricing::register_call(root, &target_model, pt, ct);
         }
 
         for part in &resp.parts {
@@ -312,6 +307,75 @@ impl MediaService {
             "Model did not return an image asset. Verify your active model supports image generation."
                 .to_string(),
         ))
+    }
+    /// Resolves the provider and image-capable model for generation:
+    /// 1. Explicit `routing["image"]` override in config, if configured.
+    /// 2. Active provider if it supports image generation (`gemini` -> `gemini-3.1-flash-image`, `openai` -> `gpt-image-1`).
+    /// 3. Automatic fallback to configured Gemini or OpenAI credentials when the active chat brain is another provider.
+    pub fn resolve_image_target(root: &Path, brain: &BrainConfig) -> Result<(Provider, String), UnevenError> {
+        let cfg = crate::infrastructure::config::loader::load_config(root).ok();
+
+        if let Some(ref c) = cfg
+            && c.routing.as_ref().is_some_and(|r| r.contains_key("image"))
+        {
+            let img_brain = c.get_brain_for_command("image");
+            let prov = Provider::from_string(&img_brain.provider)?;
+            let model = Self::normalize_image_model(&img_brain.provider, &img_brain.model);
+            return Ok((prov, model));
+        }
+
+        let active_provider = brain.provider.trim().to_lowercase();
+        if active_provider == "gemini" || active_provider == "openai" {
+            let prov = Provider::from_string(&active_provider)?;
+            let model = Self::normalize_image_model(&active_provider, &brain.model);
+            return Ok((prov, model));
+        }
+
+        let has_gemini_brain = cfg.as_ref().and_then(|c| c.brains.as_ref()).is_some_and(|bs| {
+            bs.iter()
+                .any(|b| b.provider.eq_ignore_ascii_case("gemini") && b.api_key.as_deref().is_some_and(|k| !k.is_empty()))
+        });
+        let has_gemini_env = std::env::var("GEMINI_API_KEY").is_ok_and(|k| !k.trim().is_empty())
+            || std::env::var("GOOGLE_API_KEY").is_ok_and(|k| !k.trim().is_empty());
+
+        if has_gemini_brain || has_gemini_env {
+            return Ok((Provider::Gemini, "gemini-3.1-flash-image".to_string()));
+        }
+
+        let has_openai_brain = cfg.as_ref().and_then(|c| c.brains.as_ref()).is_some_and(|bs| {
+            bs.iter()
+                .any(|b| b.provider.eq_ignore_ascii_case("openai") && b.api_key.as_deref().is_some_and(|k| !k.is_empty()))
+        });
+        let has_openai_env = std::env::var("OPENAI_API_KEY").is_ok_and(|k| !k.trim().is_empty());
+
+        if has_openai_brain || has_openai_env {
+            return Ok((Provider::OpenAi, "gpt-image-1".to_string()));
+        }
+
+        Err(UnevenError::LlmError(
+            "Image generation requires a Gemini or OpenAI API key (or an explicit 'image' brain routing).".to_string(),
+        ))
+    }
+
+    fn normalize_image_model(provider: &str, model: &str) -> String {
+        let lower = model.trim().to_lowercase();
+        match provider {
+            "gemini" => {
+                if lower.contains("image") || lower.contains("imagen") {
+                    model.to_string()
+                } else {
+                    "gemini-3.1-flash-image".to_string()
+                }
+            }
+            "openai" => {
+                if lower.contains("image") || lower.contains("gpt-image") {
+                    model.to_string()
+                } else {
+                    "gpt-image-1".to_string()
+                }
+            }
+            _ => model.to_string(),
+        }
     }
 }
 
@@ -348,5 +412,27 @@ mod tests {
         let brain = BrainConfig::default();
         let res = MediaService::analyze_media(temp.path(), "../secret.png", "describe", &brain).await;
         assert!(matches!(res, Err(UnevenError::SecurityError(_))));
+    }
+
+    #[test]
+    fn test_resolve_image_target_normalizes_text_models() {
+        let temp = tempdir().unwrap();
+        let gemini_text = BrainConfig {
+            provider: "gemini".to_string(),
+            model: "gemini-3.5-flash-lite".to_string(),
+            ..Default::default()
+        };
+        let (prov, model) = MediaService::resolve_image_target(temp.path(), &gemini_text).unwrap();
+        assert_eq!(prov, Provider::Gemini);
+        assert_eq!(model, "gemini-3.1-flash-image");
+
+        let openai_text = BrainConfig {
+            provider: "openai".to_string(),
+            model: "gpt-6.2-sol".to_string(),
+            ..Default::default()
+        };
+        let (prov2, model2) = MediaService::resolve_image_target(temp.path(), &openai_text).unwrap();
+        assert_eq!(prov2, Provider::OpenAi);
+        assert_eq!(model2, "gpt-image-1");
     }
 }

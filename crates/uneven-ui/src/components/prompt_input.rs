@@ -409,7 +409,6 @@ fn submit_prompt(
                         )
                     }
                 };
-                state.write().push_message(MessageRole::Assistant, reply.clone(), Vec::new());
                 history_turns.push(BrainTurn {
                     role: "user".to_string(),
                     content: task_to_run.clone(),
@@ -985,22 +984,10 @@ fn submit_prompt(
                                 }
                                 SupervisorEvent::PlanCreated {
                                     total_subtasks,
-                                    strategy,
-                                    subtasks,
+                                    ..
                                 } => {
-                                    let mut plan_desc = format!(
-                                        "**Prime Supervisor Architecture Plan**\n\n**Strategy:** {}\n\n**Delegated Pipeline ({} subtasks)**:\n",
-                                        strategy, total_subtasks
-                                    );
-                                    for sub in subtasks {
-                                        plan_desc.push_str(&format!(
-                                            "- **Worker #{}**: {} (target: `{}`)\n",
-                                            sub.index,
-                                            sub.title,
-                                            sub.target_files.join(", ")
-                                        ));
-                                    }
-                                    state_for_events.write().push_message(MessageRole::Assistant, plan_desc, Vec::new());
+                                    state_for_events.write().active_subagent_info =
+                                        Some(format!("{} workers planned", total_subtasks));
                                 }
                                 SupervisorEvent::SubagentStarted {
                                     subagent_idx,
@@ -1022,14 +1009,10 @@ fn submit_prompt(
                                 }
                                 SupervisorEvent::SubagentCompleted {
                                     subagent_idx,
-                                    patches_generated,
-                                    summary,
+                                    ..
                                 } => {
-                                    let report = format!(
-                                        "**Worker #{} Completed** ({} patch mutation(s)):\n\n{}",
-                                        subagent_idx, patches_generated, summary
-                                    );
-                                    state_for_events.write().push_message(MessageRole::Assistant, report, Vec::new());
+                                    state_for_events.write().active_subagent_info =
+                                        Some(format!("Worker #{} done", subagent_idx));
                                 }
                                 SupervisorEvent::AllCompleted {
                                     final_summary,
