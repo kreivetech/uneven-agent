@@ -941,6 +941,12 @@
       border-color: color-mix(in oklab, var(--color-emerald-500) 40%, transparent);
     }
   }
+  .border-emerald-500\/50 {
+    border-color: color-mix(in srgb, oklch(69.6% 0.17 162.48) 50%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--color-emerald-500) 50%, transparent);
+    }
+  }
   .border-emerald-600\/50 {
     border-color: color-mix(in srgb, oklch(59.6% 0.145 163.225) 50%, transparent);
     @supports (color: color-mix(in lab, red, red)) {

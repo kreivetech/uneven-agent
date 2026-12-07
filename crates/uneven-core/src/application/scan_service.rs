@@ -236,6 +236,24 @@ impl ScanResult {
             .filter(|f| f.llm_verdict.as_deref() == Some("false_positive"))
             .count();
 
+        let active_total = self
+            .findings
+            .iter()
+            .filter(|f| f.llm_verdict.as_deref() != Some("false_positive"))
+            .count();
+
+        if active_total == 0 && self.vulnerabilities.is_empty() {
+            if false_positives_filtered > 0 {
+                out.push_str(&format!(
+                    "✅ **No confirmed threats or vulnerabilities detected** ({} false positive(s) filtered by AI).\n",
+                    false_positives_filtered
+                ));
+            } else {
+                out.push_str("✅ **No malicious code patterns, secrets, or dependency vulnerabilities detected.**\nYour project workspace is clean.\n");
+            }
+            return out;
+        }
+
         out.push_str(&format!(
             "**Findings Breakdown:**\n- Critical: {}\n- High: {}\n- Medium: {}\n- Low: {}\n",
             self.summary.critical, self.summary.high, self.summary.medium, self.summary.low
@@ -248,8 +266,10 @@ impl ScanResult {
         }
         out.push('\n');
 
+        const MAX_CHAT_FINDINGS_PER_GROUP: usize = 12;
+
         for group in &self.grouped_findings {
-            let active_findings: Vec<&SecurityFinding> = group
+            let mut active_findings: Vec<&SecurityFinding> = group
                 .findings
                 .iter()
                 .filter(|f| f.llm_verdict.as_deref() != Some("false_positive"))
@@ -257,8 +277,18 @@ impl ScanResult {
             if active_findings.is_empty() {
                 continue;
             }
-            out.push_str(&format!("#### {} {} ({})\n", group.icon, group.title, active_findings.len()));
-            for f in active_findings {
+            active_findings.sort_by(|a, b| {
+                let rank = |f: &SecurityFinding| match f.llm_verdict.as_deref() {
+                    Some("confirmed") => 0u8,
+                    Some("uncertain") => 1u8,
+                    _ => 2u8,
+                };
+                rank(a).cmp(&rank(b)).then_with(|| b.severity.cmp(&a.severity))
+            });
+
+            let total_in_group = active_findings.len();
+            out.push_str(&format!("#### {} {} ({})\n", group.icon, group.title, total_in_group));
+            for f in active_findings.iter().take(MAX_CHAT_FINDINGS_PER_GROUP) {
                 let loc = match (f.file.as_deref(), f.line) {
                     (Some(file), Some(line)) => format!("{}:{}", file, line),
                     (Some(file), None) => file.to_string(),
@@ -275,6 +305,12 @@ impl ScanResult {
                     out.push_str(&format!("  *AI Note*: {}\n", note));
                 }
                 out.push_str(&format!("  *Fix*: {}\n", fix_text));
+            }
+            if total_in_group > MAX_CHAT_FINDINGS_PER_GROUP {
+                out.push_str(&format!(
+                    "- ... and {} more findings in this category (run `uneven scan -r md` for the full report).\n",
+                    total_in_group - MAX_CHAT_FINDINGS_PER_GROUP
+                ));
             }
             out.push('\n');
         }
@@ -481,7 +517,10 @@ pub fn count_dependencies_scanned(root: &Path) -> usize {
 
 pub fn count_findings_by_severity(findings: &[SecurityFinding]) -> ScanSummary {
     let mut c = ScanSummary::default();
-    for f in findings {
+    for f in findings
+        .iter()
+        .filter(|f| f.llm_verdict.as_deref() != Some("false_positive"))
+    {
         match f.severity {
             Severity::Critical => c.critical += 1,
             Severity::High => c.high += 1,
@@ -496,11 +535,11 @@ pub fn count_findings_by_severity(findings: &[SecurityFinding]) -> ScanSummary {
 pub use crate::infrastructure::pentester::deduplicate_findings;
 
 pub fn compute_risk_level(findings: &[SecurityFinding]) -> Severity {
-    if findings.is_empty() {
-        return Severity::Info;
-    }
     let mut max_severity = Severity::Info;
-    for f in findings {
+    for f in findings
+        .iter()
+        .filter(|f| f.llm_verdict.as_deref() != Some("false_positive"))
+    {
         if f.severity > max_severity {
             max_severity = f.severity.clone();
         }
@@ -736,5 +775,18 @@ mod tests {
         assert!(summary.contains("[AI: Confirmed]"));
         assert!(summary.contains("Remove the exec call."));
         assert!(!summary.contains("src/test.js:9"));
+    }
+
+    #[test]
+    fn test_false_positives_excluded_from_risk_and_counts() {
+        let findings = vec![SecurityFinding {
+            severity: Severity::High,
+            finding_type: "secret:high_entropy_string".to_string(),
+            llm_verdict: Some("false_positive".to_string()),
+            ..Default::default()
+        }];
+        let summary = count_findings_by_severity(&findings);
+        assert_eq!(summary.high, 0);
+        assert_eq!(compute_risk_level(&findings), Severity::Info);
     }
 }
