@@ -5,14 +5,18 @@ All notable changes to Uneven Agent are documented in this file.
 ## [v2.7.2] — December 2026
 
 ### Added
+- **xAI Grok & Dedicated Image Model Routing (`llmcraft` `0.4.0`)**: Upgraded `llmcraft` to `0.4.0`, added `Provider::Xai` and `IMAGE_MODEL_CATALOG`, added the CLI `/image` command and IDE **Config** image model selector, and introduced direct `ShellAction::Img` routing across `uneven-core`, `uneven-cli`, and `uneven-ui` so image generation invokes `MediaService` directly without entering `think`.
+- **Clickable Markdown & `file://` Links in Chat (`uneven-ui`)**: Added `InlineSpan::Link` parsing in `uneven-core` and clickable link rendering in `MarkdownView` so external `http(s)://` URLs open in the browser and `file://` media/file links open directly in `FileEditor` tabs.
 - **Modular Media Subagent & IDE Media Viewer (`uneven-ui` `v0.3.2`)**: Added `MediaService` in `uneven-core`, `[ANALYZE_MEDIA]` / `[GENERATE_IMAGE]` directives in `DIRECTIVES_PROTOCOL`, `ContextAssembler` attachment bridging, `llmcraft` `0.3.0` capability checks, and native image/audio preview tabs inside `FileEditor`.
 - **AI Message Copy Button (`MessageBubble`)**: Added a `Copy` action below every assistant response in the IDE chat to copy the Markdown reply to the clipboard.
 
 ### Changed
+- **Shell `Ask` / `Think` Separation & Subprocess Filtering**: Separated `ShellAction::Ask` from `think` execution, hid intermediate subprocesses from the main chat stream, and looped `think` synthesis directives cleanly.
 - **Per-Session Global Pods & Auto-Cleanup**: Moved Pod storage from `<project>/.uneven/pods.json` into the global session cache (`~/.uneven/cache/<project_hash>/<session_id>.pods.json`), removed automatic default pod creation, and deleted completed pod state and temporary turn histories automatically once the handoff is delivered.
 - **Default Model & Copy Polish**: Set `gemini-4-carbon` as the default model across `uneven-core`, `uneven-cli`, and `uneven-ui`; removed the deprecated `/skills` slash command and `config.skills`; hid `uneven init` from `README.md` Quick Start; refined the IDE update button with a subtle emerald border and pulsing indicator; and standardized CLI/docs copy around `Coding agent`.
 
 ### Fixed
+- **UTF-8 Safe Truncation in `context_compactor`**: Replaced unsafe byte-slice indexing with `floor_char_boundary` in `context_compactor.rs` to prevent panics when truncating multi-byte UTF-8 strings.
 - **Static Security Scan Precision & Grouping**: Tightened `SecretsStrategy` high-entropy detection to contiguous quoted literals (excluding code expressions, Tailwind/CSS strings, and public URLs), refined `RE_SQLI` in `VulnerabilityStrategy` to target interpolated/concatenated queries rather than parameterized calls, added `line_number_at` tracking to `NetworkStrategy`, `ObfuscationStrategy`, and `VulnerabilityStrategy`, excluded RFC 5737 documentation and public DNS IPs, raised `LLMSecurityReviewer` batch capacity to 200 findings, excluded `false_positive` items from risk/severity counts, capped chat summaries per category, and grouped `vulnerability:*` findings under `Vulnerabilities`.
 - **Unified Error Sanitization (`uneven-core` & `uneven-ui`)**: Moved `sanitize_error_msg` into `uneven-core`, wired it into IDE chat/update error flows, fixed JSON offset detection when `[UE-XXXXXXXX]` follows a prefix, and condensed `429` / `RESOURCE_EXHAUSTED` quota payloads into concise messages with `retryDelay`.
 

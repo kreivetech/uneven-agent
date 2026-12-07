@@ -36,10 +36,10 @@ Uneven IDE brings the Uneven Agent workflow into a desktop workspace featuring a
 ### 5. Integrated AI Chat & Security Workflows
 - **Human-in-the-Loop Control**: Inspect proposed changes and diffs before applying edits, attach files from the explorer or native picker, and monitor active Pods and subagents in the status bar.
 - **Non-Blocking Security Commands**: Run `/scan`, `/pentest`, and `/zeroday` off the UI thread while keeping the editor and terminal responsive.
-- **Multimodal Media Support**: Attach images or audio files via the `+` file picker or explorer for on-demand analysis, and generate images saved to `.uneven/cache/media/` with clickable links in chat.
+- **Multimodal Media Support**: Attach images or audio files via the `+` file picker or explorer for on-demand analysis, and generate images saved to `.uneven/cache/media/` with clickable `file://` links in chat that open directly in `FileEditor` tabs.
 
 ### 6. Settings & Telemetry
-- **Hybrid Provider & LSP Configuration**: Manage local and BYOK provider credentials, database connection settings for `analyze`, and edit `lsp.json` directly inside the IDE.
+- **Hybrid Provider & LSP Configuration**: Manage local and BYOK provider credentials (including xAI Grok), select a dedicated image generation model, configure database connections for `analyze`, and edit `lsp.json` directly inside the IDE.
 - **Usage Telemetry**: Track active session quotas and token efficiency metrics.
 
 ---
