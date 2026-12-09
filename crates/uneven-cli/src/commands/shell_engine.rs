@@ -418,8 +418,17 @@ pub async fn handle_chat_message(
             }
         } else if parsed.command == "think" || parsed.command == "plan" {
             let task = parsed.args.first().cloned().unwrap_or_else(|| user_message.to_string());
+            let history_turns: Vec<uneven_core::infrastructure::llm::history_manager::BrainTurn> =
+                base_history.iter().cloned().map(Into::into).collect();
             if !task.is_empty()
-                && let Ok(thought_res) = crate::commands::think::run(task, parsed.paths.clone(), None, None).await
+                && let Ok(thought_res) = crate::commands::think::run_with_history(
+                    task,
+                    parsed.paths.clone(),
+                    None,
+                    None,
+                    Some(&history_turns),
+                )
+                .await
                 && !thought_res.is_empty() {
                     final_raw_response_content = thought_res;
                 }

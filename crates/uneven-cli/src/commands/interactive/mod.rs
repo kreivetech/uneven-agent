@@ -727,6 +727,10 @@ pub async fn run() -> Result<()> {
             (intent, msg)
         };
 
+        // Snapshot completed prior turns before pushing current user message so `think`
+        // does not receive a duplicate trailing user turn (matching IDE behavior).
+        let history_turns = history.clone();
+
         // Add the user's command to the history and auto-compact context
         history.push(BrainTurn { role: "user".to_string(), content: trimmed.to_string() });
         uneven_core::application::ContextCompactorService::auto_compact(&mut history);
@@ -839,7 +843,15 @@ pub async fn run() -> Result<()> {
 
                 if !file.is_empty() {
                     let task = format!("explain the architecture, flow, and responsibilities of `{}`", file);
-                    let _ = think::run(task, vec![file], None, None).await;
+                    if let Ok(answer) = think::run_with_history(task, vec![file], None, None, Some(&history_turns)).await
+                        && !answer.is_empty()
+                    {
+                        history.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: answer,
+                        });
+                        uneven_core::application::ContextCompactorService::auto_compact(&mut history);
+                    }
                     0
                 } else {
                     1
@@ -856,7 +868,15 @@ pub async fn run() -> Result<()> {
 
                 if !file.is_empty() {
                     let task = format!("document all exported symbols in `{}` with idiomatic documentation comments", file);
-                    let _ = think::run(task, vec![file], None, None).await;
+                    if let Ok(answer) = think::run_with_history(task, vec![file], None, None, Some(&history_turns)).await
+                        && !answer.is_empty()
+                    {
+                        history.push(BrainTurn {
+                            role: "assistant".to_string(),
+                            content: answer,
+                        });
+                        uneven_core::application::ContextCompactorService::auto_compact(&mut history);
+                    }
                     0
                 } else {
                     1
@@ -897,7 +917,7 @@ pub async fn run() -> Result<()> {
             ShellAction::Think | ShellAction::Unknown => {
                 let task = intent.task.or(intent.question).unwrap_or_else(|| input.clone());
                 if !task.is_empty() {
-                    match think::run(task, intent.paths, None, None).await {
+                    match think::run_with_history(task, intent.paths, None, None, Some(&history_turns)).await {
                         Ok(answer) => {
                             if !answer.is_empty() {
                                 history.push(BrainTurn {
@@ -1006,7 +1026,7 @@ pub async fn run() -> Result<()> {
                             "Execute the following approved implementation plan by generating the concrete file patches:\n\n{}",
                             turn.content
                         );
-                        match think::run(execution_prompt, intent.paths.clone(), None, None).await {
+                        match think::run_with_history(execution_prompt, intent.paths.clone(), None, None, Some(&history_turns)).await {
                             Ok(answer) => {
                                 if !answer.is_empty() {
                                     if let Some(file_obj) = patch_engine::file_object(&answer, &session_id)
@@ -1044,7 +1064,7 @@ pub async fn run() -> Result<()> {
                         truecolor("  › ", 100, 200, 255),
                         truecolor("Running pre-flight reasoning & architectural critique before applying changes...", 107, 122, 150)
                     );
-                    match think::run(task, intent.paths, None, None).await {
+                    match think::run_with_history(task, intent.paths, None, None, Some(&history_turns)).await {
                         Ok(answer) => {
                             if !answer.is_empty() {
                                 history.push(BrainTurn {

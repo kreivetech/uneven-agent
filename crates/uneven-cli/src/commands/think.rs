@@ -9,6 +9,7 @@ use uneven_core::application::think_service::{
 #[allow(unused_imports)]
 pub use uneven_core::application::think_service::parse_need_file_tags;
 use uneven_core::infrastructure::config::loader;
+use uneven_core::infrastructure::llm::history_manager::BrainTurn;
 use uneven_core::infrastructure::security::SafetyGuard;
 
 /// Main execution function for the `think` command in the CLI.
@@ -19,6 +20,18 @@ pub async fn run(
     files: Vec<String>,
     provider_opt: Option<String>,
     model_opt: Option<String>,
+) -> Result<String> {
+    run_with_history(task, files, provider_opt, model_opt, None).await
+}
+
+/// Executes the `think` command in the CLI with an optional conversation history slice
+/// so multi-turn interactive sessions retain context parity with the IDE.
+pub async fn run_with_history(
+    task: String,
+    files: Vec<String>,
+    provider_opt: Option<String>,
+    model_opt: Option<String>,
+    history: Option<&[BrainTurn]>,
 ) -> Result<String> {
     let root = loader::find_project_root(None);
 
@@ -91,7 +104,7 @@ pub async fn run(
         Some(model),
         Some(on_phase),
         None,
-        None,
+        history,
         Some(cmd_approval),
     )
     .await;

@@ -165,7 +165,7 @@ use uneven_core::domain::config::UnevenConfig;
         let parsed = parse_multi_brains("explan gemini 3.5 flash pentest sonnet 3").unwrap();
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0], (Some("explain".to_string()), "gemini-3.5-flash".to_string(), "gemini".to_string()));
-        assert_eq!(parsed[1], (Some("pentest".to_string()), "claude-3-5-sonnet-latest".to_string(), "claude".to_string()));
+        assert_eq!(parsed[1], (Some("pentest".to_string()), "claude-sonnet-5-5".to_string(), "claude".to_string()));
     }
 
     #[test]
