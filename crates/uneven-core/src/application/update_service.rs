@@ -86,6 +86,7 @@ impl UpdateService {
         }
 
         let client = reqwest::Client::builder()
+            .user_agent("Uneven-IDE-Updater/1.0")
             .timeout(Duration::from_secs(8))
             .build()
             .map_err(|_| {
@@ -158,6 +159,7 @@ impl UpdateService {
         };
 
         let client = reqwest::Client::builder()
+            .user_agent("Uneven-IDE-Updater/1.0")
             .timeout(Duration::from_secs(120))
             .build()
             .map_err(|_| {
