@@ -4,8 +4,8 @@
 
 # Uneven Agent: Assisted Coding Agent, Security Scanner & Desktop IDE
 
-![version](https://img.shields.io/badge/CLI-v2.7.2-10b981)
-![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.2-06b6d4)
+![version](https://img.shields.io/badge/CLI-v2.7.3-10b981)
+![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.3-06b6d4)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-neutral)
 
@@ -32,11 +32,13 @@
 ### Uneven CLI (`uneven`)
 
 **Linux & macOS:**
+
 ```bash
 curl -fsSL https://uneven.dev/install.sh | bash
 ```
 
 **Windows (PowerShell):**
+
 ```powershell
 irm https://uneven.dev/install.ps1 | iex
 ```
@@ -73,20 +75,20 @@ uneven analyze                       # Safe database analysis & dashboards [Pro]
 
 ## Commands & Plans
 
-| Capability | Command | Free | Pro |
-|---|---|:---:|:---:|
-| Conversational shell & codebase Q&A | `uneven`, `ask` | ✓ | ✓ |
-| Reasoning, planning & diff review | `think`, `askf` | ✓ | ✓ |
-| Isolated Pods & parallel subagents | `pods`, `multi-agent` | ✓ | ✓ |
-| Native Desktop IDE (`uneven-ui`) | `uneven ide` | ✓ | ✓ |
-| Group-based local indexing & explanations | `index`, `explain`, `docs` | ✓ | ✓ |
-| Malware & supply-chain scanner | `scan` | ✓ | ✓ |
-| Real-time terminal error watcher | `watch` | ✓ | ✓ |
-| Snapshots & per-edit rollback | `log`, `undo`, `restore` | ✓ | ✓ |
-| Live terminal autofix | `start` | - | ✓ |
-| Code review & CI/CD analysis | `review`, `ci` | - | ✓ |
-| DevSecOps auditing, pentest & SBOM | `pentest` | - | ✓ |
-| Database BI analysis & dashboards | `analyze` | - | ✓ |
+| Capability                                | Command                    | Free | Pro |
+| ----------------------------------------- | -------------------------- | :--: | :-: |
+| Conversational shell & codebase Q&A       | `uneven`, `ask`            |  ✓   |  ✓  |
+| Reasoning, planning & diff review         | `think`, `askf`            |  ✓   |  ✓  |
+| Isolated Pods & parallel subagents        | `pods`, `multi-agent`      |  ✓   |  ✓  |
+| Native Desktop IDE (`uneven-ui`)          | `uneven ide`               |  ✓   |  ✓  |
+| Group-based local indexing & explanations | `index`, `explain`, `docs` |  ✓   |  ✓  |
+| Malware & supply-chain scanner            | `scan`                     |  ✓   |  ✓  |
+| Real-time terminal error watcher          | `watch`                    |  ✓   |  ✓  |
+| Snapshots & per-edit rollback             | `log`, `undo`, `restore`   |  ✓   |  ✓  |
+| Live terminal autofix                     | `start`                    |  -   |  ✓  |
+| Code review & CI/CD analysis              | `review`, `ci`             |  -   |  ✓  |
+| DevSecOps auditing, pentest & SBOM        | `pentest`                  |  -   |  ✓  |
+| Database BI analysis & dashboards         | `analyze`                  |  -   |  ✓  |
 
 Free tier includes unlimited BYOK and local model usage across the CLI, Desktop IDE, and Pods.
 
@@ -100,11 +102,11 @@ Free tier includes unlimited BYOK and local model usage across the CLI, Desktop 
 
 **Minimum Requirements:**
 
-| Mode | RAM | Disk | OS |
-|---|---|---|---|
-| API Providers (BYOK) | 256 MB | 200 MB | Linux, macOS, Windows 11 |
-| Ollama | 512 MB (+ Ollama) | 200 MB + model | Linux, macOS, Windows 11 |
-| Local Offline Brain | 4 GB (8 GB+ rec.) | 2 GB+ | Linux, macOS, Windows 11 |
+| Mode                 | RAM               | Disk           | OS                       |
+| -------------------- | ----------------- | -------------- | ------------------------ |
+| API Providers (BYOK) | 256 MB            | 200 MB         | Linux, macOS, Windows 11 |
+| Ollama               | 512 MB (+ Ollama) | 200 MB + model | Linux, macOS, Windows 11 |
+| Local Offline Brain  | 4 GB (8 GB+ rec.) | 2 GB+          | Linux, macOS, Windows 11 |
 
 ---
 
@@ -120,6 +122,7 @@ Free tier includes unlimited BYOK and local model usage across the CLI, Desktop 
 ## Telemetry
 
 Uneven sends a minimal startup ping (`send_telemetry_ping`) containing only:
+
 - Anonymous `deviceId`, app `version`, `os`, `arch`, `licenseTier`, and `licenseStatus`.
 
 It **never** collects or transmits source code, file paths, prompts, LLM responses, API keys, database schemas or records, or security scan findings. Token usage and quota telemetry stay local on your machine.
