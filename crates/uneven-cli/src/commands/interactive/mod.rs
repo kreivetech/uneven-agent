@@ -883,7 +883,11 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Ask => {
-                let question = intent.question.or(intent.task).unwrap_or_else(|| input.clone());
+                let question = if !input.trim().is_empty() {
+                    input.clone()
+                } else {
+                    intent.question.or(intent.task).unwrap_or_default()
+                };
                 if !question.trim().is_empty() {
                     match uneven_core::application::ask_service::execute_ask_with_options(
                         &question,
@@ -915,7 +919,11 @@ pub async fn run() -> Result<()> {
                 }
             }
             ShellAction::Think | ShellAction::Unknown => {
-                let task = intent.task.or(intent.question).unwrap_or_else(|| input.clone());
+                let task = if !input.trim().is_empty() {
+                    input.clone()
+                } else {
+                    intent.task.or(intent.question).unwrap_or_default()
+                };
                 if !task.is_empty() {
                     match think::run_with_history(task, intent.paths, None, None, Some(&history_turns)).await {
                         Ok(answer) => {
@@ -1056,7 +1064,12 @@ pub async fn run() -> Result<()> {
                         println!("\n  {}\n", console::style("No pending patch or proposal found to apply.").yellow());
                         0
                     }
-                } else if !task.is_empty() {
+                } else if !input.trim().is_empty() || !task.is_empty() {
+                    let full_task = if !input.trim().is_empty() {
+                        input.clone()
+                    } else {
+                        task
+                    };
                     // 2. If no approved proposal was found in history, invoke the think engine first
                     // to inspect context, perform the 17-point self-critique, and present the structured proposal.
                     println!(
@@ -1064,7 +1077,7 @@ pub async fn run() -> Result<()> {
                         truecolor("  › ", 100, 200, 255),
                         truecolor("Running pre-flight reasoning & architectural critique before applying changes...", 107, 122, 150)
                     );
-                    match think::run_with_history(task, intent.paths, None, None, Some(&history_turns)).await {
+                    match think::run_with_history(full_task, intent.paths, None, None, Some(&history_turns)).await {
                         Ok(answer) => {
                             if !answer.is_empty() {
                                 history.push(BrainTurn {

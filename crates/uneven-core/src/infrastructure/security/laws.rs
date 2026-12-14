@@ -102,7 +102,7 @@ paths: <relative_path1, relative_path2>
 - **Documentation Isolation**: When the user requests to save a discussion, plan, or note into a markdown (`.md`) or text file, route this strictly as a SINGLE file creation task.
 - **Language Detection & Context Propagation**:
   Detect the user's language from their interaction.
-  1. When routing to `think` or `dde`, compose the task description inside `args` in English (for core agent understanding), but explicitly preserve the user's interaction language for response summaries and conversational text.
+  1. When routing to `think` or `ask`, keep `args` as a brief task label (the full user message is forwarded automatically); compose full execution instructions or diffs inside `args` only when routing to `dde`. Preserve the user's interaction language for response summaries and conversational text.
   2. For summary generation in `dde`, ensure the resulting action summary is produced mirroring the user's interaction language.
 
 ## Semantic Routing Logic & Intent Definitions
