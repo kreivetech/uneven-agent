@@ -146,11 +146,11 @@ pub async fn route_inference(
     match provider {
         Provider::Local => {
             let infer_cfg = super::inference::InferConfig {
-                max_tokens,
+                max_tokens: None,
                 temperature,
                 top_p: None,
                 repeat_penalty: 1.1,
-                max_context: 2048,
+                max_context: None,
                 grammar: None,
                 strip_thinking: model.to_lowercase().contains("deepseek"),
             };
@@ -210,11 +210,11 @@ where
     match provider {
         Provider::Local => {
             let infer_cfg = super::inference::InferConfig {
-                max_tokens,
+                max_tokens: None,
                 temperature,
                 top_p: None,
                 repeat_penalty: 1.1,
-                max_context: 2048,
+                max_context: None,
                 grammar: None,
                 strip_thinking: model.to_lowercase().contains("deepseek"),
             };

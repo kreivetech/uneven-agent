@@ -4,10 +4,18 @@ All notable changes to Uneven Agent are documented in this file.
 
 ## [v2.7.3] — December 2026
 
+### Added
+- **GLM-4 9B Local Model & Benchmark Log**: Added `glm-4-9b-q4` (`GLM-4-9B-0414-Q4_K_M`) to the local catalog, CLI `/models`, and IDE selector, and added [local_inference_benchmark.md](crates/uneven-core/examples/local_inference_benchmark.md) alongside `run_smollm_prompt.rs`.
+- **Hardware-Accelerated iGPU Support (`infercraft` `0.3.1` `igpu`/`wgpu`)**: Enabled the `igpu` (`wgpu`) feature on `infercraft`, allowing integrated GPUs (Vulkan / DX12 / Metal) to accelerate prefill alongside CPU decode.
+
 ### Changed
-- **Local Inference Upgrade (`infercraft` `0.1.2`)**: Upgraded `infercraft` to `0.1.2` and migrated `uneven-core` (`infer_with_params`, `infer_with_params_streaming`, `providers::route_inference`, `providers::route_inference_streaming`) and `run_smollm_prompt` to `run_inference_with_config` / `run_inference_streaming_with_config` with explicit `InferConfig` and `system_prompt` in plain text.
-- **Unified Local Conversation History & Template Handling**: Added `format_local_prompt_with_history` in `uneven-core::infrastructure::llm::inference` so local models receive plain-text conversation history and system instructions uniformly with cloud providers, removing manual `detect_template` / `apply_template` wrapping from `think_service`, `chat`, and `shell_engine`.
+- **Local Inference Engine Upgrade (`infercraft` `0.3.1`)**: Migrated `uneven-core` (`inference/mod.rs`, `llm/mod.rs`, `providers.rs`) and examples to `InferCraft` sessions with native `ChatTurn` history, automatic chat template detection, `strip_thinking`, and `max_tokens: None` / `max_context: None` (auto-sizing to each model's GGUF `context_length`), removing manual `apply_template` and `format_local_prompt_with_history` wrappers.
+- **Streamlined Visual Model Lists & Catalog Cleanup**: Removed `smollm2-135m-q4` and `smollm2-1.7b-q8` from the catalog; aligned CLI `/models` and IDE selectors to show 5 local models ordered from strongest to lightest (`glm-4-9b-q4` down to `qwen-2.5-0.5b-q4`) and cloud models ordered from highest capability to lightest per family while keeping the full internal catalog downloadable by name.
 - **Scoped Local Model Unload & Interrupt Lifecycle**: Wired `interrupt_inference()` and `unload_local_model()` to CLI `Ctrl+C` handlers (`interactive`, `start`, `watch`, `autofix`) and IDE conversation deletion (`Sidebar`) and shutdown (`main`, `Navbar`), keeping local models loaded when switching conversations or projects.
+
+### Fixed
+- **Unified Local Models Directory & Broken HuggingFace URLs**: Configured `infercraft::set_models_dir(global_models_dir())` so downloads and model loading share `~/.local/share/.uneven/models/`, and fixed `401` download URLs for `gemma-3-1b-q8`, `phi-4-mini-q4`, and `deepseek-r1-8b-q4` (plus Gemma 3 `RmsNorm` and `wgpu` buffer limit fixes in `infercraft` `0.3.1`).
+- **CLI & Shell Prompt/History Routing**: Forwarded session history turns to `think` in CLI and preserved full user prompts in shell `think`/`ask` routing.
 
 ## [v2.7.2] — December 2026
 

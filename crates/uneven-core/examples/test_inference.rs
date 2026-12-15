@@ -12,11 +12,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "You are a helpful and concise developer assistant. You always answer precisely. "
             .repeat(20);
     let cfg = InferConfig {
-        max_tokens: 1,
+        max_tokens: Some(1),
         temperature: 0.3,
         top_p: None,
         repeat_penalty: 1.1,
-        max_context: 2048,
+        max_context: None,
         grammar: None,
         strip_thinking: false,
     };

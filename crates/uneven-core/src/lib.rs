@@ -4,6 +4,8 @@
 //! - application: Use cases and orchestration logic
 //! - domain: Core entities, configuration, and errors
 //! - infrastructure: Concrete implementations (LLM, retrieval, FS, etc.)
+#![recursion_limit = "256"]
+
 pub mod domain;
 pub mod application;
 pub mod infrastructure;

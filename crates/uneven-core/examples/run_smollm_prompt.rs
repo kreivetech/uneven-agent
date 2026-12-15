@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use uneven_core::infrastructure::llm::inference::{
-    InferConfig, generate_streaming, load_model,
+    InferConfig, active_device_name, generate_streaming, load_model,
 };
 use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
 
@@ -45,7 +45,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n[1/3] Loading model '{}' (threads = {})...", model_name, threads);
     let start_load = Instant::now();
     load_model(&model_name, threads).await?;
-    println!("[1/3] Model loaded successfully in {:.2?}", start_load.elapsed());
+    println!(
+        "[1/3] Model loaded successfully in {:.2?} (device: {})",
+        start_load.elapsed(),
+        active_device_name()
+    );
     if let Some((rss_mb, hwm_mb)) = read_proc_rss_mb() {
         println!("[1/3] RAM after load: {:.2} MB (peak: {:.2} MB)", rss_mb, hwm_mb);
     }
@@ -63,11 +67,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let last_time_cb = Arc::clone(&last_token_time);
 
     let infer_cfg = InferConfig {
-        max_tokens: 64,
+        max_tokens: None,
         temperature: 0.2, // deterministic & focused
         top_p: None,
         repeat_penalty: 1.1,
-        max_context: 2048,
+        max_context: None,
         grammar: None,
         strip_thinking: false,
     };

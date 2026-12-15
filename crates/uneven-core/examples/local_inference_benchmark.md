@@ -54,6 +54,9 @@
 | `gemma-3-1b-q8` (`0.2.1` fix) | 2 | `14.65s` | `2017.85 MB` | `27.91s` | 2 (EOS) | `32.12s` | `0.06 tok/s` | `2599.95 MB` | Correct (`2.`), stopped cleanly at EOS |
 | `glm-4-9b-q4` (`0.2.1`) | 2 | `33.69s` | `2406.44 MB` | `259.65s` | 1 (EOS) | `339.11s` | `0.00 tok/s` | `3486.23 MB` | Correct (`2`), stopped cleanly at EOS (9B in 3.49 GB peak RAM!) |
 | `deepseek-v2-lite-q4` (`0.2.1`) | 2 | `7.72s` | `1266.24 MB` | `358.73s` | 3 (killed) | — | `~275s/tok` | — | Generated whitespace (`" \n\n"`), ~4.5 min/tok on N3710 |
+| `qwen-2.5-0.5b-q4` (`0.3.1` `wgpu` iGPU) | 2 | `10.36s` | `1329.10 MB` | `32.92s` | 7 (EOS) | `148.84s` | `0.05 tok/s` | `1934.56 MB` | Correct (`1 + 1 = 2`), ran on `wgpu (Intel(R) HD Graphics 405 (BSW))` |
+| `qwen-2.5-0.5b-q4` (`0.3.1` `wgpu` hybrid) | 2 | `6.88s` | `949.03 MB` | `29.47s` | 7 (EOS) | `35.55s` | `0.20 tok/s` | `1248.14 MB` | Correct (`1 + 1 = 2`), `wgpu` prefill + CPU decode (~19x faster decode) |
+| `qwen-2.5-0.5b-q4` (`0.3.1` `wgpu` hybrid) | 3 | `8.06s` | `947.85 MB` | `30.63s` | 7 (EOS) | `36.88s` | `0.19 tok/s` | `1256.35 MB` | Correct (`1 + 1 = 2`), memory-bandwidth bound (2 threads = sweet spot) |
 
 ---
 

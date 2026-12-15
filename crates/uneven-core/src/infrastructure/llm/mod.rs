@@ -216,11 +216,11 @@ pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     tracing::info!("Running LLM inference (prompt len={})", prompt.len());
 
     let cfg = inference::InferConfig {
-        max_tokens: 512,
+        max_tokens: None,
         temperature: 0.0, // greedy — deterministic
         top_p: None,
         repeat_penalty: 1.1,
-        max_context: 2048,
+        max_context: None,
         grammar: None,
         strip_thinking: false,
     };
@@ -325,11 +325,11 @@ pub async fn infer_with_params(
     }
 
     let infer_cfg = inference::InferConfig {
-        max_tokens: params.max_tokens,
+        max_tokens: None,
         temperature: params.temperature,
         top_p: None,
         repeat_penalty: params.repeat_penalty,
-        max_context: params.max_context,
+        max_context: None,
         grammar: params.grammar.clone(),
         strip_thinking: params.model.to_lowercase().contains("deepseek"),
     };
@@ -445,11 +445,11 @@ pub async fn infer_with_params_streaming(
     }
 
     let infer_cfg = inference::InferConfig {
-        max_tokens: params.max_tokens,
+        max_tokens: None,
         temperature: params.temperature,
         top_p: None,
         repeat_penalty: params.repeat_penalty,
-        max_context: params.max_context,
+        max_context: None,
         grammar: params.grammar.clone(),
         strip_thinking: params.model.to_lowercase().contains("deepseek"),
     };
