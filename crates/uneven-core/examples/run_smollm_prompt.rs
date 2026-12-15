@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use uneven_core::infrastructure::llm::inference::{
-    InferConfig, load_model, run_inference_streaming_with_config,
+    InferConfig, generate_streaming, load_model,
 };
 use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
 
@@ -69,12 +69,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         repeat_penalty: 1.1,
         max_context: 2048,
         grammar: None,
+        strip_thinking: false,
     };
 
     let start_gen = Instant::now();
-    let (output, total_tokens) = run_inference_streaming_with_config(
+    let (output, total_tokens) = generate_streaming(
         &prompt,
         Some("Responda de forma direta e objetiva."),
+        None,
         &infer_cfg,
         move |token_piece| {
             let mut last = last_time_cb.lock().unwrap();

@@ -45,7 +45,7 @@ patchcraft = "0.1.0"
 llmcraft = "0.4.0"
 shieldcraft = "0.1.0"
 contextcraft = "0.2.0"
-infercraft = "0.1.2"
+infercraft = "0.2.0"
 
 # LLM and embeddings
 candle-core = { version = "0.11", optional = true }

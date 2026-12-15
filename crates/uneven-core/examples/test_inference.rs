@@ -1,5 +1,5 @@
 use std::time::Instant;
-use uneven_core::infrastructure::llm::inference::{load_model, run_inference};
+use uneven_core::infrastructure::llm::inference::{InferConfig, generate, load_model};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -11,10 +11,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let long_system =
         "You are a helpful and concise developer assistant. You always answer precisely. "
             .repeat(20);
-    let prompt = format!(
-        "<|im_start|>system\n{}<|im_end|>\n<|im_start|>user\nola<|im_end|>\n<|im_start|>assistant\n",
-        long_system
-    );
+    let cfg = InferConfig {
+        max_tokens: 1,
+        temperature: 0.3,
+        top_p: None,
+        repeat_penalty: 1.1,
+        max_context: 2048,
+        grammar: None,
+        strip_thinking: false,
+    };
 
     let chunk_sizes = vec![16, 32, 64, 128];
     for chunk_size in chunk_sizes {
@@ -23,7 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let start = Instant::now();
         // Generate only 1 token to isolate the prefill processing time
-        let (res, tokens) = run_inference(&prompt, 1, 0.3, None, 1.1, 2048, None).await?;
+        let (res, tokens) = generate("ola", Some(&long_system), None, &cfg).await?;
         let elapsed = start.elapsed();
         println!(
             "Prefill completed in {:.2?}. Tokens generated: {}, Response: {:?}",

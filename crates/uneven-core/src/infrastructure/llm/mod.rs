@@ -214,14 +214,16 @@ pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError>
 pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     tracing::info!("Running LLM inference (prompt len={})", prompt.len());
 
-    let (content, tokens_used) = inference::run_inference(
-        prompt, 512, 0.0,  // greedy — deterministic
-        None, // top_p off
-        1.1,  // mild repetition penalty
-        2048, // 2 k context window
-        None,
-    )
-    .await?;
+    let cfg = inference::InferConfig {
+        max_tokens: 512,
+        temperature: 0.0, // greedy — deterministic
+        top_p: None,
+        repeat_penalty: 1.1,
+        max_context: 2048,
+        grammar: None,
+        strip_thinking: false,
+    };
+    let (content, tokens_used) = inference::generate(prompt, None, None, &cfg).await?;
 
     let model = inference::loaded_model_name().unwrap_or_else(|| "local".to_string());
     let prompt_tokens = (prompt.len() as f64 / 4.0).ceil() as usize;
@@ -321,7 +323,6 @@ pub async fn infer_with_params(
         Err(e) => return Err(e),
     }
 
-    let local_prompt = inference::format_local_prompt_with_history(prompt, params.history.as_deref());
     let infer_cfg = inference::InferConfig {
         max_tokens: params.max_tokens,
         temperature: params.temperature,
@@ -329,11 +330,13 @@ pub async fn infer_with_params(
         repeat_penalty: params.repeat_penalty,
         max_context: params.max_context,
         grammar: params.grammar.clone(),
+        strip_thinking: params.model.to_lowercase().contains("deepseek"),
     };
 
-    let (mut content, tokens_used) = inference::run_inference_with_config(
-        &local_prompt,
+    let (mut content, tokens_used) = inference::generate(
+        prompt,
         params.system.as_deref(),
+        params.history.as_deref(),
         &infer_cfg,
     )
     .await?;
@@ -440,7 +443,6 @@ pub async fn infer_with_params_streaming(
         Err(e) => return Err(e),
     }
 
-    let local_prompt = inference::format_local_prompt_with_history(prompt, params.history.as_deref());
     let infer_cfg = inference::InferConfig {
         max_tokens: params.max_tokens,
         temperature: params.temperature,
@@ -448,11 +450,13 @@ pub async fn infer_with_params_streaming(
         repeat_penalty: params.repeat_penalty,
         max_context: params.max_context,
         grammar: params.grammar.clone(),
+        strip_thinking: params.model.to_lowercase().contains("deepseek"),
     };
 
-    let (mut content, tokens_used) = inference::run_inference_streaming_with_config(
-        &local_prompt,
+    let (mut content, tokens_used) = inference::generate_streaming(
+        prompt,
         params.system.as_deref(),
+        params.history.as_deref(),
         &infer_cfg,
         on_token,
     )

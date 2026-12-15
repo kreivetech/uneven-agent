@@ -145,7 +145,6 @@ pub async fn route_inference(
 ) -> Result<ProviderResponse, UnevenError> {
     match provider {
         Provider::Local => {
-            let local_prompt = super::inference::format_local_prompt_with_history(prompt, history);
             let infer_cfg = super::inference::InferConfig {
                 max_tokens,
                 temperature,
@@ -153,10 +152,10 @@ pub async fn route_inference(
                 repeat_penalty: 1.1,
                 max_context: 2048,
                 grammar: None,
+                strip_thinking: model.to_lowercase().contains("deepseek"),
             };
             let (text, _) =
-                super::inference::run_inference_with_config(&local_prompt, system, &infer_cfg)
-                    .await?;
+                super::inference::generate(prompt, system, history, &infer_cfg).await?;
             Ok(ProviderResponse {
                 content: text,
                 ..Default::default()
@@ -210,7 +209,6 @@ where
 {
     match provider {
         Provider::Local => {
-            let local_prompt = super::inference::format_local_prompt_with_history(prompt, history);
             let infer_cfg = super::inference::InferConfig {
                 max_tokens,
                 temperature,
@@ -218,14 +216,11 @@ where
                 repeat_penalty: 1.1,
                 max_context: 2048,
                 grammar: None,
+                strip_thinking: model.to_lowercase().contains("deepseek"),
             };
-            let (text, _) = super::inference::run_inference_streaming_with_config(
-                &local_prompt,
-                system,
-                &infer_cfg,
-                on_token,
-            )
-            .await?;
+            let (text, _) =
+                super::inference::generate_streaming(prompt, system, history, &infer_cfg, on_token)
+                    .await?;
             Ok(ProviderResponse {
                 content: text,
                 ..Default::default()

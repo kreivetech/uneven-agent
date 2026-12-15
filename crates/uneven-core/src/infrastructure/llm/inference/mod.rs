@@ -2,35 +2,34 @@
 //!
 //! Powered by `infercraft`.
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use once_cell::sync::Lazy;
+use tokio::sync::RwLock;
+
 pub use infercraft::*;
 
-/// Formats a plain-text prompt with optional conversation history for local inference.
-///
-/// Designed as a temporary utility until `contextcraft` handles local turn formatting natively.
-pub fn format_local_prompt_with_history(
-    prompt: &str,
-    history: Option<&[(String, String)]>,
-) -> String {
-    let Some(turns) = history.filter(|h| !h.is_empty()) else {
-        return prompt.to_string();
-    };
+static ACTIVE_SESSION: Lazy<RwLock<Option<infercraft::InferCraft>>> =
+    Lazy::new(|| RwLock::new(None));
 
-    let mut out = String::from("Previous conversation:\n");
-    for (role, content) in turns {
-        let label = if role.eq_ignore_ascii_case("assistant") || role.eq_ignore_ascii_case("model")
-        {
-            "Assistant"
-        } else {
-            "User"
-        };
-        out.push_str(label);
-        out.push_str(": ");
-        out.push_str(content.trim());
-        out.push('\n');
+fn resolve_model_path(model_name: &str) -> PathBuf {
+    let direct = Path::new(model_name);
+    if direct.exists() {
+        return direct.to_path_buf();
     }
-    out.push_str("\nCurrent request:\n");
-    out.push_str(prompt);
-    out
+    let file_name = if model_name.ends_with(".gguf") {
+        model_name.to_string()
+    } else {
+        format!("{model_name}.gguf")
+    };
+    infercraft::get_models_dir().join(file_name)
+}
+
+fn to_chat_turns(history: Option<&[(String, String)]>) -> Option<Vec<infercraft::ChatTurn>> {
+    history
+        .filter(|h| !h.is_empty())
+        .map(|turns| turns.iter().map(infercraft::ChatTurn::from).collect())
 }
 
 /// Signals an active local generation loop to stop early.
@@ -38,77 +37,75 @@ pub fn interrupt_inference() {
     infercraft::interrupt();
 }
 
+/// Loads a local GGUF model by name or path into an active [`InferCraft`] session.
 pub async fn load_model(model_name: &str, threads: u32) -> Result<(), crate::UnevenError> {
-    infercraft::load_model(model_name, threads)
-        .await
-        .map_err(Into::into)
+    {
+        let guard = ACTIVE_SESSION.read().await;
+        if let Some(ref client) = *guard
+            && client.model_name() == model_name
+            && infercraft::is_model_loaded()
+        {
+            return Ok(());
+        }
+    }
+
+    let model_path = resolve_model_path(model_name);
+    let client = infercraft::InferCraft::load_with_threads(&model_path, threads).await?;
+    *ACTIVE_SESSION.write().await = Some(client);
+    Ok(())
 }
 
-pub async fn run_inference(
-    prompt: &str,
-    max_tokens: usize,
-    temperature: f64,
-    top_p: Option<f64>,
-    repeat_penalty: f32,
-    max_context: usize,
-    grammar: Option<String>,
-) -> Result<(String, usize), crate::UnevenError> {
-    infercraft::run_inference(
-        prompt,
-        max_tokens,
-        temperature,
-        top_p,
-        repeat_penalty,
-        max_context,
-        grammar,
-    )
-    .await
-    .map_err(Into::into)
+/// Unloads the active local model session and clears all caches.
+pub async fn unload_model() {
+    let session = ACTIVE_SESSION.write().await.take();
+    if let Some(client) = session {
+        client.close().await;
+    } else {
+        infercraft::unload_model().await;
+    }
 }
 
-pub async fn run_inference_streaming(
-    prompt: &str,
-    max_tokens: usize,
-    temperature: f64,
-    top_p: Option<f64>,
-    repeat_penalty: f32,
-    max_context: usize,
-    grammar: Option<String>,
-    on_token: impl Fn(String) + Send + Sync + 'static,
-) -> Result<(String, usize), crate::UnevenError> {
-    infercraft::run_inference_streaming(
-        prompt,
-        max_tokens,
-        temperature,
-        top_p,
-        repeat_penalty,
-        max_context,
-        grammar,
-        on_token,
-    )
-    .await
-    .map_err(Into::into)
-}
-
-pub async fn run_inference_with_config(
+/// Runs non-streaming local generation with automatic chat template and native history support.
+pub async fn generate(
     prompt: &str,
     system_prompt: Option<&str>,
+    history: Option<&[(String, String)]>,
     config: &infercraft::InferConfig,
 ) -> Result<(String, usize), crate::UnevenError> {
-    infercraft::run_inference_with_config(prompt, system_prompt, config)
-        .await
-        .map_err(Into::into)
+    let guard = ACTIVE_SESSION.read().await;
+    let client = guard.as_ref().ok_or_else(|| {
+        crate::UnevenError::ModelNotFound("Local model session is not loaded".to_string())
+    })?;
+    let turns = to_chat_turns(history);
+    let content = client
+        .generate(prompt, system_prompt, turns.as_deref(), config)
+        .await?;
+    let estimated_tokens = (content.len() as f64 / 4.0).ceil() as usize;
+    Ok((content, estimated_tokens))
 }
 
-pub async fn run_inference_streaming_with_config(
+/// Runs streaming local generation with automatic chat template and native history support.
+pub async fn generate_streaming(
     prompt: &str,
     system_prompt: Option<&str>,
+    history: Option<&[(String, String)]>,
     config: &infercraft::InferConfig,
     on_token: impl Fn(String) + Send + Sync + 'static,
 ) -> Result<(String, usize), crate::UnevenError> {
-    infercraft::run_inference_streaming_with_config(prompt, system_prompt, config, on_token)
-        .await
-        .map_err(Into::into)
+    let guard = ACTIVE_SESSION.read().await;
+    let client = guard.as_ref().ok_or_else(|| {
+        crate::UnevenError::ModelNotFound("Local model session is not loaded".to_string())
+    })?;
+    let turns = to_chat_turns(history);
+    let token_count = Arc::new(AtomicUsize::new(0));
+    let token_count_cb = Arc::clone(&token_count);
+    let content = client
+        .generate_streaming(prompt, system_prompt, turns.as_deref(), config, move |piece| {
+            token_count_cb.fetch_add(1, Ordering::Relaxed);
+            on_token(piece);
+        })
+        .await?;
+    Ok((content, token_count.load(Ordering::Relaxed)))
 }
 
 #[cfg(test)]
