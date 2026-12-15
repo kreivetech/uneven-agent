@@ -353,7 +353,10 @@ pub async fn run(off: bool, provider: Option<String>, model: Option<String>) -> 
     };
 
     tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
+        _ = tokio::signal::ctrl_c() => {
+            uneven_core::infrastructure::llm::inference::interrupt_inference();
+            uneven_core::infrastructure::llm::unload_local_model().await;
+        }
         _ = event_loop => {}
     }
 

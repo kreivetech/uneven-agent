@@ -71,6 +71,15 @@ fn main() {
     dioxus::LaunchBuilder::desktop()
         .with_cfg(cfg)
         .launch(App);
+
+    // Unload any active local model and clear template cache when the IDE closes
+    uneven_core::infrastructure::llm::inference::interrupt_inference();
+    if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        rt.block_on(uneven_core::infrastructure::llm::unload_local_model());
+    }
 }
 
 #[component]

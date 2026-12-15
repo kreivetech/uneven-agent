@@ -8,7 +8,6 @@ use crate::domain::files_map::FilesMapIndex;
 use crate::infrastructure::llm::history_manager::{
     load_or_build_files_map, prepare_structured_prompt, BrainTurn,
 };
-use crate::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use crate::infrastructure::llm::{
     infer_with_params_streaming, init as init_llm, InferParams,
 };
@@ -110,15 +109,6 @@ pub async fn run_single_turn(
     threads: u32,
     max_context: usize,
 ) -> Result<String> {
-    let chat_template = detect_template(&brain.model);
-    let formatted_prompt = apply_template(&chat_template, system_instructions, &[], prompt);
-
-    let prompt_to_use = if brain.provider == "local" {
-        formatted_prompt
-    } else {
-        prompt.to_string()
-    };
-
     let params = InferParams {
         model: brain.model.clone(),
         threads,
@@ -133,7 +123,7 @@ pub async fn run_single_turn(
     };
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
-    let prompt_clone = prompt_to_use.clone();
+    let prompt_clone = prompt.to_string();
     let params_clone = InferParams {
         model: params.model.clone(),
         threads: params.threads,
@@ -423,23 +413,7 @@ async fn run_think_turn(
     let prepared = prepare_structured_prompt(think_history, raw_prompt, &effective_law, context_map);
     let system_text = prepared.system.unwrap_or(effective_law);
 
-    let chat_template = detect_template(&brain.model);
-    let prompt_to_use = if brain.provider == "local" {
-        let local_turns: Vec<crate::infrastructure::llm::inference::chat_template::ChatTurn> =
-            prepared
-                .history
-                .iter()
-                .map(|(role, content)| {
-                    crate::infrastructure::llm::inference::chat_template::ChatTurn {
-                        role: role.clone(),
-                        content: content.clone(),
-                    }
-                })
-                .collect();
-        apply_template(&chat_template, &system_text, &local_turns, &prepared.prompt)
-    } else {
-        prepared.prompt
-    };
+    let prompt_to_use = prepared.prompt;
 
     let params = InferParams {
         model: brain.model.clone(),

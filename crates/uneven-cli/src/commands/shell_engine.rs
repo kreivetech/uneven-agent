@@ -275,23 +275,7 @@ pub async fn handle_chat_message(
             None
         };
 
-        let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
-        let final_prompt = if brain.provider == "local" {
-            let local_chat_history = iter_history.iter().map(|turn| {
-                uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
-                    role: turn.0.clone(),
-                    content: turn.1.clone(),
-                }
-            }).collect::<Vec<_>>();
-            uneven_core::infrastructure::llm::inference::chat_template::apply_template(
-                &chat_template,
-                &system_instructions_to_use,
-                &local_chat_history,
-                &prompt_to_use,
-            )
-        } else {
-            prompt_to_use
-        };
+        let final_prompt = prompt_to_use;
 
         let system_param = if system_instructions_to_use.is_empty() {
             None
@@ -394,23 +378,7 @@ pub async fn handle_chat_message(
                     history: Some(history.clone()),
                 };
 
-                let final_prompt = if brain.provider == "local" {
-                    let local_turns = history.iter().map(|turn| {
-                        uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
-                            role: turn.0.clone(),
-                            content: turn.1.clone(),
-                        }
-                    }).collect::<Vec<_>>();
-                    let chat_template = uneven_core::infrastructure::llm::inference::chat_template::detect_template(&brain.model);
-                    uneven_core::infrastructure::llm::inference::chat_template::apply_template(
-                        &chat_template,
-                        "", // System prompt is inside params
-                        &local_turns[..local_turns.len()-1],
-                        &feedback,
-                    )
-                } else {
-                    feedback.clone()
-                };
+                let final_prompt = feedback.clone();
 
                 if let Ok(new_res) = infer_with_params(&final_prompt, &params).await {
                     final_raw_response_content = new_res.content;

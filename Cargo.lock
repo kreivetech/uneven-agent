@@ -5075,9 +5075,9 @@ dependencies = [
 
 [[package]]
 name = "infercraft"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa8780054799af408b781249c71196b52db1c72327f8e4e08ace7750a55f6ec8"
+checksum = "6a16df28f3e04e8583b974297193d2debe00671c97829f822457959291697722"
 dependencies = [
  "anyhow",
  "candle-core",

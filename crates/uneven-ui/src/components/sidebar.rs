@@ -141,6 +141,10 @@ pub fn Sidebar() -> Element {
                                                                             onclick: move |e| {
                                                                                 e.stop_propagation();
                                                                                 state.write().delete_session(&sess_del);
+                                                                                spawn(async move {
+                                                                                    uneven_core::infrastructure::llm::inference::interrupt_inference();
+                                                                                    uneven_core::infrastructure::llm::unload_local_model().await;
+                                                                                });
                                                                             },
                                                                             "✕"
                                                                         }

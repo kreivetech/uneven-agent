@@ -86,6 +86,8 @@ pub async fn run() -> Result<()> {
 
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {
+            uneven_core::infrastructure::llm::inference::interrupt_inference();
+            uneven_core::infrastructure::llm::unload_local_model().await;
             println!("\n  Stopping watch session...");
         }
         res = event_loop => {

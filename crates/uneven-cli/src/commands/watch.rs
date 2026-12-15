@@ -354,6 +354,8 @@ pub async fn run(
 
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {
+            uneven_core::infrastructure::llm::inference::interrupt_inference();
+            uneven_core::infrastructure::llm::unload_local_model().await;
             spinner.finish_and_clear();
             println!("\n{}", style("  Stopping watch session...").dim());
         }

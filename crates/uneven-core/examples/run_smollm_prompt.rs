@@ -1,8 +1,24 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
-use uneven_core::infrastructure::llm::inference::{load_model, run_inference_streaming};
+use uneven_core::infrastructure::llm::inference::{
+    InferConfig, load_model, run_inference_streaming_with_config,
+};
 use uneven_core::infrastructure::utils::hardware_detector::HardwareDetector;
+
+fn read_proc_rss_mb() -> Option<(f64, f64)> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let mut rss_kb = None;
+    let mut hwm_kb = None;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            rss_kb = rest.split_whitespace().next().and_then(|v| v.parse::<f64>().ok());
+        } else if let Some(rest) = line.strip_prefix("VmHWM:") {
+            hwm_kb = rest.split_whitespace().next().and_then(|v| v.parse::<f64>().ok());
+        }
+    }
+    Some((rss_kb? / 1024.0, hwm_kb.unwrap_or(0.0) / 1024.0))
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -20,18 +36,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let model_name = "smollm2-135m-q4";
+    let model_name = std::env::var("UNEVEN_TEST_MODEL")
+        .unwrap_or_else(|_| "smollm2-135m-q4".to_string());
     let threads = std::env::var("UNEVEN_INFERENCE_THREADS")
         .ok()
         .and_then(|s| s.parse::<u32>().ok())
         .unwrap_or(2); // Default to 2 threads to keep at least 2 cores safe from watchdog killer
     println!("\n[1/3] Loading model '{}' (threads = {})...", model_name, threads);
     let start_load = Instant::now();
-    load_model(model_name, threads).await?;
+    load_model(&model_name, threads).await?;
     println!("[1/3] Model loaded successfully in {:.2?}", start_load.elapsed());
+    if let Some((rss_mb, hwm_mb)) = read_proc_rss_mb() {
+        println!("[1/3] RAM after load: {:.2} MB (peak: {:.2} MB)", rss_mb, hwm_mb);
+    }
 
     let prompt = std::env::args().nth(1).unwrap_or_else(|| {
-        "<|im_start|>user\nquanto é 1 + 1 ? Responda direto e brevemente.<|im_end|>\n<|im_start|>assistant\n".to_string()
+        "quanto é 1 + 1 ? Responda direto e brevemente.".to_string()
     });
 
     println!("\n[2/3] Prompt:\n{}", prompt.trim());
@@ -42,15 +62,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token_count_cb = Arc::clone(&token_count);
     let last_time_cb = Arc::clone(&last_token_time);
 
+    let infer_cfg = InferConfig {
+        max_tokens: 64,
+        temperature: 0.2, // deterministic & focused
+        top_p: None,
+        repeat_penalty: 1.1,
+        max_context: 2048,
+        grammar: None,
+    };
+
     let start_gen = Instant::now();
-    let (output, total_tokens) = run_inference_streaming(
+    let (output, total_tokens) = run_inference_streaming_with_config(
         &prompt,
-        64,     // max_tokens
-        0.2,    // temperature (deterministic & focused)
-        None,   // top_p
-        1.1,    // repeat_penalty
-        2048,   // max_context
-        None,   // grammar
+        Some("Responda de forma direta e objetiva."),
+        &infer_cfg,
         move |token_piece| {
             let mut last = last_time_cb.lock().unwrap();
             let now = Instant::now();
@@ -76,6 +101,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Tokens generated: {}", total_tokens);
     println!("Total inference time: {:.2?}", total_elapsed);
     println!("Speed: {:.2} tokens/sec", tps);
+    if let Some((rss_mb, hwm_mb)) = read_proc_rss_mb() {
+        println!("RAM after generation: {:.2} MB (peak: {:.2} MB)", rss_mb, hwm_mb);
+    }
     println!("\n=== ASSISTANT RESPONSE ===");
     println!("{}", output.trim());
 

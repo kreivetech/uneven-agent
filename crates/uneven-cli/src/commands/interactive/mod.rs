@@ -350,6 +350,8 @@ pub async fn run() -> Result<()> {
         loop {
             let _ = tokio::signal::ctrl_c().await;
             if !SUBPROCESS_RUNNING.load(std::sync::atomic::Ordering::Relaxed) {
+                uneven_core::infrastructure::llm::inference::interrupt_inference();
+                uneven_core::infrastructure::llm::unload_local_model().await;
                 restore_terminal_ui();
                 println!("{}", truecolor("\n  Goodbye!\n", 107, 122, 150));
                 {

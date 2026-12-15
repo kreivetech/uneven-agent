@@ -145,16 +145,18 @@ pub async fn route_inference(
 ) -> Result<ProviderResponse, UnevenError> {
     match provider {
         Provider::Local => {
-            let (text, _) = super::inference::run_inference(
-                prompt,
+            let local_prompt = super::inference::format_local_prompt_with_history(prompt, history);
+            let infer_cfg = super::inference::InferConfig {
                 max_tokens,
                 temperature,
-                None,
-                1.1,
-                2048,
-                None,
-            )
-            .await?;
+                top_p: None,
+                repeat_penalty: 1.1,
+                max_context: 2048,
+                grammar: None,
+            };
+            let (text, _) =
+                super::inference::run_inference_with_config(&local_prompt, system, &infer_cfg)
+                    .await?;
             Ok(ProviderResponse {
                 content: text,
                 ..Default::default()
@@ -208,14 +210,19 @@ where
 {
     match provider {
         Provider::Local => {
-            let (text, _) = super::inference::run_inference_streaming(
-                prompt,
+            let local_prompt = super::inference::format_local_prompt_with_history(prompt, history);
+            let infer_cfg = super::inference::InferConfig {
                 max_tokens,
                 temperature,
-                None,
-                1.1,
-                2048,
-                None,
+                top_p: None,
+                repeat_penalty: 1.1,
+                max_context: 2048,
+                grammar: None,
+            };
+            let (text, _) = super::inference::run_inference_streaming_with_config(
+                &local_prompt,
+                system,
+                &infer_cfg,
                 on_token,
             )
             .await?;

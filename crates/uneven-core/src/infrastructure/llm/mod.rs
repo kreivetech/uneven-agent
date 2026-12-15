@@ -321,14 +321,20 @@ pub async fn infer_with_params(
         Err(e) => return Err(e),
     }
 
-    let (mut content, tokens_used) = inference::run_inference(
-        prompt,
-        params.max_tokens,
-        params.temperature,
-        None,
-        params.repeat_penalty,
-        params.max_context,
-        params.grammar.clone(),
+    let local_prompt = inference::format_local_prompt_with_history(prompt, params.history.as_deref());
+    let infer_cfg = inference::InferConfig {
+        max_tokens: params.max_tokens,
+        temperature: params.temperature,
+        top_p: None,
+        repeat_penalty: params.repeat_penalty,
+        max_context: params.max_context,
+        grammar: params.grammar.clone(),
+    };
+
+    let (mut content, tokens_used) = inference::run_inference_with_config(
+        &local_prompt,
+        params.system.as_deref(),
+        &infer_cfg,
     )
     .await?;
 
@@ -434,14 +440,20 @@ pub async fn infer_with_params_streaming(
         Err(e) => return Err(e),
     }
 
-    let (mut content, tokens_used) = inference::run_inference_streaming(
-        prompt,
-        params.max_tokens,
-        params.temperature,
-        None,
-        params.repeat_penalty,
-        params.max_context,
-        params.grammar.clone(),
+    let local_prompt = inference::format_local_prompt_with_history(prompt, params.history.as_deref());
+    let infer_cfg = inference::InferConfig {
+        max_tokens: params.max_tokens,
+        temperature: params.temperature,
+        top_p: None,
+        repeat_penalty: params.repeat_penalty,
+        max_context: params.max_context,
+        grammar: params.grammar.clone(),
+    };
+
+    let (mut content, tokens_used) = inference::run_inference_streaming_with_config(
+        &local_prompt,
+        params.system.as_deref(),
+        &infer_cfg,
         on_token,
     )
     .await?;

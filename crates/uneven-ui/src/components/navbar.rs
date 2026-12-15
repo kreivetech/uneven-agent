@@ -135,6 +135,8 @@ pub fn Navbar() -> Element {
                                                             Vec::new(),
                                                         );
                                                         if outcome.should_exit {
+                                                            uneven_core::infrastructure::llm::inference::interrupt_inference();
+                                                            uneven_core::infrastructure::llm::unload_local_model().await;
                                                             tokio::time::sleep(std::time::Duration::from_millis(350)).await;
                                                             std::process::exit(0);
                                                         }

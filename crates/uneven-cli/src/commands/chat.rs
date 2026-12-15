@@ -3,7 +3,6 @@ use crate::ui::truecolor;
 use anyhow::Result;
 use std::io::{self, Write};
 use uneven_core::infrastructure::config::loader;
-use uneven_core::infrastructure::llm::inference::chat_template::{apply_template, detect_template};
 use uneven_core::infrastructure::llm::{
     infer_with_params_streaming, init as init_llm, InferParams,
 };
@@ -124,25 +123,6 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
             history = prepared.history;
         }
 
-        let chat_template = detect_template(&brain.model);
-        let chat_history: Vec<
-            uneven_core::infrastructure::llm::inference::chat_template::ChatTurn,
-        > = history
-            .iter()
-            .map(
-                |(r, c)| uneven_core::infrastructure::llm::inference::chat_template::ChatTurn {
-                    role: r.clone(),
-                    content: c.clone(),
-                },
-            )
-            .collect();
-        let formatted_prompt = apply_template(
-            &chat_template,
-            &system_instructions_to_use,
-            &chat_history,
-            &prompt_to_use,
-        );
-
         let system_param = if system_instructions_to_use.is_empty() {
             None
         } else {
@@ -172,12 +152,7 @@ pub async fn run(provider_opt: Option<String>, model_opt: Option<String>) -> Res
         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(100);
         let tx_clone = tx.clone();
 
-        let final_prompt = if brain.provider == "local" {
-            formatted_prompt
-        } else {
-            prompt_to_use.clone()
-        };
-        let prompt_to_use_clone = final_prompt.clone();
+        let prompt_to_use_clone = prompt_to_use.clone();
 
         let params_clone = InferParams {
             model: params.model.clone(),

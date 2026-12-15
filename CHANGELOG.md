@@ -2,6 +2,13 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.7.3] — December 2026
+
+### Changed
+- **Local Inference Upgrade (`infercraft` `0.1.2`)**: Upgraded `infercraft` to `0.1.2` and migrated `uneven-core` (`infer_with_params`, `infer_with_params_streaming`, `providers::route_inference`, `providers::route_inference_streaming`) and `run_smollm_prompt` to `run_inference_with_config` / `run_inference_streaming_with_config` with explicit `InferConfig` and `system_prompt` in plain text.
+- **Unified Local Conversation History & Template Handling**: Added `format_local_prompt_with_history` in `uneven-core::infrastructure::llm::inference` so local models receive plain-text conversation history and system instructions uniformly with cloud providers, removing manual `detect_template` / `apply_template` wrapping from `think_service`, `chat`, and `shell_engine`.
+- **Scoped Local Model Unload & Interrupt Lifecycle**: Wired `interrupt_inference()` and `unload_local_model()` to CLI `Ctrl+C` handlers (`interactive`, `start`, `watch`, `autofix`) and IDE conversation deletion (`Sidebar`) and shutdown (`main`, `Navbar`), keeping local models loaded when switching conversations or projects.
+
 ## [v2.7.2] — December 2026
 
 ### Added
