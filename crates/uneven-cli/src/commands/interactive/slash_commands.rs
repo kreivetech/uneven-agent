@@ -148,11 +148,12 @@ pub async fn handle_slash_command(
                             "Qwen 2.5 1.5B Q8                 | Local model",
                             "DeepSeek R1 Distill 8B Q4        | Local model",
                             "Phi-4 14B Q4                     | Local model",
+                            "GLM-4 9B Q4                      | Local model",
                             "Others (Type custom spec)        | Custom model",
                         ];
 
                         if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                            if idx == 13 {
+                            if idx == 14 {
                                 println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                                 print!("  › ");
                                 let _ = std::io::stdout().flush();
@@ -188,7 +189,8 @@ pub async fn handle_slash_command(
                                     9 => ("llama-3.2-1b-q4", "local"),
                                     10 => ("qwen-2.5-1.5b-q8", "local"),
                                     11 => ("deepseek-r1-8b-q4", "local"),
-                                    _ => ("phi-4-14b-q4", "local"),
+                                    12 => ("phi-4-14b-q4", "local"),
+                                    _ => ("glm-4-9b-q4", "local"),
                                 };
                                 selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                             }
@@ -1158,12 +1160,13 @@ pub async fn handle_slash_command(
                                 "Qwen 2.5 1.5B Q8                 | Local model",
                                 "DeepSeek R1 Distill 8B Q4        | Local model",
                                 "Phi-4 14B Q4                     | Local model",
+                                "GLM-4 9B Q4                      | Local model",
                                 "Others (Type custom spec)        | Custom model",
                             ];
 
                             let mut selected_opt = None;
                             if let Some(idx) = ui::select_item("Choose AI Model:", &list_options) {
-                                if idx == 13 {
+                                if idx == 14 {
                                     println!("\n  {} Enter custom model spec (e.g. deepseek-r1-8b-q4 or openai/gpt-4o):", ui::accent("›"));
                                     print!("  › ");
                                     let _ = std::io::stdout().flush();
@@ -1198,7 +1201,8 @@ pub async fn handle_slash_command(
                                         9 => ("llama-3.2-1b-q4", "local"),
                                         10 => ("qwen-2.5-1.5b-q8", "local"),
                                         11 => ("deepseek-r1-8b-q4", "local"),
-                                        _ => ("phi-4-14b-q4", "local"),
+                                        12 => ("phi-4-14b-q4", "local"),
+                                        _ => ("glm-4-9b-q4", "local"),
                                     };
                                     selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                                 }

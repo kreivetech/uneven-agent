@@ -1390,6 +1390,7 @@ pub fn PromptInput() -> Element {
         ("local", "llama-3.2-1b-q4", "Llama 3.2 1B Q4 (Local)", "Offline"),
         ("local", "qwen-2.5-1.5b-q8", "Qwen 2.5 1.5B Q8 (Local)", "Offline"),
         ("local", "deepseek-r1-1.5b-q8", "DeepSeek-R1 1.5B Q8 (Local)", "Offline"),
+        ("local", "glm-4-9b-q4", "GLM-4 9B Q4 (Local)", "Offline"),
         ("ollama", "llama3", "Ollama (llama3)", "Local"),
     ];
 

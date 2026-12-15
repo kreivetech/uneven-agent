@@ -231,6 +231,24 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
             },
         ],
     },
+    LocalModelEntry {
+        id: "glm-4-9b-q4",
+        label: "GLM-4 9B 0414 Q4",
+        ram: "~6 GB",
+        storage: "~5.5 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/unsloth/GLM-4-9B-0414-GGUF/resolve/main/GLM-4-9B-0414-Q4_K_M.gguf",
+                dest: ".uneven/models/glm-4-9b-q4.gguf",
+                size: "~5.5 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/zai-org/GLM-4-9B-0414/resolve/main/tokenizer.json",
+                dest: ".uneven/models/glm-4-9b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
 ];
 
 pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
@@ -464,6 +482,24 @@ pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
             ModelFile {
                 url: "https://huggingface.co/unsloth/Llama-3.3-70B-Instruct/resolve/main/tokenizer.json",
                 dest: ".uneven/models/llama-3.3-70b-q4-tokenizer.json",
+                size: "~1.7 MB",
+            },
+        ],
+    },
+    LocalModelEntry {
+        id: "glm-4-9b-q4",
+        label: "GLM-4 9B 0414 Q4",
+        ram: "~6 GB",
+        storage: "~5.5 GB",
+        files: &[
+            ModelFile {
+                url: "https://huggingface.co/unsloth/GLM-4-9B-0414-GGUF/resolve/main/GLM-4-9B-0414-Q4_K_M.gguf",
+                dest: ".uneven/models/glm-4-9b-q4.gguf",
+                size: "~5.5 GB",
+            },
+            ModelFile {
+                url: "https://huggingface.co/zai-org/GLM-4-9B-0414/resolve/main/tokenizer.json",
+                dest: ".uneven/models/glm-4-9b-q4-tokenizer.json",
                 size: "~1.7 MB",
             },
         ],
