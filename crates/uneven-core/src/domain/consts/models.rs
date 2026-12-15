@@ -90,35 +90,17 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
     LocalModelEntry {
         id: "gemma-3-1b-q8",
         label: "Gemma 3 1B Q8",
-        ram: "~3.5 GB",
+        ram: "~2.6 GB",
         storage: "~1.1 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q8_0.gguf",
+                url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q8_0.gguf",
                 dest: ".uneven/models/gemma-3-1b-q8.gguf",
                 size: "~1.1 GB",
             },
             ModelFile {
-                url: "https://huggingface.co/google/gemma-3-1b-it/resolve/main/tokenizer.json",
+                url: "https://huggingface.co/unsloth/gemma-3-1b-it/resolve/main/tokenizer.json",
                 dest: ".uneven/models/gemma-3-1b-q8-tokenizer.json",
-                size: "~1.7 MB",
-            },
-        ],
-    },
-    LocalModelEntry {
-        id: "smollm2-1.7b-q8",
-        label: "SmolLM2 1.7B Q8",
-        ram: "~3 GB",
-        storage: "~1.8 GB",
-        files: &[
-            ModelFile {
-                url: "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q8_0.gguf",
-                dest: ".uneven/models/smollm2-1.7b-q8.gguf",
-                size: "~1.8 GB",
-            },
-            ModelFile {
-                url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct/resolve/main/tokenizer.json",
-                dest: ".uneven/models/smollm2-1.7b-q8-tokenizer.json",
                 size: "~1.7 MB",
             },
         ],
@@ -130,7 +112,7 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
         storage: "~2.4 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/phi-4-mini-instruct-GGUF/resolve/main/phi-4-mini-instruct-Q4_K_M.gguf",
+                url: "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf",
                 dest: ".uneven/models/phi-4-mini-q4.gguf",
                 size: "~2.4 GB",
             },
@@ -179,17 +161,17 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
     },
     LocalModelEntry {
         id: "deepseek-r1-8b-q4",
-        label: "DeepSeek R1 Distill Qwen 8B Q4",
+        label: "DeepSeek R1 Distill Llama 8B Q4",
         ram: "~9 GB",
         storage: "~4.9 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-8B-Q4_K_M.gguf",
+                url: "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Llama-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Llama-8B-Q4_K_M.gguf",
                 dest: ".uneven/models/deepseek-r1-8b-q4.gguf",
                 size: "~4.9 GB",
             },
             ModelFile {
-                url: "https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-8B/resolve/main/tokenizer.json",
+                url: "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Llama-8B/resolve/main/tokenizer.json",
                 dest: ".uneven/models/deepseek-r1-8b-q4-tokenizer.json",
                 size: "~1.7 MB",
             },
@@ -252,24 +234,6 @@ pub static LOCAL_MODEL_CATALOG: &[LocalModelEntry] = &[
 ];
 
 pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
-    LocalModelEntry {
-        id: "smollm2-135m-q4",
-        label: "SmolLM2 135M Q4 (Ultra-Light)",
-        ram: "~200 MB",
-        storage: "~90 MB",
-        files: &[
-            ModelFile {
-                url: "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf",
-                dest: ".uneven/models/smollm2-135m-q4.gguf",
-                size: "~90 MB",
-            },
-            ModelFile {
-                url: "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/tokenizer.json",
-                dest: ".uneven/models/smollm2-135m-q4-tokenizer.json",
-                size: "~1.7 MB",
-            },
-        ],
-    },
     LocalModelEntry {
         id: "qwen-2.5-0.5b-q4",
         label: "Qwen 2.5 0.5B Q4 (Ultra-Light)",
@@ -345,35 +309,17 @@ pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
     LocalModelEntry {
         id: "gemma-3-1b-q8",
         label: "Gemma 3 1B Q8",
-        ram: "~3.5 GB",
+        ram: "~2.6 GB",
         storage: "~1.1 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q8_0.gguf",
+                url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q8_0.gguf",
                 dest: ".uneven/models/gemma-3-1b-q8.gguf",
                 size: "~1.1 GB",
             },
             ModelFile {
-                url: "https://huggingface.co/google/gemma-3-1b-it/resolve/main/tokenizer.json",
+                url: "https://huggingface.co/unsloth/gemma-3-1b-it/resolve/main/tokenizer.json",
                 dest: ".uneven/models/gemma-3-1b-q8-tokenizer.json",
-                size: "~1.7 MB",
-            },
-        ],
-    },
-    LocalModelEntry {
-        id: "smollm2-1.7b-q8",
-        label: "SmolLM2 1.7B Q8",
-        ram: "~3 GB",
-        storage: "~1.8 GB",
-        files: &[
-            ModelFile {
-                url: "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q8_0.gguf",
-                dest: ".uneven/models/smollm2-1.7b-q8.gguf",
-                size: "~1.8 GB",
-            },
-            ModelFile {
-                url: "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct/resolve/main/tokenizer.json",
-                dest: ".uneven/models/smollm2-1.7b-q8-tokenizer.json",
                 size: "~1.7 MB",
             },
         ],
@@ -385,7 +331,7 @@ pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
         storage: "~2.4 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/phi-4-mini-instruct-GGUF/resolve/main/phi-4-mini-instruct-Q4_K_M.gguf",
+                url: "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf",
                 dest: ".uneven/models/phi-4-mini-q4.gguf",
                 size: "~2.4 GB",
             },
@@ -434,17 +380,17 @@ pub static SUPPORTED_LOCAL_MODELS: &[LocalModelEntry] = &[
     },
     LocalModelEntry {
         id: "deepseek-r1-8b-q4",
-        label: "DeepSeek R1 Distill Qwen 8B Q4",
+        label: "DeepSeek R1 Distill Llama 8B Q4",
         ram: "~9 GB",
         storage: "~4.9 GB",
         files: &[
             ModelFile {
-                url: "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-8B-Q4_K_M.gguf",
+                url: "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Llama-8B-GGUF/resolve/main/DeepSeek-R1-Distill-Llama-8B-Q4_K_M.gguf",
                 dest: ".uneven/models/deepseek-r1-8b-q4.gguf",
                 size: "~4.9 GB",
             },
             ModelFile {
-                url: "https://huggingface.co/deepseek-ai/DeepSeek-R1-Distill-Qwen-8B/resolve/main/tokenizer.json",
+                url: "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Llama-8B/resolve/main/tokenizer.json",
                 dest: ".uneven/models/deepseek-r1-8b-q4-tokenizer.json",
                 size: "~1.7 MB",
             },

@@ -135,20 +135,20 @@ pub async fn handle_slash_command(
                             }
                         }
                         let list_options = vec![
-                            "GPT-6.2 Sol                      | Cloud model",
                             "GPT-6.2 Astra                    | Cloud model",
-                            "Gemini 3.8 Flash                 | Cloud model",
+                            "GPT-6.2 Sol                      | Cloud model",
                             "Gemini 4 Carbon                  | Cloud model",
+                            "Gemini 3.8 Flash                 | Cloud model",
                             "Claude Opus 5.5                  | Cloud model",
                             "Claude Sonnet 5.5                | Cloud model",
-                            "DeepSeek V4.1 Flash              | Cloud model",
                             "DeepSeek V4 Pro                  | Cloud model",
+                            "DeepSeek V4.1 Flash              | Cloud model",
                             "Grok 4.7 (xAI)                   | Cloud model",
-                            "Llama 3.2 1B Q4                  | Local model",
-                            "Qwen 2.5 1.5B Q8                 | Local model",
-                            "DeepSeek R1 Distill 8B Q4        | Local model",
-                            "Phi-4 14B Q4                     | Local model",
                             "GLM-4 9B Q4                      | Local model",
+                            "Qwen 2.5 1.5B Q8                 | Local model",
+                            "Gemma 3 1B Q8                    | Local model",
+                            "Llama 3.2 1B Q4                  | Local model",
+                            "Qwen 2.5 0.5B Q4                 | Local model",
                             "Others (Type custom spec)        | Custom model",
                         ];
 
@@ -177,20 +177,20 @@ pub async fn handle_slash_command(
                                 }
                             } else {
                                 let mapped = match idx {
-                                    0 => ("gpt-6.2-sol", "openai"),
-                                    1 => ("gpt-6.2-astra", "openai"),
-                                    2 => ("gemini-3.8-flash", "gemini"),
-                                    3 => ("gemini-4-carbon", "gemini"),
+                                    0 => ("gpt-6.2-astra", "openai"),
+                                    1 => ("gpt-6.2-sol", "openai"),
+                                    2 => ("gemini-4-carbon", "gemini"),
+                                    3 => ("gemini-3.8-flash", "gemini"),
                                     4 => ("claude-opus-5-5", "claude"),
                                     5 => ("claude-sonnet-5-5", "claude"),
-                                    6 => ("deepseek-flash", "deepseek"),
-                                    7 => ("deepseek-v4-pro", "deepseek"),
+                                    6 => ("deepseek-v4-pro", "deepseek"),
+                                    7 => ("deepseek-flash", "deepseek"),
                                     8 => ("grok-4.7", "xai"),
-                                    9 => ("llama-3.2-1b-q4", "local"),
+                                    9 => ("glm-4-9b-q4", "local"),
                                     10 => ("qwen-2.5-1.5b-q8", "local"),
-                                    11 => ("deepseek-r1-8b-q4", "local"),
-                                    12 => ("phi-4-14b-q4", "local"),
-                                    _ => ("glm-4-9b-q4", "local"),
+                                    11 => ("gemma-3-1b-q8", "local"),
+                                    12 => ("llama-3.2-1b-q4", "local"),
+                                    _ => ("qwen-2.5-0.5b-q4", "local"),
                                 };
                                 selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                             }
@@ -1147,20 +1147,20 @@ pub async fn handle_slash_command(
                     match ui::select_item("Slash Command Menu:", &menu_options) {
                         Some(0) => {
                             let list_options = [
-                                "GPT-6.2 Sol                      | Cloud model",
                                 "GPT-6.2 Astra                    | Cloud model",
-                                "Gemini 3.8 Flash                 | Cloud model",
+                                "GPT-6.2 Sol                      | Cloud model",
                                 "Gemini 4 Carbon                  | Cloud model",
+                                "Gemini 3.8 Flash                 | Cloud model",
                                 "Claude Opus 5.5                  | Cloud model",
                                 "Claude Sonnet 5.5                | Cloud model",
-                                "DeepSeek V4.1 Flash              | Cloud model",
                                 "DeepSeek V4 Pro                  | Cloud model",
+                                "DeepSeek V4.1 Flash              | Cloud model",
                                 "Grok 4.7 (xAI)                   | Cloud model",
-                                "Llama 3.2 1B Q4                  | Local model",
-                                "Qwen 2.5 1.5B Q8                 | Local model",
-                                "DeepSeek R1 Distill 8B Q4        | Local model",
-                                "Phi-4 14B Q4                     | Local model",
                                 "GLM-4 9B Q4                      | Local model",
+                                "Qwen 2.5 1.5B Q8                 | Local model",
+                                "Gemma 3 1B Q8                    | Local model",
+                                "Llama 3.2 1B Q4                  | Local model",
+                                "Qwen 2.5 0.5B Q4                 | Local model",
                                 "Others (Type custom spec)        | Custom model",
                             ];
 
@@ -1189,20 +1189,20 @@ pub async fn handle_slash_command(
                                     }
                                 } else {
                                     let mapped = match idx {
-                                        0 => ("gpt-6.2-sol", "openai"),
-                                        1 => ("gpt-6.2-astra", "openai"),
-                                        2 => ("gemini-3.8-flash", "gemini"),
-                                        3 => ("gemini-4-carbon", "gemini"),
+                                        0 => ("gpt-6.2-astra", "openai"),
+                                        1 => ("gpt-6.2-sol", "openai"),
+                                        2 => ("gemini-4-carbon", "gemini"),
+                                        3 => ("gemini-3.8-flash", "gemini"),
                                         4 => ("claude-opus-5-5", "claude"),
                                         5 => ("claude-sonnet-5-5", "claude"),
-                                        6 => ("deepseek-flash", "deepseek"),
-                                        7 => ("deepseek-v4-pro", "deepseek"),
+                                        6 => ("deepseek-v4-pro", "deepseek"),
+                                        7 => ("deepseek-flash", "deepseek"),
                                         8 => ("grok-4.7", "xai"),
-                                        9 => ("llama-3.2-1b-q4", "local"),
+                                        9 => ("glm-4-9b-q4", "local"),
                                         10 => ("qwen-2.5-1.5b-q8", "local"),
-                                        11 => ("deepseek-r1-8b-q4", "local"),
-                                        12 => ("phi-4-14b-q4", "local"),
-                                        _ => ("glm-4-9b-q4", "local"),
+                                        11 => ("gemma-3-1b-q8", "local"),
+                                        12 => ("llama-3.2-1b-q4", "local"),
+                                        _ => ("qwen-2.5-0.5b-q4", "local"),
                                     };
                                     selected_opt = Some((mapped.0.to_string(), mapped.1.to_string()));
                                 }

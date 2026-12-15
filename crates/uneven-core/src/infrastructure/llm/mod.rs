@@ -162,6 +162,7 @@ pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), Uneve
     );
 
     if provider == "local" {
+        inference::set_models_dir(crate::infrastructure::utils::paths::global_models_dir());
         embeddings::init_embeddings().await?;
         match inference::load_model(model, n).await {
             Ok(()) => tracing::info!("LLM: local model '{}' loaded", model),

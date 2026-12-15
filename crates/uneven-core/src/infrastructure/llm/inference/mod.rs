@@ -23,7 +23,18 @@ fn resolve_model_path(model_name: &str) -> PathBuf {
     } else {
         format!("{model_name}.gguf")
     };
-    infercraft::get_models_dir().join(file_name)
+    let global_dir = crate::infrastructure::utils::paths::global_models_dir();
+    infercraft::set_models_dir(global_dir.clone());
+    let global_candidate = global_dir.join(&file_name);
+    if global_candidate.exists() {
+        return global_candidate;
+    }
+    let cache_dir = infercraft::get_models_dir();
+    let cache_candidate = cache_dir.join(&file_name);
+    if cache_candidate.exists() {
+        return cache_candidate;
+    }
+    global_candidate
 }
 
 fn to_chat_turns(history: Option<&[(String, String)]>) -> Option<Vec<infercraft::ChatTurn>> {
