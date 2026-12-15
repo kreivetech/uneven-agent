@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use dioxus::prelude::*;
 
 mod components;
@@ -94,14 +96,8 @@ fn App() -> Element {
     });
     let _editor_state = use_context_provider(|| Signal::new(crate::state::EditorState::default()));
 
-    let active_project_root = app_state.read().project_root.clone();
-    use_effect(use_reactive(&active_project_root, move |root_opt| {
-        if let Some(root) = root_opt {
-            spawn(async move {
-                uneven_core::application::LspService::warmup_project(&root).await;
-            });
-        }
-    }));
+    // LSP servers are started lazily when a file is opened in FileEditor (`did_open`)
+    // to avoid reserving 500MB-1.5GB of RAM for background indexing on project open.
 
     use_effect(move || {
         spawn(async move {

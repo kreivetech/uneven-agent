@@ -182,9 +182,10 @@ pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), Uneve
     Ok(())
 }
 
-/// Unload the local model from memory (e.g. after switching to an API provider)
+/// Unload the local model and embedding weights from memory.
 pub async fn unload_local_model() {
     inference::unload_model().await;
+    embeddings::unload_embeddings();
 }
 
 /// Return true if local inference is available (model loaded)

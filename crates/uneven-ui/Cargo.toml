@@ -23,3 +23,8 @@ rfd = "0.15.4"
 [features]
 default = ["desktop"]
 desktop = ["dioxus/desktop"]
+cuda = ["uneven-core/cuda"]
+metal = ["uneven-core/metal"]
+mkl = ["uneven-core/mkl"]
+accelerate = ["uneven-core/accelerate"]
+igpu = ["uneven-core/igpu"]

@@ -135,6 +135,15 @@ pub fn is_real_model_loaded() -> bool {
     false
 }
 
+/// Unloads the in-memory BERT embedding model to free system RAM.
+pub fn unload_embeddings() {
+    #[cfg(feature = "llm")]
+    {
+        *write_bert() = None;
+    }
+    MODEL_INIT_DONE.store(false, Ordering::Release);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

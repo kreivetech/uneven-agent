@@ -41,6 +41,7 @@ cuda = ["uneven-core/cuda"]
 metal = ["uneven-core/metal"]
 mkl = ["uneven-core/mkl"]
 accelerate = ["uneven-core/accelerate"]
+igpu = ["uneven-core/igpu"]
 
 [dev-dependencies]
 tempfile = "3"
