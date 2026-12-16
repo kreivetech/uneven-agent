@@ -204,7 +204,7 @@ jobs:
           name: binary-${{ matrix.prebuild }}
           path: dist-bin/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   # ── Build Desktop IDE Cockpit packages (.deb for Linux, .exe/.msi for Windows, .dmg/.app for macOS) ──
   build-ide:
@@ -315,13 +315,28 @@ jobs:
               cp target/release/uneven-ui.exe dist-ide/uneven-ui-windows-x64.exe
             fi
           elif [ "${{ runner.os }}" = "macOS" ]; then
-            find target/ -type f -name "*.dmg" | while read -r f; do
-              cp "$f" "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.dmg"
-            done
-            find target/ -maxdepth 6 -type d -name "*.app" | while read -r app_dir; do
+            app_dir=$(find target/ -maxdepth 6 -type d -name "*.app" | head -n 1)
+            if [ -n "$app_dir" ]; then
+              plist="$app_dir/Contents/Info.plist"
+              if [ -f "$plist" ]; then
+                /usr/libexec/PlistBuddy -c "Set :CFBundleName Uneven IDE" "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Uneven IDE" "$plist"
+                /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Uneven IDE" "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Uneven IDE" "$plist"
+              fi
+              app_parent=$(dirname "$app_dir")
+              target_app="$app_parent/Uneven IDE.app"
+              if [ "$app_dir" != "$target_app" ]; then
+                rm -rf "$target_app"
+                mv "$app_dir" "$target_app"
+                app_dir="$target_app"
+              fi
               echo "Packaging $app_dir to dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip..."
               ditto -c -k --sequesterRsrc --keepParent "$app_dir" "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip" || zip -r "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.app.zip" "$app_dir"
-            done
+              hdiutil create -volname "Uneven IDE" -srcfolder "$app_dir" -ov -format UDZO "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.dmg"
+            else
+              find target/ -type f -name "*.dmg" | while read -r f; do
+                cp "$f" "dist-ide/uneven-ide_${IDE_VERSION}_darwin-arm64.dmg"
+              done
+            fi
             if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
               cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-darwin-arm64
             elif [ -f target/release/uneven-ui ]; then
@@ -330,8 +345,21 @@ jobs:
           else
             deb_file=$(find target/ -type f -name "*.deb" | head -n 1)
             if [ -n "$deb_file" ]; then
-              echo "Found deb package: $deb_file -> renaming to uneven-ide_${IDE_VERSION}_amd64.deb"
-              cp "$deb_file" "dist-ide/uneven-ide_${IDE_VERSION}_amd64.deb"
+              echo "Found deb package: $deb_file -> repacking with Name=Uneven IDE"
+              rm -rf /tmp/deb-repack
+              dpkg-deb -R "$deb_file" /tmp/deb-repack
+              for desktop_file in /tmp/deb-repack/usr/share/applications/*.desktop; do
+                if [ -f "$desktop_file" ]; then
+                  sed -i 's/^Name=.*/Name=Uneven IDE/' "$desktop_file"
+                  if grep -q '^StartupWMClass=' "$desktop_file"; then
+                    sed -i 's/^StartupWMClass=.*/StartupWMClass=uneven-ui/' "$desktop_file"
+                  else
+                    echo 'StartupWMClass=uneven-ui' >> "$desktop_file"
+                  fi
+                fi
+              done
+              dpkg-deb -b /tmp/deb-repack "dist-ide/uneven-ide_${IDE_VERSION}_amd64.deb"
+              rm -rf /tmp/deb-repack
             fi
             if [ -f target/${{ matrix.target }}/release/uneven-ui ]; then
               cp target/${{ matrix.target }}/release/uneven-ui dist-ide/uneven-ui-linux-x64
@@ -348,7 +376,7 @@ jobs:
           name: ide-${{ matrix.platform }}
           path: dist-ide/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   # ── Package and Publish Release to Private Releases Repo ──────────────────────
   release:

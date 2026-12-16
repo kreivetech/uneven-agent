@@ -2,6 +2,14 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Offloaded Local Inference & UI Responsiveness (`uneven-core` & `uneven-ui`)**: Moved `init`, `embed`, `batch_embed`, `infer`, `infer_with_params`, `infer_with_params_streaming`, and UI prompt/agent pipelines onto `tokio::spawn` worker threads, preventing `block_in_place` from stalling the Dioxus/GTK UI event loop; initialized `init_llm` before context/classifier work so dynamic thread caps apply from the first turn.
+- **Unified Shell Routing & Removed Legacy `ContextAssembler`**: Removed the redundant `ContextAssembler` from `uneven-core` and `uneven-cli`, enabled `shell_classifier` with `files_map` for both local and cloud providers, and updated `ask`, `think`, `patch_engine`, and `multi_agents` to use `get_project_files_map`.
+- **Local Engine Upgrade (`infercraft` `0.3.2`)**: Upgraded to `infercraft` `0.3.2` with direct quantized `wgpu` matmul (`Q4_0`/`Q8_0`/`Q4_K`), per-inference layer caching with inactive-layer eviction under low RAM, reusable `ScratchBuffers`, batched shared-input projections, and adaptive prefill chunking.
+- **Release Pipeline & Packaging**: Increased GitHub Actions artifact `retention-days` to `3` in `.github/workflows/release.yml`, enforced `Uneven IDE` naming across Linux `.deb` (`.desktop` + `StartupWMClass`) and macOS `.app`/`.dmg` bundles, and streamlined `crates/uneven-ui/README.md`.
+
 ## [v2.7.3] — December 2026
 
 ### Added
