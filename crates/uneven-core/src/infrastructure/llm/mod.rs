@@ -123,6 +123,18 @@ pub fn get_default_max_output_tokens(provider: &str, model: &str) -> usize {
 }
 
 
+/// Computes a dynamic CPU thread cap from the host core count, reserving
+/// headroom for the OS, UI, and iGPU (e.g., 4 cores -> 3, 8 cores -> 5).
+pub fn dynamic_thread_cap(cpu_cores: usize, is_weak_system: bool) -> u32 {
+    let cores = cpu_cores.max(1) as u32;
+    let cap = (cores / 2 + 1).min(cores.saturating_sub(1).max(1));
+    if is_weak_system {
+        cap.min(3)
+    } else {
+        cap
+    }
+}
+
 /// Initialize LLM module.
 ///
 /// Only initializes the embedding model and the main local model when `provider == "local"`.
@@ -131,10 +143,10 @@ pub fn get_default_max_output_tokens(provider: &str, model: &str) -> usize {
 pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
     let mut n = threads.max(1);
     let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
-    if let Ok(info) = detector.detect_system()
-        && info.is_weak_system {
-            n = n.min(3);
-        }
+    if let Ok(info) = detector.detect_system() {
+        let cap = dynamic_thread_cap(info.cpu_cores, info.is_weak_system);
+        n = n.min(cap);
+    }
 
     // Set RAYON_NUM_THREADS environment variable to the dynamic threads count
     unsafe { std::env::set_var("RAYON_NUM_THREADS", n.to_string()) };
