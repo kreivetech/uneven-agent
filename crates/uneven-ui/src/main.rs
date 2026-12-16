@@ -48,6 +48,11 @@ fn resolve_initial_project_path() -> Option<std::path::PathBuf> {
 }
 
 fn main() {
+    // Cap the IDE's Tokio runtime worker threads so background UI/LSP tasks never starve the editor or OS
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        unsafe { std::env::set_var("TOKIO_WORKER_THREADS", "2") };
+    }
+
     // 1. Initialize process environment from global and project .env locations
     crate::utils::env_manager::init_process_env();
 

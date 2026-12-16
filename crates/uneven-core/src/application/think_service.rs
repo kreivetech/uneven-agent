@@ -185,6 +185,24 @@ async fn run_approved_command(root: &Path, cmd: &str) -> String {
         None
     };
 
+    let uneven_dir = root.join(".uneven");
+    let _ = std::fs::create_dir_all(&uneven_dir);
+    let log_path = uneven_dir.join("cmd_output.txt");
+
+    let log_file = match std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&log_path)
+    {
+        Ok(f) => f,
+        Err(e) => return format!("Execution error (log open failed): {}", e),
+    };
+    let err_file = match log_file.try_clone() {
+        Ok(f) => f,
+        Err(e) => return format!("Execution error (log clone failed): {}", e),
+    };
+
     #[cfg(windows)]
     let mut command = {
         let mut c = tokio::process::Command::new("cmd");
@@ -198,18 +216,39 @@ async fn run_approved_command(root: &Path, cmd: &str) -> String {
         c
     };
 
-    command.current_dir(root);
-    match tokio::time::timeout(std::time::Duration::from_secs(60), command.output()).await {
-        Ok(Ok(out)) => {
-            let code = out.status.code().unwrap_or(-1);
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let combined = format!("{}{}", stdout, stderr);
+    command
+        .current_dir(root)
+        .stdout(std::process::Stdio::from(log_file))
+        .stderr(std::process::Stdio::from(err_file));
+
+    let mut child = match command.spawn() {
+        Ok(c) => c,
+        Err(e) => return format!("Execution error: {}", e),
+    };
+    let pid = child.id().unwrap_or(0);
+
+    match tokio::time::timeout(std::time::Duration::from_secs(60), child.wait()).await {
+        Ok(Ok(status)) => {
+            let code = status.code().unwrap_or(-1);
+            let combined = std::fs::read_to_string(&log_path).unwrap_or_default();
             let truncated: String = combined.chars().take(4000).collect();
             format!("Exit code: {}\n```text\n{}\n```", code, truncated.trim_end())
         }
         Ok(Err(e)) => format!("Execution error: {}", e),
-        Err(_) => "Execution timed out after 60s.".to_string(),
+        Err(_) => {
+            let partial = std::fs::read_to_string(&log_path).unwrap_or_default();
+            let char_count = partial.chars().count();
+            let tail: String = if char_count > 2000 {
+                partial.chars().skip(char_count - 2000).collect()
+            } else {
+                partial
+            };
+            format!(
+                "Command still running in background after 60s (PID: {}, log: .uneven/cmd_output.txt).\nPartial output:\n```text\n{}\n```",
+                pid,
+                tail.trim_end()
+            )
+        }
     }
 }
 

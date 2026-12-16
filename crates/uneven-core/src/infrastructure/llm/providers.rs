@@ -134,6 +134,19 @@ fn build_llmcraft_params(
     params
 }
 
+const CLOUD_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn build_llmcraft_client(
+    provider: llmcraft::Provider,
+    model: &str,
+) -> Result<llmcraft::LlmClient, UnevenError> {
+    llmcraft::LlmClient::builder(provider)
+        .model(model)
+        .timeout(CLOUD_REQUEST_TIMEOUT)
+        .build()
+        .map_err(map_llmcraft_error)
+}
+
 pub async fn route_inference(
     provider: Provider,
     model: &str,
@@ -168,10 +181,7 @@ pub async fn route_inference(
                 .validate_params(&params)
                 .map_err(map_llmcraft_error)?;
 
-            let client = llmcraft::LlmClient::builder(craft_provider)
-                .model(model)
-                .build()
-                .map_err(map_llmcraft_error)?;
+            let client = build_llmcraft_client(craft_provider, model)?;
 
             let res = client
                 .complete_with_params(params)
@@ -234,10 +244,7 @@ where
                 .validate_params(&params)
                 .map_err(map_llmcraft_error)?;
 
-            let client = llmcraft::LlmClient::builder(craft_provider)
-                .model(model)
-                .build()
-                .map_err(map_llmcraft_error)?;
+            let client = build_llmcraft_client(craft_provider, model)?;
 
             let res = client
                 .stream_with_params(params, on_token)
@@ -287,10 +294,7 @@ pub async fn route_multimodal_inference(
         .validate_params(&params)
         .map_err(map_llmcraft_error)?;
 
-    let client = llmcraft::LlmClient::builder(craft_provider)
-        .model(model)
-        .build()
-        .map_err(map_llmcraft_error)?;
+    let client = build_llmcraft_client(craft_provider, model)?;
 
     let res = client
         .complete_with_params(params)
@@ -319,10 +323,7 @@ pub async fn route_image_generation(
 ) -> Result<ProviderResponse, UnevenError> {
     let craft_provider = provider.to_llmcraft_provider()?;
     let params = llmcraft::ImageGenerationParams::new(prompt);
-    let client = llmcraft::LlmClient::builder(craft_provider)
-        .model(model)
-        .build()
-        .map_err(map_llmcraft_error)?;
+    let client = build_llmcraft_client(craft_provider, model)?;
 
     let res = client
         .generate_image(params)

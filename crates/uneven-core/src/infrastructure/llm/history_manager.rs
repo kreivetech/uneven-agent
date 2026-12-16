@@ -161,7 +161,18 @@ pub fn list_project_sessions(root: &Path) -> Vec<String> {
     list_sessions(&history_cache_dir)
         .unwrap_or_default()
         .into_iter()
-        .filter(|s| !s.ends_with(".pods") && !s.ends_with(".patch"))
+        .filter(|s| {
+            !matches!(
+                s.as_str(),
+                "config"
+                    | "files-map-groups"
+                    | "file-list-cache"
+                    | "index-state"
+                    | "multi_agent_tasks_interactive"
+            ) && !s.ends_with(".pods")
+                && !s.ends_with(".patch")
+                && load_session::<BrainTurn>(&history_cache_dir.join(format!("{s}.json"))).is_ok()
+        })
         .collect()
 }
 
@@ -262,5 +273,34 @@ mod tests {
             prepared.history[1],
             ("assistant".to_string(), "First answer".to_string())
         );
+    }
+
+    #[test]
+    fn test_list_project_sessions_excludes_internal_cache_json_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache_dir = crate::infrastructure::utils::paths::project_cache_dir(tmp.path());
+        std::fs::create_dir_all(&cache_dir).unwrap();
+
+        // Internal metadata/cache JSONs that must NOT appear as chat sessions
+        std::fs::write(cache_dir.join("config.json"), r#"{"brain":{}}"#).unwrap();
+        std::fs::write(cache_dir.join("files-map-groups.json"), r#"{"groups":[]}"#).unwrap();
+        std::fs::write(cache_dir.join("file-list-cache.json"), r#"["src/main.rs"]"#).unwrap();
+        std::fs::write(cache_dir.join("index-state.json"), r#"{"files":{}}"#).unwrap();
+        std::fs::write(cache_dir.join("default.pods.json"), r#"[]"#).unwrap();
+        std::fs::write(cache_dir.join("default.patch.json"), r#"{}"#).unwrap();
+
+        // Real chat session
+        save_history_to_disk(
+            &[BrainTurn {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+            "default",
+            tmp.path(),
+        )
+        .unwrap();
+
+        let sessions = list_project_sessions(tmp.path());
+        assert_eq!(sessions, vec!["default".to_string()]);
     }
 }

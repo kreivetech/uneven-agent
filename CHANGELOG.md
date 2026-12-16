@@ -2,6 +2,16 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.7.6] — December 2026 (`uneven-ui` `v0.3.6`)
+
+### Changed
+- **Cloud Request Timeout (`providers.rs`)**: Increased the `llmcraft` HTTP timeout from 60s to 300s (5 minutes) per turn across `shell`, `ask`, `think` stages, subagents, pods, and image generation.
+- **IDE Runtime Thread Cap (`uneven-ui`)**: Set `TOKIO_WORKER_THREADS=2` on startup in `crates/uneven-ui/src/main.rs` so background IDE/LSP async tasks stay responsive alongside the editor.
+- **Background-Preserving `[EXEC_CMD]` Output (`.uneven/cmd_output.txt`)**: Redirected `run_approved_command` output to `.uneven/cmd_output.txt` (overwritten per command) and preserved running child processes past the 60s wait window, reporting the active `PID` and log path.
+
+### Fixed
+- **Spurious Project Sessions (`history_manager.rs`)**: Filtered internal cache/config JSON files (`config`, `files-map-groups`, `file-list-cache`, `index-state`, `multi_agent_tasks_interactive`, `.pods`, `.patch`) out of `list_project_sessions` and validated session files with `load_session::<BrainTurn>`, preventing phantom chats when opening a project.
+
 ## [v2.7.5] — December 2026 (`uneven-ui` `v0.3.5`)
 
 ### Security
