@@ -5128,9 +5128,9 @@ dependencies = [
 
 [[package]]
 name = "infercraft"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c59a9fc230db7e324be9e7dd86a89e8e4818edd234b8807e7290a2351df93926"
+checksum = "5d49bf41ea2b28bf36791a8cec0646d5cd03147e366ef6ec7a4086121b7c232f"
 dependencies = [
  "anyhow",
  "bytemuck",
