@@ -474,7 +474,13 @@ pub async fn run() -> Result<()> {
                 pending_readline = Some(tokio::task::spawn_blocking(move || {
                     let mut guard = rl_clone.lock().unwrap();
                     match guard.readline(&prompt_clone) {
-                        Ok(line) => Ok(line),
+                        Ok(line) => {
+                            let t = line.trim();
+                            if !t.is_empty() {
+                                let _ = guard.add_history_entry(t);
+                            }
+                            Ok(line)
+                        }
                         Err(rustyline::error::ReadlineError::Interrupted) => Err("interrupted"),
                         Err(rustyline::error::ReadlineError::Eof) => Err("eof"),
                         _ => Err("error"),
@@ -501,13 +507,14 @@ pub async fn run() -> Result<()> {
                     stt_res = &mut voice_fut => {
                         match stt_res {
                             Ok(Some(transcript)) if !transcript.text.trim().is_empty() => {
-                                println!("\n  {} {}", style("🎤").color256(111), style(&transcript.text).italic());
+                                print!("\r\x1b[2K{}{}\n", prompt, transcript.text);
+                                let _ = std::io::stdout().flush();
                                 Ok(transcript.text)
                             }
                             Ok(_) => continue,
                             Err(e) => {
                                 voice_stt_enabled = false;
-                                println!("\n  {} Voice capture unavailable ({}). Keyboard input remains active.", style("ℹ").color256(111), crate::errors::sanitize_error_msg(&e.to_string()));
+                                println!("\n  Voice capture unavailable ({}). Keyboard input remains active.", crate::errors::sanitize_error_msg(&e.to_string()));
                                 continue;
                             }
                         }
@@ -528,8 +535,6 @@ pub async fn run() -> Result<()> {
                     if trimmed.is_empty() {
                         continue;
                     }
-                    let mut guard = rl.lock().unwrap();
-                    let _ = guard.add_history_entry(trimmed);
                     line
                 }
                 Err("interrupted") => {
@@ -678,24 +683,7 @@ pub async fn run() -> Result<()> {
         ) || is_approval;
 
         // Classify the command and arguments
-        let (intent, message) = if voice_mode && !is_inline_cmd {
-            let mut intent = ClassifiedIntent {
-                action: ShellAction::Ask,
-                file: None,
-                task: None,
-                question: Some(trimmed.to_string()),
-                commit: None,
-                from: None,
-                staged: false,
-                confidence: "high".to_string(),
-                base: None,
-                paths: Vec::new(),
-                report: false,
-                tasks: None,
-            };
-            intent.paths = Vec::new();
-            (intent, String::new())
-        } else if is_inline_cmd {
+        let (intent, message) = if is_inline_cmd {
             let mut intent = ClassifiedIntent {
                 action: ShellAction::Unknown,
                 file: None,
@@ -814,7 +802,28 @@ pub async fn run() -> Result<()> {
 
             // Classify the command and arguments
             let files_map = files.join("\n");
-            let (intent, msg, _tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
+            let (intent, msg, _tokens) = if voice_mode {
+                (
+                    ClassifiedIntent {
+                        action: ShellAction::Ask,
+                        file: None,
+                        task: None,
+                        question: Some(trimmed.to_string()),
+                        commit: None,
+                        from: None,
+                        staged: false,
+                        confidence: "high".to_string(),
+                        base: None,
+                        paths: Vec::new(),
+                        report: false,
+                        tasks: None,
+                    },
+                    String::new(),
+                    0,
+                )
+            } else {
+                classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await
+            };
             (intent, msg)
         };
 

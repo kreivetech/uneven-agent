@@ -72,6 +72,7 @@ pub async fn speak_text_stream(
 
     #[cfg(feature = "voice")]
     {
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let mut out_file = open_truncated_file(&config.agent_audio_path)?;
         let mut player = if config.play_audio {
             spawn_mp3_stream_player()
