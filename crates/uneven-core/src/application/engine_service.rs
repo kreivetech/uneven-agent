@@ -31,6 +31,9 @@ impl UnevenEngine {
         }
         drop(config);
         self.initialized.store(true, Ordering::Release);
+        crate::application::VoiceEngine::spawn_background_model_sync(
+            crate::domain::VoiceConfig::default(),
+        );
         Ok(())
     }
 

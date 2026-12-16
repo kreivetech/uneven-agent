@@ -121,6 +121,7 @@ pub fn render_bottom_status_bar(
     config: &UnevenConfig,
     project_name: &str,
     is_loading: bool,
+    voice_mode: bool,
     rows: u16,
     cols: u16,
 ) {
@@ -152,8 +153,14 @@ pub fn render_bottom_status_bar(
 
     let max_cols = (cols as usize).saturating_sub(1);
 
-    let left_full = format!("{} {} {} {} {}", badge, sep, project_badge, sep, shortcuts);
-    let left_compact = format!("{} {} {}", badge, sep, shortcuts);
+    let voice_badge = if voice_mode {
+        format!(" {} {}", sep, cyan("voice mode"))
+    } else {
+        String::new()
+    };
+
+    let left_full = format!("{} {} {} {} {}{}", badge, sep, project_badge, sep, shortcuts, voice_badge);
+    let left_compact = format!("{} {} {}{}", badge, sep, shortcuts, voice_badge);
     let mut left_side = if max_cols < 80 {
         left_compact.clone()
     } else {
@@ -316,9 +323,21 @@ pub async fn run() -> Result<()> {
     let term = console::Term::stdout();
     let (rows, cols) = term.size();
 
+    let mut voice_mode = true;
+    let voice_engine = Arc::new(uneven_core::application::VoiceEngine::new(
+        uneven_core::domain::VoiceConfig {
+            agent_audio_path: root.join(".uneven").join("voice_agent.mp3"),
+            user_audio_path: root.join(".uneven").join("voice_user.wav"),
+            ..Default::default()
+        },
+    ));
+    uneven_core::application::VoiceEngine::spawn_background_model_sync(
+        voice_engine.config().clone(),
+    );
+
     // Render initial status bar and prompt
     if rows > 5 {
-        render_bottom_status_bar(&config, project_name, is_local, rows, cols);
+        render_bottom_status_bar(&config, project_name, is_local, voice_mode, rows, cols);
 
         // Draw initial prompt
         print!("\x1b[{};1H\x1b[2K", rows - 3);
@@ -339,7 +358,7 @@ pub async fn run() -> Result<()> {
     if is_local {
         print!("\x1b[?25h");
         if rows > 5 {
-            render_bottom_status_bar(&config, project_name, false, rows, cols);
+            render_bottom_status_bar(&config, project_name, false, voice_mode, rows, cols);
             print!("\x1b[{};1H", rows - 3);
             let _ = std::io::stdout().flush();
         }
@@ -415,6 +434,8 @@ pub async fn run() -> Result<()> {
     // initialize readline for user input
     let rl = rustyline::DefaultEditor::new()?;
     let rl = Arc::new(std::sync::Mutex::new(rl));
+    let mut pending_readline: Option<tokio::task::JoinHandle<Result<String, &'static str>>> = None;
+    let mut voice_stt_enabled = true;
 
     // main interactive loop
     loop {
@@ -431,7 +452,7 @@ pub async fn run() -> Result<()> {
             // Draw the sticky bottom status bar
             let term = console::Term::stdout();
             let (rows, cols) = term.size();
-            render_bottom_status_bar(&config, project_name, false, rows, cols);
+            render_bottom_status_bar(&config, project_name, false, voice_mode, rows, cols);
             if rows > 5 {
                 // Move cursor to the prompt line (rows - 3) and clear it
                 print!("\x1b[{};1H\x1b[2K", rows - 3);
@@ -447,18 +468,57 @@ pub async fn run() -> Result<()> {
 
             let prompt = get_shell_prompt();
 
-            let rl_clone = rl.clone();
-            let prompt_clone = prompt.clone();
+            if pending_readline.is_none() {
+                let rl_clone = rl.clone();
+                let prompt_clone = prompt.clone();
+                pending_readline = Some(tokio::task::spawn_blocking(move || {
+                    let mut guard = rl_clone.lock().unwrap();
+                    match guard.readline(&prompt_clone) {
+                        Ok(line) => Ok(line),
+                        Err(rustyline::error::ReadlineError::Interrupted) => Err("interrupted"),
+                        Err(rustyline::error::ReadlineError::Eof) => Err("eof"),
+                        _ => Err("error"),
+                    }
+                }));
+            }
 
-            // readline in a blocking task to avoid blocking the tokio runtime
-            let line_res = match tokio::task::spawn_blocking(move || {
-                let mut guard = rl_clone.lock().unwrap();
-                guard.readline(&prompt_clone)
-            }).await {
-                Ok(Ok(line)) => Ok(line),
-                Ok(Err(rustyline::error::ReadlineError::Interrupted)) => Err("interrupted"),
-                Ok(Err(rustyline::error::ReadlineError::Eof)) => Err("eof"),
-                _ => Err("error"),
+            let line_res = if voice_mode && voice_stt_enabled {
+                let listen_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let listen_cancel_drop = listen_cancel.clone();
+                let rl_handle = pending_readline.as_mut().unwrap();
+                let voice_fut = voice_engine.listen_prompt(listen_cancel);
+                tokio::pin!(voice_fut);
+
+                tokio::select! {
+                    res = rl_handle => {
+                        listen_cancel_drop.store(true, std::sync::atomic::Ordering::Relaxed);
+                        pending_readline = None;
+                        match res {
+                            Ok(inner) => inner,
+                            Err(_) => Err("error"),
+                        }
+                    }
+                    stt_res = &mut voice_fut => {
+                        match stt_res {
+                            Ok(Some(transcript)) if !transcript.text.trim().is_empty() => {
+                                println!("\n  {} {}", style("🎤").color256(111), style(&transcript.text).italic());
+                                Ok(transcript.text)
+                            }
+                            Ok(_) => continue,
+                            Err(e) => {
+                                voice_stt_enabled = false;
+                                println!("\n  {} Voice capture unavailable ({}). Keyboard input remains active.", style("ℹ").color256(111), crate::errors::sanitize_error_msg(&e.to_string()));
+                                continue;
+                            }
+                        }
+                    }
+                }
+            } else {
+                let rl_handle = pending_readline.take().unwrap();
+                match rl_handle.await {
+                    Ok(inner) => inner,
+                    Err(_) => Err("error"),
+                }
             };
 
             // handle readline result
@@ -503,7 +563,19 @@ pub async fn run() -> Result<()> {
 
         // handle slash commands
         if trimmed.starts_with('/') {
-            match slash_commands::handle_slash_command(trimmed, &root, &mut config, &mut external_files_list).await {
+            let prev_voice = voice_mode;
+            let outcome = slash_commands::handle_slash_command(
+                trimmed,
+                &root,
+                &mut config,
+                &mut external_files_list,
+                &mut voice_mode,
+            )
+            .await;
+            if voice_mode != prev_voice && voice_mode {
+                voice_stt_enabled = true;
+            }
+            match outcome {
                 SlashOutcome::Handled => continue,
                 SlashOutcome::Exit => break,
                 SlashOutcome::Unknown => break,
@@ -606,7 +678,24 @@ pub async fn run() -> Result<()> {
         ) || is_approval;
 
         // Classify the command and arguments
-        let (intent, message) = if is_inline_cmd {
+        let (intent, message) = if voice_mode && !is_inline_cmd {
+            let mut intent = ClassifiedIntent {
+                action: ShellAction::Ask,
+                file: None,
+                task: None,
+                question: Some(trimmed.to_string()),
+                commit: None,
+                from: None,
+                staged: false,
+                confidence: "high".to_string(),
+                base: None,
+                paths: Vec::new(),
+                report: false,
+                tasks: None,
+            };
+            intent.paths = Vec::new();
+            (intent, String::new())
+        } else if is_inline_cmd {
             let mut intent = ClassifiedIntent {
                 action: ShellAction::Unknown,
                 file: None,
@@ -908,6 +997,12 @@ pub async fn run() -> Result<()> {
                             let cleaned = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(&res.response);
                             let formatted = ui::TerminalMarkdownFormatter::format(&cleaned);
                             println!("\n{}\n", formatted);
+                            if voice_mode {
+                                let tts_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                                if let Err(e) = voice_engine.speak_text(&cleaned, tts_cancel).await {
+                                    println!("  {} Voice output failed: {}", style("ℹ").color256(111), crate::errors::sanitize_error_msg(&e.to_string()));
+                                }
+                            }
                             uneven_core::application::ContextCompactorService::auto_compact(&mut history);
                             0
                         }

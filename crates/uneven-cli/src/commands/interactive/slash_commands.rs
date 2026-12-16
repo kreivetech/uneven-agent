@@ -31,6 +31,7 @@ pub async fn handle_slash_command(
     root: &std::path::Path,
     config: &mut UnevenConfig,
     external_files_list: &mut Option<Vec<String>>,
+    voice_mode: &mut bool,
 ) -> SlashOutcome {
     let parts: Vec<&str> = trimmed.split_whitespace().collect();
     if parts.is_empty() {
@@ -1141,6 +1142,7 @@ pub async fn handle_slash_command(
                         "/agents     Multi-Agent Settings",
                         "/tokens     Token Usage & Quotas",
                         "/image      Default Image Model",
+                        "/voice      Voice Mode (On/Off)",
                         "ESC         Cancel / Exit",
                     ];
 
@@ -1901,8 +1903,24 @@ pub async fn handle_slash_command(
                                 );
                             }
                         }
+                        Some(15) => {
+                            *voice_mode = !*voice_mode;
+                            let state = if *voice_mode { "ON" } else { "OFF" };
+                            println!("\n  {} Voice mode: {}\n", ui::green("✓"), state);
+                        }
                         _ => {}
                     }
+                }
+                "/voice" => {
+                    let arg = parts.get(1).map(|s| s.to_lowercase());
+                    *voice_mode = match arg.as_deref() {
+                        Some("on" | "true" | "1") => true,
+                        Some("off" | "false" | "0") => false,
+                        _ => !*voice_mode,
+                    };
+                    let state = if *voice_mode { "ON" } else { "OFF" };
+                    println!("\n  {} Voice mode: {}\n", ui::green("✓"), state);
+                    return SlashOutcome::Handled;
                 }
                 "/image" => {
                     let payload = trimmed.strip_prefix(parts[0]).unwrap().trim();
@@ -1953,7 +1971,7 @@ pub async fn handle_slash_command(
                     return SlashOutcome::Handled;
                 }
                 _ => {
-                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /image, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
+                    println!("\n  {} Unknown slash command. Available commands: /models, /model, /image, /voice, /export, /analyze, /pentest, /scan, /zeroday, /fix, /urls, /person, /max_tokens, /effort, /dir, /agents, /tokens, /stats\n", style("✗").red());
                     return SlashOutcome::Unknown;
                 }
             }

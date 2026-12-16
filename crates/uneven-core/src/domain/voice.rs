@@ -34,6 +34,8 @@ pub struct VoiceConfig {
     pub tts_pitch: i32,
     /// Whether `speak_stream` should play audio immediately through the OS audio output.
     pub play_audio: bool,
+    /// Automatically download missing Silero VAD and Whisper ONNX models when initializing.
+    pub auto_download_models: bool,
 }
 
 impl Default for VoiceConfig {
@@ -59,6 +61,7 @@ impl Default for VoiceConfig {
             tts_rate: -10,
             tts_pitch: 0,
             play_audio: true,
+            auto_download_models: true,
         }
     }
 }

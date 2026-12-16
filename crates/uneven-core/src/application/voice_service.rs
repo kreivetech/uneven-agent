@@ -1,5 +1,6 @@
 use crate::domain::{UnevenError, VoiceConfig, VoiceSpeakResult, VoiceTranscript};
 use crate::infrastructure::voice::{
+    model_manager::ensure_voice_models,
     stt_engine::VoiceSttEngine,
     tts_engine::speak_text_stream,
 };
@@ -24,6 +25,25 @@ impl VoiceEngine {
     /// Returns the active voice configuration.
     pub fn config(&self) -> &VoiceConfig {
         &self.config
+    }
+
+    /// Ensures Silero VAD and Whisper Base INT8 models exist locally, downloading missing files.
+    pub async fn ensure_models(&self) -> Result<(), UnevenError> {
+        ensure_voice_models(&self.config.models_dir).await
+    }
+
+    /// Spawns a non-blocking background task to verify/download voice models at startup.
+    pub fn spawn_background_model_sync(config: VoiceConfig) {
+        if !config.auto_download_models {
+            return;
+        }
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                if let Err(e) = ensure_voice_models(&config.models_dir).await {
+                    tracing::warn!("Background voice model sync failed: {}", e);
+                }
+            });
+        }
     }
 
     /// Consumes an AI text stream (`text_rx`), synthesizes speech sentence-by-sentence via Edge TTS,
@@ -54,6 +74,9 @@ impl VoiceEngine {
         &self,
         cancel: Arc<AtomicBool>,
     ) -> Result<Option<VoiceTranscript>, UnevenError> {
+        if self.config.auto_download_models {
+            ensure_voice_models(&self.config.models_dir).await?;
+        }
         let stt_slot = self.stt.clone();
         let config = self.config.clone();
 
@@ -78,6 +101,9 @@ impl VoiceEngine {
         &self,
         samples_16khz: Vec<f32>,
     ) -> Result<VoiceTranscript, UnevenError> {
+        if self.config.auto_download_models {
+            ensure_voice_models(&self.config.models_dir).await?;
+        }
         let stt_slot = self.stt.clone();
         let config = self.config.clone();
 
