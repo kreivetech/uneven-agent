@@ -161,17 +161,9 @@ pub async fn run(
         brain.model = m.clone();
     }
 
-    // 3. Assemble Context
-    let context = super::context_assembler::ContextAssembler::assemble(
-        &task,
-        &config,
-        &brain,
-        &root,
-        None,
-        &[],
-    )
-    .await
-    .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+    // 3. Use summarized project files map (without extra LLM context pre-pass)
+    let context =
+        uneven_core::infrastructure::llm::history_manager::get_project_files_map(&config, &root);
 
     // 4. Initialize LLM
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);

@@ -1,4 +1,3 @@
-use super::context_assembler::ContextAssembler;
 use super::think_service::{
     absorb_stage_directives, append_skills, CmdApprovalFn, DirectiveState,
 };
@@ -112,15 +111,20 @@ pub async fn execute_ask_with_options(
         1000000
     };
 
-    // 3. Assemble Codebase Context
-    let paths_override = if files.is_empty() {
-        None
-    } else {
-        Some(files.to_vec())
-    };
-    let context = ContextAssembler::assemble(question, config, &brain, root, paths_override, None)
-        .await
-        .unwrap_or_else(|_| "(No relevant codebase context found)\n\n".to_string());
+    // 3. Assemble Codebase Context from explicitly attached files (summarized tree is injected via files_map)
+    let mut context = String::new();
+    for rel_path in files {
+        let full_path = root.join(rel_path);
+        if let Ok(file_content) = std::fs::read_to_string(&full_path) {
+            context.push_str(&format!(
+                "### File: {}\n```\n{}\n```\n\n",
+                rel_path, file_content
+            ));
+        }
+    }
+    if context.is_empty() {
+        context.push_str("(Use the project files map and directives to read specific files if needed.)\n\n");
+    }
 
     // 4. Instructions & Prompt with Native Bilingual Protocol
     let base_law = system_override

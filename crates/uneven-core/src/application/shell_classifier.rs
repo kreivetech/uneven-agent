@@ -619,8 +619,7 @@ pub async fn classify_shell_intent(
         return (quick, String::new(), 0);
     }
 
-    if config.brain.provider != "local"
-        && !config.brain.provider.is_empty()
+    if !config.brain.provider.is_empty()
         && let Some((intent, message, tokens)) =
             classify_with_brain(input, history, files_map, config, external_files).await
     {

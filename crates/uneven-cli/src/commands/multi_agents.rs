@@ -191,21 +191,13 @@ pub async fn run(
                 );
             }
 
-            // 1. Context Assembly for this subagent
+            // 1. Use summarized project files map for this subagent
             let askf_brain = config.get_brain_for_command("askf");
-            let context = match crate::commands::context_assembler::ContextAssembler::assemble(
-                &current_task_desc,
-                config,
-                &askf_brain,
-                &root,
-                None,
-                &[],
-            )
-            .await
-            {
-                Ok(c) => c,
-                Err(_) => "(No relevant context found)\n\n".to_string(),
-            };
+            let context =
+                uneven_core::infrastructure::llm::history_manager::get_project_files_map(
+                    config,
+                    &root,
+                );
 
             // 2. Initialize LLM for the subagent
             let threads = askf_brain

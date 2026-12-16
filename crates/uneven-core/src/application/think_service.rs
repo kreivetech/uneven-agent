@@ -1,4 +1,3 @@
-use super::context_assembler::ContextAssembler;
 use crate::domain::config::BrainConfig;
 use crate::domain::directives::{
     parse_directives, resolve_skill, strip_directives, with_directives_protocol,
@@ -589,15 +588,12 @@ where
         brain.model = m.to_string();
     }
 
-    // 3. Initialize LLM first so dynamic thread caps are active before ContextAssembler
+    // 3. Initialize LLM first so dynamic thread caps are active before inference
     let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     init_llm(&brain.provider, &brain.model, threads).await?;
 
-    // 4. Assemble Initial Context
-    let files_vec = files.to_vec();
-    let initial_context = ContextAssembler::assemble(task, config, &brain, root, Some(files_vec.clone()), None)
-        .await
-        .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
+    // 4. Use summarized project files map as initial structural context
+    let initial_context = crate::infrastructure::llm::history_manager::get_project_files_map(config, root);
 
     let max_context = if brain.provider == "local" {
         4096

@@ -140,13 +140,22 @@ pub fn dynamic_thread_cap(cpu_cores: usize, is_weak_system: bool) -> u32 {
 /// Only initializes the embedding model and the main local model when `provider == "local"`.
 /// For API providers (claude, openai, gemini, ollama) local models (including BERT embeddings)
 /// are never loaded, keeping RAM usage extremely low.
-pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
+/// Clamp `threads` using the hardware detector and ensure `RAYON_NUM_THREADS` is set.
+fn resolve_local_threads(threads: u32) -> u32 {
     let mut n = threads.max(1);
     let detector = crate::infrastructure::utils::hardware_detector::HardwareDetector::new();
     if let Ok(info) = detector.detect_system() {
         let cap = dynamic_thread_cap(info.cpu_cores, info.is_weak_system);
         n = n.min(cap);
     }
+    if std::env::var_os("RAYON_NUM_THREADS").is_none() {
+        unsafe { std::env::set_var("RAYON_NUM_THREADS", n.to_string()) };
+    }
+    n
+}
+
+pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), UnevenError> {
+    let n = resolve_local_threads(threads);
 
     // Set RAYON_NUM_THREADS environment variable to the dynamic threads count
     unsafe { std::env::set_var("RAYON_NUM_THREADS", n.to_string()) };
@@ -352,7 +361,7 @@ pub async fn infer_with_params(
     // so callers on a LocalSet / block_on UI thread never freeze inside block_in_place.
     let prompt_owned = prompt.to_string();
     let model_owned = params.model.clone();
-    let threads = params.threads;
+    let threads = resolve_local_threads(params.threads);
     let temperature = params.temperature;
     let repeat_penalty = params.repeat_penalty;
     let grammar_owned = params.grammar.clone();
@@ -482,7 +491,7 @@ pub async fn infer_with_params_streaming(
 
     let prompt_owned = prompt.to_string();
     let model_owned = params.model.clone();
-    let threads = params.threads;
+    let threads = resolve_local_threads(params.threads);
     let temperature = params.temperature;
     let repeat_penalty = params.repeat_penalty;
     let grammar_owned = params.grammar.clone();

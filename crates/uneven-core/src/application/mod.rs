@@ -1,6 +1,5 @@
 pub mod ask_service;
 pub mod command_guard;
-pub mod context_assembler;
 pub mod context_compactor;
 pub mod engine_service;
 pub mod git_service;
@@ -20,7 +19,6 @@ pub mod zeroday_service;
 
 pub use ask_service::{execute_ask, execute_ask_with_options, execute_ask_with_system, AskResult};
 pub use command_guard::*;
-pub use context_assembler::ContextAssembler;
 pub use context_compactor::{CompactionOutcome, ContextCompactorService};
 pub use engine_service::UnevenEngine;
 pub use git_service::GitService;
