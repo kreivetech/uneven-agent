@@ -255,7 +255,10 @@ fn submit_prompt(
             if let Err(e) = ensure_res {
                 state.write().push_message(
                     MessageRole::Assistant,
-                    format!("⚠️ Local GGUF model download error: {}", e),
+                    format!(
+                        "⚠️ Local GGUF model download error: {}",
+                        uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e)
+                    ),
                     Vec::new(),
                 );
                 state.write().is_reasoning = false;

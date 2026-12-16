@@ -52,9 +52,28 @@ fn clean_api_error_json(raw: &str) -> Option<String> {
     None
 }
 
+/// Masks API keys, tokens, and secret query parameters before any error formatting.
+fn redact_secrets(input: &str) -> String {
+    let query_secret_re = Regex::new(
+        r"(?i)([?&](?:key|api_key|apikey|token|access_token|secret|auth)=)[^&\s\)\x22']+",
+    )
+    .unwrap();
+    let bearer_re = Regex::new(r"(?i)(Bearer\s+)[A-Za-z0-9._\-]+").unwrap();
+    let token_prefix_re = Regex::new(
+        r"\b(?:AIza[0-9A-Za-z\-_]{20,}|sk-[A-Za-z0-9\-_]{16,}|xai-[A-Za-z0-9\-_]{16,}|AQ\.[A-Za-z0-9\-_]{16,})",
+    )
+    .unwrap();
+
+    let s = query_secret_re.replace_all(input, "${1}[REDACTED]");
+    let s = bearer_re.replace_all(&s, "${1}[REDACTED]");
+    token_prefix_re.replace_all(&s, "[REDACTED]").into_owned()
+}
+
 /// Sanitizes the raw error message to hide sensitive technical details
 /// while preserving UE-XXXXXXXX codes and presenting friendly messages.
 pub fn sanitize_error_msg(raw: &str) -> String {
+    let redacted = redact_secrets(raw);
+    let raw = redacted.as_str();
     // 1. Extract UE-Code if present (e.g. [UE-05000001])
     let code_re = Regex::new(r"\[UE-[0-9]{8}\]").unwrap();
     let code_match = code_re.find(raw);
@@ -113,7 +132,7 @@ pub fn sanitize_error_msg(raw: &str) -> String {
         return if raw.starts_with("[UE-") { raw.to_string() } else { format!("{} {}", code, raw) };
     }
 
-    // Pass-through for safe networking/API messages, stripping raw JSON payloads
+    // Pass-through for safe networking/API messages, stripping raw JSON payloads and raw URLs
     if safe_passthrough_re.is_match(raw) {
         let search_start = code_match.map(|m| m.end()).unwrap_or(0);
         if let Some(offset_idx) = raw[search_start..].find(['{', '[']) {
@@ -128,6 +147,16 @@ pub fn sanitize_error_msg(raw: &str) -> String {
                     format!("{} {}", code, formatted)
                 };
             }
+        }
+        let raw_lower = raw.to_lowercase();
+        if raw_lower.contains("error sending request for url")
+            || raw_lower.contains("http://")
+            || raw_lower.contains("https://")
+        {
+            return format!(
+                "{} Network request failed while contacting the AI provider. Check your internet connection and try again.",
+                code
+            );
         }
         return if raw.starts_with("[UE-") { raw.to_string() } else { format!("{} {}", code, raw) };
     }
@@ -182,5 +211,20 @@ mod tests {
             sanitized,
             "Synthesis phase failed: [UE-05000001] LLM error: API error (status 429): You exceeded your current quota, please check your plan and billing details. (retry in 29s)"
         );
+    }
+
+    #[test]
+    fn test_sanitize_redacts_url_api_keys_and_tokens() {
+        let raw = "[UE-05000001] Draft phase failed: [UE-05000001] LLM error: HTTP request failed: error sending request for url (https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?key=AQ.Ab8RN6ExampleSecretKey1234567890)";
+        let sanitized = sanitize_error_msg(raw);
+        assert!(!sanitized.contains("AQ.Ab8RN6ExampleSecretKey1234567890"));
+        assert!(!sanitized.contains("https://"));
+        assert!(!sanitized.contains("error sending request for url"));
+        assert!(sanitized.starts_with("[UE-05000001]"));
+
+        let bearer_raw = "OpenAI API error: Bearer sk-proj-abcdef1234567890abcdef";
+        let bearer_sanitized = sanitize_error_msg(bearer_raw);
+        assert!(!bearer_sanitized.contains("sk-proj-abcdef1234567890abcdef"));
+        assert!(bearer_sanitized.contains("Bearer [REDACTED]"));
     }
 }

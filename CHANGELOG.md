@@ -2,6 +2,12 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.7.5] — December 2026 (`uneven-ui` `v0.3.5`)
+
+### Security
+- **API Key & Raw URL Redaction (`error_sanitizer`)**: Added `redact_secrets` at the entry of `sanitize_error_msg` to mask query-string credentials (`?key=`, `api_key=`, `token=`, `access_token=`, `secret=`, `auth=`), `Bearer` tokens, and provider key prefixes (`AIza`, `sk-`, `xai-`, `AQ.`), and blocked raw `reqwest` URL errors (`error sending request for url` / `http(s)://`) from leaking through network passthrough messages.
+- **UI Download Error Sanitization (`uneven-ui`)**: Routed local GGUF download errors in `prompt_input.rs` through `sanitize_error_msg`.
+
 ## [v2.7.4] — December 2026 (`uneven-ui` `v0.3.4`)
 
 ### Changed
