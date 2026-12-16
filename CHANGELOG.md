@@ -2,7 +2,7 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
-## [Unreleased]
+## [v2.7.4] — December 2026 (`uneven-ui` `v0.3.4`)
 
 ### Changed
 - **Offloaded Local Inference & UI Responsiveness (`uneven-core` & `uneven-ui`)**: Moved `init`, `embed`, `batch_embed`, `infer`, `infer_with_params`, `infer_with_params_streaming`, and UI prompt/agent pipelines onto `tokio::spawn` worker threads, preventing `block_in_place` from stalling the Dioxus/GTK UI event loop; initialized `init_llm` before context/classifier work so dynamic thread caps apply from the first turn.
