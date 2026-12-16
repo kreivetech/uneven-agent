@@ -29,10 +29,7 @@ pub fn is_safe_filename(name: &str) -> bool {
         .and_then(|k| k.external_project.as_ref())
         .map(std::path::PathBuf::from);
 
-    let allowed: &[std::path::PathBuf] = match ext_project.as_ref() {
-        Some(ext) => std::slice::from_ref(ext),
-        None => &[],
-    };
+    let allowed: &[std::path::PathBuf] = ext_project.as_slice();
 
     patchcraft::is_safe_path(&clean_name, &root, allowed)
 }

@@ -245,18 +245,23 @@ fn submit_prompt(
             &config.brain.model,
         );
 
-        // If a local GGUF model is selected, verify/download files if missing
-        if config.brain.provider == "local"
-            && let Err(e) = ensure_local_model_files(&config.brain.model).await
-        {
-            state.write().push_message(
-                MessageRole::Assistant,
-                format!("⚠️ Local GGUF model download error: {}", e),
-                Vec::new(),
-            );
-            state.write().is_reasoning = false;
-            state.write().thought_phase = None;
-            return;
+        // If a local GGUF model is selected, verify/download files if missing on a worker thread
+        if config.brain.provider == "local" {
+            let model_name = config.brain.model.clone();
+            let ensure_res = tokio::spawn(async move { ensure_local_model_files(&model_name).await })
+                .await
+                .map_err(|e| format!("Worker task panicked: {e}"))
+                .and_then(|r| r.map_err(|e| e.to_string()));
+            if let Err(e) = ensure_res {
+                state.write().push_message(
+                    MessageRole::Assistant,
+                    format!("⚠️ Local GGUF model download error: {}", e),
+                    Vec::new(),
+                );
+                state.write().is_reasoning = false;
+                state.write().thought_phase = None;
+                return;
+            }
         }
 
         // If Auto-Translate is enabled, translate user prompt to English using DuckDuckGo for token economy
@@ -290,8 +295,21 @@ fn submit_prompt(
                 files_to_run.join(", ")
             )
         };
-        let (intent, classifier_msg, _classifier_tokens) =
-            classify_shell_intent(&classifier_input, &history_turns, &files_map, &config, None).await;
+        let (intent, classifier_msg, _classifier_tokens) = {
+            let ci = classifier_input.clone();
+            let ht = history_turns.clone();
+            let fm = files_map.clone();
+            let cfg = config.clone();
+            tokio::spawn(async move { classify_shell_intent(&ci, &ht, &fm, &cfg, None).await })
+                .await
+                .unwrap_or_else(|_| {
+                    (
+                        uneven_core::application::shell_classifier::classify_intent(&classifier_input),
+                        String::new(),
+                        0,
+                    )
+                })
+        };
 
         let mut run_think_pipeline = false;
         let mut is_executing_confirmed_plan = false;
@@ -951,18 +969,38 @@ fn submit_prompt(
             }
             ShellAction::Ask => {
                 let (cmd_cb, cmd_collector) = build_ui_cmd_approval(state);
-                let ask_res = execute_ask_with_options(
-                    &effective_task_to_run,
-                    &files_to_run,
-                    &config,
-                    &root,
-                    None,
-                    None,
-                    Some(&mut history_turns),
-                    pod_ask_override.as_deref(),
-                    Some(cmd_cb),
-                )
-                .await;
+                let (ask_res, updated_history) = {
+                    let task_c = effective_task_to_run.clone();
+                    let files_c = files_to_run.clone();
+                    let cfg_c = config.clone();
+                    let root_c = root.clone();
+                    let mut hist_c = history_turns.clone();
+                    let pod_c = pod_ask_override.clone();
+                    match tokio::spawn(async move {
+                        let res = execute_ask_with_options(
+                            &task_c,
+                            &files_c,
+                            &cfg_c,
+                            &root_c,
+                            None,
+                            None,
+                            Some(&mut hist_c),
+                            pod_c.as_deref(),
+                            Some(cmd_cb),
+                        )
+                        .await;
+                        (res, hist_c)
+                    })
+                    .await
+                    {
+                        Ok(pair) => pair,
+                        Err(e) => (
+                            Err(std::io::Error::other(format!("Ask worker task panicked: {}", e)).into()),
+                            history_turns.clone(),
+                        ),
+                    }
+                };
+                history_turns = updated_history;
                 cmd_collector.cancel();
                 state.write().pending_cmd_approval = None;
                 state.write().thought_phase = None;
@@ -1132,16 +1170,32 @@ fn submit_prompt(
                         let _ = event_tx.try_send(evt);
                     };
 
-                    let multi_res = execute_multi_agent_workflow(
-                        &effective_task_to_run,
-                        &files_to_run,
-                        &config,
-                        &root,
-                        None,
-                        None,
-                        Some(on_event),
-                    )
-                    .await;
+                    let multi_res = {
+                        let task_c = effective_task_to_run.clone();
+                        let files_c = files_to_run.clone();
+                        let cfg_c = config.clone();
+                        let root_c = root.clone();
+                        tokio::spawn(async move {
+                            execute_multi_agent_workflow(
+                                &task_c,
+                                &files_c,
+                                &cfg_c,
+                                &root_c,
+                                None,
+                                None,
+                                Some(on_event),
+                            )
+                            .await
+                        })
+                        .await
+                        .unwrap_or_else(|e| {
+                            Err(std::io::Error::other(format!(
+                                "Multi-agent worker panicked: {}",
+                                e
+                            ))
+                            .into())
+                        })
+                    };
 
                     let elapsed = start_time.elapsed();
                     if multi_res.is_ok() {
@@ -1174,19 +1228,37 @@ fn submit_prompt(
                     };
 
                     let (cmd_cb, cmd_collector) = build_ui_cmd_approval(state);
-                    let think_res = execute_thought_loop_with_options(
-                        &effective_task_to_run,
-                        &files_to_run,
-                        &config,
-                        &root,
-                        None,
-                        None,
-                        Some(on_phase),
-                        pod_think_override.as_deref(),
-                        Some(&history_turns),
-                        Some(cmd_cb),
-                    )
-                    .await;
+                    let think_res = {
+                        let task_c = effective_task_to_run.clone();
+                        let files_c = files_to_run.clone();
+                        let cfg_c = config.clone();
+                        let root_c = root.clone();
+                        let pod_c = pod_think_override.clone();
+                        let hist_c = history_turns.clone();
+                        tokio::spawn(async move {
+                            execute_thought_loop_with_options(
+                                &task_c,
+                                &files_c,
+                                &cfg_c,
+                                &root_c,
+                                None,
+                                None,
+                                Some(on_phase),
+                                pod_c.as_deref(),
+                                Some(&hist_c),
+                                Some(cmd_cb),
+                            )
+                            .await
+                        })
+                        .await
+                        .unwrap_or_else(|e| {
+                            Err(std::io::Error::other(format!(
+                                "Thought loop worker panicked: {}",
+                                e
+                            ))
+                            .into())
+                        })
+                    };
 
                     cmd_collector.cancel();
                     state.write().pending_cmd_approval = None;

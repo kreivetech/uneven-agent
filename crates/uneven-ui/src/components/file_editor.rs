@@ -504,8 +504,8 @@ fn EditorTabPane(
                                 }
                             },
                             onscroll: move |evt| {
-                                let top = evt.scroll_top() as f64;
-                                let left = evt.scroll_left() as f64;
+                                let top = evt.scroll_top();
+                                let left = evt.scroll_left();
                                 let height = evt.client_height() as f64;
                                 exact_scroll_top.set(top);
                                 scroll_left.set(left);

@@ -15,14 +15,18 @@ use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot, watch, Mutex, OnceCell, Semaphore};
 
 type SessionKey = (PathBuf, String);
-static LSP_SESSIONS: Lazy<Mutex<HashMap<SessionKey, Arc<OnceCell<Arc<LspClient>>>>>> =
+type LspSessionMap = HashMap<SessionKey, Arc<OnceCell<Arc<LspClient>>>>;
+type IndexingTokensMap = HashMap<String, HashSet<(u64, String)>>;
+type IndexingWatchPair = (watch::Sender<Vec<String>>, watch::Receiver<Vec<String>>);
+
+static LSP_SESSIONS: Lazy<Mutex<LspSessionMap>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 static LSP_INIT_QUEUE: Lazy<Semaphore> = Lazy::new(|| Semaphore::new(1));
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
-static INDEXING_TOKENS: Lazy<std::sync::Mutex<HashMap<String, HashSet<(u64, String)>>>> =
+static INDEXING_TOKENS: Lazy<std::sync::Mutex<IndexingTokensMap>> =
     Lazy::new(|| std::sync::Mutex::new(HashMap::new()));
-static INDEXING_WATCH: Lazy<(watch::Sender<Vec<String>>, watch::Receiver<Vec<String>>)> =
+static INDEXING_WATCH: Lazy<IndexingWatchPair> =
     Lazy::new(|| watch::channel(Vec::new()));
 
 fn snapshot_indexing_languages(map: &HashMap<String, HashSet<(u64, String)>>) -> Vec<String> {

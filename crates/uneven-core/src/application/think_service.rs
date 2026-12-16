@@ -216,6 +216,7 @@ async fn run_approved_command(root: &Path, cmd: &str) -> String {
 
 /// Resolves all `DIRECTIVES_PROTOCOL` triggers emitted in a stage or `ask` turn and injects
 /// results into `history` / `state` before the next stage runs. Returns `true` if new context was added.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn absorb_stage_directives(
     stage_output: &str,
     root: &Path,
@@ -588,15 +589,15 @@ where
         brain.model = m.to_string();
     }
 
-    // 3. Assemble Initial Context
+    // 3. Initialize LLM first so dynamic thread caps are active before ContextAssembler
+    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
+    init_llm(&brain.provider, &brain.model, threads).await?;
+
+    // 4. Assemble Initial Context
     let files_vec = files.to_vec();
     let initial_context = ContextAssembler::assemble(task, config, &brain, root, Some(files_vec.clone()), None)
         .await
         .unwrap_or_else(|_| "(No relevant context found)\n\n".to_string());
-
-    // 4. Initialize LLM
-    let threads = brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
-    init_llm(&brain.provider, &brain.model, threads).await?;
 
     let max_context = if brain.provider == "local" {
         4096

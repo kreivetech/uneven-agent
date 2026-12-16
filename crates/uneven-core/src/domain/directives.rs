@@ -171,7 +171,7 @@ fn build_directive(tag: &str, raw_payload: &str) -> Option<AgentDirective> {
                     .get(3)
                     .map(|f| {
                         f.split(',')
-                            .map(|s| clean_payload(s))
+                            .map(clean_payload)
                             .filter(|s| validate_safe_rel_path(s))
                             .collect()
                     })

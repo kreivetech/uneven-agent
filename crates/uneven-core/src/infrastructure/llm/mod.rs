@@ -174,18 +174,24 @@ pub async fn init(provider: &str, model: &str, threads: u32) -> Result<(), Uneve
     );
 
     if provider == "local" {
-        inference::set_models_dir(crate::infrastructure::utils::paths::global_models_dir());
-        embeddings::init_embeddings().await?;
-        match inference::load_model(model, n).await {
-            Ok(()) => tracing::info!("LLM: local model '{}' loaded", model),
-            Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
-                tracing::warn!(
-                    "LLM: model '{}' not found — run `uneven init` to download it.",
-                    model
-                );
+        let model_owned = model.to_string();
+        tokio::spawn(async move {
+            inference::set_models_dir(crate::infrastructure::utils::paths::global_models_dir());
+            embeddings::init_embeddings().await?;
+            match inference::load_model(&model_owned, n).await {
+                Ok(()) => tracing::info!("LLM: local model '{}' loaded", model_owned),
+                Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
+                    tracing::warn!(
+                        "LLM: model '{}' not found — run `uneven init` to download it.",
+                        model_owned
+                    );
+                }
+                Err(e) => return Err(e),
             }
-            Err(e) => return Err(e),
-        }
+            Ok::<(), UnevenError>(())
+        })
+        .await
+        .map_err(|e| UnevenError::LlmError(format!("LLM init task panicked: {e}")))??;
     } else {
         inference::unload_model().await;
         tracing::info!("LLM: provider='{}' — local model not loaded", provider);
@@ -213,13 +219,22 @@ pub fn is_real_embeddings_ready() -> bool {
 /// Generate embedding for text ({EMBEDDING_DIM}-dim)
 pub async fn embed(text: &str) -> Result<Vec<f32>, UnevenError> {
     tracing::debug!("Embedding: text len={}", text.len());
-    embeddings::generate_embedding(text).await
+    let text_owned = text.to_string();
+    tokio::spawn(async move { embeddings::generate_embedding(&text_owned).await })
+        .await
+        .map_err(|e| UnevenError::LlmError(format!("Embedding task panicked: {e}")))?
 }
 
 /// Batch generate embeddings for multiple texts
 pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError> {
     tracing::info!("Batch embedding {} texts", texts.len());
-    embeddings::batch_embed(texts).await
+    let texts_owned: Vec<String> = texts.into_iter().map(|s| s.to_string()).collect();
+    tokio::spawn(async move {
+        let refs: Vec<&str> = texts_owned.iter().map(|s| s.as_str()).collect();
+        embeddings::batch_embed(refs).await
+    })
+    .await
+    .map_err(|e| UnevenError::LlmError(format!("Batch embedding task panicked: {e}")))?
 }
 
 /// Run inference on LLM with conservative defaults.
@@ -228,16 +243,21 @@ pub async fn batch_embed(texts: Vec<&str>) -> Result<Vec<Vec<f32>>, UnevenError>
 pub async fn infer(prompt: &str) -> Result<LlmResponse, UnevenError> {
     tracing::info!("Running LLM inference (prompt len={})", prompt.len());
 
-    let cfg = inference::InferConfig {
-        max_tokens: None,
-        temperature: 0.0, // greedy — deterministic
-        top_p: None,
-        repeat_penalty: 1.1,
-        max_context: None,
-        grammar: None,
-        strip_thinking: false,
-    };
-    let (content, tokens_used) = inference::generate(prompt, None, None, &cfg).await?;
+    let prompt_owned = prompt.to_string();
+    let (content, tokens_used) = tokio::spawn(async move {
+        let cfg = inference::InferConfig {
+            max_tokens: None,
+            temperature: 0.0, // greedy — deterministic
+            top_p: None,
+            repeat_penalty: 1.1,
+            max_context: None,
+            grammar: None,
+            strip_thinking: false,
+        };
+        inference::generate(&prompt_owned, None, None, &cfg).await
+    })
+    .await
+    .map_err(|e| UnevenError::LlmError(format!("Inference task panicked: {e}")))??;
 
     let model = inference::loaded_model_name().unwrap_or_else(|| "local".to_string());
     let prompt_tokens = (prompt.len() as f64 / 4.0).ceil() as usize;
@@ -328,32 +348,46 @@ pub async fn infer_with_params(
         params.max_context
     );
 
-    // Load model if different from current — warn if not found
-    match inference::load_model(&params.model, params.threads).await {
-        Ok(()) => {}
-        Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!("Model '{}' not found — using stub inference", params.model);
+    // Offload blocking local load_model + generate onto a Tokio worker thread
+    // so callers on a LocalSet / block_on UI thread never freeze inside block_in_place.
+    let prompt_owned = prompt.to_string();
+    let model_owned = params.model.clone();
+    let threads = params.threads;
+    let temperature = params.temperature;
+    let repeat_penalty = params.repeat_penalty;
+    let grammar_owned = params.grammar.clone();
+    let system_owned = params.system.clone();
+    let history_owned = params.history.clone();
+
+    let (mut content, tokens_used) = tokio::spawn(async move {
+        match inference::load_model(&model_owned, threads).await {
+            Ok(()) => {}
+            Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
+                tracing::warn!("Model '{}' not found — using stub inference", model_owned);
+            }
+            Err(e) => return Err(e),
         }
-        Err(e) => return Err(e),
-    }
 
-    let infer_cfg = inference::InferConfig {
-        max_tokens: None,
-        temperature: params.temperature,
-        top_p: None,
-        repeat_penalty: params.repeat_penalty,
-        max_context: None,
-        grammar: params.grammar.clone(),
-        strip_thinking: params.model.to_lowercase().contains("deepseek"),
-    };
+        let infer_cfg = inference::InferConfig {
+            max_tokens: None,
+            temperature,
+            top_p: None,
+            repeat_penalty,
+            max_context: None,
+            grammar: grammar_owned,
+            strip_thinking: model_owned.to_lowercase().contains("deepseek"),
+        };
 
-    let (mut content, tokens_used) = inference::generate(
-        prompt,
-        params.system.as_deref(),
-        params.history.as_deref(),
-        &infer_cfg,
-    )
-    .await?;
+        inference::generate(
+            &prompt_owned,
+            system_owned.as_deref(),
+            history_owned.as_deref(),
+            &infer_cfg,
+        )
+        .await
+    })
+    .await
+    .map_err(|e| UnevenError::LlmError(format!("Inference task panicked: {e}")))??;
 
     if params.model.to_lowercase().contains("deepseek") {
         content = inference::chat_template::strip_thinking_tokens(&content);
@@ -446,35 +480,48 @@ pub async fn infer_with_params_streaming(
         params.temperature
     );
 
-    match inference::load_model(&params.model, params.threads).await {
-        Ok(()) => {}
-        Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
-            tracing::warn!(
-                "Model '{}' not found — streaming inference unavailable",
-                params.model
-            );
+    let prompt_owned = prompt.to_string();
+    let model_owned = params.model.clone();
+    let threads = params.threads;
+    let temperature = params.temperature;
+    let repeat_penalty = params.repeat_penalty;
+    let grammar_owned = params.grammar.clone();
+    let system_owned = params.system.clone();
+    let history_owned = params.history.clone();
+
+    let (mut content, tokens_used) = tokio::spawn(async move {
+        match inference::load_model(&model_owned, threads).await {
+            Ok(()) => {}
+            Err(UnevenError::LlmError(ref msg)) if msg.contains("not found") => {
+                tracing::warn!(
+                    "Model '{}' not found — streaming inference unavailable",
+                    model_owned
+                );
+            }
+            Err(e) => return Err(e),
         }
-        Err(e) => return Err(e),
-    }
 
-    let infer_cfg = inference::InferConfig {
-        max_tokens: None,
-        temperature: params.temperature,
-        top_p: None,
-        repeat_penalty: params.repeat_penalty,
-        max_context: None,
-        grammar: params.grammar.clone(),
-        strip_thinking: params.model.to_lowercase().contains("deepseek"),
-    };
+        let infer_cfg = inference::InferConfig {
+            max_tokens: None,
+            temperature,
+            top_p: None,
+            repeat_penalty,
+            max_context: None,
+            grammar: grammar_owned,
+            strip_thinking: model_owned.to_lowercase().contains("deepseek"),
+        };
 
-    let (mut content, tokens_used) = inference::generate_streaming(
-        prompt,
-        params.system.as_deref(),
-        params.history.as_deref(),
-        &infer_cfg,
-        on_token,
-    )
-    .await?;
+        inference::generate_streaming(
+            &prompt_owned,
+            system_owned.as_deref(),
+            history_owned.as_deref(),
+            &infer_cfg,
+            on_token,
+        )
+        .await
+    })
+    .await
+    .map_err(|e| UnevenError::LlmError(format!("Streaming inference task panicked: {e}")))??;
 
     if params.model.to_lowercase().contains("deepseek") {
         content = inference::chat_template::strip_thinking_tokens(&content);

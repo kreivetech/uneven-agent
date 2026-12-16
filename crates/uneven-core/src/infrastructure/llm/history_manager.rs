@@ -146,7 +146,7 @@ pub fn save_history_to_disk(
     let history_file = history_cache_dir.join(format!("{}.json", session_id));
     save_session(&history_file, &history_buf).map_err(|e| match e {
         ContextError::Io(io_err) => io_err,
-        other => std::io::Error::new(std::io::ErrorKind::Other, other),
+        other => std::io::Error::other(other),
     })
 }
 
@@ -187,7 +187,7 @@ pub fn delete_history_from_disk(session_id: &str, root: &Path) -> std::io::Resul
 
     delete_session(&history_file).map_err(|e| match e {
         ContextError::Io(io_err) => io_err,
-        other => std::io::Error::new(std::io::ErrorKind::Other, other),
+        other => std::io::Error::other(other),
     })
 }
 

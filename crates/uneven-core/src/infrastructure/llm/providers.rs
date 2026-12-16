@@ -194,6 +194,7 @@ pub async fn route_inference(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn route_inference_streaming<F>(
     provider: Provider,
     model: &str,

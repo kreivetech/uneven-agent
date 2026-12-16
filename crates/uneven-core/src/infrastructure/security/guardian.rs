@@ -520,7 +520,7 @@ mod tests {
     fn test_memory_info_retrieval() {
         let (avail_mb, used_pct) = get_memory_info();
         assert!(avail_mb > 0, "Available memory should be greater than 0");
-        assert!(used_pct >= 0.0 && used_pct <= 100.0, "Used memory percent should be between 0 and 100");
+        assert!((0.0..=100.0).contains(&used_pct), "Used memory percent should be between 0 and 100");
     }
 
     #[test]

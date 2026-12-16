@@ -689,20 +689,20 @@ fn build_overview_pages(
             continue;
         }
         let (ds_cols, ds_num, ds_text, ds_date) = infer_columns(ds_rows);
-        if let Some(metric) = ds_num.first() {
-            if let Some(x_col) = ds_date.first().or_else(|| ds_text.first()).or_else(|| ds_cols.first()) {
-                let ctype = if !ds_date.is_empty() { "area" } else { "bar" };
-                charts.push(CanvasChartSpec {
-                    dataset: ds_name.clone(),
-                    x_col: x_col.clone(),
-                    y_cols: vec![metric.clone()],
-                    chart_type: ctype.to_string(),
-                    title: format!("{}: {}", humanize_identifier(ds_name), humanize_identifier(metric)),
-                    subtitle: "Secondary dataset overview".to_string(),
-                    colors: None,
-                    currency: auto_currency.clone(),
-                });
-            }
+        if let Some(metric) = ds_num.first()
+            && let Some(x_col) = ds_date.first().or_else(|| ds_text.first()).or_else(|| ds_cols.first())
+        {
+            let ctype = if !ds_date.is_empty() { "area" } else { "bar" };
+            charts.push(CanvasChartSpec {
+                dataset: ds_name.clone(),
+                x_col: x_col.clone(),
+                y_cols: vec![metric.clone()],
+                chart_type: ctype.to_string(),
+                title: format!("{}: {}", humanize_identifier(ds_name), humanize_identifier(metric)),
+                subtitle: "Secondary dataset overview".to_string(),
+                colors: None,
+                currency: auto_currency.clone(),
+            });
         }
     }
 
@@ -754,6 +754,7 @@ fn extract_numeric_series(rows: &[serde_json::Value], col: &str) -> Vec<f64> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_chart(
     rows: &[serde_json::Value],
     label_col: &str,
@@ -766,7 +767,7 @@ fn render_chart(
     custom_colors: Option<&[String]>,
     currency: Option<&str>,
 ) -> String {
-    let chart_id = format!("chart_{}", uuid::Uuid::new_v4().to_string().replace('-', "")[0..8].to_string());
+    let chart_id = format!("chart_{}", &uuid::Uuid::new_v4().to_string().replace('-', "")[0..8]);
     let primary_col = value_cols.first().map(|s| s.as_str()).unwrap_or("value");
 
     let raw_labels: Vec<String> = rows.iter()
@@ -1020,7 +1021,7 @@ fn render_dataset_table_card(
     span: usize,
     row_limit: usize,
 ) -> String {
-    let table_id = format!("tbl_{}", uuid::Uuid::new_v4().to_string().replace('-', "")[0..8].to_string());
+    let table_id = format!("tbl_{}", &uuid::Uuid::new_v4().to_string().replace('-', "")[0..8]);
     let first = &rows[0];
     let columns: Vec<String> = match first {
         serde_json::Value::Object(map) => map.keys().cloned().collect(),
