@@ -32,6 +32,7 @@ pub mod pod;
 pub mod skills;
 pub mod markdown;
 pub mod dashboard_spec;
+pub mod voice;
 
 // Re-exports
 pub use skills::*;
@@ -41,6 +42,7 @@ pub use files_map::*;
 pub use pod::*;
 pub use markdown::*;
 pub use dashboard_spec::*;
+pub use voice::*;
 pub use config::*;
 pub use database::*;
 pub use error::UnevenError;

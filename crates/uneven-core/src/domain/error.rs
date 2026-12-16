@@ -53,6 +53,9 @@ pub enum UnevenError {
     #[error("[UE-06000015] Subagent file modification limit exceeded")]
     SubagentLimitExceeded,
 
+    #[error("[UE-06000016] Voice error: {0}")]
+    VoiceError(String),
+
     #[error("[UE-07000003] Pentester error: {0}")]
     PentesterError(String),
 

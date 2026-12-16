@@ -15,6 +15,7 @@ pub mod shell_classifier;
 pub mod think_service;
 pub mod token_quota_service;
 pub mod update_service;
+pub mod voice_service;
 pub mod zeroday_service;
 
 pub use ask_service::{execute_ask, execute_ask_with_options, execute_ask_with_system, AskResult};
@@ -44,6 +45,7 @@ pub use think_service::{
 };
 pub use token_quota_service::{TokenQuotaMetrics, TokenQuotaService};
 pub use update_service::{IdeUpdateInfo, UpdateService};
+pub use voice_service::VoiceEngine;
 pub use zeroday_service::{ZerodayResult, ZerodayService, ZerodaySummaryCounts};
 
 

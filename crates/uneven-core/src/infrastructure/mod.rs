@@ -14,5 +14,6 @@ pub mod utils;
 pub mod notifications;
 pub mod patch;
 pub mod translation;
+pub mod voice;
 
 

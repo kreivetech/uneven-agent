@@ -101,6 +101,7 @@ Error codes and sanitization are used to avoid exposing internal system/engine e
 | `UE-06000013` | `multi_agents.rs` | Subagent inference failed. | Inference engine or API call failed for a subagent. |
 | `UE-06000014` | `multi_agents.rs` | Subagent file write failed. | Failed to write subagent modifications to the file system. |
 | `UE-06000015` | `multi_agents.rs` | Subagent file modification limit exceeded. | Subagent attempted to modify more than the limit of 3 files. |
+| `UE-06000016` | `voice_service.rs` | Voice processing failed. | Speech-to-text, VAD, audio capture, or text-to-speech synthesis failure. |
 
 ### [07] Pentester
 

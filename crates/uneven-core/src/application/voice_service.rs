@@ -1,0 +1,126 @@
+use crate::domain::{UnevenError, VoiceConfig, VoiceSpeakResult, VoiceTranscript};
+use crate::infrastructure::voice::{
+    stt_engine::VoiceSttEngine,
+    tts_engine::speak_text_stream,
+};
+use std::sync::{atomic::AtomicBool, Arc, Mutex};
+use tokio::sync::mpsc;
+
+/// Modular voice engine exposing streaming TTS and VAD+Whisper STT for CLI and IDE consumers.
+pub struct VoiceEngine {
+    config: VoiceConfig,
+    stt: Arc<Mutex<Option<VoiceSttEngine>>>,
+}
+
+impl VoiceEngine {
+    /// Creates a new `VoiceEngine` with the provided `VoiceConfig`.
+    pub fn new(config: VoiceConfig) -> Self {
+        Self {
+            config,
+            stt: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Returns the active voice configuration.
+    pub fn config(&self) -> &VoiceConfig {
+        &self.config
+    }
+
+    /// Consumes an AI text stream (`text_rx`), synthesizes speech sentence-by-sentence via Edge TTS,
+    /// overwrites `config.agent_audio_path`, and plays audio if `config.play_audio` is enabled.
+    pub async fn speak_stream(
+        &self,
+        text_rx: mpsc::Receiver<String>,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<VoiceSpeakResult, UnevenError> {
+        speak_text_stream(text_rx, &self.config, cancel).await
+    }
+
+    /// Convenience wrapper over `speak_stream` for a complete non-streaming AI response.
+    pub async fn speak_text(
+        &self,
+        text: &str,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<VoiceSpeakResult, UnevenError> {
+        let (tx, rx) = mpsc::channel(1);
+        let _ = tx.send(text.to_string()).await;
+        drop(tx);
+        self.speak_stream(rx, cancel).await
+    }
+
+    /// Captures user microphone audio via Silero VAD until speech ends, overwrites
+    /// `config.user_audio_path`, and returns the Whisper transcription ready for prompt injection.
+    pub async fn listen_prompt(
+        &self,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Option<VoiceTranscript>, UnevenError> {
+        let stt_slot = self.stt.clone();
+        let config = self.config.clone();
+
+        tokio::task::spawn_blocking(move || {
+            let mut guard = stt_slot.lock().map_err(|_| {
+                UnevenError::VoiceError("Voice STT engine lock poisoned".to_string())
+            })?;
+            if guard.is_none() {
+                *guard = Some(VoiceSttEngine::load(&config)?);
+            }
+            guard
+                .as_ref()
+                .expect("STT engine initialized")
+                .listen_once(&config, &cancel)
+        })
+        .await
+        .map_err(|e| UnevenError::VoiceError(format!("Voice listen task failed: {e}")))?
+    }
+
+    /// Transcribes an already-captured 16 kHz mono PCM buffer (`[-1.0, 1.0]`).
+    pub async fn transcribe_samples(
+        &self,
+        samples_16khz: Vec<f32>,
+    ) -> Result<VoiceTranscript, UnevenError> {
+        let stt_slot = self.stt.clone();
+        let config = self.config.clone();
+
+        tokio::task::spawn_blocking(move || {
+            let mut guard = stt_slot.lock().map_err(|_| {
+                UnevenError::VoiceError("Voice STT engine lock poisoned".to_string())
+            })?;
+            if guard.is_none() {
+                *guard = Some(VoiceSttEngine::load(&config)?);
+            }
+            guard
+                .as_ref()
+                .expect("STT engine initialized")
+                .transcribe_samples(&samples_16khz)
+        })
+        .await
+        .map_err(|e| UnevenError::VoiceError(format!("Voice transcribe task failed: {e}")))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::voice::tts_engine::drain_complete_sentences;
+
+    #[test]
+    fn voice_config_defaults_to_auto_language_and_single_files() {
+        let cfg = VoiceConfig::default();
+        assert!(cfg.stt_language.is_none());
+        assert!(cfg.agent_audio_path.ends_with("voice_agent.mp3"));
+        assert!(cfg.user_audio_path.ends_with("voice_user.wav"));
+        assert_eq!(cfg.tts_rate, -10);
+    }
+
+    #[test]
+    fn sentence_splitter_cleans_markdown_and_preserves_incomplete_tail() {
+        let mut buf = "**Olá** mundo! Como `você` está".to_string();
+        let first = drain_complete_sentences(&mut buf, false);
+        assert_eq!(first, vec!["Olá mundo!"]);
+        assert_eq!(buf, " Como `você` está");
+
+        let tail = drain_complete_sentences(&mut buf, true);
+        assert_eq!(tail, vec!["Como você está"]);
+        assert!(buf.is_empty());
+    }
+}
