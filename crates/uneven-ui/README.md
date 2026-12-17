@@ -1,6 +1,6 @@
 # Uneven IDE (`uneven-ui`)
 
-[![Version](https://img.shields.io/badge/version-0.3.6-cyan)]()
+[![Version](https://img.shields.io/badge/version-0.4.0-cyan)]()
 [![Platform](<https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue>)]()
 [![Framework](https://img.shields.io/badge/framework-Dioxus%200.7-orange)]()
 
@@ -15,6 +15,7 @@ Native Rust desktop cockpit for **Uneven Agent**, built on the OS WebView withou
 - **Safe Data Analytics (`/analyze`)**: Query PostgreSQL, MySQL, SQLite, MongoDB, Redis, or CSV/XLSX/Parquet files and render interactive HTML reports.
 - **Scoped Agent Pods & Multi-Agent Orchestration**: Isolate specialized subagents with per-pod instructions and tool permissions.
 - **Polyglot LSP, Git & Terminal**: Configurable stdio LSP (`lsp.json`), commit/branch drawer, and multi-tab shell inside the same workspace.
+- **Voice Mode**: Toggleable hands-free voice loop with local STT (Silero VAD + Whisper Base INT8) and Edge TTS audio playback.
 
 ## Installation
 

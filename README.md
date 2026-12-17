@@ -4,8 +4,8 @@
 
 # Uneven Agent: Assisted Coding Agent, Security Scanner & Desktop IDE
 
-![version](https://img.shields.io/badge/CLI-v2.7.6-10b981)
-![ide](https://img.shields.io/badge/Desktop%20IDE-v0.3.6-06b6d4)
+![version](https://img.shields.io/badge/CLI-v2.8.0-10b981)
+![ide](https://img.shields.io/badge/Desktop%20IDE-v0.4.0-06b6d4)
 ![license](https://img.shields.io/badge/license-BSL%201.1-blue)
 ![platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-neutral)
 
@@ -24,6 +24,7 @@
 - **Security, Malware & DevSecOps Auditing**: Scans for malware, OWASP Top 10 vulnerabilities, exposed credentials, and dependency risks with severity reports and dashboards, plus controlled penetration testing and zero-day analysis.
 - **Terminal Data Analysis & Web Scraping**: Executes safe, non-destructive database queries with sensitive-column masking and Analyzer BI reporting from the terminal, alongside built-in web scraping tools.
 - **Multimodal Media Subagent**: Analyzes attached workspace images (`.png`, `.jpg`, `.webp`, `.gif`) and audio files (`.mp3`, `.wav`, `.ogg`, `.flac`, `.webm`) on demand, and generates images into `.uneven/cache/media/` via dedicated image models (`/image` in CLI or **Config** in IDE) with clickable `file://` preview links.
+- **Hands-Free Voice Mode**: Continuous local STT (Silero VAD + Whisper Base INT8) and Edge TTS voice output in both CLI (`/voice`) and Desktop IDE, with USB/headset mic auto-detection across Linux, macOS, and Windows.
 
 ---
 

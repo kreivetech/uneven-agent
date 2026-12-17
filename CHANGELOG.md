@@ -2,6 +2,24 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.8.0] - 2026-12-17 (`uneven-ui` `v0.4.0`)
+
+### Added
+- **VoiceEngine (`uneven-core`)**: Added modular `VoiceEngine` with Silero VAD + Whisper Base INT8 local STT, Edge TTS streaming synthesis, and automatic voice model provisioning.
+- **Interactive CLI `/voice` Mode**: Added `/voice` toggle command, continuous hands-free voice loop, `Ask` progress spinner, `User`/`Snatchy` chat labels, and prioritized `/` slash command input.
+- **IDE Voice Mode (`uneven-ui`)**: Added toggleable Voice Mode button next to `Send` with `sound-wave` / `sound-wave-off` icons and continuous `Ask` voice loop.
+- **Multi-platform Audio I/O**: Added USB and headset microphone auto-detection (`pactl` on Linux, `ffmpeg` on macOS/Windows) and OS audio playback fallbacks (`afplay` on macOS, PowerShell `MediaPlayer` on Windows).
+- **Embedded Skills**: Updated embedded agent skills and added `data-security-and-privacy` skill.
+
+### Changed
+- **AI-Driven Approval Routing**: Removed keyword-based `is_approval_intent` parsing across core, CLI, and IDE so the AI decides approval and intent routing directly.
+- **Edge TTS Configuration**: Set default Edge TTS speech rate to `1.15x` and increased single-request character limit up to 3000 characters.
+
+### Fixed
+- **IDE Editor (`uneven-ui`)**: Preserved caret position and scroll offset during edits, fixed virtualization for files over 1400 lines, added `Tab` indentation support, and debounced LSP updates.
+- **Settings & Credentials (`uneven-ui`)**: Loaded global `.env` credentials in `SettingsPage`, scoped key validation to provider and database keys, and sanitized error messages with canonical `[UE-02000001]` / `[UE-03000001]` codes.
+- **CLI Voice Runtime**: Fixed voice mode input deadlock, initialized `rustls` `CryptoProvider`, and simplified `Ask` routing.
+
 ## [v2.7.6] — December 2026 (`uneven-ui` `v0.3.6`)
 
 ### Changed
