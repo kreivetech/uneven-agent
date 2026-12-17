@@ -6,7 +6,7 @@ use std::sync::{
 use tokio::sync::mpsc;
 
 #[cfg(feature = "voice")]
-use super::audio_io::{open_truncated_file, spawn_mp3_stream_player};
+use super::audio_io::{open_truncated_file, play_audio_file_fallback, spawn_mp3_stream_player};
 #[cfg(feature = "voice")]
 use msedge_tts::tts::{
     stream::{tokio_runtime::msedge_tts_split_async, SynthesizedResponse},
@@ -153,6 +153,8 @@ pub async fn speak_text_stream(
                 let _ = child.kill();
             }
             let _ = child.wait();
+        } else if config.play_audio && !cancel.load(Ordering::Relaxed) && total_bytes > 0 {
+            play_audio_file_fallback(&config.agent_audio_path);
         }
 
         Ok(VoiceSpeakResult {

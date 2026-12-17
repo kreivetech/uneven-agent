@@ -127,6 +127,7 @@ impl VoiceEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::infrastructure::voice::audio_io::pick_preferred_mic_name;
     use crate::infrastructure::voice::tts_engine::split_tts_chunks;
 
     #[test]
@@ -147,5 +148,18 @@ mod tests {
         let parts = split_tts_chunks(&long, 3000);
         assert!(parts.len() >= 2);
         assert!(parts.iter().all(|p| p.chars().count() <= 3000));
+    }
+
+    #[test]
+    fn preferred_mic_picker_prioritizes_usb_and_headset_over_monitors() {
+        let sources = vec![
+            "alsa_output.pci-0000_00_1b.0.analog-stereo.monitor".to_string(),
+            "alsa_input.pci-0000_00_1b.0.analog-stereo".to_string(),
+            "alsa_input.usb-08bb_USB_Audio_CODEC-00.mono-fallback".to_string(),
+        ];
+        assert_eq!(
+            pick_preferred_mic_name(&sources).as_deref(),
+            Some("alsa_input.usb-08bb_USB_Audio_CODEC-00.mono-fallback")
+        );
     }
 }
