@@ -52,7 +52,6 @@ pub async fn classify(
 ) -> (ClassifiedIntent, String, usize) {
 
     let quick = classify_intent(input);
-    let is_approval = uneven_core::application::shell_classifier::is_approval_intent(input);
     let is_utility = matches!(
         quick.action,
         ShellAction::Exit
@@ -62,17 +61,11 @@ pub async fn classify(
             | ShellAction::Index
             | ShellAction::Scan
             | ShellAction::Watch
-    ) || is_approval;
+    );
 
-    // If the intent is a utility or approval intent, return it immediately
-    if (quick.confidence == "high" && is_utility) || is_approval {
-        let mut intent = quick;
-        if is_approval {
-            intent.action = ShellAction::Askf;
-            intent.confidence = "high".to_string();
-            intent.task = Some(input.to_string());
-        }
-        return (intent, String::new(), 0);
+    // If the intent is a utility intent, return it immediately
+    if quick.confidence == "high" && is_utility {
+        return (quick, String::new(), 0);
     }
 
     // If the intent is not a utility, continue with the spinner animation
@@ -676,11 +669,10 @@ pub async fn run() -> Result<()> {
             continue;
         }
 
-        let is_approval = uneven_core::application::shell_classifier::is_approval_intent(trimmed);
         let is_inline_cmd = matches!(
             cmd.as_str(),
             "exit" | "quit" | "help" | "ask" | "askf" | "think" | "plan" | "explain" | "docs"
-        ) || is_approval;
+        );
 
         // Classify the command and arguments
         let (intent, message) = if is_inline_cmd {
@@ -699,11 +691,7 @@ pub async fn run() -> Result<()> {
                 tasks: None,
             };
 
-            if is_approval {
-                intent.action = ShellAction::Askf;
-                intent.task = Some(trimmed.to_string());
-            } else {
-                match cmd.as_str() {
+            match cmd.as_str() {
                 "exit" | "quit" => {
                     intent.action = ShellAction::Exit;
                 }
@@ -775,7 +763,6 @@ pub async fn run() -> Result<()> {
                     intent.file = if file.is_empty() { None } else { Some(file.to_string()) };
                 }
                 _ => {}
-            }
             }
 
             (intent, String::new())
@@ -1085,8 +1072,7 @@ pub async fn run() -> Result<()> {
                     None => "".to_string(),
                 };
                 let session_id = interactive_session_id.clone();
-                let is_approval = uneven_core::application::shell_classifier::is_approval_intent(&task)
-                    || task.trim().is_empty()
+                let is_approval = task.trim().is_empty()
                     || task.trim().to_lowercase() == "apply";
 
                 // 1. Check if there is a pending patch on disk or in recent history

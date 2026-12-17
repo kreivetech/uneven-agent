@@ -151,10 +151,7 @@ pub async fn handle_chat_message(
     }
 
     // Check if user confirms / approves applying a pending patch
-    if uneven_core::application::shell_classifier::is_approval_intent(trimmed)
-        || trimmed.to_lowercase() == "apply"
-        || trimmed.to_lowercase() == "askf"
-    {
+    if trimmed.to_lowercase() == "apply" || trimmed.to_lowercase() == "askf" {
         let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(session_id, &root)
             .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
 

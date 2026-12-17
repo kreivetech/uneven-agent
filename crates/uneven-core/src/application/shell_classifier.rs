@@ -156,73 +156,6 @@ pub fn extract_file_path(input: &str) -> Option<String> {
     None
 }
 
-/// Returns true if the user's input expresses intent to confirm / approve / apply pending patches.
-pub fn is_approval_intent(input: &str) -> bool {
-    let raw = input.trim().to_lowercase();
-    let cleaned: String = raw.chars().filter(|c| !c.is_ascii_punctuation()).collect();
-    let words: Vec<&str> = cleaned.split_whitespace().collect();
-    if words.is_empty() {
-        return false;
-    }
-
-    let first = words[0];
-    if (words.len() == 1 && first == "askf")
-        || matches!(
-            first,
-            "apply"
-                | "aplica"
-                | "aplicar"
-                | "aplique"
-                | "aprova"
-                | "aprovar"
-                | "aprove"
-                | "aprovei"
-                | "aprovado"
-                | "confirma"
-                | "confirmar"
-                | "confirme"
-                | "confirmo"
-                | "confirmado"
-                | "sim"
-                | "yes"
-                | "ok"
-                | "okay"
-        )
-    {
-        return true;
-    }
-
-    let joined = words.join(" ");
-    if matches!(
-        joined.as_str(),
-        "pode aplicar"
-            | "pode fazer"
-            | "pode rodar"
-            | "pode salvar"
-            | "manda bala"
-            | "vai em frente"
-            | "prossiga"
-            | "prosseguir"
-            | "executar"
-            | "execute"
-            | "executa"
-            | "tudo certo"
-            | "tudo ok"
-            | "de acordo"
-            | "concordo"
-    ) || joined.starts_with("pode aplicar")
-        || joined.starts_with("aplica o patch")
-        || joined.starts_with("aplica as alteracoes")
-        || joined.starts_with("aplicar alteracoes")
-        || joined.starts_with("salvar alteracoes")
-        || joined.starts_with("aprovei")
-    {
-        return true;
-    }
-
-    false
-}
-
 pub fn classify_intent(raw: &str) -> ClassifiedIntent {
     let input = raw.trim();
     if input.is_empty() {
@@ -366,13 +299,6 @@ pub fn classify_intent(raw: &str) -> ClassifiedIntent {
         intent.action = ShellAction::Explain;
         intent.confidence = "high".to_string();
         intent.file = extract_file_path(input);
-        return intent;
-    }
-
-    if is_approval_intent(input) {
-        intent.action = ShellAction::Askf;
-        intent.confidence = "high".to_string();
-        intent.task = Some(input.to_string());
         return intent;
     }
 
@@ -651,33 +577,6 @@ mod tests {
         let intent_slash = classify_intent("/zeroday --report html");
         assert_eq!(intent_slash.action, ShellAction::Zeroday);
         assert_eq!(intent_slash.task.as_deref(), Some("--report html"));
-    }
-
-    #[test]
-    fn test_is_approval_intent() {
-        assert!(is_approval_intent("aprovei"));
-        assert!(is_approval_intent("aprovei pra ver oque acontecia"));
-        assert!(is_approval_intent("sim"));
-        assert!(is_approval_intent("pode aplicar"));
-        assert!(is_approval_intent("aplica"));
-        assert!(is_approval_intent("aplica as alteracoes"));
-        assert!(is_approval_intent("ok"));
-        assert!(is_approval_intent("confirmar"));
-        assert!(is_approval_intent("askf"));
-        assert!(is_approval_intent("yes"));
-
-        assert!(!is_approval_intent("qual a diferenca entre rust e go?"));
-        assert!(!is_approval_intent("como funciona o banco?"));
-    }
-
-    #[test]
-    fn test_classify_intent_approval() {
-        let intent = classify_intent("aprovei");
-        assert_eq!(intent.action, ShellAction::Askf);
-        assert_eq!(intent.confidence, "high");
-
-        let intent2 = classify_intent("pode aplicar");
-        assert_eq!(intent2.action, ShellAction::Askf);
     }
 
     #[test]

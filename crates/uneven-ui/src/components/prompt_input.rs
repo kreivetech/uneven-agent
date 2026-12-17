@@ -7,7 +7,7 @@ use uneven_core::application::multi_agent_service::{
     execute_multi_agent_workflow, SupervisorEvent,
 };
 use uneven_core::application::shell_classifier::{
-    classify_shell_intent, is_approval_intent, ShellAction,
+    classify_shell_intent, ShellAction,
 };
 use uneven_core::application::think_service::{
     execute_thought_loop_with_options, CmdApprovalFn, ThoughtPhase,
@@ -96,116 +96,6 @@ fn submit_prompt(
     // Clear input state
     prompt_text.set(String::new());
     state.write().attached_files.clear();
-
-    // 1.5 Direct confirmation of pending patch:
-    // If a patch is already pending and user confirms/approves, immediately apply changes!
-    if state.read().pending_patch.is_some() && is_approval_intent(&task) {
-        let file_obj = state.read().pending_patch.clone().unwrap();
-        let pending_commands = state.read().thought_result.as_ref().map(|t| t.commands.clone()).unwrap_or_default();
-        let maybe_root = state.read().project_root.clone();
-        let root = match maybe_root {
-            Some(r) => r,
-            None => {
-                state.write().push_message(
-                    MessageRole::Assistant,
-                    "Please open a project directory before applying patches.",
-                    Vec::new(),
-                );
-                state.write().is_reasoning = false;
-                state.write().thought_phase = None;
-                return;
-            }
-        };
-
-        spawn(async move {
-            let results = apply_file_actions(&root, &file_obj);
-            let mut success_count = 0;
-            let mut failed_count = 0;
-            let mut report_lines = Vec::new();
-
-            for res in results {
-                match res.kind {
-                    PatchActionKind::Created(p) => {
-                        success_count += 1;
-                        report_lines.push(format!("- Created: `{}`", p));
-                    }
-                    PatchActionKind::Edited(p) => {
-                        success_count += 1;
-                        report_lines.push(format!("- Edited: `{}`", p));
-                    }
-                    PatchActionKind::Renamed { from, to } => {
-                        success_count += 1;
-                        report_lines.push(format!("- Renamed: `{}` → `{}`", from, to));
-                    }
-                    PatchActionKind::Deleted(p) => {
-                        success_count += 1;
-                        report_lines.push(format!("- Deleted: `{}`", p));
-                    }
-                    PatchActionKind::Appended { path, .. } => {
-                        success_count += 1;
-                        report_lines.push(format!("- Appended: `{}`", path));
-                    }
-                    PatchActionKind::Failed { path, reason } => {
-                        failed_count += 1;
-                        report_lines.push(format!("- [FAIL] `{}`: {}", path, reason));
-                    }
-                    PatchActionKind::SkippedUnsafe(p) => {
-                        failed_count += 1;
-                        report_lines.push(format!("- [BLOCKED] Skipped unsafe path: `{}`", p));
-                    }
-                }
-            }
-
-            if !pending_commands.is_empty() {
-                report_lines.push("\n**Executed Commands:**".to_string());
-                for cmd in &pending_commands {
-                    match execute_safe_command(cmd, &root, None).await {
-                        Ok(cmd_res) => {
-                            let status = if cmd_res.success { "[OK]" } else { "[FAIL]" };
-                            report_lines.push(format!("- {} `{}`", status, cmd));
-                            if !cmd_res.output.trim().is_empty() {
-                                report_lines.push(format!("  ```\n  {}\n  ```", cmd_res.output.trim()));
-                            }
-                        }
-                        Err(e) => {
-                            report_lines.push(format!("- [BLOCKED] `{}`: {}", cmd, e));
-                        }
-                    }
-                }
-            }
-
-            let message_text = if failed_count == 0 {
-                format!(
-                    "**Applied {} mutation(s) to disk.**\n\n{}",
-                    success_count,
-                    report_lines.join("\n")
-                )
-            } else {
-                format!(
-                    "**Applied with warnings** ({} successful, {} failed):\n\n{}",
-                    success_count,
-                    failed_count,
-                    report_lines.join("\n")
-                )
-            };
-
-            state.write().pending_patch = None;
-            state.write().show_patch_viewer = false;
-            state.write().is_reasoning = false;
-            state.write().thought_phase = None;
-            state.write().push_message(MessageRole::Assistant, message_text, Vec::new());
-
-            let current_pod_id = state.read().active_pod_id.clone();
-            if let Some(ref pid) = current_pod_id {
-                let mut s = state.write();
-                if let Some(p) = s.pods.iter_mut().find(|p| &p.id == pid) {
-                    p.status = uneven_core::domain::pod::PodStatus::Completed;
-                    p.completed_tasks = (p.completed_tasks + 1).min(p.total_tasks.max(1));
-                }
-            }
-        });
-        return;
-    }
 
     // 2. Spawn async task to run either multi-agent supervisor or single think loop
     spawn(async move {

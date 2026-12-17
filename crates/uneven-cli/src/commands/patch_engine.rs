@@ -129,10 +129,7 @@ pub async fn run(
     let root = loader::find_project_root(None);
 
     // 2.1 Check if user confirms / approves applying a pending patch
-    if uneven_core::application::shell_classifier::is_approval_intent(&task)
-        || task.trim().is_empty()
-        || task.trim().to_lowercase() == "apply"
-    {
+    if task.trim().is_empty() || task.trim().to_lowercase() == "apply" {
         let pending = uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk(&session_id, &root)
             .or_else(|| uneven_core::infrastructure::llm::history_manager::get_pending_patch_from_disk("default", &root));
 
