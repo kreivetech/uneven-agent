@@ -17,6 +17,20 @@ Native Rust desktop cockpit for **Uneven Agent**, built on the OS WebView withou
 - **Polyglot LSP, Git & Terminal**: Configurable stdio LSP (`lsp.json`), commit/branch drawer, and multi-tab shell inside the same workspace.
 - **Voice Mode**: Toggleable hands-free voice loop with local STT (Silero VAD + Whisper Base INT8) and Edge TTS audio playback.
 
+## Workspace Controls & Shortcuts
+
+### Files Explorer
+- **Create File / Folder**: Use the file and folder icon buttons in the `Explorer` header to create entries at the project root, or hover any folder and click its file icon to create a file inside that directory.
+- **Safe Delete**: Hover any file or folder and click the trash icon (`Delete?`) to remove it from the workspace while backing up a timestamped copy to `.uneven/obsolete/` and a compressed snapshot to `.uneven/snapshots/`.
+- **Undo Delete (`Ctrl+Z`)**: Click the undo icon in the `Explorer` header or press `Ctrl+Z` (with focus in the file tree) to restore the last deleted file or folder from `.uneven/snapshots/`.
+
+### Code Editor
+- **`Ctrl+S`**: Save the active tab to disk (automatically records a pre-save snapshot in `.uneven/snapshots/`).
+- **`Ctrl+Z`**: Undo recent text edits in the active editor tab.
+- **`Ctrl+Shift+Z` / `Ctrl+Y`**: Redo undone text edits.
+- **`Tab` / `Shift+Tab`**: Indent or outdent lines by 4 spaces.
+- **`Escape`**: Close open editor tabs.
+
 ## Installation
 
 Download installers (`.deb`, `.dmg`, `.msi`) or standalone binaries from [uneven.dev/ide](https://uneven.dev/ide) or GitHub Releases.

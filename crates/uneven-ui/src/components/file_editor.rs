@@ -129,7 +129,13 @@ fn save_tab_to_disk(
         .cloned()
         .or_else(|| state.read().project_root.as_ref().map(|r| r.join(path_to_save)));
     match target_opt {
-        Some(full_path) => match std::fs::write(&full_path, content.read().as_str()) {
+        Some(full_path) => {
+            if let Some(ref root) = state.read().project_root {
+                if let Ok(mgr) = uneven_core::infrastructure::snapshots::SnapshotManager::new(root) {
+                    let _ = mgr.take(&full_path.to_string_lossy(), "ide_editor_save");
+                }
+            }
+            match std::fs::write(&full_path, content.read().as_str()) {
             Ok(_) => {
                 save_error.set(None);
                 is_modified.set(false);
@@ -138,7 +144,8 @@ fn save_tab_to_disk(
             Err(_) => {
                 save_error.set(Some("[UE-03000001] Failed to save file.".to_string()));
             }
-        },
+        }
+        }
         None => {
             save_error.set(Some("[UE-03000001] Failed to resolve target file path.".to_string()));
         }
@@ -189,6 +196,8 @@ fn EditorTabPane(
     };
     let mut is_modified = use_signal(|| false);
     let save_error = use_signal(|| Option::<String>::None);
+    let mut undo_stack = use_signal(Vec::<String>::new);
+    let mut redo_stack = use_signal(Vec::<String>::new);
     let is_html_file = rel_path.ends_with(".html") || rel_path.ends_with(".htm");
     let mut is_preview_mode = use_signal(move || is_html_file);
     let mut scroll_top = use_signal(|| 0.0_f64);
@@ -223,6 +232,9 @@ fn EditorTabPane(
     let abs_mount = abs_path.clone();
     let abs_change = abs_path.clone();
     let abs_hover = abs_path.clone();
+    let ta_id_key = ta_id.clone();
+    let rel_undo_key = rel_path.clone();
+    let abs_undo_key = abs_path.clone();
     let abs_mouseup = abs_path.clone();
 
     let ta_id_mount = ta_id.clone();
@@ -678,6 +690,17 @@ fn EditorTabPane(
                             },
                             oninput: move |evt| {
                                 let new_val = evt.value();
+                                let prev_val = content.read().clone();
+                                if prev_val != new_val {
+                                    let mut stack = undo_stack.write();
+                                    if stack.last() != Some(&prev_val) {
+                                        stack.push(prev_val);
+                                        if stack.len() > 200 {
+                                            stack.remove(0);
+                                        }
+                                    }
+                                    redo_stack.write().clear();
+                                }
                                 hover_doc.set(None);
                                 last_hover_word.set(None);
                                 content.set(new_val.clone());
@@ -701,9 +724,64 @@ fn EditorTabPane(
                                 }
                             },
                             onkeydown: move |evt| {
-                                if evt.key() == Key::Character("s".to_string()) && evt.modifiers().contains(Modifiers::CONTROL) {
+                                let is_ctrl = evt.modifiers().contains(Modifiers::CONTROL)
+                                    || evt.modifiers().contains(Modifiers::META);
+                                let is_shift = evt.modifiers().contains(Modifiers::SHIFT);
+                                if is_ctrl && matches!(evt.key(), Key::Character(ref c) if c.eq_ignore_ascii_case("s")) {
                                     evt.prevent_default();
                                     save_tab_to_disk(state, editor_state, is_modified, save_error, content, &rel_save_key, abs_save_key.as_ref());
+                                } else if is_ctrl && !is_shift && matches!(evt.key(), Key::Character(ref c) if c.eq_ignore_ascii_case("z")) {
+                                    evt.prevent_default();
+                                    if let Some(prev) = undo_stack.write().pop() {
+                                        let cur = content.read().clone();
+                                        redo_stack.write().push(cur);
+                                        content.set(prev.clone());
+                                        is_modified.set(true);
+                                        editor_state.write().set_tab_modified(&rel_undo_key, true);
+                                        let ta_js = serde_json::to_string(&ta_id_key).unwrap_or_else(|_| "\"\"".to_string());
+                                        let val_js = serde_json::to_string(&prev).unwrap_or_else(|_| "\"\"".to_string());
+                                        let _ = document::eval(&format!(
+                                            "(() => {{ const ta = document.getElementById({ta}); if (ta) {{ const st = ta.scrollTop; const sl = ta.scrollLeft; ta.value = {val}; ta.scrollTop = st; ta.scrollLeft = sl; }} }})()",
+                                            ta = ta_js,
+                                            val = val_js,
+                                        ));
+                                        let root_opt = state.read().project_root.clone();
+                                        let file_opt = abs_undo_key
+                                            .clone()
+                                            .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_undo_key)));
+                                        if let Some(file_path) = file_opt {
+                                            spawn(async move {
+                                                LspService::did_change(&file_path, &prev).await;
+                                            });
+                                        }
+                                    }
+                                } else if (is_ctrl && is_shift && matches!(evt.key(), Key::Character(ref c) if c.eq_ignore_ascii_case("z")))
+                                    || (is_ctrl && !is_shift && matches!(evt.key(), Key::Character(ref c) if c.eq_ignore_ascii_case("y")))
+                                {
+                                    evt.prevent_default();
+                                    if let Some(next_val) = redo_stack.write().pop() {
+                                        let cur = content.read().clone();
+                                        undo_stack.write().push(cur);
+                                        content.set(next_val.clone());
+                                        is_modified.set(true);
+                                        editor_state.write().set_tab_modified(&rel_undo_key, true);
+                                        let ta_js = serde_json::to_string(&ta_id_key).unwrap_or_else(|_| "\"\"".to_string());
+                                        let val_js = serde_json::to_string(&next_val).unwrap_or_else(|_| "\"\"".to_string());
+                                        let _ = document::eval(&format!(
+                                            "(() => {{ const ta = document.getElementById({ta}); if (ta) {{ const st = ta.scrollTop; const sl = ta.scrollLeft; ta.value = {val}; ta.scrollTop = st; ta.scrollLeft = sl; }} }})()",
+                                            ta = ta_js,
+                                            val = val_js,
+                                        ));
+                                        let root_opt = state.read().project_root.clone();
+                                        let file_opt = abs_undo_key
+                                            .clone()
+                                            .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_undo_key)));
+                                        if let Some(file_path) = file_opt {
+                                            spawn(async move {
+                                                LspService::did_change(&file_path, &next_val).await;
+                                            });
+                                        }
+                                    }
                                 } else if evt.key() == Key::Escape {
                                     editor_state.write().close_all_tabs();
                                 }

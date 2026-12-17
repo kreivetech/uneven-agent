@@ -429,6 +429,7 @@ pub struct AppState {
     pub voice_mode: bool,
     pub voice_speaking: bool,
     pub voice_runtime: VoiceRuntime,
+    pub file_undo_stack: Vec<Vec<String>>,
 }
 
 impl AppState {
@@ -791,6 +792,7 @@ impl Default for AppState {
             voice_mode: false,
             voice_speaking: false,
             voice_runtime: VoiceRuntime::default(),
+            file_undo_stack: Vec::new(),
         }
     }
 }
