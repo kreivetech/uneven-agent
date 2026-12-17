@@ -171,6 +171,7 @@ pub fn Navbar() -> Element {
                 {
                     let route = use_route::<Route>();
                     let is_settings = route == Route::SettingsPage {};
+                    let is_help = route == Route::HelpPage {};
                     rsx! {
                         Link {
                             to: if is_settings { Route::CockpitPage {} } else { Route::SettingsPage {} },
@@ -180,6 +181,15 @@ pub fn Navbar() -> Element {
                                 "px-2.5 py-1 text-neutral-400 hover:text-white transition-colors font-medium cursor-pointer"
                             },
                             "Config"
+                        }
+                        Link {
+                            to: if is_help { Route::CockpitPage {} } else { Route::HelpPage {} },
+                            class: if is_help {
+                                "px-2.5 py-1 text-white bg-[#1f1f1f] border border-[#303030] rounded-lg transition-colors font-medium cursor-pointer"
+                            } else {
+                                "px-2.5 py-1 text-neutral-400 hover:text-white transition-colors font-medium cursor-pointer"
+                            },
+                            "Help"
                         }
                     }
                 }

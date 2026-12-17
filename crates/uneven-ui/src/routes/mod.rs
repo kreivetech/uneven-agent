@@ -1,5 +1,5 @@
 use crate::components::AppLayout;
-use crate::pages::{CockpitPage, HistoryPage, SettingsPage};
+use crate::pages::{CockpitPage, HelpPage, HistoryPage, SettingsPage};
 use dioxus::prelude::*;
 
 #[derive(Debug, Clone, Routable, PartialEq)]
@@ -13,4 +13,6 @@ pub enum Route {
     HistoryPage {},
     #[route("/settings")]
     SettingsPage {},
+    #[route("/help")]
+    HelpPage {},
 }
