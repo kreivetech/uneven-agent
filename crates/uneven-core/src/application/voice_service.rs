@@ -127,7 +127,7 @@ impl VoiceEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::voice::tts_engine::drain_complete_sentences;
+    use crate::infrastructure::voice::tts_engine::split_tts_chunks;
 
     #[test]
     fn voice_config_defaults_to_auto_language_and_single_files() {
@@ -135,18 +135,17 @@ mod tests {
         assert!(cfg.stt_language.is_none());
         assert!(cfg.agent_audio_path.ends_with("voice_agent.mp3"));
         assert!(cfg.user_audio_path.ends_with("voice_user.wav"));
-        assert_eq!(cfg.tts_rate, -10);
+        assert_eq!(cfg.tts_rate, 15);
     }
 
     #[test]
-    fn sentence_splitter_cleans_markdown_and_preserves_incomplete_tail() {
-        let mut buf = "**Olá** mundo! Como `você` está".to_string();
-        let first = drain_complete_sentences(&mut buf, false);
-        assert_eq!(first, vec!["Olá mundo!"]);
-        assert_eq!(buf, " Como `você` está");
+    fn tts_chunker_sends_normal_response_as_single_chunk_and_splits_oversized() {
+        let single = split_tts_chunks("**Olá** mundo! 1. Item um.", 3000);
+        assert_eq!(single, vec!["Olá mundo! 1. Item um."]);
 
-        let tail = drain_complete_sentences(&mut buf, true);
-        assert_eq!(tail, vec!["Como você está"]);
-        assert!(buf.is_empty());
+        let long = "palavra ".repeat(500);
+        let parts = split_tts_chunks(&long, 3000);
+        assert!(parts.len() >= 2);
+        assert!(parts.iter().all(|p| p.chars().count() <= 3000));
     }
 }

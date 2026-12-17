@@ -58,7 +58,7 @@ impl Default for VoiceConfig {
             max_speech_secs: 20.0,
             num_threads: 2,
             tts_voice: DEFAULT_TTS_VOICE.to_string(),
-            tts_rate: -10,
+            tts_rate: 15,
             tts_pitch: 0,
             play_audio: true,
             auto_download_models: true,

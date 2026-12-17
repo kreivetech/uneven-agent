@@ -15,45 +15,53 @@ use msedge_tts::tts::{
 #[cfg(feature = "voice")]
 use std::io::Write;
 
-/// Extracts complete sentences from `buffer` when punctuation or newline boundaries appear.
-pub fn drain_complete_sentences(buffer: &mut String, flush_all: bool) -> Vec<String> {
-    let mut sentences = Vec::new();
-    let mut start = 0;
+const MAX_TTS_CHARS_PER_CALL: usize = 3000;
 
-    for (idx, ch) in buffer.char_indices() {
-        let is_boundary = matches!(ch, '.' | '!' | '?' | '\n');
-        if is_boundary {
-            let end = idx + ch.len_utf8();
-            let slice = clean_markdown_for_speech(&buffer[start..end]);
-            if !slice.is_empty() {
-                sentences.push(slice);
-            }
-            start = end;
-        }
-    }
-
-    if start > 0 {
-        buffer.drain(..start);
-    }
-
-    if flush_all {
-        let tail = clean_markdown_for_speech(buffer);
-        buffer.clear();
-        if !tail.is_empty() {
-            sentences.push(tail);
-        }
-    }
-
-    sentences
-}
-
-fn clean_markdown_for_speech(input: &str) -> String {
+/// Cleans markdown markers so TTS reads natural prose without symbols.
+pub fn clean_markdown_for_speech(input: &str) -> String {
     input
         .replace("```", " ")
         .replace(['`', '*', '#'], "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Splits cleaned text only when it exceeds `max_chars` (Edge TTS payload limit).
+pub fn split_tts_chunks(input: &str, max_chars: usize) -> Vec<String> {
+    let cleaned = clean_markdown_for_speech(input);
+    if cleaned.is_empty() {
+        return Vec::new();
+    }
+    if cleaned.chars().count() <= max_chars {
+        return vec![cleaned];
+    }
+
+    let mut chunks = Vec::new();
+    let mut remaining = cleaned.as_str();
+    while !remaining.is_empty() {
+        if remaining.chars().count() <= max_chars {
+            chunks.push(remaining.to_string());
+            break;
+        }
+        let byte_limit = remaining
+            .char_indices()
+            .nth(max_chars)
+            .map(|(i, _)| i)
+            .unwrap_or(remaining.len());
+        let slice = &remaining[..byte_limit];
+        let split_at = slice
+            .rfind(['.', '!', '?', ' '])
+            .filter(|&pos| pos > 0)
+            .map(|pos| pos + slice[pos..].chars().next().map_or(1, char::len_utf8))
+            .unwrap_or(byte_limit);
+        let piece = remaining[..split_at].trim();
+        if !piece.is_empty() {
+            chunks.push(piece.to_string());
+        }
+        remaining = remaining[split_at..].trim_start();
+    }
+    chunks
 }
 
 /// Streams LLM text deltas into Edge TTS, overwrites `config.agent_audio_path`, and plays audio.
@@ -89,59 +97,52 @@ pub async fn speak_text_stream(
             volume: 0,
         };
 
-        let (mut sender, mut reader) = msedge_tts_split_async()
-            .await
-            .map_err(|e| UnevenError::VoiceError(format!("Edge TTS connection failed: {e}")))?;
+        let mut full_text = String::new();
+        while let Some(delta) = text_rx.recv().await {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            full_text.push_str(&delta);
+        }
 
-        let mut buffer = String::new();
+        let chunks = split_tts_chunks(&full_text, MAX_TTS_CHARS_PER_CALL);
         let mut total_bytes = 0usize;
-        let mut sentences_spoken = 0usize;
+        let mut chunks_spoken = 0usize;
 
-        loop {
+        for chunk_text in chunks {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
 
-            let next_chunk = text_rx.recv().await;
-            let flush_all = next_chunk.is_none();
-            if let Some(delta) = next_chunk {
-                buffer.push_str(&delta);
-            }
+            let (mut sender, mut reader) = msedge_tts_split_async()
+                .await
+                .map_err(|e| UnevenError::VoiceError(format!("Edge TTS connection failed: {e}")))?;
 
-            for sentence in drain_complete_sentences(&mut buffer, flush_all) {
+            sender
+                .send(&chunk_text, &speech_cfg)
+                .await
+                .map_err(|e| UnevenError::VoiceError(format!("Edge TTS send failed: {e}")))?;
+            chunks_spoken += 1;
+
+            while reader.can_read().await {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
-                sender
-                    .send(&sentence, &speech_cfg)
-                    .await
-                    .map_err(|e| UnevenError::VoiceError(format!("Edge TTS send failed: {e}")))?;
-                sentences_spoken += 1;
-
-                while reader.can_read().await {
-                    if cancel.load(Ordering::Relaxed) {
-                        break;
+                match reader.read().await {
+                    Ok(Some(SynthesizedResponse::AudioBytes(bytes))) => {
+                        total_bytes += bytes.len();
+                        out_file.write_all(&bytes)?;
+                        if let Some(stdin) = player_stdin.as_mut() {
+                            let _ = stdin.write_all(&bytes);
+                        }
                     }
-                    match reader.read().await {
-                        Ok(Some(SynthesizedResponse::AudioBytes(bytes))) => {
-                            total_bytes += bytes.len();
-                            out_file.write_all(&bytes)?;
-                            if let Some(stdin) = player_stdin.as_mut() {
-                                let _ = stdin.write_all(&bytes);
-                            }
-                        }
-                        Ok(Some(SynthesizedResponse::AudioMetadata(_))) | Ok(None) => {}
-                        Err(e) => {
-                            return Err(UnevenError::VoiceError(format!(
-                                "Edge TTS stream read failed: {e}"
-                            )));
-                        }
+                    Ok(Some(SynthesizedResponse::AudioMetadata(_))) | Ok(None) => {}
+                    Err(e) => {
+                        return Err(UnevenError::VoiceError(format!(
+                            "Edge TTS stream read failed: {e}"
+                        )));
                     }
                 }
-            }
-
-            if flush_all {
-                break;
             }
         }
 
@@ -157,7 +158,7 @@ pub async fn speak_text_stream(
         Ok(VoiceSpeakResult {
             audio_path: config.agent_audio_path.clone(),
             total_bytes,
-            sentences_spoken,
+            sentences_spoken: chunks_spoken,
         })
     }
 }
