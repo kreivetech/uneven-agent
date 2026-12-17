@@ -77,12 +77,23 @@ pub fn SettingsPage() -> Element {
 
             // Save Confirmation Banner
             if let Some(ref status) = *save_status.read() {
-                div { class: "p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-xs font-mono flex items-center justify-between shadow-lg",
-                    span { "✓ {status}" }
-                    button {
-                        class: "text-neutral-400 hover:text-white font-bold ml-2 cursor-pointer",
-                        onclick: move |_| save_status.set(None),
-                        "✕"
+                {
+                    let is_err = status.starts_with("[UE-");
+                    let banner_class = if is_err {
+                        "p-3 rounded-lg bg-rose-950/60 border border-rose-800 text-rose-300 text-xs font-mono flex items-center justify-between shadow-lg"
+                    } else {
+                        "p-3 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-xs font-mono flex items-center justify-between shadow-lg"
+                    };
+                    let text = if is_err { status.clone() } else { format!("✓ {}", status) };
+                    rsx! {
+                        div { class: "{banner_class}",
+                            span { "{text}" }
+                            button {
+                                class: "text-neutral-400 hover:text-white font-bold ml-2 cursor-pointer",
+                                onclick: move |_| save_status.set(None),
+                                "✕"
+                            }
+                        }
                     }
                 }
             }
@@ -233,17 +244,28 @@ pub fn SettingsPage() -> Element {
                         onclick: move |_| {
                             let current_map = env_keys.read().clone();
                             let key_validator = string().min(4).block(" \t\r\n");
-                            for (var, val) in current_map.iter() {
-                                let trimmed = val.trim();
-                                if !trimmed.is_empty() && key_validator.validate(trimmed).is_err() {
-                                    save_status.set(Some(format!("Invalid value for {}: must be at least 4 characters without spaces.", var)));
-                                    return;
+                            for (var, _, _, _) in PROVIDER_KEY_VARS.iter().chain(DATABASE_KEY_VARS.iter()) {
+                                if let Some(val) = current_map.get(*var) {
+                                    let trimmed = val.trim();
+                                    if !trimmed.is_empty() && key_validator.validate(trimmed).is_err() {
+                                        save_status.set(Some(format!(
+                                            "[UE-02000001] Invalid credential format for {}: must be at least 4 characters without spaces.",
+                                            var
+                                        )));
+                                        return;
+                                    }
                                 }
                             }
 
                             match save_all_env_keys(&current_map) {
-                                Ok(_) => save_status.set(Some("Credentials saved and activated successfully!".to_string())),
-                                Err(e) => save_status.set(Some(format!("Failed to save credentials: {}", e))),
+                                Ok(_) => {
+                                    env_keys.set(load_global_env_keys());
+                                    save_status.set(Some("Credentials saved and activated successfully!".to_string()));
+                                }
+                                Err(e) => {
+                                    let clean = uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string());
+                                    save_status.set(Some(format!("[UE-03000001] Failed to save credentials: {}", clean)));
+                                }
                             }
                         },
                         "Save All Changes"
