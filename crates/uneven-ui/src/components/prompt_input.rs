@@ -17,6 +17,23 @@ use uneven_core::infrastructure::llm::{ensure_local_model_files, is_local_model_
 use uneven_core::infrastructure::patch::{apply_file_actions, PatchActionKind};
 use uneven_core::infrastructure::security::execute_safe_command;
 
+async fn speak_assistant_reply_if_voice(mut state: Signal<AppState>, response_text: &str) {
+    if !state.read().voice_mode {
+        return;
+    }
+    let Some(engine) = state.read().voice_runtime.engine.clone() else {
+        return;
+    };
+    let cancel = state.read().voice_runtime.cancel.clone();
+    let cleaned = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(response_text);
+    state.write().voice_speaking = true;
+    if let Err(e) = engine.speak_text(&cleaned, cancel).await {
+        let err_msg = uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string());
+        state.write().push_message(MessageRole::Assistant, format!("Voice output failed: {}", err_msg), Vec::new());
+    }
+    state.write().voice_speaking = false;
+}
+
 fn build_ui_cmd_approval(mut state: Signal<AppState>) -> (CmdApprovalFn, dioxus::core::Task) {
     let (req_tx, mut req_rx) =
         tokio::sync::mpsc::unbounded_channel::<(String, std::sync::mpsc::Sender<bool>)>();
@@ -188,7 +205,26 @@ fn submit_prompt(
                 files_to_run.join(", ")
             )
         };
-        let (intent, classifier_msg, _classifier_tokens) = {
+        let (intent, classifier_msg, _classifier_tokens) = if state.read().voice_mode {
+            (
+                uneven_core::application::shell_classifier::ClassifiedIntent {
+                    action: ShellAction::Ask,
+                    file: None,
+                    task: None,
+                    question: Some(effective_task_to_run.clone()),
+                    commit: None,
+                    from: None,
+                    staged: false,
+                    confidence: "high".to_string(),
+                    base: None,
+                    paths: Vec::new(),
+                    report: false,
+                    tasks: None,
+                },
+                String::new(),
+                0,
+            )
+        } else {
             let ci = classifier_input.clone();
             let ht = history_turns.clone();
             let fm = files_map.clone();
@@ -357,7 +393,9 @@ fn submit_prompt(
                 match ask_res {
                     Ok(result) => {
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
-                        state.write().push_message(MessageRole::Assistant, result.response, Vec::new());
+                        let response_text = result.response;
+                        state.write().push_message(MessageRole::Assistant, response_text.clone(), Vec::new());
+                        speak_assistant_reply_if_voice(state, &response_text).await;
                     }
                     Err(e) => {
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
@@ -901,7 +939,9 @@ fn submit_prompt(
                 match ask_res {
                     Ok(result) => {
                         let _ = uneven_core::infrastructure::llm::history_manager::save_history_to_disk(&history_turns, &sess_id, &root);
-                        state.write().push_message(MessageRole::Assistant, result.response, Vec::new());
+                        let response_text = result.response;
+                        state.write().push_message(MessageRole::Assistant, response_text.clone(), Vec::new());
+                        speak_assistant_reply_if_voice(state, &response_text).await;
                     }
                     Err(e) => {
                         let err_msg = format!(
@@ -1571,10 +1611,10 @@ pub fn PromptInput() -> Element {
 
             // Main Input Textarea
             textarea {
-                class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-0.5 leading-snug scrollbar-none transition-all",
+                class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-0.5 leading-snug scrollbar-none transition-all disabled:opacity-50",
                 rows: "{textarea_rows}",
                 placeholder: "{placeholder_text}",
-                disabled: !has_project || is_busy || downloading_model.read().is_some(),
+                disabled: !has_project || is_busy || downloading_model.read().is_some() || state.read().voice_mode,
                 value: "{prompt_text}",
                 oninput: move |evt| prompt_text.set(evt.value()),
                 onkeydown: move |evt| {
@@ -1691,9 +1731,91 @@ pub fn PromptInput() -> Element {
                         "{char_count}/{max_chars}"
                     }
 
+                    // Voice Mode Toggle Button
+                    {
+                        let is_voice_active = state.read().voice_mode;
+                        let btn_class = if is_voice_active {
+                            "p-2 bg-rose-600 hover:bg-rose-500 text-white border-0 rounded-lg transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95 disabled:opacity-20 disabled:cursor-not-allowed"
+                        } else {
+                            "p-2 bg-[#242424] hover:bg-[#323232] text-white border-0 rounded-lg transition-all flex items-center justify-center cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
+                        };
+                        let btn_title = if is_voice_active { "Stop Voice Mode" } else { "Start Voice Mode" };
+                        rsx! {
+                            button {
+                                class: "{btn_class}",
+                                title: "{btn_title}",
+                                disabled: !has_project || downloading_model.read().is_some(),
+                                onclick: move |_| {
+                                    let currently_active = state.read().voice_mode;
+                                    if currently_active {
+                                        state.read().voice_runtime.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                                        let mut s = state.write();
+                                        s.voice_mode = false;
+                                        s.voice_speaking = false;
+                                        return;
+                                    }
+
+                                    state.read().voice_runtime.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+                                    state.write().voice_mode = true;
+
+                                    spawn(async move {
+                                        loop {
+                                            if !state.read().voice_mode {
+                                                break;
+                                            }
+                                            if state.read().is_reasoning || state.read().voice_speaking {
+                                                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                                                continue;
+                                            }
+                                            let Some(engine) = state.read().voice_runtime.engine.clone() else {
+                                                state.write().voice_mode = false;
+                                                break;
+                                            };
+                                            let cancel = state.read().voice_runtime.cancel.clone();
+                                            match engine.listen_prompt(cancel).await {
+                                                Ok(Some(transcript)) => {
+                                                    if !state.read().voice_mode {
+                                                        break;
+                                                    }
+                                                    let text = transcript.text.trim().to_string();
+                                                    if !text.is_empty() && !state.read().is_reasoning {
+                                                        prompt_text.set(text);
+                                                        submit_prompt(state, prompt_text);
+                                                    }
+                                                }
+                                                Ok(None) => {
+                                                    if !state.read().voice_mode {
+                                                        break;
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    let err_msg = uneven_core::infrastructure::utils::error_sanitizer::sanitize_error_msg(&e.to_string());
+                                                    let mut s = state.write();
+                                                    s.voice_mode = false;
+                                                    s.voice_speaking = false;
+                                                    s.push_message(
+                                                        MessageRole::Assistant,
+                                                        format!("Voice capture unavailable: {}", err_msg),
+                                                        Vec::new(),
+                                                    );
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    });
+                                },
+                                if is_voice_active {
+                                    span { class: "andrsrxn--sound-wave-off w-4 h-4 text-white" }
+                                } else {
+                                    span { class: "andrsrxn--sound-wave w-4 h-4 text-white" }
+                                }
+                            }
+                        }
+                    }
+
                     button {
                         class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
-                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow,
+                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow || state.read().voice_mode,
                         onclick: move |_| submit_prompt(state, prompt_text),
                         if is_busy {
                             span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }

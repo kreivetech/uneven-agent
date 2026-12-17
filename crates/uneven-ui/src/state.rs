@@ -356,6 +356,40 @@ impl PartialEq for PendingCmdApproval {
     }
 }
 
+#[derive(Clone)]
+pub struct VoiceRuntime {
+    pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub engine: Option<std::sync::Arc<uneven_core::application::VoiceEngine>>,
+}
+
+impl Default for VoiceRuntime {
+    fn default() -> Self {
+        Self {
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            engine: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for VoiceRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VoiceRuntime")
+            .field("has_engine", &self.engine.is_some())
+            .finish()
+    }
+}
+
+impl PartialEq for VoiceRuntime {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.cancel, &other.cancel)
+            && match (&self.engine, &other.engine) {
+                (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppState {
     pub project_root: Option<PathBuf>,
@@ -392,6 +426,9 @@ pub struct AppState {
     pub show_git_panel: bool,
     pub show_sidebar: bool,
     pub terminal: TerminalState,
+    pub voice_mode: bool,
+    pub voice_speaking: bool,
+    pub voice_runtime: VoiceRuntime,
 }
 
 impl AppState {
@@ -589,6 +626,22 @@ impl AppState {
                 tab.current_dir = Some(path.clone());
             }
         }
+
+        // Initialize modular voice engine for the opened project and sync STT/VAD models
+        let engine = std::sync::Arc::new(uneven_core::application::VoiceEngine::new(
+            uneven_core::domain::VoiceConfig {
+                agent_audio_path: path.join(".uneven").join("voice_agent.mp3"),
+                user_audio_path: path.join(".uneven").join("voice_user.wav"),
+                ..Default::default()
+            },
+        ));
+        uneven_core::application::VoiceEngine::spawn_background_model_sync(
+            engine.config().clone(),
+        );
+        self.voice_runtime.engine = Some(engine);
+        self.voice_mode = false;
+        self.voice_speaking = false;
+        self.voice_runtime.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn switch_session(&mut self, session_id: String) {
@@ -655,6 +708,10 @@ impl AppState {
         self.pods.clear();
         self.show_terminal = false;
         self.terminal = TerminalState::default();
+        self.voice_mode = false;
+        self.voice_speaking = false;
+        self.voice_runtime.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.voice_runtime.engine = None;
     }
 
     pub fn append_terminal_line(&mut self, kind: TerminalLineKind, text: impl Into<String>) {
@@ -731,6 +788,9 @@ impl Default for AppState {
             show_git_panel: false,
             show_sidebar: true,
             terminal: TerminalState::default(),
+            voice_mode: false,
+            voice_speaking: false,
+            voice_runtime: VoiceRuntime::default(),
         }
     }
 }

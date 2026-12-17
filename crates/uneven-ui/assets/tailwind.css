@@ -45,6 +45,7 @@
     --color-rose-300: oklch(81% 0.117 11.638);
     --color-rose-400: oklch(71.2% 0.194 13.428);
     --color-rose-500: oklch(64.5% 0.246 16.439);
+    --color-rose-600: oklch(58.6% 0.253 17.585);
     --color-rose-800: oklch(45.5% 0.188 13.697);
     --color-rose-950: oklch(27.1% 0.105 12.094);
     --color-neutral-100: oklch(97% 0 0);
@@ -1172,6 +1173,9 @@
   .bg-\[\#222222\] {
     background-color: #222222;
   }
+  .bg-\[\#242424\] {
+    background-color: #242424;
+  }
   .bg-amber-400 {
     background-color: var(--color-amber-400);
   }
@@ -1381,6 +1385,9 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-rose-500) 10%, transparent);
     }
+  }
+  .bg-rose-600 {
+    background-color: var(--color-rose-600);
   }
   .bg-rose-950 {
     background-color: var(--color-rose-950);
@@ -2167,6 +2174,13 @@
       }
     }
   }
+  .hover\:bg-\[\#323232\] {
+    &:hover {
+      @media (hover: hover) {
+        background-color: #323232;
+      }
+    }
+  }
   .hover\:bg-amber-900\/50 {
     &:hover {
       @media (hover: hover) {
@@ -2282,6 +2296,13 @@
         @supports (color: color-mix(in lab, red, red)) {
           background-color: color-mix(in oklab, var(--color-neutral-900) 50%, transparent);
         }
+      }
+    }
+  }
+  .hover\:bg-rose-500 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--color-rose-500);
       }
     }
   }
