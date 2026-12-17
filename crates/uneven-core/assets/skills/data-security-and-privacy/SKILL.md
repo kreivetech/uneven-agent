@@ -20,6 +20,8 @@ Standards for preventing sensitive data leaks across error handling, codebases, 
 
 ## 2. Credentials, Secrets & `.env` / `venv` Protection
 
+- **Never read `.env` files directly:** Never open, inspect, or print `.env` or `.env.*` contents to discover variable names or values. If variable names are needed, ask the user to provide only the **names**.
+- **Safe `.env` quoting guidance:** If the user reports `.env` parsing/reading errors, instruct them to quote values properly: `KEY_EXAMPLE="value"` for standard values, or single quotes `KEY_EXAMPLE='value_with_$'` when the value contains `$` to prevent unintended shell/parser expansion.
 - **No hardcoded secrets:** Audit code before editing or committing to verify that API keys, passwords, tokens, and connection strings are never hardcoded—always load them from environment variables (`.env`, `venv`, or a secret manager).
 - **Repository exclusion:** Always verify `.gitignore`, `git status`, and `git diff --staged` so `.env`, `.env.*`, `venv/`, `.venv/`, and key/credential files are never committed or pushed to any repository.
 
