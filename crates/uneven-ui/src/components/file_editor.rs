@@ -23,7 +23,7 @@ struct HoverPopup {
 }
 
 fn symbol_word_bounds(content: &str, line_idx: usize, col_idx: usize) -> Option<(usize, usize)> {
-    let line_str = content.lines().nth(line_idx)?;
+    let line_str = content.split('\n').nth(line_idx)?;
     let chars: Vec<char> = line_str.chars().collect();
     let ch = *chars.get(col_idx)?;
     if !(ch.is_ascii_alphanumeric() || ch == '_') {
@@ -200,6 +200,7 @@ fn EditorTabPane(
     let mut last_hover_word = use_signal(|| Option::<(usize, usize, usize)>::None);
     let mut hover_inside_popup = use_signal(|| false);
     let mut hover_close_seq = use_signal(|| 0_u64);
+    let mut lsp_change_seq = use_signal(|| 0_u64);
 
     let dom_suffix = tab_dom_suffix(&rel_path);
     let ta_id = format!("code-editor-input-{}", dom_suffix);
@@ -229,8 +230,8 @@ fn EditorTabPane(
     let gutter_id_mount = gutter_id.clone();
 
     let current_content = content.read();
-    let total_lines = current_content.lines().count().max(1);
-    let total_height_px = (total_lines as f64) * LINE_HEIGHT_PX;
+    let total_lines = current_content.split('\n').count().max(1);
+    let total_height_px = (total_lines as f64) * LINE_HEIGHT_PX + (EDITOR_PAD_PX * 4.0);
 
     let first_visible = ((*scroll_top.read() / LINE_HEIGHT_PX).floor() as usize)
         .saturating_sub(OVERSCAN_LINES);
@@ -241,7 +242,7 @@ fn EditorTabPane(
     let top_spacer_px = (first_visible as f64) * LINE_HEIGHT_PX;
 
     let visible_lines: Vec<(usize, String)> = current_content
-        .lines()
+        .split('\n')
         .enumerate()
         .skip(first_visible)
         .take(end_visible.saturating_sub(first_visible))
@@ -454,27 +455,31 @@ fn EditorTabPane(
                             }
                         }
 
-                        // Foreground: Interactive Textarea with Native Scroll Sync (bound once on mount)
+                        // Foreground: Interactive Textarea with Native Scroll Sync (uncontrolled value to preserve caret/scroll)
                         textarea {
                             id: "{ta_id}",
                             class: "absolute inset-0 w-full h-full p-3 font-mono text-xs leading-5 whitespace-pre bg-transparent text-transparent caret-cyan-400 focus:outline-none resize-none border-0 scrollbar-none select-text [overscroll-behavior:contain] [will-change:scroll-position]",
                             spellcheck: "false",
                             autocapitalize: "off",
                             autocorrect: "off",
-                            value: "{current_content}",
                             onmounted: move |_| {
                                 let ta_js = ta_id_mount.clone();
                                 let hl_js = hl_id_mount.clone();
                                 let gutter_js = gutter_id_mount.clone();
+                                let initial_val = content.read().clone();
                                 let _ = document::eval(&format!(
                                     r#"
                                     (() => {{
                                         const ta = document.getElementById({ta:?});
                                         const hl = document.getElementById({hl:?});
                                         const gutter = document.getElementById({gutter:?});
-                                        if (ta && !ta._syncBound) {{
+                                        if (!ta) return;
+                                        if (ta.value !== {val:?}) {{
+                                            ta.value = {val:?};
+                                        }}
+                                        if (!ta._syncBound) {{
                                             ta._syncBound = true;
-                                            ta.addEventListener('scroll', () => {{
+                                            const syncScroll = () => {{
                                                 if (hl) {{
                                                     hl.scrollTop = ta.scrollTop;
                                                     hl.scrollLeft = ta.scrollLeft;
@@ -482,13 +487,37 @@ fn EditorTabPane(
                                                 if (gutter) {{
                                                     gutter.scrollTop = ta.scrollTop;
                                                 }}
-                                            }}, {{ passive: true }});
+                                            }};
+                                            ta.addEventListener('scroll', syncScroll, {{ passive: true }});
+                                            ta.addEventListener('keydown', (e) => {{
+                                                if (e.key === 'Tab') {{
+                                                    e.preventDefault();
+                                                    const start = ta.selectionStart;
+                                                    const end = ta.selectionEnd;
+                                                    if (e.shiftKey) {{
+                                                        const val = ta.value;
+                                                        const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+                                                        let remove = 0;
+                                                        while (remove < 4 && val[lineStart + remove] === ' ') remove++;
+                                                        if (remove > 0) {{
+                                                            ta.setRangeText('', lineStart, lineStart + remove, 'preserve');
+                                                            const nextPos = Math.max(lineStart, start - remove);
+                                                            ta.setSelectionRange(nextPos, Math.max(nextPos, end - remove));
+                                                            ta.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                                                        }}
+                                                    }} else {{
+                                                        ta.setRangeText('    ', start, end, 'end');
+                                                        ta.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                                                    }}
+                                                }}
+                                            }});
                                         }}
                                     }})();
                                     "#,
                                     ta = ta_js,
                                     hl = hl_js,
                                     gutter = gutter_js,
+                                    val = initial_val,
                                 ));
                                 if !is_diff_tab {
                                     let root_opt = state.read().project_root.clone();
@@ -514,7 +543,7 @@ fn EditorTabPane(
                                 if height > 0.0 && (*viewport_height.read() - height).abs() > 20.0 {
                                     viewport_height.set(height);
                                 }
-                                if (*scroll_top.read() - top).abs() >= LINE_HEIGHT_PX * 4.0 {
+                                if (*scroll_top.read() - top).abs() >= LINE_HEIGHT_PX * 2.0 {
                                     scroll_top.set(top);
                                 }
                             },
@@ -661,8 +690,13 @@ fn EditorTabPane(
                                     .clone()
                                     .or_else(|| root_opt.as_ref().map(|r| r.join(&rel_change)));
                                 if let Some(file_path) = file_opt {
+                                    let seq = *lsp_change_seq.read() + 1;
+                                    lsp_change_seq.set(seq);
                                     spawn(async move {
-                                        LspService::did_change(&file_path, &new_val).await;
+                                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                        if *lsp_change_seq.read() == seq {
+                                            LspService::did_change(&file_path, &new_val).await;
+                                        }
                                     });
                                 }
                             },
