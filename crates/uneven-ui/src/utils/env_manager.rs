@@ -117,24 +117,46 @@ pub fn global_env_file() -> PathBuf {
     dir.join(".env")
 }
 
-/// Reads all credentials from all candidate global `.env` files, project `.env`, and active process environment.
-pub fn load_all_env_keys(root: &Path) -> HashMap<String, String> {
+/// Reads credentials from global `.env` files and active process environment (excluding project `.env`).
+pub fn load_global_env_keys() -> HashMap<String, String> {
     let mut map = HashMap::new();
 
-    // 1. Read from global candidate .env files in reverse order so higher-priority candidates override
     for cand in global_env_candidates().iter().rev() {
         if cand.exists() && let Ok(content) = fs::read_to_string(cand) {
             parse_env_lines_into_map(&content, &mut map);
         }
     }
 
-    // 2. Read from active project root .env (if present and valid)
+    for (var_name, _, _, _) in PROVIDER_KEY_VARS.iter().chain(DATABASE_KEY_VARS.iter()) {
+        if !map.contains_key(*var_name)
+            && let Ok(val) = std::env::var(var_name) {
+                let trimmed = val.trim().to_string();
+                if !trimmed.is_empty() {
+                    map.insert(var_name.to_string(), trimmed);
+                }
+            }
+    }
+
+    map
+}
+
+/// Reads all credentials from all candidate global `.env` files, project `.env`, and active process environment.
+pub fn load_all_env_keys(root: &Path) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+
+    for cand in global_env_candidates().iter().rev() {
+        if cand.exists() && let Ok(content) = fs::read_to_string(cand) {
+            parse_env_lines_into_map(&content, &mut map);
+        }
+    }
+
+    // Read from active project root .env (if present and valid)
     let project_env = root.join(".env");
     if project_env.exists() && let Ok(content) = fs::read_to_string(&project_env) {
         parse_env_lines_into_map(&content, &mut map);
     }
 
-    // 3. Fallback to process environment variables
+    // Fallback to process environment variables
     for (var_name, _, _, _) in PROVIDER_KEY_VARS.iter().chain(DATABASE_KEY_VARS.iter()) {
         if !map.contains_key(*var_name)
             && let Ok(val) = std::env::var(var_name) {

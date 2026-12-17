@@ -1,7 +1,7 @@
 use crate::routes::Route;
 use crate::state::{AppState, EditorState};
 use crate::utils::env_manager::{
-    load_all_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
+    load_global_env_keys, save_all_env_keys, DATABASE_KEY_VARS, PROVIDER_KEY_VARS,
 };
 use crate::utils::icon_logo_data_uri;
 use catfive::{string, Validator};
@@ -17,16 +17,12 @@ pub fn SettingsPage() -> Element {
     let mut editor_state = use_context::<Signal<EditorState>>();
     let nav = use_navigator();
     let current_state = state.read();
-    let root = current_state
-        .project_root
-        .clone()
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
 
     // Real-time quota metrics
     let quota = TokenQuotaService::get_quota_metrics();
 
     // Provider & DB credentials state
-    let mut env_keys = use_signal(|| load_all_env_keys(&root));
+    let mut env_keys = use_signal(load_global_env_keys);
     let mut visible_keys = use_signal(HashMap::<String, bool>::new);
     let mut expanded_provider = use_signal(|| None::<String>);
     let mut expanded_db = use_signal(|| None::<String>);
@@ -63,8 +59,7 @@ pub fn SettingsPage() -> Element {
                     button {
                         class: "px-3 py-1.5 text-xs font-mono font-medium rounded-lg bg-[#141414] hover:bg-[#1f1f1f] text-neutral-300 border border-[#262626] hover:border-neutral-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95",
                         onclick: move |_| {
-                            let cur_root = state.read().project_root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
-                            env_keys.set(load_all_env_keys(&cur_root));
+                            env_keys.set(load_global_env_keys());
                             save_status.set(Some("Credentials reloaded successfully.".to_string()));
                         },
                         span { "↻" }
