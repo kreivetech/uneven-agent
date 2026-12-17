@@ -105,9 +105,17 @@ pub async fn classify(
 }
 
 
+fn agent_label() -> &'static str {
+    "  \x1b[1;38;2;56;189;248mSnatchy\x1b[0m \x1b[1;38;2;56;189;248m›\x1b[0m"
+}
+
+fn print_agent_response(formatted: &str) {
+    println!("\n{}\n{}\n", agent_label(), formatted);
+}
+
 #[allow(dead_code)]
 pub fn get_shell_prompt() -> String {
-    "  \x1b[1;38;2;56;189;248mSnatchy\x1b[0m \x1b[1;38;2;56;189;248m›\x1b[0m ".to_string()
+    "  \x1b[1;38;2;226;232;240mUser\x1b[0m \x1b[1;38;2;56;189;248m›\x1b[0m ".to_string()
 }
 
 pub fn render_bottom_status_bar(
@@ -481,7 +489,13 @@ pub async fn run() -> Result<()> {
                 }));
             }
 
-            let line_res = if voice_mode && voice_stt_enabled {
+            let line_res = if pending_readline.as_ref().is_some_and(|h| h.is_finished()) {
+                let rl_handle = pending_readline.take().unwrap();
+                match rl_handle.await {
+                    Ok(inner) => inner,
+                    Err(_) => Err("error"),
+                }
+            } else if voice_mode && voice_stt_enabled {
                 let listen_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let listen_cancel_drop = listen_cancel.clone();
                 let rl_handle = pending_readline.as_mut().unwrap();
@@ -489,6 +503,7 @@ pub async fn run() -> Result<()> {
                 tokio::pin!(voice_fut);
 
                 tokio::select! {
+                    biased;
                     res = rl_handle => {
                         listen_cancel_drop.store(true, std::sync::atomic::Ordering::Relaxed);
                         pending_readline = None;
@@ -766,6 +781,24 @@ pub async fn run() -> Result<()> {
             }
 
             (intent, String::new())
+        } else if voice_mode {
+            (
+                ClassifiedIntent {
+                    action: ShellAction::Ask,
+                    file: None,
+                    task: None,
+                    question: Some(trimmed.to_string()),
+                    commit: None,
+                    from: None,
+                    staged: false,
+                    confidence: "high".to_string(),
+                    base: None,
+                    paths: Vec::new(),
+                    report: false,
+                    tasks: None,
+                },
+                String::new(),
+            )
         } else {
             // Get project files map for brain classifier
             let dirs = config.knowledge.as_ref()
@@ -789,28 +822,7 @@ pub async fn run() -> Result<()> {
 
             // Classify the command and arguments
             let files_map = files.join("\n");
-            let (intent, msg, _tokens) = if voice_mode {
-                (
-                    ClassifiedIntent {
-                        action: ShellAction::Ask,
-                        file: None,
-                        task: None,
-                        question: Some(trimmed.to_string()),
-                        commit: None,
-                        from: None,
-                        staged: false,
-                        confidence: "high".to_string(),
-                        base: None,
-                        paths: Vec::new(),
-                        report: false,
-                        tasks: None,
-                    },
-                    String::new(),
-                    0,
-                )
-            } else {
-                classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await
-            };
+            let (intent, msg, _tokens) = classify(trimmed, &history, &files_map, &config, external_files_list.as_deref()).await;
             (intent, msg)
         };
 
@@ -834,14 +846,14 @@ pub async fn run() -> Result<()> {
         // Display the message if it's not empty and the action is not None or RunCmd
         if !message.is_empty() && (is_none_action || has_files_in_message) {
             let label = if intent.action == ShellAction::RunCmd {
-                "  › Command summary: "
+                "  › Command summary: ".to_string()
             } else {
-                "  › "
+                format!("{} ", agent_label())
             };
             println!();
             println!(
                 "{}{}",
-                truecolor(label, 168, 200, 255),
+                truecolor(&label, 168, 200, 255),
                 truecolor(&message, 232, 237, 245)
             );
             println!();
@@ -976,7 +988,29 @@ pub async fn run() -> Result<()> {
                     intent.question.or(intent.task).unwrap_or_default()
                 };
                 if !question.trim().is_empty() {
-                    match uneven_core::application::ask_service::execute_ask_with_options(
+                    let ask_frames = [
+                        format!("{} {}", style("⠋").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠙").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠹").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠸").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠼").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠴").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠦").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠧").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠇").cyan(), style("Thinking…").dim()),
+                        format!("{} {}", style("⠏").cyan(), style("Thinking…").dim()),
+                    ];
+                    let ask_frames_ref: Vec<&str> = ask_frames.iter().map(|s| s.as_str()).collect();
+                    let ask_spinner = ProgressBar::new_spinner();
+                    ask_spinner.set_style(
+                        ProgressStyle::default_spinner()
+                            .tick_strings(&ask_frames_ref)
+                            .template("  ↳ {spinner}")
+                            .unwrap(),
+                    );
+                    ask_spinner.enable_steady_tick(std::time::Duration::from_millis(80));
+
+                    let ask_res = uneven_core::application::ask_service::execute_ask_with_options(
                         &question,
                         &intent.paths,
                         &config,
@@ -987,12 +1021,15 @@ pub async fn run() -> Result<()> {
                         None,
                         None,
                     )
-                    .await
+                    .await;
+                    ask_spinner.finish_and_clear();
+
+                    match ask_res
                     {
                         Ok(res) => {
                             let cleaned = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(&res.response);
                             let formatted = ui::TerminalMarkdownFormatter::format(&cleaned);
-                            println!("\n{}\n", formatted);
+                            print_agent_response(&formatted);
                             if voice_mode {
                                 let tts_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
                                 if let Err(e) = voice_engine.speak_text(&cleaned, tts_cancel).await {
@@ -1414,7 +1451,7 @@ pub async fn run() -> Result<()> {
                     Ok(outcome) => {
                         let cleaned = uneven_core::infrastructure::utils::markdown_cleaner::clean_markdown_for_display(&outcome.summary_message);
                         let formatted = ui::TerminalMarkdownFormatter::format(&cleaned);
-                        println!("\n{}\n", formatted);
+                        print_agent_response(&formatted);
 
                         history.push(BrainTurn {
                             role: "assistant".to_string(),
