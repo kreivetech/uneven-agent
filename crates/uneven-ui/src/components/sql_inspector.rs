@@ -12,6 +12,9 @@ pub fn SqlInspector() -> Element {
     let mut editor_state = use_context::<Signal<EditorState>>();
     let mut is_executing = use_signal(|| false);
     let mut error_msg = use_signal(|| Option::<String>::None);
+    let mut sql_display = use_signal(String::new);
+    let mut sql_revision = use_signal(|| 0u64);
+    let mut last_original_sql = use_signal(String::new);
 
     let current_state = state.read();
     let pending = current_state.pending_sql.clone();
@@ -20,6 +23,13 @@ pub fn SqlInspector() -> Element {
         Some(q) => q,
         None => return rsx! {},
     };
+
+    if *last_original_sql.read() != q.original_sql {
+        last_original_sql.set(q.original_sql.clone());
+        sql_display.set(q.current_sql.clone());
+        let next = sql_revision.read().wrapping_add(1);
+        sql_revision.set(next);
+    }
 
     let sql_text = q.current_sql.clone();
     let original_sql = q.original_sql.clone();
@@ -57,8 +67,19 @@ pub fn SqlInspector() -> Element {
                             class: "px-2.5 py-1 text-xs font-mono rounded-lg bg-[#202020] hover:bg-[#282828] border border-[#333333] text-neutral-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1",
                             title: "Revert edits to original query suggested by AI",
                             onclick: move |_| {
-                                if let Some(ref mut cur_q) = state.write().pending_sql {
-                                    cur_q.current_sql = cur_q.original_sql.clone();
+                                let orig = {
+                                    let mut st = state.write();
+                                    if let Some(ref mut cur_q) = st.pending_sql {
+                                        cur_q.current_sql = cur_q.original_sql.clone();
+                                        Some(cur_q.original_sql.clone())
+                                    } else {
+                                        None
+                                    }
+                                };
+                                if let Some(val) = orig {
+                                    sql_display.set(val);
+                                    let next = sql_revision.read().wrapping_add(1);
+                                    sql_revision.set(next);
                                 }
                             },
                             span { "↺" }
@@ -208,11 +229,12 @@ pub fn SqlInspector() -> Element {
             // Interactive Monospace SQL Editor
             div { class: "relative bg-[#0b0b0b] p-1",
                 textarea {
+                    key: "sql-editor-{sql_revision}",
                     class: "w-full min-h-[120px] max-h-[260px] bg-transparent text-emerald-300 font-mono text-xs p-3 focus:outline-none resize-y selection:bg-emerald-950/80 leading-relaxed border-0",
                     spellcheck: "false",
                     autocapitalize: "off",
                     autocorrect: "off",
-                    value: "{sql_text}",
+                    initial_value: "{sql_display}",
                     oninput: move |evt| {
                         let new_val = evt.value();
                         if let Some(ref mut cur_q) = state.write().pending_sql {

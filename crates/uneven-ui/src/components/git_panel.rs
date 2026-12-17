@@ -49,8 +49,8 @@ pub fn GitPanel() -> Element {
     let mut status_msg = use_signal(|| Option::<String>::None);
     let mut selected_remote = use_signal(|| "origin".to_string());
     let mut remote_menu_open = use_signal(|| false);
-    let mut commit_msg = use_signal(String::new);
-    let mut new_branch_name = use_signal(String::new);
+    let mut commit_msg = crate::utils::BufferedInput::use_buffered_input();
+    let mut new_branch_name = crate::utils::BufferedInput::use_buffered_input();
     let mut checkout_new_branch = use_signal(|| true);
 
     use_effect(use_reactive(&project_root_str, move |root_opt| {
@@ -418,25 +418,26 @@ pub fn GitPanel() -> Element {
                     // Deterministic Commit Box (No AI)
                     div { class: "p-2.5 border-t border-[#1c1c1c] bg-[#101010] flex flex-col gap-2 shrink-0",
                         textarea {
+                            key: "git-commit-msg-{commit_msg.revision}",
                             class: "w-full h-20 bg-[#151515] border border-[#2a2a2a] focus:border-cyan-700 rounded-lg p-2 text-xs font-mono text-neutral-200 placeholder-neutral-600 focus:outline-none resize-none select-text",
                             placeholder: "Commit message...",
-                            value: "{commit_msg}",
-                            oninput: move |evt| commit_msg.set(evt.value()),
+                            initial_value: "{commit_msg.display}",
+                            oninput: move |evt| commit_msg.capture(evt.value()),
                         }
                         div { class: "flex items-center gap-1.5",
                             button {
                                 class: "flex-1 py-1.5 rounded-lg bg-neutral-100 hover:bg-white text-black font-mono font-semibold text-[11px] cursor-pointer disabled:opacity-40 transition-colors",
-                                disabled: is_busy || commit_msg.read().trim().is_empty(),
+                                disabled: is_busy || commit_msg.draft.read().trim().is_empty(),
                                 onclick: move |_| {
                                     let r = root_commit.clone();
-                                    let msg = commit_msg.read().clone();
+                                    let msg = commit_msg.text();
                                     spawn(async move {
                                         busy.set(true);
                                         error_msg.set(None);
                                         match GitService::commit(r.clone(), msg).await {
                                             Ok(oid) => {
                                                 let short: String = oid.chars().take(7).collect();
-                                                commit_msg.set(String::new());
+                                                commit_msg.clear();
                                                 status_msg.set(Some(format!("Committed {}", short)));
                                                 refresh_git_snapshot(r, snapshot, selected_remote, loading, error_msg);
                                             }
@@ -449,10 +450,10 @@ pub fn GitPanel() -> Element {
                             }
                             button {
                                 class: "px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/50 text-emerald-300 font-mono text-[11px] cursor-pointer disabled:opacity-40 transition-colors",
-                                disabled: is_busy || commit_msg.read().trim().is_empty() || remotes.is_empty(),
+                                disabled: is_busy || commit_msg.draft.read().trim().is_empty() || remotes.is_empty(),
                                 onclick: move |_| {
                                     let r = root_commit_push.clone();
-                                    let msg = commit_msg.read().clone();
+                                    let msg = commit_msg.text();
                                     let rem = selected_remote.read().clone();
                                     let br = branch_for_commit_push.clone();
                                     spawn(async move {
@@ -461,7 +462,7 @@ pub fn GitPanel() -> Element {
                                         match GitService::commit(r.clone(), msg).await {
                                             Ok(oid) => {
                                                 let short: String = oid.chars().take(7).collect();
-                                                commit_msg.set(String::new());
+                                                commit_msg.clear();
                                                 match GitService::push(r.clone(), rem, br, true).await {
                                                     Ok(_) => status_msg.set(Some(format!("Committed {} & pushed", short))),
                                                     Err(e) => error_msg.set(Some(e.to_string())),
@@ -484,24 +485,25 @@ pub fn GitPanel() -> Element {
                     div { class: "p-2.5 border-b border-[#1c1c1c] flex flex-col gap-1.5 shrink-0",
                         div { class: "flex items-center gap-1.5",
                             input {
+                                key: "git-branch-input-{new_branch_name.revision}",
                                 class: "flex-1 bg-[#151515] border border-[#2a2a2a] focus:border-cyan-700 rounded px-2 py-1 text-[11px] font-mono text-neutral-200 placeholder-neutral-600 focus:outline-none select-text",
                                 placeholder: "New branch (e.g. feat/auth)",
-                                value: "{new_branch_name}",
-                                oninput: move |evt| new_branch_name.set(evt.value()),
+                                initial_value: "{new_branch_name.display}",
+                                oninput: move |evt| new_branch_name.capture(evt.value()),
                             }
                             button {
                                 class: "px-2.5 py-1 rounded bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-700/50 text-cyan-300 text-[10px] font-mono cursor-pointer disabled:opacity-40 shrink-0",
-                                disabled: is_busy || new_branch_name.read().trim().is_empty(),
+                                disabled: is_busy || new_branch_name.draft.read().trim().is_empty(),
                                 onclick: move |_| {
                                     let r = root_create_branch.clone();
-                                    let name = new_branch_name.read().clone();
+                                    let name = new_branch_name.text();
                                     let do_checkout = *checkout_new_branch.read();
                                     spawn(async move {
                                         busy.set(true);
                                         error_msg.set(None);
                                         match GitService::create_branch(r.clone(), name.clone(), do_checkout).await {
                                             Ok(_) => {
-                                                new_branch_name.set(String::new());
+                                                new_branch_name.clear();
                                                 status_msg.set(Some(format!("Created branch {}", name.trim())));
                                                 refresh_git_snapshot(r, snapshot, selected_remote, loading, error_msg);
                                             }

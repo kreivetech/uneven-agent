@@ -4,6 +4,48 @@ pub mod formatters;
 pub mod project;
 pub mod window;
 
+use dioxus::prelude::*;
+
+/// Two-variable buffered input state for Dioxus WebView inputs.
+///
+/// `draft` captures `oninput` changes without writing back to the DOM `value`,
+/// while `display` + `revision` only update on programmatic resets or clears.
+#[derive(Clone, Copy)]
+pub struct BufferedInput {
+    pub draft: Signal<String>,
+    pub display: Signal<String>,
+    pub revision: Signal<u64>,
+}
+
+impl BufferedInput {
+    pub fn use_buffered_input() -> Self {
+        Self {
+            draft: use_signal(String::new),
+            display: use_signal(String::new),
+            revision: use_signal(|| 0u64),
+        }
+    }
+
+    pub fn capture(&mut self, value: String) {
+        self.draft.set(value);
+    }
+
+    pub fn set_programmatic(&mut self, value: String) {
+        self.draft.set(value.clone());
+        self.display.set(value);
+        let next = self.revision.read().wrapping_add(1);
+        self.revision.set(next);
+    }
+
+    pub fn clear(&mut self) {
+        self.set_programmatic(String::new());
+    }
+
+    pub fn text(&self) -> String {
+        self.draft.read().clone()
+    }
+}
+
 #[allow(unused_imports)]
 pub use diff::{compute_patch_diff, DiffLine, DiffLineType, DiffStats};
 #[allow(unused_imports)]

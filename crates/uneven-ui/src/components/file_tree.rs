@@ -1,8 +1,155 @@
 #![allow(dead_code)]
 use crate::state::{AppState, EditorState};
+use crate::utils::BufferedInput;
 use dioxus::prelude::*;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CreateKind {
+    File,
+    Folder,
+}
+
+fn create_workspace_entry(
+    root: &Path,
+    base_dir: &Path,
+    raw_name: &str,
+    kind: CreateKind,
+) -> Result<String, String> {
+    let trimmed = raw_name.trim();
+    if trimmed.is_empty() {
+        return Err(match kind {
+            CreateKind::File => "Enter a file name.".to_string(),
+            CreateKind::Folder => "Enter a folder name.".to_string(),
+        });
+    }
+
+    let rel_input = Path::new(trimmed);
+    if rel_input.is_absolute()
+        || rel_input
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+    {
+        return Err("Use a relative path inside the project.".to_string());
+    }
+
+    let target = base_dir.join(rel_input);
+    match kind {
+        CreateKind::File => {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|_| "Could not create parent folder.".to_string())?;
+            }
+            match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+                Ok(_) => {
+                    let rel = target
+                        .strip_prefix(root)
+                        .unwrap_or(&target)
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    Ok(rel)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    Err("File already exists.".to_string())
+                }
+                Err(_) => Err("Failed to create file.".to_string()),
+            }
+        }
+        CreateKind::Folder => {
+            if target.exists() {
+                return Err("Folder already exists.".to_string());
+            }
+            fs::create_dir_all(&target).map_err(|_| "Failed to create folder.".to_string())?;
+            let rel = target
+                .strip_prefix(root)
+                .unwrap_or(&target)
+                .to_string_lossy()
+                .replace('\\', "/");
+            Ok(rel)
+        }
+    }
+}
+
+#[component]
+fn NewEntryRow(
+    base_dir: PathBuf,
+    depth: usize,
+    kind: CreateKind,
+    on_created: EventHandler<String>,
+    on_cancel: EventHandler<()>,
+) -> Element {
+    let state = use_context::<Signal<AppState>>();
+    let mut name_input = BufferedInput::use_buffered_input();
+    let mut err_msg = use_signal(|| None::<String>);
+    let padding_left = format!("{}px", (depth * 10) + 6);
+    let placeholder = match kind {
+        CreateKind::File => "file_name.ext",
+        CreateKind::Folder => "folder_name",
+    };
+
+    let submit_create = move || {
+        let Some(root) = state.read().project_root.clone() else {
+            err_msg.set(Some("No active project.".to_string()));
+            return;
+        };
+        match create_workspace_entry(&root, &base_dir, &name_input.text(), kind) {
+            Ok(rel_path) => {
+                err_msg.set(None);
+                name_input.clear();
+                on_created.call(rel_path);
+            }
+            Err(msg) => err_msg.set(Some(msg)),
+        }
+    };
+
+    let mut submit_enter = submit_create.clone();
+    let mut submit_btn = submit_create;
+
+    rsx! {
+        div { class: "flex flex-col gap-1 py-1 pr-1.5", style: "padding-left: {padding_left};",
+            div { class: "flex items-center gap-1",
+                input {
+                    key: "new-entry-input-{name_input.revision}",
+                    class: "flex-1 min-w-0 bg-[#141414] border border-cyan-700/70 focus:border-cyan-400 rounded px-1.5 py-0.5 text-[11px] font-mono text-neutral-100 placeholder-neutral-500 focus:outline-none",
+                    placeholder: "{placeholder}",
+                    autofocus: true,
+                    initial_value: "{name_input.display}",
+                    oninput: move |evt| {
+                        name_input.capture(evt.value());
+                        if err_msg.read().is_some() {
+                            err_msg.set(None);
+                        }
+                    },
+                    onkeydown: move |evt| {
+                        if evt.key() == Key::Enter {
+                            evt.prevent_default();
+                            submit_enter();
+                        } else if evt.key() == Key::Escape {
+                            evt.prevent_default();
+                            on_cancel.call(());
+                        }
+                    },
+                }
+                button {
+                    class: "px-1.5 py-0.5 rounded bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-700/50 text-cyan-300 text-[10px] font-mono cursor-pointer shrink-0",
+                    title: if kind == CreateKind::File { "Create file" } else { "Create folder" },
+                    onclick: move |_| submit_btn(),
+                    "✓"
+                }
+                button {
+                    class: "px-1 py-0.5 rounded bg-[#181818] hover:bg-[#242424] border border-[#2a2a2a] text-neutral-400 hover:text-white text-[10px] font-mono cursor-pointer shrink-0",
+                    title: "Cancel",
+                    onclick: move |_| on_cancel.call(()),
+                    "✕"
+                }
+            }
+            if let Some(ref err) = *err_msg.read() {
+                span { class: "text-[10px] font-mono text-rose-400", "{err}" }
+            }
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileEntry {
@@ -46,6 +193,7 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
     let mut is_open = use_signal(|| false);
     let mut children = use_signal(Vec::<FileEntry>::new);
     let mut is_loaded = use_signal(|| false);
+    let mut creating_in_dir = use_signal(|| false);
     let padding_left = format!("{}px", (depth * 10) + 6);
 
     let rel_path = if let Some(ref root) = state.read().project_root {
@@ -72,6 +220,8 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
     let rel_click = rel_path.clone();
     let rel_attach = rel_path.clone();
     let dir_path_to_scan = entry.path.clone();
+    let dir_path_for_create = entry.path.clone();
+    let dir_path_for_refresh = entry.path.clone();
 
     rsx! {
         div { class: "flex flex-col select-none",
@@ -151,8 +301,25 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
                 span { class: "truncate flex-1 text-[11px]", "{entry.name}" }
 
                 if entry.is_dir {
-                    span { class: "text-[8px] text-neutral-600 group-hover:text-neutral-400 ml-auto font-mono",
-                        if *is_open.read() { "▼" } else { "▶" }
+                    div { class: "flex items-center gap-1 ml-auto",
+                        button {
+                            class: "p-0.5 rounded text-neutral-500 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-neutral-700 cursor-pointer flex items-center justify-center",
+                            title: "New file in folder",
+                            onclick: move |e| {
+                                e.stop_propagation();
+                                if !*is_loaded.read() {
+                                    let sub = scan_single_dir(&dir_path_for_refresh);
+                                    children.set(sub);
+                                    is_loaded.set(true);
+                                }
+                                is_open.set(true);
+                                creating_in_dir.set(true);
+                            },
+                            span { class: "lucide--file-plus w-3.5 h-3.5" }
+                        }
+                        span { class: "text-[8px] text-neutral-600 group-hover:text-neutral-400 font-mono",
+                            if *is_open.read() { "▼" } else { "▶" }
+                        }
                     }
                 } else if !is_env_file {
                     button {
@@ -180,6 +347,21 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 
             if entry.is_dir && *is_open.read() {
                 div { class: "flex flex-col",
+                    if *creating_in_dir.read() {
+                        NewEntryRow {
+                            base_dir: dir_path_for_create.clone(),
+                            depth: depth + 1,
+                            kind: CreateKind::File,
+                            on_created: move |rel_path: String| {
+                                let sub = scan_single_dir(&entry.path);
+                                children.set(sub);
+                                is_loaded.set(true);
+                                creating_in_dir.set(false);
+                                editor_state.write().open_file_tab(rel_path);
+                            },
+                            on_cancel: move |_| creating_in_dir.set(false),
+                        }
+                    }
                     for child in children.read().iter() {
                         FileNode { key: "{child.path.display()}", entry: child.clone(), depth: depth + 1 }
                     }
@@ -192,6 +374,9 @@ fn FileNode(entry: FileEntry, depth: usize) -> Element {
 #[component]
 pub fn FileTree() -> Element {
     let state = use_context::<Signal<AppState>>();
+    let mut editor_state = use_context::<Signal<EditorState>>();
+    let mut creating_root_kind = use_signal(|| None::<CreateKind>);
+    let mut refresh_tick = use_signal(|| 0u64);
     let current_state = state.read();
     let maybe_root = current_state.project_root.clone();
 
@@ -206,13 +391,59 @@ pub fn FileTree() -> Element {
         }
     };
 
-    let files = use_memo(move || scan_single_dir(&root));
+    let root_for_scan = root.clone();
+    let files = use_memo(move || {
+        let _ = *refresh_tick.read();
+        scan_single_dir(&root_for_scan)
+    });
 
     rsx! {
         div { class: "flex flex-col flex-1 overflow-y-auto overflow-x-hidden min-h-0 select-none",
-            div { class: "px-2 py-1 text-[10px] font-semibold tracking-wider text-neutral-500 uppercase flex items-center justify-between border-b border-[#1c1c1c] mb-1",
+            div { class: "px-2 py-1 text-[10px] font-semibold tracking-wider text-neutral-500 uppercase flex items-center justify-between border-b border-[#1c1c1c] mb-1 gap-1",
                 span { "Explorer" }
-                span { class: "text-[9px] text-neutral-500 font-mono", "{files.read().len()} items" }
+                div { class: "flex items-center gap-1.5",
+                    button {
+                        class: "p-1 rounded hover:bg-[#222222] text-neutral-400 hover:text-white cursor-pointer transition-colors flex items-center justify-center",
+                        title: "New File",
+                        onclick: move |_| {
+                            let next = match *creating_root_kind.read() {
+                                Some(CreateKind::File) => None,
+                                _ => Some(CreateKind::File),
+                            };
+                            creating_root_kind.set(next);
+                        },
+                        span { class: "lucide--file-plus w-3.5 h-3.5" }
+                    }
+                    button {
+                        class: "p-1 rounded hover:bg-[#222222] text-neutral-400 hover:text-white cursor-pointer transition-colors flex items-center justify-center",
+                        title: "New Folder",
+                        onclick: move |_| {
+                            let next = match *creating_root_kind.read() {
+                                Some(CreateKind::Folder) => None,
+                                _ => Some(CreateKind::Folder),
+                            };
+                            creating_root_kind.set(next);
+                        },
+                        span { class: "lucide--folder-plus w-3.5 h-3.5" }
+                    }
+                    span { class: "text-[9px] text-neutral-500 font-mono normal-case", "{files.read().len()} items" }
+                }
+            }
+            if let Some(kind) = *creating_root_kind.read() {
+                NewEntryRow {
+                    base_dir: root.clone(),
+                    depth: 0,
+                    kind,
+                    on_created: move |rel_path: String| {
+                        let next = refresh_tick.read().wrapping_add(1);
+                        refresh_tick.set(next);
+                        creating_root_kind.set(None);
+                        if kind == CreateKind::File {
+                            editor_state.write().open_file_tab(rel_path);
+                        }
+                    },
+                    on_cancel: move |_| creating_root_kind.set(None),
+                }
             }
             div { class: "flex flex-col py-0.5",
                 for entry in files.read().iter() {

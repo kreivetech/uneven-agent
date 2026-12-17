@@ -70,9 +70,9 @@ fn resolve_pending_cmd(mut state: Signal<AppState>, approved: bool) {
 
 fn submit_prompt(
     mut state: Signal<AppState>,
-    mut prompt_text: Signal<String>,
+    mut prompt_input: crate::utils::BufferedInput,
 ) {
-    let task = prompt_text.read().trim().to_string();
+    let task = prompt_input.draft.read().trim().to_string();
     if task.is_empty()
         || state.read().is_reasoning
         || task.len() > uneven_core::infrastructure::translation::MAX_ALLOWED_PROMPT_CHARS
@@ -111,7 +111,7 @@ fn submit_prompt(
     state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
 
     // Clear input state
-    prompt_text.set(String::new());
+    prompt_input.clear();
     state.write().attached_files.clear();
 
     // 2. Spawn async task to run either multi-agent supervisor or single think loop
@@ -1328,7 +1328,7 @@ fn submit_prompt(
 #[component]
 pub fn PromptInput() -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut prompt_text = use_signal(String::new);
+    let mut prompt_input = crate::utils::BufferedInput::use_buffered_input();
     let mut downloading_model = use_signal(|| None::<String>);
     let mut show_agent_dropdown = use_signal(|| false);
     let mut show_model_dropdown = use_signal(|| false);
@@ -1342,7 +1342,7 @@ pub fn PromptInput() -> Element {
     let current_model = state.read().active_model.clone();
 
     let max_chars = uneven_core::infrastructure::translation::MAX_ALLOWED_PROMPT_CHARS;
-    let char_count = prompt_text.read().len();
+    let char_count = prompt_input.draft.read().len();
     let is_overflow = char_count > max_chars;
     let is_approaching_limit = char_count > (max_chars * 85 / 100);
 
@@ -1416,7 +1416,7 @@ pub fn PromptInput() -> Element {
         "Master Agent".to_string()
     };
 
-    let line_count = prompt_text.read().split('\n').count().max(1);
+    let line_count = prompt_input.draft.read().split('\n').count().max(1);
     let textarea_rows = line_count.clamp(1, 8);
 
     rsx! {
@@ -1611,16 +1611,17 @@ pub fn PromptInput() -> Element {
 
             // Main Input Textarea
             textarea {
+                key: "prompt-textarea-{prompt_input.revision}",
                 class: "w-full bg-transparent border-0 resize-none text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none font-sans py-0.5 leading-snug scrollbar-none transition-all disabled:opacity-50",
                 rows: "{textarea_rows}",
                 placeholder: "{placeholder_text}",
                 disabled: !has_project || is_busy || downloading_model.read().is_some() || state.read().voice_mode,
-                value: "{prompt_text}",
-                oninput: move |evt| prompt_text.set(evt.value()),
+                initial_value: "{prompt_input.display}",
+                oninput: move |evt| prompt_input.capture(evt.value()),
                 onkeydown: move |evt| {
                     if evt.key() == Key::Enter && !evt.modifiers().contains(Modifiers::SHIFT) {
                         evt.prevent_default();
-                        submit_prompt(state, prompt_text);
+                        submit_prompt(state, prompt_input);
                     }
                 }
             }
@@ -1779,8 +1780,8 @@ pub fn PromptInput() -> Element {
                                                     }
                                                     let text = transcript.text.trim().to_string();
                                                     if !text.is_empty() && !state.read().is_reasoning {
-                                                        prompt_text.set(text);
-                                                        submit_prompt(state, prompt_text);
+                                                        prompt_input.set_programmatic(text);
+                                                        submit_prompt(state, prompt_input);
                                                     }
                                                 }
                                                 Ok(None) => {
@@ -1815,8 +1816,8 @@ pub fn PromptInput() -> Element {
 
                     button {
                         class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
-                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_text.read().trim().is_empty() || is_overflow || state.read().voice_mode,
-                        onclick: move |_| submit_prompt(state, prompt_text),
+                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_input.draft.read().trim().is_empty() || is_overflow || state.read().voice_mode,
+                        onclick: move |_| submit_prompt(state, prompt_input),
                         if is_busy {
                             span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }
                             span { "Processing" }

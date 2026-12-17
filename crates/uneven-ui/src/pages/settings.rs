@@ -23,11 +23,13 @@ pub fn SettingsPage() -> Element {
 
     // Provider & DB credentials state
     let mut env_keys = use_signal(load_global_env_keys);
+    let mut draft_env_keys = use_signal(|| env_keys.read().clone());
+    let mut env_input_gen = use_signal(|| 0u64);
     let mut visible_keys = use_signal(HashMap::<String, bool>::new);
     let mut expanded_provider = use_signal(|| None::<String>);
     let mut expanded_db = use_signal(|| None::<String>);
     let mut save_status = use_signal(|| None::<String>);
-    let mut license_key_input = use_signal(String::new);
+    let mut license_key_input = crate::utils::BufferedInput::use_buffered_input();
     let mut license_busy = use_signal(|| false);
     let mut license_feedback = use_signal(|| None::<String>);
     let mut selected_image_model = use_signal(|| {
@@ -59,7 +61,11 @@ pub fn SettingsPage() -> Element {
                     button {
                         class: "px-3 py-1.5 text-xs font-mono font-medium rounded-lg bg-[#141414] hover:bg-[#1f1f1f] text-neutral-300 border border-[#262626] hover:border-neutral-700 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95",
                         onclick: move |_| {
-                            env_keys.set(load_global_env_keys());
+                            let reloaded = load_global_env_keys();
+                            env_keys.set(reloaded.clone());
+                            draft_env_keys.set(reloaded);
+                            let next = env_input_gen.read().wrapping_add(1);
+                            env_input_gen.set(next);
                             save_status.set(Some("Credentials reloaded successfully.".to_string()));
                         },
                         span { "↻" }
@@ -242,7 +248,7 @@ pub fn SettingsPage() -> Element {
                     button {
                         class: "px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold tracking-wide transition-all shadow-md shadow-emerald-950/40 cursor-pointer active:scale-95 flex items-center gap-1.5",
                         onclick: move |_| {
-                            let current_map = env_keys.read().clone();
+                            let current_map = draft_env_keys.read().clone();
                             let key_validator = string().min(4).block(" \t\r\n");
                             for (var, _, _, _) in PROVIDER_KEY_VARS.iter().chain(DATABASE_KEY_VARS.iter()) {
                                 if let Some(val) = current_map.get(*var) {
@@ -259,7 +265,11 @@ pub fn SettingsPage() -> Element {
 
                             match save_all_env_keys(&current_map) {
                                 Ok(_) => {
-                                    env_keys.set(load_global_env_keys());
+                                    let reloaded = load_global_env_keys();
+                                    env_keys.set(reloaded.clone());
+                                    draft_env_keys.set(reloaded);
+                                    let next = env_input_gen.read().wrapping_add(1);
+                                    env_input_gen.set(next);
                                     save_status.set(Some("Credentials saved and activated successfully!".to_string()));
                                 }
                                 Err(e) => {
@@ -404,12 +414,13 @@ pub fn SettingsPage() -> Element {
                                         div { class: "px-4 pb-4 pt-2 border-t border-[#1f1f1f] flex flex-col gap-2.5 bg-[#0e0e0e]",
                                             div { class: "flex items-center gap-2",
                                                 input {
+                                                    key: "provider-key-{v_input}-{env_input_gen}",
                                                     class: "flex-1 bg-[#141414] border border-[#262626] rounded-lg px-3 py-2 text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-cyan-500 font-mono transition-colors",
                                                     r#type: if is_visible { "text" } else { "password" },
                                                     placeholder: "{v_placeholder}",
-                                                    value: "{current_val}",
+                                                    initial_value: "{current_val}",
                                                     oninput: move |evt| {
-                                                        env_keys.write().insert(v_input.clone(), evt.value());
+                                                        draft_env_keys.write().insert(v_input.clone(), evt.value());
                                                     },
                                                 }
                                                 button {
@@ -427,7 +438,10 @@ pub fn SettingsPage() -> Element {
                                                         title: "Clear this key",
                                                         onclick: move |_| {
                                                             env_keys.write().insert(v_clear.clone(), String::new());
-                                                            let current_map = env_keys.read().clone();
+                                                            draft_env_keys.write().insert(v_clear.clone(), String::new());
+                                                            let next = env_input_gen.read().wrapping_add(1);
+                                                            env_input_gen.set(next);
+                                                            let current_map = draft_env_keys.read().clone();
                                                             let _ = save_all_env_keys(&current_map);
                                                             save_status.set(Some(format!("Key for {} cleared.", v_label)));
                                                         },
@@ -535,12 +549,13 @@ pub fn SettingsPage() -> Element {
                                         div { class: "px-4 pb-4 pt-2 border-t border-[#1f1f1f] flex flex-col gap-2.5 bg-[#0e0e0e]",
                                             div { class: "flex items-center gap-2",
                                                 input {
+                                                    key: "db-key-{v_input}-{env_input_gen}",
                                                     class: "flex-1 bg-[#141414] border border-[#262626] rounded-lg px-3 py-2 text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-emerald-500 font-mono transition-colors",
                                                     r#type: if is_visible { "text" } else { "password" },
                                                     placeholder: "{v_placeholder}",
-                                                    value: "{current_val}",
+                                                    initial_value: "{current_val}",
                                                     oninput: move |evt| {
-                                                        env_keys.write().insert(v_input.clone(), evt.value());
+                                                        draft_env_keys.write().insert(v_input.clone(), evt.value());
                                                     },
                                                 }
                                                 button {
@@ -558,7 +573,10 @@ pub fn SettingsPage() -> Element {
                                                         title: "Clear this key",
                                                         onclick: move |_| {
                                                             env_keys.write().insert(v_clear.clone(), String::new());
-                                                            let current_map = env_keys.read().clone();
+                                                            draft_env_keys.write().insert(v_clear.clone(), String::new());
+                                                            let next = env_input_gen.read().wrapping_add(1);
+                                                            env_input_gen.set(next);
+                                                            let current_map = draft_env_keys.read().clone();
                                                             let _ = save_all_env_keys(&current_map);
                                                             save_status.set(Some(format!("Database parameter {} cleared.", v_label)));
                                                         },
@@ -598,17 +616,18 @@ pub fn SettingsPage() -> Element {
                         }
                         div { class: "flex items-center gap-2",
                             input {
+                                key: "license-key-input-{license_key_input.revision}",
                                 class: "flex-1 bg-[#141414] border border-[#262626] rounded-lg px-3 py-2 text-xs text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-cyan-500 font-mono transition-colors",
                                 r#type: "password",
                                 placeholder: "UNVN-...",
-                                value: "{license_key_input}",
-                                oninput: move |evt| license_key_input.set(evt.value()),
+                                initial_value: "{license_key_input.display}",
+                                oninput: move |evt| license_key_input.capture(evt.value()),
                             }
                             button {
                                 class: "px-3.5 py-2 rounded-lg bg-[#1c1c1c] hover:bg-[#262626] text-neutral-100 border border-[#2e2e2e] text-xs font-medium cursor-pointer transition-colors disabled:opacity-50",
                                 disabled: *license_busy.read(),
                                 onclick: move |_| {
-                                    let key = license_key_input.read().trim().to_string();
+                                    let key = license_key_input.draft.read().trim().to_string();
                                     if key.is_empty() {
                                         license_feedback.set(Some("[UE-02000001] Enter a license key first.".to_string()));
                                         return;
@@ -626,7 +645,7 @@ pub fn SettingsPage() -> Element {
                                         match res {
                                             Ok(cache) => {
                                                 state.write().license_tier = cache.tier.clone();
-                                                license_key_input.set(String::new());
+                                                license_key_input.clear();
                                                 license_feedback.set(Some(format!(
                                                     "License active: {} ({} seat(s)).",
                                                     cache.tier.to_uppercase(),

@@ -72,7 +72,7 @@ fn clean_ansi(input: &str) -> String {
 #[component]
 pub fn TerminalPanel() -> Element {
     let mut state = use_context::<Signal<AppState>>();
-    let mut input_val = use_signal(String::new);
+    let mut input_val = crate::utils::BufferedInput::use_buffered_input();
     let history_index = use_signal(|| Option::<usize>::None);
 
     let current_state = state.read();
@@ -178,7 +178,7 @@ pub fn TerminalPanel() -> Element {
                     let kill_sender = get_kill_sender();
                     let _ = kill_sender.send(());
                     state.write().append_terminal_line(TerminalLineKind::System, "^C");
-                    input_val.set(String::new());
+                    input_val.clear();
                 }
             },
             // Terminal Header Bar with Tabs, Add Tab (+), and Controls (Expand & Close)
@@ -328,14 +328,15 @@ pub fn TerminalPanel() -> Element {
                     "➜ {dir_for_prompt} $"
                 }
                 input {
+                    key: "terminal-input-{input_val.revision}",
                     id: "terminal-command-input",
                     class: "flex-1 bg-transparent text-white focus:outline-none font-mono text-[11.5px] caret-emerald-400 placeholder:text-neutral-600",
                     placeholder: if is_running { "Running... Press Ctrl+C (^C) to kill process" } else { "Type shell command and press Enter..." },
-                    value: "{input_val}",
+                    initial_value: "{input_val.display}",
                     autofocus: true,
                     oninput: move |evt| {
                         if !state.read().terminal.is_running {
-                            input_val.set(evt.value());
+                            input_val.capture(evt.value());
                         }
                     },
                     onkeydown: move |evt| {
@@ -364,16 +365,16 @@ pub fn TerminalPanel() -> Element {
                                 let kill_sender = get_kill_sender();
                                 let _ = kill_sender.send(());
                                 state.write().append_terminal_line(TerminalLineKind::System, "^C");
-                                input_val.set(String::new());
+                                input_val.clear();
                             } else {
                                 copy_selection_to_clipboard();
-                                if !input_val.read().is_empty() {
-                                    let val = input_val.read().clone();
+                                if !input_val.draft.read().is_empty() {
+                                    let val = input_val.text();
                                     state.write().append_terminal_line(
                                         TerminalLineKind::Command,
                                         format!("➜ {}^C", val),
                                     );
-                                    input_val.set(String::new());
+                                    input_val.clear();
                                 }
                             }
                             return;
@@ -383,7 +384,7 @@ pub fn TerminalPanel() -> Element {
                             if state.read().terminal.is_running {
                                 return;
                             }
-                            let raw_cmd = input_val.read().trim().to_string();
+                            let raw_cmd = input_val.draft.read().trim().to_string();
                             if !raw_cmd.is_empty() {
                                 execute_terminal_input(raw_cmd, state, input_val, history_index);
                             }
@@ -401,7 +402,7 @@ pub fn TerminalPanel() -> Element {
 
 fn navigate_history_up(
     state: Signal<AppState>,
-    mut input_val: Signal<String>,
+    mut input_val: crate::utils::BufferedInput,
     mut history_index: Signal<Option<usize>>,
 ) {
     let history = state.read().terminal.command_history.clone();
@@ -417,13 +418,13 @@ fn navigate_history_up(
 
     if let Some(cmd) = history.get(next_idx) {
         history_index.set(Some(next_idx));
-        input_val.set(cmd.clone());
+        input_val.set_programmatic(cmd.clone());
     }
 }
 
 fn navigate_history_down(
     state: Signal<AppState>,
-    mut input_val: Signal<String>,
+    mut input_val: crate::utils::BufferedInput,
     mut history_index: Signal<Option<usize>>,
 ) {
     let history = state.read().terminal.command_history.clone();
@@ -437,11 +438,11 @@ fn navigate_history_down(
             let next_idx = idx + 1;
             if let Some(cmd) = history.get(next_idx) {
                 history_index.set(Some(next_idx));
-                input_val.set(cmd.clone());
+                input_val.set_programmatic(cmd.clone());
             }
         } else {
             history_index.set(None);
-            input_val.set(String::new());
+            input_val.clear();
         }
     }
 }
@@ -449,10 +450,10 @@ fn navigate_history_down(
 fn execute_terminal_input(
     cmd: String,
     mut state: Signal<AppState>,
-    mut input_val: Signal<String>,
+    mut input_val: crate::utils::BufferedInput,
     mut history_index: Signal<Option<usize>>,
 ) {
-    input_val.set(String::new());
+    input_val.clear();
     history_index.set(None);
 
     // Save into history
