@@ -1,9 +1,9 @@
 ---
 name: readme-and-changelog
 description: >-
-  Use this skill when creating or updating README.md or CHANGELOG.md files in
-  any repository to enforce clean structure, scannable sections, zero emojis,
-  and accurate release notes.
+  Use this skill when creating or updating README.md, CHANGELOG.md, or
+  SUMMARY.md files in any repository to enforce clean structure, scannable
+  sections, zero emojis, and accurate release notes.
 ---
 
 # README & Changelog Authoring
@@ -30,3 +30,10 @@ Standards for writing clear, scannable `README.md` and `CHANGELOG.md` files acro
 - Group entries under standard categories: `Added`, `Changed`, `Fixed`, `Removed`, and `Security`.
 - Derive entries strictly from verified commits, diffs, or release tags—never fabricate changes or include agent co-author notes.
 - Keep each entry concise, user/developer-facing, and focused on observable behavior or fixes.
+
+## 4. `SUMMARY.md` (Project Directory Map)
+
+- Keep a concise `SUMMARY.md` at the project root so agents and contributors can locate files quickly without broad directory scans.
+- Structure it into `Root` (key root files) and `Main Directories` (`folder/`: one-line purpose + bullet list of key subfolders/files).
+- Keep it updated whenever top-level folders or key modules are added, moved, or removed.
+- Never include secrets, `.env` values, credentials, or sensitive PII in public `SUMMARY.md` files (follow `data-security-and-privacy`).

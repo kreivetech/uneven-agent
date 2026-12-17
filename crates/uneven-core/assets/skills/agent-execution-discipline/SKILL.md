@@ -21,5 +21,6 @@ Behavioral guardrails ensuring the agent never acts impulsively or outside the u
 
 ## 3. Zero Fabrication & Scope Boundaries
 
+- **Do not add unrequested content:** Never insert extra content, sections, files, dependencies, or features that were not explicitly requested by the user without asking for authorization first.
 - **Do not invent or search unrequested paths:** Never fabricate information, file contents, or paths, and never go searching for files or directories that were not requested by the user.
 - **Stay within the current directory:** Never navigate outside, inspect, create, or modify files outside the current working folder/workspace unless explicitly authorized by the user.

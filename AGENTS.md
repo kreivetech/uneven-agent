@@ -1,6 +1,11 @@
 # Uneven — Repository Context (`AGENTS.md`)
 
-> Generic engineering, Dioxus 0.7, UI/copy, Git/GitHub, Snapcraft classic, and README/Changelog standards are loaded via `.agents/skills/` (`agent-execution-discipline`, `dioxus-app-patterns`, `clean-ui-copy-design`, `clean-code-engineering`, `git-github-workflow`, `snapcraft-classic-packaging`, `readme-and-changelog`).
+## Mandatory Execution Rules
+
+1. **Read the discipline skill first:** Before taking any action, if `agent-execution-discipline` is not already loaded in full in your current context, you MUST read its `SKILL.md` first and follow it strictly.
+2. **Read and use applicable skills:** Whenever an applicable skill below is not loaded in full in your current context (including after context compaction), you MUST read its `SKILL.md` before planning, writing code, drafting copy, or running commands: `agent-execution-discipline`, `dioxus-app-patterns`, `clean-ui-copy-design`, `clean-code-engineering`, `data-security-and-privacy`, `git-github-workflow`, `snapcraft-classic-packaging`, `readme-and-changelog`.
+3. **Do not add unrequested content:** Never add extra content, sections, files, dependencies, or features that were not explicitly requested by the user without asking for authorization first.
+4. **Consult and maintain `SUMMARY.md`:** If `SUMMARY.md` exists at the project root, read it before searching directories; if missing, propose creating `SUMMARY.md` summarizing key paths and keep it updated when reorganizing folders.
 
 ## 1. Dual-Remote Push Workflow
 

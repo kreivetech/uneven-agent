@@ -295,17 +295,18 @@ mod tests {
     }
 
     #[test]
-    fn test_ensure_default_skills_populates_twelve_skills() {
+    fn test_ensure_default_skills_populates_default_skills() {
         let temp = tempdir().unwrap();
         ensure_default_skills_in(temp.path()).unwrap();
 
         assert!(temp.path().join(".version").is_file());
         let listed = list_available_skills_in(temp.path());
-        // 1 builtin (zeroday) + 12 embedded default skills
-        assert_eq!(listed.len(), 13);
+        // 1 builtin (zeroday) + 13 embedded default skills
+        assert_eq!(listed.len(), 14);
         assert!(listed.iter().any(|(n, _)| n == "zeroday"));
         assert!(listed.iter().any(|(n, _)| n == "clean-code-engineering"));
         assert!(listed.iter().any(|(n, _)| n == "b2b-email-prospecting"));
+        assert!(listed.iter().any(|(n, _)| n == "data-security-and-privacy"));
     }
 
     #[test]
