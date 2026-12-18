@@ -5,7 +5,7 @@ pub mod config;
 
 pub use client::{
     active_indexing_languages, configure_lsp_resource_limits, did_change, did_open,
-    extract_hover_markdown, hover_at, subscribe_indexing, warmup_project, LspClient,
+    extract_hover_markdown, hover_at, shutdown_all, subscribe_indexing, warmup_project, LspClient,
 };
 pub use config::{
     ensure_default_lsp_config, ensure_default_lsp_config_at, load_lsp_config,
@@ -143,12 +143,12 @@ while True:
         assert!(output.status.success());
         let stdout = String::from_utf8_lossy(&output.stdout);
         let parts: Vec<&str> = stdout.split_whitespace().collect();
-        assert_eq!(parts[0], "2");
-        assert_eq!(parts[1], "2");
+        assert_eq!(parts[0], "1");
+        assert_eq!(parts[1], "1");
         #[cfg(target_os = "linux")]
         {
             let cpus: usize = parts[2].parse().unwrap();
-            assert!(cpus <= 2);
+            assert!(cpus <= 1);
         }
     }
 }

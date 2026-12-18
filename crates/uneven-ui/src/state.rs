@@ -573,6 +573,12 @@ impl AppState {
             path: path.clone(),
         };
 
+        if self.project_root.as_ref() != Some(&path) {
+            tokio::spawn(async move {
+                uneven_core::application::LspService::shutdown_all().await;
+            });
+        }
+
         self.project_root = Some(path.clone());
         self.active_project = Some(proj.clone());
 

@@ -16,6 +16,11 @@ impl LspService {
         lsp::warmup_project(project_dir).await;
     }
 
+    /// Stops all active LSP sessions when switching or closing projects.
+    pub async fn shutdown_all() {
+        lsp::shutdown_all().await;
+    }
+
     /// Notifies the LSP server when a file tab is opened in the editor.
     pub async fn did_open(file_path: &Path, content: &str) {
         lsp::did_open(file_path, content).await;

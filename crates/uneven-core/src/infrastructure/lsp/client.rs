@@ -147,17 +147,19 @@ pub async fn read_lsp_message(reader: &mut BufReader<ChildStdout>) -> Result<Val
     serde_json::from_slice(&buf).map_err(|e| lsp_err(format!("Invalid LSP JSON: {}", e)))
 }
 
-const MAX_LSP_THREADS: usize = 2;
+const MAX_LSP_THREADS: usize = 1;
 
-/// Caps LSP child process CPU usage to at most `MAX_LSP_THREADS` (2) threads/cores
-/// and lowers scheduling priority so large repositories never freeze the IDE UI.
+/// Caps LSP child process CPU/memory usage to at most `MAX_LSP_THREADS` (1) thread/core,
+/// bounds Cargo/Node memory, and lowers scheduling priority so large repositories never freeze the IDE UI.
 pub fn configure_lsp_resource_limits(cmd: &mut Command) {
     let threads_str = MAX_LSP_THREADS.to_string();
     cmd.env("RAYON_NUM_THREADS", &threads_str)
         .env("TOKIO_WORKER_THREADS", &threads_str)
         .env("GOMAXPROCS", &threads_str)
         .env("UV_THREADPOOL_SIZE", &threads_str)
-        .env("OMP_NUM_THREADS", &threads_str);
+        .env("OMP_NUM_THREADS", &threads_str)
+        .env("CARGO_BUILD_JOBS", &threads_str)
+        .env("NODE_OPTIONS", "--max-old-space-size=512");
 
     #[cfg(unix)]
     {
@@ -341,7 +343,8 @@ impl LspClient {
         });
         if spec.language_id == "rust" {
             init_params["initializationOptions"] = json!({
-                "numThreads": MAX_LSP_THREADS
+                "numThreads": MAX_LSP_THREADS,
+                "checkOnSave": false
             });
         }
 
@@ -632,5 +635,14 @@ pub async fn hover_at(
             eprintln!("[LSP] hover error for '{}': {}", spec.command, e);
             Ok(None)
         }
+    }
+}
+
+/// Shuts down and clears all active LSP sessions (child processes are killed on drop).
+pub async fn shutdown_all() {
+    LSP_SESSIONS.lock().await.clear();
+    if let Ok(mut map) = INDEXING_TOKENS.lock() {
+        map.clear();
+        let _ = INDEXING_WATCH.0.send(Vec::new());
     }
 }

@@ -134,7 +134,7 @@ pub async fn execute_ask_with_options(
 
     let system_instructions = format!(
         "{}\n\n[COMMUNICATION DISCIPLINE]:\n\
-        1. Human-Facing Response: Deliver all explanations, reasoning, and conceptual walkthroughs naturally in the user's primary language (e.g. Portuguese if asked in Portuguese).\n\
+        1. Human-Facing Response: Deliver all explanations, reasoning, and conceptual walkthroughs naturally in the exact language of the user's message.\n\
         2. Technical Precision: All code keywords, variable names, functions, structs, and file paths MUST strictly remain in English.",
         base_law_with_directives
     );
