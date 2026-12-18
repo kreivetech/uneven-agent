@@ -1,6 +1,6 @@
 # Uneven IDE (`uneven-ui`)
 
-[![Version](https://img.shields.io/badge/version-0.4.0-cyan)]()
+[![Version](https://img.shields.io/badge/version-0.4.1-cyan)]()
 [![Platform](<https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue>)]()
 [![Framework](https://img.shields.io/badge/framework-Dioxus%200.7-orange)]()
 

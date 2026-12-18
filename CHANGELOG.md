@@ -2,6 +2,16 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.8.1] - 2026-12-17 (`uneven-ui` `v0.4.1`)
+
+### Added
+- **Help Guide Page (`uneven-ui`)**: Added `HelpPage` (`/help`) linked from the top navbar with architecture principles, workspace workflows, keyboard shortcuts reference, and Kreive Tech support links (`kreive.com.br` and `github.com/kreivetech/uneven-agent`).
+- **Explorer File/Folder Management (`uneven-ui`)**: Added Iconify file/folder creation buttons in the Explorer header, per-folder new file actions, safe delete with `.uneven/obsolete/` backup + `.uneven/snapshots/` capture, and `Ctrl+Z` / Undo restore.
+- **Editor Undo/Redo & Pre-Save Snapshots (`uneven-ui`)**: Added `Ctrl+Z` undo, `Ctrl+Shift+Z` / `Ctrl+Y` redo, and automatic `SnapshotManager` capture on `Ctrl+S` save.
+
+### Fixed
+- **Buffered IDE Inputs (`uneven-ui`)**: Replaced controlled `value` bindings with `initial_value` + `BufferedInput` capture buffers across prompt, Git, terminal, SQL inspector, Explorer, and Settings inputs to prevent keystroke loss during fast typing.
+
 ## [v2.8.0] - 2026-12-17 (`uneven-ui` `v0.4.0`)
 
 ### Added
