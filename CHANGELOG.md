@@ -2,6 +2,14 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.8.2] - 2026-12-18 (`uneven-ui` `v0.4.2`)
+
+### Fixed
+- **Shell Classifier & Context Routing (`uneven-core`, `uneven-ui`)**: Removed `files_map` from `classify_with_brain` and capped classifier history to the last 4 turns to prevent token bloat and multi-minute stalls.
+- **General Chat Routing (`laws.rs`, `uneven-ui`)**: Updated `CONTEXT_SHELL` and IDE `PromptInput` fallback so general chat and `Unknown` / `None` intents route to `Ask` instead of triggering the full `Think` pipeline.
+- **Ask Directive Loop Cap (`uneven-core`)**: Added `MAX_ASK_DIRECTIVE_TURNS = 4` in `execute_ask_with_options` to prevent unbounded directive loops.
+- **IDE Styles (`uneven-ui`)**: Included updated compiled `tailwind.css` utility styles for the new Explorer and Help views.
+
 ## [v2.8.1] - 2026-12-17 (`uneven-ui` `v0.4.1`)
 
 ### Added
