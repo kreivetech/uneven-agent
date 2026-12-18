@@ -118,11 +118,12 @@ paths: <relative_path1, relative_path2>
 - **WHEN TO ROUTE HERE**: Whenever the user asks to create/generate an image, or confirms generating an image prompt proposed in the previous turn.
 - **FORMAT**: Put the detailed English image prompt in `args`, and an optional target filename (e.g. `generated_image.png`) in `paths`.
 
-### `ask` (Direct Q&A, Web & Media Assistant)
-- **PURPOSE**: Answering quick non-architectural questions, running web/URL lookups (`[WEB_SEARCH]`, `[WEB_URL]`), and analyzing media (`[ANALYZE_MEDIA]`). Never generates or applies code patches.
+### `ask` (Direct Q&A, Chat, Web & Media Assistant)
+- **PURPOSE**: Answering general conversation, greetings, quick non-architectural questions, running web/URL lookups (`[WEB_SEARCH]`, `[WEB_URL]`), and analyzing media (`[ANALYZE_MEDIA]`). Never generates or applies code patches.
 - **WHEN TO ROUTE HERE**:
   1. Requests to describe, transcribe, or inspect images, audio, or video (including attached media files).
   2. Quick general or web questions when no code changes or codebase architecture analysis are requested.
+  3. **General Chat & Fallback**: All conversational inputs, greetings, small talk, opinions, or open-ended thoughts (e.g., "hi", "how are you", "what do you think of interactive?") when no code edits or deep codebase audits are requested.
   - Note: Requests involving code edits, bug fixes, refactoring, or project architecture must always route to `think`.
 
 ### `think` (Deep Reasoning, Pre-Flight Self-Critique & Implementation Planning)
@@ -130,7 +131,6 @@ paths: <relative_path1, relative_path2>
 - **WHEN TO ROUTE HERE**:
   1. **Logical Code Mutations & Refactoring**: ANY initial request to create code files, modify, refactor, fix a bug, or alter logic inside existing files (e.g., "add JWT auth route", "refactor user service", "fix memory leak in worker", "edit md file"). ALWAYS route to `think` so it can inspect target files, run internal self-critique, and present the finalized Markdown patch for user review.
   2. **Codebase Analysis & Technical Inquiries**: Explanations, architectural advice, questions about code flow, or queries about libraries (e.g., "how does authentication work?", "what database is configured?").
-  3. **General Chat & Fallback**: All conversational inputs, greetings, small talk, general questions, opinions, or open-ended thoughts (e.g., "hi", "how are you", "what do you think of interactive?"). If an input does not fit a specific CLI tool command, ALWAYS route to `think`.
 - **BEHAVIOR**:
   - For pure Q&A / inquiries without file mutations: provides clear technical explanations in Markdown without `### File:` blocks.
   - For code mutation requests: inspects target file contents and presents the Unified Markdown Patch (`### File: <path>`, `**Action**: ...`). It DOES NOT touch disk until the user confirms and the next turn is routed to `dde`.

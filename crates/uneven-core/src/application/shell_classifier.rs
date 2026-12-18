@@ -427,7 +427,7 @@ pub fn json_to_intent(parsed: &ShellActionResponse) -> ClassifiedIntent {
 pub async fn classify_with_brain(
     input: &str,
     history: &[BrainTurn],
-    files_map: &str,
+    _files_map: &str,
     config: &UnevenConfig,
     external_files: Option<&[String]>,
 ) -> Option<(ClassifiedIntent, String, usize)> {
@@ -481,12 +481,12 @@ pub async fn classify_with_brain(
     prompt_lines.push(input.to_string());
     let raw_prompt = prompt_lines.join("\n");
 
-    let map_opt = if files_map.is_empty() {
-        None
+    let recent_history: &[BrainTurn] = if history.len() > 4 {
+        &history[history.len() - 4..]
     } else {
-        Some(files_map)
+        history
     };
-    let prepared = prepare_structured_prompt(history, &raw_prompt, &system_instructions, map_opt);
+    let prepared = prepare_structured_prompt(recent_history, &raw_prompt, &system_instructions, None);
 
     let threads = config.brain.local.as_ref().and_then(|l| l.threads).unwrap_or(4);
     let max_context = if config.brain.provider == "local" {

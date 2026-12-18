@@ -325,7 +325,7 @@ fn submit_prompt(
                     run_think_pipeline = true;
                 }
             }
-            ShellAction::Think | ShellAction::Explain | ShellAction::Docs | ShellAction::Unknown | ShellAction::None => {
+            ShellAction::Think | ShellAction::Explain | ShellAction::Docs => {
                 run_think_pipeline = true;
             }
             ShellAction::MultiAgents => {

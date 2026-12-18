@@ -159,9 +159,10 @@ pub async fn execute_ask_with_options(
         ..Default::default()
     };
     let mut current_prompt = raw_prompt;
-    let mut raw_response;
+    const MAX_ASK_DIRECTIVE_TURNS: usize = 4;
+    let mut raw_response = String::new();
 
-    loop {
+    for _ in 0..MAX_ASK_DIRECTIVE_TURNS {
         let sys_with_skills = append_skills(&system_instructions, &directive_state.skill_guidelines);
         let prepared = prepare_structured_prompt(
             &tool_history,
@@ -211,7 +212,7 @@ pub async fn execute_ask_with_options(
         });
         tool_history.push(BrainTurn {
             role: "assistant".to_string(),
-            content: raw_response,
+            content: raw_response.clone(),
         });
         current_prompt = next_turns
             .into_iter()
