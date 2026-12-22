@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::OnceLock;
+use two_face::re_exports::syntect;
 use syntect::easy::HighlightLines;
 use syntect::highlighting::{FontStyle, HighlightState, Highlighter, Style, Theme, ThemeSet};
 use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
@@ -8,7 +9,7 @@ static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
 static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
 
 fn syntax_set() -> &'static SyntaxSet {
-    SYNTAX_SET.get_or_init(SyntaxSet::load_defaults_newlines)
+    SYNTAX_SET.get_or_init(two_face::syntax::extra_newlines)
 }
 
 fn active_theme() -> &'static Theme {
@@ -23,11 +24,8 @@ fn active_theme() -> &'static Theme {
             return custom_theme;
         }
 
-        let mut ts = ThemeSet::load_defaults();
-        ts.themes
-            .remove("base16-ocean.dark")
-            .or_else(|| ts.themes.into_values().next())
-            .unwrap_or_default()
+        let ts = two_face::theme::extra();
+        ts[two_face::theme::EmbeddedThemeName::OneHalfDark].clone()
     })
 }
 
@@ -35,21 +33,17 @@ fn resolve_syntax<'a>(ss: &'a SyntaxSet, file_path: &str) -> &'a SyntaxReference
     let ext = Path::new(file_path)
         .extension()
         .and_then(|e| e.to_str())
-        .unwrap_or("");
-    let mapped_ext = match ext {
-        "tsx" | "ts" => "ts",
-        "jsx" | "mjs" | "cjs" => "js",
-        _ => ext,
-    };
+        .unwrap_or("")
+        .to_ascii_lowercase();
 
-    ss.find_syntax_by_extension(mapped_ext)
-        .or_else(|| ss.find_syntax_by_extension(ext))
+    ss.find_syntax_by_extension(&ext)
         .or_else(|| {
             let name = Path::new(file_path)
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("");
-            ss.find_syntax_by_first_line(name)
+            ss.find_syntax_by_extension(name)
+                .or_else(|| ss.find_syntax_by_first_line(name))
         })
         .unwrap_or_else(|| ss.find_syntax_plain_text())
 }
@@ -151,10 +145,12 @@ mod tests {
     }
 
     #[test]
-    fn highlights_html_and_css() {
-        let html = vec!["<div class=\"box\">Hello</div>"];
-        let res = highlight_visible_lines("index.html", &html, 0, 1);
-        assert_eq!(res.len(), 1);
-        assert!(res[0].1.len() >= 3);
+    fn highlights_vue_ts_and_toml_natively() {
+        let vue = vec!["<template><div>{{ msg }}</div></template>"];
+        let ts = vec!["export const x: number = 1;"];
+        let toml = vec!["[package]\nname = \"uneven\""];
+        assert!(highlight_visible_lines("login.vue", &vue, 0, 1)[0].1.len() >= 2);
+        assert!(highlight_visible_lines("nuxt.config.ts", &ts, 0, 1)[0].1.len() >= 2);
+        assert!(highlight_visible_lines("Cargo.toml", &toml, 0, 1)[0].1.len() >= 1);
     }
 }
