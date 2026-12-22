@@ -1,32 +1,183 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use two_face::re_exports::syntect;
 use syntect::easy::HighlightLines;
 use syntect::highlighting::{FontStyle, HighlightState, Highlighter, Style, Theme, ThemeSet};
 use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
+use two_face::theme::EmbeddedThemeName;
 
 static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
-static DEFAULT_THEME: OnceLock<Theme> = OnceLock::new();
+
+pub const COMMUNITY_THEMES: &[(&str, &str)] = &[
+    ("CatppuccinMocha", "Catppuccin Mocha (Dark)"),
+    ("Dracula", "Dracula (Dark)"),
+    ("OneHalfDark", "One Half Dark"),
+    ("Nord", "Nord (Dark)"),
+    ("GruvboxDark", "Gruvbox Dark"),
+    ("MonokaiExtended", "Monokai Extended (Dark)"),
+    ("TwoDark", "Two Dark"),
+    ("SolarizedDark", "Solarized Dark"),
+    ("DarkNeon", "Dark Neon (Black)"),
+    ("Leet", "1337 / Leet (Dark)"),
+    ("ColdarkDark", "Coldark Dark"),
+    ("CatppuccinMacchiato", "Catppuccin Macchiato (Dark)"),
+    ("CatppuccinFrappe", "Catppuccin Frappe (Dark)"),
+    ("CatppuccinLatte", "Catppuccin Latte (Light)"),
+    ("Github", "GitHub (Light)"),
+    ("OneHalfLight", "One Half Light"),
+    ("GruvboxLight", "Gruvbox Light"),
+    ("SolarizedLight", "Solarized Light"),
+    ("Custom", "Custom (theme.tmTheme)"),
+];
 
 fn syntax_set() -> &'static SyntaxSet {
     SYNTAX_SET.get_or_init(two_face::syntax::extra_newlines)
 }
 
-fn active_theme() -> &'static Theme {
-    DEFAULT_THEME.get_or_init(|| {
-        // Allow user-provided TextMate theme override at ~/.uneven/config/theme.tmTheme
-        let custom_path = uneven_core::infrastructure::utils::paths::global_uneven_dir()
-            .join("config")
-            .join("theme.tmTheme");
+pub fn custom_theme_path() -> PathBuf {
+    uneven_core::infrastructure::utils::paths::global_uneven_dir()
+        .join("config")
+        .join("theme.tmTheme")
+}
+
+pub fn ensure_custom_theme_path() -> std::io::Result<PathBuf> {
+    let path = custom_theme_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if !path.exists() {
+        let starter = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>name</key>
+    <string>Uneven Custom</string>
+    <key>settings</key>
+    <array>
+        <dict>
+            <key>settings</key>
+            <dict>
+                <key>background</key>
+                <string>#0a0a0a</string>
+                <key>foreground</key>
+                <string>#cdd6f4</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>name</key>
+            <string>Comment</string>
+            <key>scope</key>
+            <string>comment</string>
+            <key>settings</key>
+            <dict>
+                <key>foreground</key>
+                <string>#7f849c</string>
+                <key>fontStyle</key>
+                <string>italic</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>name</key>
+            <string>Keyword</string>
+            <key>scope</key>
+            <string>keyword, storage.type</string>
+            <key>settings</key>
+            <dict>
+                <key>foreground</key>
+                <string>#cba6f7</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>name</key>
+            <string>String</string>
+            <key>scope</key>
+            <string>string</string>
+            <key>settings</key>
+            <dict>
+                <key>foreground</key>
+                <string>#a6e3a1</string>
+            </dict>
+        </dict>
+    </array>
+</dict>
+</plist>
+"#;
+        std::fs::write(&path, starter)?;
+    }
+    Ok(path)
+}
+
+fn resolve_embedded_theme(name: &str) -> EmbeddedThemeName {
+    match name {
+        "Ansi" => EmbeddedThemeName::Ansi,
+        "Base16" => EmbeddedThemeName::Base16,
+        "Base16EightiesDark" => EmbeddedThemeName::Base16EightiesDark,
+        "Base16MochaDark" => EmbeddedThemeName::Base16MochaDark,
+        "Base16OceanDark" => EmbeddedThemeName::Base16OceanDark,
+        "Base16OceanLight" => EmbeddedThemeName::Base16OceanLight,
+        "Base16_256" => EmbeddedThemeName::Base16_256,
+        "CatppuccinFrappe" => EmbeddedThemeName::CatppuccinFrappe,
+        "CatppuccinLatte" => EmbeddedThemeName::CatppuccinLatte,
+        "CatppuccinMacchiato" => EmbeddedThemeName::CatppuccinMacchiato,
+        "CatppuccinMocha" => EmbeddedThemeName::CatppuccinMocha,
+        "ColdarkCold" => EmbeddedThemeName::ColdarkCold,
+        "ColdarkDark" => EmbeddedThemeName::ColdarkDark,
+        "DarkNeon" => EmbeddedThemeName::DarkNeon,
+        "Dracula" => EmbeddedThemeName::Dracula,
+        "Github" => EmbeddedThemeName::Github,
+        "GruvboxDark" => EmbeddedThemeName::GruvboxDark,
+        "GruvboxLight" => EmbeddedThemeName::GruvboxLight,
+        "InspiredGithub" => EmbeddedThemeName::InspiredGithub,
+        "Leet" => EmbeddedThemeName::Leet,
+        "MonokaiExtended" => EmbeddedThemeName::MonokaiExtended,
+        "MonokaiExtendedBright" => EmbeddedThemeName::MonokaiExtendedBright,
+        "MonokaiExtendedLight" => EmbeddedThemeName::MonokaiExtendedLight,
+        "MonokaiExtendedOrigin" => EmbeddedThemeName::MonokaiExtendedOrigin,
+        "Nord" => EmbeddedThemeName::Nord,
+        "OneHalfDark" => EmbeddedThemeName::OneHalfDark,
+        "OneHalfLight" => EmbeddedThemeName::OneHalfLight,
+        "SolarizedDark" => EmbeddedThemeName::SolarizedDark,
+        "SolarizedLight" => EmbeddedThemeName::SolarizedLight,
+        "SublimeSnazzy" => EmbeddedThemeName::SublimeSnazzy,
+        "TwoDark" => EmbeddedThemeName::TwoDark,
+        "Zenburn" => EmbeddedThemeName::Zenburn,
+        _ => EmbeddedThemeName::CatppuccinMocha,
+    }
+}
+
+fn resolve_theme(theme_name: &str) -> Theme {
+    if theme_name == "Custom" {
+        let custom_path = custom_theme_path();
         if custom_path.is_file()
             && let Ok(custom_theme) = ThemeSet::get_theme(&custom_path)
         {
             return custom_theme;
         }
+    }
+    let ts = two_face::theme::extra();
+    ts[resolve_embedded_theme(theme_name)].clone()
+}
 
-        let ts = two_face::theme::extra();
-        ts[two_face::theme::EmbeddedThemeName::CatppuccinMocha].clone()
-    })
+/// Returns `(background, gutter_background, foreground)` CSS color strings for the given theme.
+pub fn theme_colors(theme_name: &str) -> (String, String, String) {
+    let theme = resolve_theme(theme_name);
+    let bg = theme
+        .settings
+        .background
+        .map(|c| format!("rgb({}, {}, {})", c.r, c.g, c.b))
+        .unwrap_or_else(|| "#0a0a0a".to_string());
+    let gutter = theme
+        .settings
+        .gutter
+        .or(theme.settings.background)
+        .map(|c| format!("rgb({}, {}, {})", c.r, c.g, c.b))
+        .unwrap_or_else(|| bg.clone());
+    let fg = theme
+        .settings
+        .foreground
+        .map(|c| format!("rgb({}, {}, {})", c.r, c.g, c.b))
+        .unwrap_or_else(|| "#e5e5e5".to_string());
+    (bg, gutter, fg)
 }
 
 fn resolve_syntax<'a>(ss: &'a SyntaxSet, file_path: &str) -> &'a SyntaxReference {
@@ -62,11 +213,23 @@ fn style_to_css(style: Style) -> String {
 
 /// Highlights only the visible viewport window `[start_idx..end_idx]` while advancing
 /// the TextMate parser state across preceding lines so multi-line blocks remain accurate.
+#[cfg(test)]
 pub fn highlight_visible_lines(
     file_path: &str,
     lines: &[&str],
     start_idx: usize,
     end_idx: usize,
+) -> Vec<(usize, Vec<(String, String)>)> {
+    highlight_visible_lines_with_theme(file_path, lines, start_idx, end_idx, "CatppuccinMocha")
+}
+
+/// Highlights `[start_idx..end_idx]` using the requested `two-face` theme name or `Custom`.
+pub fn highlight_visible_lines_with_theme(
+    file_path: &str,
+    lines: &[&str],
+    start_idx: usize,
+    end_idx: usize,
+    theme_name: &str,
 ) -> Vec<(usize, Vec<(String, String)>)> {
     if start_idx >= end_idx || lines.is_empty() {
         return Vec::new();
@@ -74,7 +237,7 @@ pub fn highlight_visible_lines(
 
     let ss = syntax_set();
     let syntax = resolve_syntax(ss, file_path);
-    let theme = active_theme();
+    let theme = resolve_theme(theme_name);
     let clamped_end = end_idx.min(lines.len());
 
     // Advance ParseState quickly up to `start_idx` without building highlight spans.
@@ -88,8 +251,8 @@ pub fn highlight_visible_lines(
     }
 
     let mut highlighter = HighlightLines::from_state(
-        theme,
-        HighlightState::new(&Highlighter::new(theme), ScopeStack::new()),
+        &theme,
+        HighlightState::new(&Highlighter::new(&theme), ScopeStack::new()),
         parse_state,
     );
     let mut out = Vec::with_capacity(clamped_end.saturating_sub(start_idx));
@@ -151,6 +314,6 @@ mod tests {
         let toml = vec!["[package]\nname = \"uneven\""];
         assert!(highlight_visible_lines("login.vue", &vue, 0, 1)[0].1.len() >= 2);
         assert!(highlight_visible_lines("nuxt.config.ts", &ts, 0, 1)[0].1.len() >= 2);
-        assert!(highlight_visible_lines("Cargo.toml", &toml, 0, 1)[0].1.len() >= 1);
+        assert!(!highlight_visible_lines("Cargo.toml", &toml, 0, 1)[0].1.is_empty());
     }
 }

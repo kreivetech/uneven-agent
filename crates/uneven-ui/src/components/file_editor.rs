@@ -212,24 +212,45 @@ fn EditorTabPane(
     let hl_id_mount = hl_id.clone();
     let gutter_id_mount = gutter_id.clone();
 
+    let appearance = state.read().appearance.clone();
+    let line_height_px = (appearance.editor_font_size as f64) + 6.0;
+    let editor_font_style = format!(
+        "font-family: {}; font-size: {}px; font-weight: {}; line-height: {}px;",
+        appearance.editor_font_family,
+        appearance.editor_font_size,
+        appearance.editor_font_weight,
+        line_height_px
+    );
+    let line_box_style = format!("height: {}px; line-height: {}px;", line_height_px, line_height_px);
+
     let current_content = content.read();
     let all_lines: Vec<&str> = current_content.split('\n').collect();
     let total_lines = all_lines.len().max(1);
-    let total_height_px = (total_lines as f64) * LINE_HEIGHT_PX + (EDITOR_PAD_PX * 4.0);
+    let total_height_px = (total_lines as f64) * line_height_px + (EDITOR_PAD_PX * 4.0);
 
-    let first_visible = ((*scroll_top.read() / LINE_HEIGHT_PX).floor() as usize)
+    let first_visible = ((*scroll_top.read() / line_height_px).floor() as usize)
         .saturating_sub(OVERSCAN_LINES);
-    let visible_count = (((*viewport_height.read() / LINE_HEIGHT_PX).ceil() as usize)
+    let visible_count = (((*viewport_height.read() / line_height_px).ceil() as usize)
         .max(DEFAULT_VIEWPORT_LINES))
         + (OVERSCAN_LINES * 2);
     let end_visible = (first_visible + visible_count).min(total_lines);
-    let top_spacer_px = (first_visible as f64) * LINE_HEIGHT_PX;
+    let top_spacer_px = (first_visible as f64) * line_height_px;
 
-    let highlighted_lines = crate::utils::syntax::highlight_visible_lines(
+    let (theme_bg, theme_gutter_bg, theme_fg) =
+        crate::utils::syntax::theme_colors(&appearance.editor_theme);
+    let editor_canvas_style = format!("{} background-color: {};", editor_font_style, theme_bg);
+    let gutter_style = format!(
+        "{} background-color: {};",
+        editor_font_style, theme_gutter_bg
+    );
+    let textarea_style = format!("{} caret-color: {};", editor_font_style, theme_fg);
+
+    let highlighted_lines = crate::utils::syntax::highlight_visible_lines_with_theme(
         &rel_path,
         &all_lines,
         first_visible,
         end_visible,
+        &appearance.editor_theme,
     );
 
     rsx! {
@@ -373,17 +394,20 @@ fn EditorTabPane(
                     }
                 }
             } else {
-                div { class: "flex-1 flex overflow-hidden min-h-0 bg-[#0a0a0a] relative font-mono text-xs leading-5",
+                div {
+                    class: "flex-1 flex overflow-hidden min-h-0 relative",
+                    style: "{editor_canvas_style}",
                     // Virtualized Line Numbers Gutter
                     div {
                         id: "{gutter_id}",
-                        class: "w-12 bg-[#0c0c0c] border-r border-[#1a1a1a] text-right pr-3 select-none text-neutral-600 font-mono text-[11px] py-3 overflow-hidden shrink-0",
+                        class: "w-12 border-r border-[#1a1a1a] text-right pr-3 select-none text-neutral-500 py-3 overflow-hidden shrink-0",
+                        style: "{gutter_style}",
                         div {
                             style: "height: {total_height_px}px; position: relative;",
                             div {
                                 style: "padding-top: {top_spacer_px}px;",
                                 for (idx, _) in highlighted_lines.iter() {
-                                    div { key: "{idx}", class: "h-5 leading-5", "{idx + 1}" }
+                                    div { key: "{idx}", style: "{line_box_style}", "{idx + 1}" }
                                 }
                             }
                         }
@@ -394,13 +418,14 @@ fn EditorTabPane(
                         // Underneath: Windowed Syntax-Highlighted Layer
                         div {
                             id: "{hl_id}",
-                            class: "absolute inset-0 p-3 overflow-hidden pointer-events-none select-none font-mono text-xs leading-5 whitespace-pre",
+                            class: "absolute inset-0 p-3 overflow-hidden pointer-events-none select-none whitespace-pre",
+                            style: "{editor_font_style}",
                             div {
                                 style: "height: {total_height_px}px; position: relative;",
                                 div {
                                     style: "padding-top: {top_spacer_px}px;",
                                     for (idx, spans) in highlighted_lines.iter() {
-                                        div { key: "{idx}", class: "h-5 leading-5 flex",
+                                        div { key: "{idx}", class: "flex", style: "{line_box_style}",
                                             if spans.is_empty() {
                                                 span { class: "text-transparent", " " }
                                             } else {
@@ -417,7 +442,8 @@ fn EditorTabPane(
                         // Foreground: Interactive Textarea with Native Scroll Sync (uncontrolled value to preserve caret/scroll)
                         textarea {
                             id: "{ta_id}",
-                            class: "absolute inset-0 w-full h-full p-3 font-mono text-xs leading-5 whitespace-pre bg-transparent text-transparent caret-cyan-400 focus:outline-none resize-none border-0 scrollbar-none select-text [overscroll-behavior:contain] [will-change:scroll-position]",
+                            class: "absolute inset-0 w-full h-full p-3 whitespace-pre bg-transparent text-transparent focus:outline-none resize-none border-0 scrollbar-none select-text [overscroll-behavior:contain] [will-change:scroll-position]",
+                            style: "{textarea_style}",
                             spellcheck: "false",
                             autocapitalize: "off",
                             autocorrect: "off",

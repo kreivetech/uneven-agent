@@ -98,6 +98,75 @@ pub fn save_recent_projects(projects: &[ProjectInfo]) {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiTheme {
+    #[default]
+    Black,
+    White,
+}
+
+impl UiTheme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Black => "black",
+            Self::White => "white",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    pub ui_theme: UiTheme,
+    pub editor_theme: String,
+    pub editor_font_family: String,
+    pub editor_font_size: u8,
+    pub editor_font_weight: u16,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            ui_theme: UiTheme::Black,
+            editor_theme: "CatppuccinMocha".to_string(),
+            editor_font_family: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace".to_string(),
+            editor_font_size: 14,
+            editor_font_weight: 400,
+        }
+    }
+}
+
+fn appearance_config_path() -> PathBuf {
+    uneven_core::infrastructure::utils::paths::global_uneven_dir()
+        .join("config")
+        .join("appearance.json")
+}
+
+pub fn load_appearance_config() -> AppearanceConfig {
+    let path = appearance_config_path();
+    let mut cfg = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<AppearanceConfig>(&raw).ok())
+        .unwrap_or_default();
+    cfg.editor_font_size = cfg.editor_font_size.clamp(14, 18);
+    cfg.editor_font_weight = match cfg.editor_font_weight {
+        400 | 500 | 600 | 700 | 800 => cfg.editor_font_weight,
+        _ => 400,
+    };
+    cfg
+}
+
+pub fn save_appearance_config(cfg: &AppearanceConfig) {
+    let path = appearance_config_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(cfg) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorTab {
     pub rel_path: String,
@@ -430,6 +499,7 @@ pub struct AppState {
     pub voice_speaking: bool,
     pub voice_runtime: VoiceRuntime,
     pub file_undo_stack: Vec<Vec<String>>,
+    pub appearance: AppearanceConfig,
 }
 
 impl AppState {
@@ -840,6 +910,7 @@ impl Default for AppState {
             voice_speaking: false,
             voice_runtime: VoiceRuntime::default(),
             file_undo_stack: Vec::new(),
+            appearance: load_appearance_config(),
         }
     }
 }

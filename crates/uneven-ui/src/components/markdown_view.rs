@@ -82,6 +82,59 @@ fn InlineSpansView(spans: Vec<InlineSpan>) -> Element {
 }
 
 #[component]
+fn CodeBlockView(lang: String, code: String, tokenized_lines: Vec<Vec<CodeToken>>) -> Element {
+    let mut copied = use_signal(|| false);
+    let header_label = if lang.is_empty() { "code" } else { lang.as_str() };
+    let copy_payload = code.clone();
+
+    rsx! {
+        div { class: "my-3 rounded-xl bg-neutral-950 border border-neutral-800/90 overflow-hidden select-text shadow-md",
+            div { class: "px-3.5 py-1.5 bg-neutral-900/90 border-b border-neutral-800/70 flex items-center justify-between text-[11px] font-mono text-cyan-400 uppercase tracking-wider select-none font-semibold",
+                div { class: "flex items-center gap-1.5",
+                    span { class: "w-2 h-2 rounded-full bg-cyan-400/80" }
+                    span { "{header_label}" }
+                }
+                button {
+                    class: "px-2 py-0.5 rounded text-[10px] font-mono normal-case tracking-normal bg-[#1a1a1a] hover:bg-[#242424] border border-[#2e2e2e] text-neutral-300 hover:text-white cursor-pointer transition-colors",
+                    title: "Copy code",
+                    onclick: move |_| {
+                        if let Ok(json_text) = serde_json::to_string(&copy_payload) {
+                            let _ = document::eval(&format!(
+                                "navigator.clipboard.writeText({}).catch(() => {{}});",
+                                json_text
+                            ));
+                        }
+                        copied.set(true);
+                        spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(1400)).await;
+                            copied.set(false);
+                        });
+                    },
+                    if *copied.read() { "Copied" } else { "Copy" }
+                }
+            }
+            pre { class: "p-3.5 overflow-x-auto text-xs font-mono leading-relaxed scrollbar-thin",
+                if lang == "diff" {
+                    for (l_idx, line) in code.lines().enumerate() {
+                        if line.starts_with('+') {
+                            div { key: "dl_{l_idx}", class: "text-emerald-400 bg-emerald-500/10 px-1 -mx-1 rounded-sm", "{line}" }
+                        } else if line.starts_with('-') {
+                            div { key: "dl_{l_idx}", class: "text-rose-400 bg-rose-500/10 px-1 -mx-1 rounded-sm", "{line}" }
+                        } else if line.starts_with("@@") {
+                            div { key: "dl_{l_idx}", class: "text-cyan-400 font-semibold my-0.5", "{line}" }
+                        } else {
+                            div { key: "dl_{l_idx}", class: "text-neutral-400", "{line}" }
+                        }
+                    }
+                } else {
+                    HighlightedCodeView { tokenized_lines }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn HighlightedCodeView(tokenized_lines: Vec<Vec<CodeToken>>) -> Element {
     rsx! {
         code { class: "block font-mono text-xs leading-relaxed select-text",
@@ -189,34 +242,11 @@ pub fn MarkdownView(
                         }
                     },
                     MarkdownBlock::CodeBlock { lang, code, tokenized_lines } => rsx! {
-                        div {
+                        CodeBlockView {
                             key: "c_{idx}",
-                            class: "my-3 rounded-xl bg-neutral-950 border border-neutral-800/90 overflow-hidden select-text shadow-md",
-                            if !lang.is_empty() {
-                                div { class: "px-3.5 py-1.5 bg-neutral-900/90 border-b border-neutral-800/70 flex items-center justify-between text-[11px] font-mono text-cyan-400 uppercase tracking-wider select-none font-semibold",
-                                    div { class: "flex items-center gap-1.5",
-                                        span { class: "w-2 h-2 rounded-full bg-cyan-400/80" }
-                                        span { "{lang}" }
-                                    }
-                                }
-                            }
-                            pre { class: "p-3.5 overflow-x-auto text-xs font-mono leading-relaxed scrollbar-thin",
-                                if lang == "diff" {
-                                    for (l_idx, line) in code.lines().enumerate() {
-                                        if line.starts_with('+') {
-                                            div { key: "dl_{l_idx}", class: "text-emerald-400 bg-emerald-500/10 px-1 -mx-1 rounded-sm", "{line}" }
-                                        } else if line.starts_with('-') {
-                                            div { key: "dl_{l_idx}", class: "text-rose-400 bg-rose-500/10 px-1 -mx-1 rounded-sm", "{line}" }
-                                        } else if line.starts_with("@@") {
-                                            div { key: "dl_{l_idx}", class: "text-cyan-400 font-semibold my-0.5", "{line}" }
-                                        } else {
-                                            div { key: "dl_{l_idx}", class: "text-neutral-400", "{line}" }
-                                        }
-                                    }
-                                } else {
-                                    HighlightedCodeView { tokenized_lines: tokenized_lines.clone() }
-                                }
-                            }
+                            lang,
+                            code,
+                            tokenized_lines,
                         }
                     },
                     MarkdownBlock::EmptyLine => rsx! {
