@@ -334,26 +334,41 @@ fn submit_prompt(
             }
             ShellAction::RunCmd => {
                 let cmd_str = intent.question.clone().unwrap_or_else(|| effective_task_to_run.clone());
-                let (reply, cmd_output_text) = match execute_safe_command(&cmd_str, &root, None).await {
-                    Ok(res) => {
-                        let status_badge = if res.success { "**Command executed:**" } else { "**Command failed:**" };
-                        let trimmed_out = res.output.trim().to_string();
-                        let output_block = if trimmed_out.is_empty() {
-                            "*(No output)*".to_string()
-                        } else {
-                            format!("```\n{}\n```", trimmed_out)
-                        };
-                        (
-                            format!("{}\n```bash\n{}\n```\n\n{}", status_badge, cmd_str, output_block),
-                            trimmed_out,
-                        )
-                    }
-                    Err(e) => {
-                        let err_str = e.to_string();
-                        (
-                            format!("**Command execution blocked:** `{}`\n\n> {}", cmd_str, err_str),
-                            err_str,
-                        )
+                let (approval_cb, approval_collector) = build_ui_cmd_approval(state);
+                let cmd_for_approval = cmd_str.clone();
+                let approved = tokio::task::spawn_blocking(move || approval_cb(&cmd_for_approval))
+                    .await
+                    .unwrap_or(false);
+                approval_collector.cancel();
+                state.write().pending_cmd_approval = None;
+
+                let (reply, cmd_output_text) = if !approved {
+                    (
+                        format!("**Command execution declined by user:** `{}`", cmd_str),
+                        "Command execution declined by user.".to_string(),
+                    )
+                } else {
+                    match execute_safe_command(&cmd_str, &root, None).await {
+                        Ok(res) => {
+                            let status_badge = if res.success { "**Command executed:**" } else { "**Command failed:**" };
+                            let trimmed_out = res.output.trim().to_string();
+                            let output_block = if trimmed_out.is_empty() {
+                                "*(No output)*".to_string()
+                            } else {
+                                format!("```\n{}\n```", trimmed_out)
+                            };
+                            (
+                                format!("{}\n```bash\n{}\n```\n\n{}", status_badge, cmd_str, output_block),
+                                trimmed_out,
+                            )
+                        }
+                        Err(e) => {
+                            let err_str = e.to_string();
+                            (
+                                format!("**Command execution blocked:** `{}`\n\n> {}", cmd_str, err_str),
+                                err_str,
+                            )
+                        }
                     }
                 };
                 history_turns.push(BrainTurn {

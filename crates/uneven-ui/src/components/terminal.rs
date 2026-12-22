@@ -1,17 +1,22 @@
 use crate::state::{AppState, TerminalLineKind};
 use crate::utils::project::pick_and_open_project;
 use dioxus::prelude::*;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-static KILL_TRIGGER: std::sync::OnceLock<tokio::sync::broadcast::Sender<()>> =
-    std::sync::OnceLock::new();
+static KILL_TRIGGERS: std::sync::OnceLock<
+    Mutex<HashMap<String, tokio::sync::broadcast::Sender<()>>>,
+> = std::sync::OnceLock::new();
 
-fn get_kill_sender() -> tokio::sync::broadcast::Sender<()> {
-    KILL_TRIGGER
-        .get_or_init(|| {
+fn get_kill_sender_for_tab(tab_id: &str) -> tokio::sync::broadcast::Sender<()> {
+    let map = KILL_TRIGGERS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .entry(tab_id.to_string())
+        .or_insert_with(|| {
             let (tx, _rx) = tokio::sync::broadcast::channel(16);
             tx
         })
@@ -175,9 +180,19 @@ pub fn TerminalPanel() -> Element {
                 } else if has_ctrl && has_shift && is_v {
                     paste_clipboard_to_input();
                 } else if has_ctrl && !has_shift && is_c && state.read().terminal.is_running {
-                    let kill_sender = get_kill_sender();
+                    let active_tab_id = state
+                        .read()
+                        .terminal
+                        .active_tab()
+                        .map(|t| t.id.clone())
+                        .unwrap_or_default();
+                    let kill_sender = get_kill_sender_for_tab(&active_tab_id);
                     let _ = kill_sender.send(());
-                    state.write().append_terminal_line(TerminalLineKind::System, "^C");
+                    state.write().append_terminal_line_to_tab(
+                        &active_tab_id,
+                        TerminalLineKind::System,
+                        "^C",
+                    );
                     input_val.clear();
                 }
             },
@@ -188,6 +203,7 @@ pub fn TerminalPanel() -> Element {
                     for (tab_idx, tab) in current_state.terminal.tabs.iter().enumerate() {
                         {
                             let is_active = tab_idx == current_state.terminal.active_tab_index;
+                            let tab_id_close = tab.id.clone();
                             let tab_name = tab.name.clone();
                             let is_tab_running = tab.is_running;
                             rsx! {
@@ -221,7 +237,7 @@ pub fn TerminalPanel() -> Element {
                                         onclick: move |evt| {
                                             evt.stop_propagation();
                                             if is_tab_running {
-                                                let kill_sender = get_kill_sender();
+                                                let kill_sender = get_kill_sender_for_tab(&tab_id_close);
                                                 let _ = kill_sender.send(());
                                             }
                                             state.write().terminal.close_tab(tab_idx);
@@ -267,8 +283,16 @@ pub fn TerminalPanel() -> Element {
                         class: "p-1 rounded text-neutral-400 hover:text-rose-400 hover:bg-[#222222] transition-colors cursor-pointer text-xs font-mono flex items-center justify-center leading-none",
                         title: "Close Terminal Panel",
                         onclick: move |_| {
-                            if state.read().terminal.is_running {
-                                let kill_sender = get_kill_sender();
+                            let running_tabs: Vec<String> = state
+                                .read()
+                                .terminal
+                                .tabs
+                                .iter()
+                                .filter(|t| t.is_running)
+                                .map(|t| t.id.clone())
+                                .collect();
+                            for tid in running_tabs {
+                                let kill_sender = get_kill_sender_for_tab(&tid);
                                 let _ = kill_sender.send(());
                             }
                             state.write().show_terminal = false;
@@ -362,9 +386,19 @@ pub fn TerminalPanel() -> Element {
                         // Ctrl+C without Shift: Kill running process (or abort input line)
                         if has_ctrl && !has_shift && is_c {
                             if state.read().terminal.is_running {
-                                let kill_sender = get_kill_sender();
+                                let active_tab_id = state
+                                    .read()
+                                    .terminal
+                                    .active_tab()
+                                    .map(|t| t.id.clone())
+                                    .unwrap_or_default();
+                                let kill_sender = get_kill_sender_for_tab(&active_tab_id);
                                 let _ = kill_sender.send(());
-                                state.write().append_terminal_line(TerminalLineKind::System, "^C");
+                                state.write().append_terminal_line_to_tab(
+                                    &active_tab_id,
+                                    TerminalLineKind::System,
+                                    "^C",
+                                );
                                 input_val.clear();
                             } else {
                                 copy_selection_to_clipboard();
@@ -499,128 +533,185 @@ fn execute_terminal_input(
         return;
     }
 
-    // External process execution
-    state.write().terminal.is_running = true;
-    state.write().terminal.current_command = Some(cmd.clone());
+    let tab_id = state
+        .read()
+        .terminal
+        .active_tab()
+        .map(|t| t.id.clone())
+        .unwrap_or_else(|| "tab-0".to_string());
 
-    let kill_sender = get_kill_sender();
+    // External process execution on a dedicated OS thread per tab
+    state
+        .write()
+        .set_terminal_tab_running(&tab_id, true, Some(cmd.clone()));
+
+    let kill_sender = get_kill_sender_for_tab(&tab_id);
     let mut kill_rx = kill_sender.subscribe();
+    let (ui_tx, mut ui_rx) =
+        tokio::sync::mpsc::unbounded_channel::<Option<(TerminalLineKind, String)>>();
 
-    spawn(async move {
-        // Multiplatform shell resolution:
-        // On Windows: checks COMSPEC or falls back to cmd.exe.
-        // On macOS & Linux: checks $SHELL (e.g. /bin/zsh on modern macOS, /bin/bash) or falls back to /bin/sh.
-        let mut command_proc = if cfg!(windows) {
-            let comspec = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
-            let mut c = tokio::process::Command::new(comspec);
-            c.args(["/C", &cmd]);
-            c
-        } else {
-            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
-            let mut c = tokio::process::Command::new(shell);
-            c.args(["-c", &cmd]);
-            c
-        };
+    let tab_id_thread = tab_id.clone();
+    let cmd_thread = cmd.clone();
+    let dir_thread = working_dir.clone();
 
-        command_proc.current_dir(&working_dir);
-        command_proc.stdout(std::process::Stdio::piped());
-        command_proc.stderr(std::process::Stdio::piped());
-
-        let mut child = match command_proc.spawn() {
-            Ok(c) => c,
-            Err(e) => {
-                state.write().append_terminal_line(
+    let spawn_res = std::thread::Builder::new()
+        .name(format!("terminal-{}", tab_id_thread))
+        .spawn(move || {
+            let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                let _ = ui_tx.send(Some((
                     TerminalLineKind::Stderr,
-                    format!("Failed to spawn process: {}", e),
-                );
-                state.write().terminal.is_running = false;
-                state.write().terminal.current_command = None;
+                    "Failed to initialize terminal thread runtime".to_string(),
+                )));
+                let _ = ui_tx.send(None);
                 return;
-            }
-        };
+            };
 
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-
-        let (line_tx, mut line_rx) = tokio::sync::mpsc::channel::<(TerminalLineKind, String)>(128);
-
-        if let Some(out) = stdout {
-            let tx = line_tx.clone();
-            tokio::spawn(async move {
-                let mut reader = BufReader::new(out).lines();
-                while let Ok(Some(line)) = reader.next_line().await {
-                    let cleaned = clean_ansi(&line);
-                    let _ = tx.send((TerminalLineKind::Stdout, cleaned)).await;
-                }
-            });
-        }
-
-        if let Some(err) = stderr {
-            let tx = line_tx.clone();
-            tokio::spawn(async move {
-                let mut reader = BufReader::new(err).lines();
-                while let Ok(Some(line)) = reader.next_line().await {
-                    let cleaned = clean_ansi(&line);
-                    let _ = tx.send((TerminalLineKind::Stderr, cleaned)).await;
-                }
-            });
-        }
-        drop(line_tx);
-
-        let process_killed = Arc::new(AtomicBool::new(false));
-        let killed_flag = Arc::clone(&process_killed);
-
-        loop {
-            tokio::select! {
-                Some((kind, line)) = line_rx.recv() => {
-                    state.write().append_terminal_line(kind, line);
-                }
-                res = child.wait() => {
-                    // Flush any pending lines
-                    while let Ok((kind, line)) = line_rx.try_recv() {
-                        state.write().append_terminal_line(kind, line);
-                    }
-
-                    if killed_flag.load(Ordering::Relaxed) {
-                        state.write().append_terminal_line(
-                            TerminalLineKind::System,
-                            "Process terminated by user (SIGKILL)",
-                        );
+            rt.block_on(async move {
+                // Multiplatform shell resolution:
+                // On Windows: checks COMSPEC or falls back to cmd.exe.
+                // On macOS & Linux: runs login shell (-lc) so newly installed PATH entries (e.g. node/npm/nvm) are loaded.
+                let mut command_proc = if cfg!(windows) {
+                    let comspec =
+                        std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string());
+                    let mut c = tokio::process::Command::new(comspec);
+                    c.args(["/C", &cmd_thread]);
+                    c
+                } else {
+                    let shell =
+                        std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
+                    let mut c = tokio::process::Command::new(&shell);
+                    let wrapped = format!(
+                        "if [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; fi; {}",
+                        cmd_thread
+                    );
+                    if shell.ends_with("sh") && !shell.ends_with("fish") {
+                        c.args(["-lc", &wrapped]);
                     } else {
-                        match res {
-                            Ok(status) => {
-                                let code = status.code().unwrap_or(0);
-                                if status.success() {
-                                    state.write().append_terminal_line(
-                                        TerminalLineKind::System,
-                                        format!("Process finished with exit code {}", code),
-                                    );
-                                } else {
-                                    state.write().append_terminal_line(
-                                        TerminalLineKind::Stderr,
-                                        format!("Process exited with status code {}", code),
-                                    );
+                        c.args(["-lc", &cmd_thread]);
+                    }
+                    c
+                };
+
+                command_proc.current_dir(&dir_thread);
+                command_proc.stdout(std::process::Stdio::piped());
+                command_proc.stderr(std::process::Stdio::piped());
+
+                let mut child = match command_proc.spawn() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        let _ = ui_tx.send(Some((
+                            TerminalLineKind::Stderr,
+                            format!("Failed to spawn process: {}", e),
+                        )));
+                        let _ = ui_tx.send(None);
+                        return;
+                    }
+                };
+
+                let stdout = child.stdout.take();
+                let stderr = child.stderr.take();
+                let (line_tx, mut line_rx) =
+                    tokio::sync::mpsc::channel::<(TerminalLineKind, String)>(128);
+
+                if let Some(out) = stdout {
+                    let tx = line_tx.clone();
+                    tokio::spawn(async move {
+                        let mut reader = BufReader::new(out).lines();
+                        while let Ok(Some(line)) = reader.next_line().await {
+                            let _ = tx.send((TerminalLineKind::Stdout, clean_ansi(&line))).await;
+                        }
+                    });
+                }
+
+                if let Some(err) = stderr {
+                    let tx = line_tx.clone();
+                    tokio::spawn(async move {
+                        let mut reader = BufReader::new(err).lines();
+                        while let Ok(Some(line)) = reader.next_line().await {
+                            let _ = tx.send((TerminalLineKind::Stderr, clean_ansi(&line))).await;
+                        }
+                    });
+                }
+                drop(line_tx);
+
+                let process_killed = Arc::new(AtomicBool::new(false));
+                let killed_flag = Arc::clone(&process_killed);
+
+                loop {
+                    tokio::select! {
+                        Some((kind, line)) = line_rx.recv() => {
+                            let _ = ui_tx.send(Some((kind, line)));
+                        }
+                        res = child.wait() => {
+                            while let Ok((kind, line)) = line_rx.try_recv() {
+                                let _ = ui_tx.send(Some((kind, line)));
+                            }
+                            if killed_flag.load(Ordering::Relaxed) {
+                                let _ = ui_tx.send(Some((
+                                    TerminalLineKind::System,
+                                    "Process terminated by user (SIGKILL)".to_string(),
+                                )));
+                            } else {
+                                match res {
+                                    Ok(status) => {
+                                        let code = status.code().unwrap_or(0);
+                                        if status.success() {
+                                            let _ = ui_tx.send(Some((
+                                                TerminalLineKind::System,
+                                                format!("Process finished with exit code {}", code),
+                                            )));
+                                        } else {
+                                            let _ = ui_tx.send(Some((
+                                                TerminalLineKind::Stderr,
+                                                format!("Process exited with status code {}", code),
+                                            )));
+                                        }
+                                    }
+                                    Err(e) => {
+                                        let _ = ui_tx.send(Some((
+                                            TerminalLineKind::Stderr,
+                                            format!("Error waiting for process: {}", e),
+                                        )));
+                                    }
                                 }
                             }
-                            Err(e) => {
-                                state.write().append_terminal_line(
-                                    TerminalLineKind::Stderr,
-                                    format!("Error waiting for process: {}", e),
-                                );
-                            }
+                            break;
+                        }
+                        _ = kill_rx.recv() => {
+                            killed_flag.store(true, Ordering::Relaxed);
+                            let _ = child.kill().await;
                         }
                     }
-                    break;
                 }
-                _ = kill_rx.recv() => {
-                    killed_flag.store(true, Ordering::Relaxed);
-                    let _ = child.kill().await;
+                let _ = ui_tx.send(None);
+            });
+        });
+
+    if let Err(e) = spawn_res {
+        state.write().append_terminal_line_to_tab(
+            &tab_id,
+            TerminalLineKind::Stderr,
+            format!("Failed to spawn terminal thread: {}", e),
+        );
+        state.write().set_terminal_tab_running(&tab_id, false, None);
+        return;
+    }
+
+    spawn(async move {
+        while let Some(item) = ui_rx.recv().await {
+            match item {
+                Some((kind, line)) => {
+                    state
+                        .write()
+                        .append_terminal_line_to_tab(&tab_id, kind, line);
                 }
+                None => break,
             }
         }
-
-        state.write().terminal.is_running = false;
-        state.write().terminal.current_command = None;
+        state.write().set_terminal_tab_running(&tab_id, false, None);
     });
 }
 

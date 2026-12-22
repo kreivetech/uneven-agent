@@ -722,20 +722,61 @@ impl AppState {
     }
 
     pub fn append_terminal_line(&mut self, kind: TerminalLineKind, text: impl Into<String>) {
-        let text_str = text.into();
+        let active_id = self
+            .terminal
+            .active_tab()
+            .map(|t| t.id.clone())
+            .unwrap_or_default();
+        self.append_terminal_line_to_tab(&active_id, kind, text);
+    }
+
+    pub fn append_terminal_line_to_tab(
+        &mut self,
+        tab_id: &str,
+        kind: TerminalLineKind,
+        text: impl Into<String>,
+    ) {
         let line = TerminalLine {
             kind,
-            text: text_str,
+            text: text.into(),
         };
-        if let Some(tab) = self.terminal.active_tab_mut() {
+        let is_active = self
+            .terminal
+            .active_tab()
+            .map(|t| t.id == tab_id)
+            .unwrap_or(false);
+        if let Some(tab) = self.terminal.tabs.iter_mut().find(|t| t.id == tab_id) {
             tab.lines.push(line.clone());
             if tab.lines.len() > 1500 {
                 tab.lines.drain(0..300);
             }
         }
-        self.terminal.lines.push(line);
-        if self.terminal.lines.len() > 1500 {
-            self.terminal.lines.drain(0..300);
+        if is_active {
+            self.terminal.lines.push(line);
+            if self.terminal.lines.len() > 1500 {
+                self.terminal.lines.drain(0..300);
+            }
+        }
+    }
+
+    pub fn set_terminal_tab_running(
+        &mut self,
+        tab_id: &str,
+        is_running: bool,
+        current_command: Option<String>,
+    ) {
+        let is_active = self
+            .terminal
+            .active_tab()
+            .map(|t| t.id == tab_id)
+            .unwrap_or(false);
+        if let Some(tab) = self.terminal.tabs.iter_mut().find(|t| t.id == tab_id) {
+            tab.is_running = is_running;
+            tab.current_command = current_command.clone();
+        }
+        if is_active {
+            self.terminal.is_running = is_running;
+            self.terminal.current_command = current_command;
         }
     }
 
