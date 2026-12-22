@@ -1,4 +1,4 @@
-use crate::components::markdown_view::{tokenize_code_line, CodeToken, MarkdownView};
+use crate::components::markdown_view::MarkdownView;
 use crate::state::{AppState, EditorState};
 use dioxus::prelude::*;
 use std::collections::hash_map::DefaultHasher;
@@ -56,34 +56,6 @@ fn schedule_hover_close(
             last_hover_word.set(None);
         }
     });
-}
-
-fn detect_language(path: &str) -> &'static str {
-    if path.ends_with(".rs") {
-        "rust"
-    } else if path.ends_with(".ts") || path.ends_with(".tsx") {
-        "typescript"
-    } else if path.ends_with(".js") || path.ends_with(".jsx") {
-        "javascript"
-    } else if path.ends_with(".py") {
-        "python"
-    } else if path.ends_with(".toml") {
-        "toml"
-    } else if path.ends_with(".json") {
-        "json"
-    } else if path.ends_with(".md") {
-        "markdown"
-    } else if path.ends_with(".css") {
-        "css"
-    } else if path.ends_with(".html") {
-        "html"
-    } else if path.ends_with(".sh") || path.ends_with(".bash") {
-        "bash"
-    } else if path.ends_with(".sql") {
-        "sql"
-    } else {
-        "text"
-    }
 }
 
 fn get_file_basename(path: &str) -> &str {
@@ -216,7 +188,6 @@ fn EditorTabPane(
     let hl_id = format!("code-editor-highlight-{}", dom_suffix);
     let gutter_id = format!("code-editor-gutter-{}", dom_suffix);
 
-    let lang = detect_language(&rel_path);
     let is_attached = state.read().attached_files.contains(&rel_path);
     let is_env_file = get_file_basename(&rel_path).starts_with(".env");
     let rel_attach = rel_path.clone();
@@ -242,7 +213,8 @@ fn EditorTabPane(
     let gutter_id_mount = gutter_id.clone();
 
     let current_content = content.read();
-    let total_lines = current_content.split('\n').count().max(1);
+    let all_lines: Vec<&str> = current_content.split('\n').collect();
+    let total_lines = all_lines.len().max(1);
     let total_height_px = (total_lines as f64) * LINE_HEIGHT_PX + (EDITOR_PAD_PX * 4.0);
 
     let first_visible = ((*scroll_top.read() / LINE_HEIGHT_PX).floor() as usize)
@@ -253,13 +225,12 @@ fn EditorTabPane(
     let end_visible = (first_visible + visible_count).min(total_lines);
     let top_spacer_px = (first_visible as f64) * LINE_HEIGHT_PX;
 
-    let visible_lines: Vec<(usize, String)> = current_content
-        .split('\n')
-        .enumerate()
-        .skip(first_visible)
-        .take(end_visible.saturating_sub(first_visible))
-        .map(|(idx, line)| (idx, line.to_string()))
-        .collect();
+    let highlighted_lines = crate::utils::syntax::highlight_visible_lines(
+        &rel_path,
+        &all_lines,
+        first_visible,
+        end_visible,
+    );
 
     rsx! {
         div {
@@ -411,7 +382,7 @@ fn EditorTabPane(
                             style: "height: {total_height_px}px; position: relative;",
                             div {
                                 style: "padding-top: {top_spacer_px}px;",
-                                for (idx, _) in visible_lines.iter() {
+                                for (idx, _) in highlighted_lines.iter() {
                                     div { key: "{idx}", class: "h-5 leading-5", "{idx + 1}" }
                                 }
                             }
@@ -428,37 +399,13 @@ fn EditorTabPane(
                                 style: "height: {total_height_px}px; position: relative;",
                                 div {
                                     style: "padding-top: {top_spacer_px}px;",
-                                    for (idx, line) in visible_lines.iter() {
-                                        {
-                                            let tokens = tokenize_code_line(line, lang);
-                                            rsx! {
-                                                div { key: "{idx}", class: "h-5 leading-5 flex",
-                                                    if tokens.is_empty() {
-                                                        span { class: "text-transparent", " " }
-                                                    } else {
-                                                        for (t_idx, token) in tokens.iter().enumerate() {
-                                                            match token {
-                                                                CodeToken::Keyword(kw) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-indigo-400 font-semibold", "{kw}" }
-                                                                },
-                                                                CodeToken::Type(ty) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-cyan-300 font-medium", "{ty}" }
-                                                                },
-                                                                CodeToken::StringLiteral(st) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-emerald-300", "{st}" }
-                                                                },
-                                                                CodeToken::Comment(cm) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-neutral-500 italic", "{cm}" }
-                                                                },
-                                                                CodeToken::Number(num) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-amber-300", "{num}" }
-                                                                },
-                                                                CodeToken::Plain(pl) => rsx! {
-                                                                    span { key: "{t_idx}", class: "text-neutral-200", "{pl}" }
-                                                                },
-                                                            }
-                                                        }
-                                                    }
+                                    for (idx, spans) in highlighted_lines.iter() {
+                                        div { key: "{idx}", class: "h-5 leading-5 flex",
+                                            if spans.is_empty() {
+                                                span { class: "text-transparent", " " }
+                                            } else {
+                                                for (t_idx, (css_style, text)) in spans.iter().enumerate() {
+                                                    span { key: "{t_idx}", style: "{css_style}", "{text}" }
                                                 }
                                             }
                                         }

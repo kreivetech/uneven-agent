@@ -2,6 +2,7 @@ pub mod diff;
 pub mod env_manager;
 pub mod formatters;
 pub mod project;
+pub mod syntax;
 pub mod window;
 
 use dioxus::prelude::*;
