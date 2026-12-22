@@ -25,7 +25,7 @@ fn active_theme() -> &'static Theme {
         }
 
         let ts = two_face::theme::extra();
-        ts[two_face::theme::EmbeddedThemeName::OneHalfDark].clone()
+        ts[two_face::theme::EmbeddedThemeName::CatppuccinMocha].clone()
     })
 }
 
