@@ -68,6 +68,23 @@ fn resolve_pending_cmd(mut state: Signal<AppState>, approved: bool) {
     }
 }
 
+async fn await_cancellable<T: Send + 'static>(
+    mut handle: tokio::task::JoinHandle<T>,
+    cancel_rx: &mut tokio::sync::watch::Receiver<bool>,
+) -> Option<Result<T, tokio::task::JoinError>> {
+    if *cancel_rx.borrow() {
+        handle.abort();
+        return None;
+    }
+    tokio::select! {
+        res = &mut handle => Some(res),
+        _ = cancel_rx.changed() => {
+            handle.abort();
+            None
+        }
+    }
+}
+
 fn submit_prompt(
     mut state: Signal<AppState>,
     mut prompt_input: crate::utils::BufferedInput,
@@ -107,8 +124,13 @@ fn submit_prompt(
 
     // 1. Append user message to active context history
     state.write().push_message(MessageRole::User, task.clone(), attached.clone());
-    state.write().is_reasoning = true;
-    state.write().thought_phase = Some(ThoughtPhase::ResolvingContext);
+    let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
+    {
+        let mut s = state.write();
+        s.active_inference_cancel = Some(crate::state::InferenceCancelHandle(cancel_tx));
+        s.is_reasoning = true;
+        s.thought_phase = Some(ThoughtPhase::ResolvingContext);
+    }
 
     // Clear input state
     prompt_input.clear();
@@ -126,8 +148,10 @@ fn submit_prompt(
                     "Please open a project folder first before executing instructions.",
                     Vec::new(),
                 );
-                state.write().is_reasoning = false;
-                state.write().thought_phase = None;
+                let mut s = state.write();
+                s.active_inference_cancel = None;
+                s.is_reasoning = false;
+                s.thought_phase = None;
                 return;
             }
         };
@@ -138,8 +162,10 @@ fn submit_prompt(
             Err(e) => {
                 let err_msg = format!("Failed to load configuration: {}", e);
                 state.write().push_message(MessageRole::Assistant, err_msg, Vec::new());
-                state.write().is_reasoning = false;
-                state.write().thought_phase = None;
+                let mut s = state.write();
+                s.active_inference_cancel = None;
+                s.is_reasoning = false;
+                s.thought_phase = None;
                 return;
             }
         };
@@ -155,8 +181,15 @@ fn submit_prompt(
         // If a local GGUF model is selected, verify/download files if missing on a worker thread
         if config.brain.provider == "local" {
             let model_name = config.brain.model.clone();
-            let ensure_res = tokio::spawn(async move { ensure_local_model_files(&model_name).await })
-                .await
+            let Some(joined) = await_cancellable(
+                tokio::spawn(async move { ensure_local_model_files(&model_name).await }),
+                &mut cancel_rx,
+            )
+            .await
+            else {
+                return;
+            };
+            let ensure_res = joined
                 .map_err(|e| format!("Worker task panicked: {e}"))
                 .and_then(|r| r.map_err(|e| e.to_string()));
             if let Err(e) = ensure_res {
@@ -229,15 +262,21 @@ fn submit_prompt(
             let ht = history_turns.clone();
             let fm = files_map.clone();
             let cfg = config.clone();
-            tokio::spawn(async move { classify_shell_intent(&ci, &ht, &fm, &cfg, None).await })
-                .await
-                .unwrap_or_else(|_| {
-                    (
-                        uneven_core::application::shell_classifier::classify_intent(&classifier_input),
-                        String::new(),
-                        0,
-                    )
-                })
+            let Some(joined) = await_cancellable(
+                tokio::spawn(async move { classify_shell_intent(&ci, &ht, &fm, &cfg, None).await }),
+                &mut cancel_rx,
+            )
+            .await
+            else {
+                return;
+            };
+            joined.unwrap_or_else(|_| {
+                (
+                    uneven_core::application::shell_classifier::classify_intent(&classifier_input),
+                    String::new(),
+                    0,
+                )
+            })
         };
 
         let mut run_think_pipeline = false;
@@ -922,22 +961,29 @@ fn submit_prompt(
                     let root_c = root.clone();
                     let mut hist_c = history_turns.clone();
                     let pod_c = pod_ask_override.clone();
-                    match tokio::spawn(async move {
-                        let res = execute_ask_with_options(
-                            &task_c,
-                            &files_c,
-                            &cfg_c,
-                            &root_c,
-                            None,
-                            None,
-                            Some(&mut hist_c),
-                            pod_c.as_deref(),
-                            Some(cmd_cb),
-                        )
-                        .await;
-                        (res, hist_c)
-                    })
+                    let Some(joined_ask) = await_cancellable(
+                        tokio::spawn(async move {
+                            let res = execute_ask_with_options(
+                                &task_c,
+                                &files_c,
+                                &cfg_c,
+                                &root_c,
+                                None,
+                                None,
+                                Some(&mut hist_c),
+                                pod_c.as_deref(),
+                                Some(cmd_cb),
+                            )
+                            .await;
+                            (res, hist_c)
+                        }),
+                        &mut cancel_rx,
+                    )
                     .await
+                    else {
+                        return;
+                    };
+                    match joined_ask
                     {
                         Ok(pair) => pair,
                         Err(e) => (
@@ -1123,20 +1169,26 @@ fn submit_prompt(
                         let files_c = files_to_run.clone();
                         let cfg_c = config.clone();
                         let root_c = root.clone();
-                        tokio::spawn(async move {
-                            execute_multi_agent_workflow(
-                                &task_c,
-                                &files_c,
-                                &cfg_c,
-                                &root_c,
-                                None,
-                                None,
-                                Some(on_event),
-                            )
-                            .await
-                        })
+                        let Some(joined_multi) = await_cancellable(
+                            tokio::spawn(async move {
+                                execute_multi_agent_workflow(
+                                    &task_c,
+                                    &files_c,
+                                    &cfg_c,
+                                    &root_c,
+                                    None,
+                                    None,
+                                    Some(on_event),
+                                )
+                                .await
+                            }),
+                            &mut cancel_rx,
+                        )
                         .await
-                        .unwrap_or_else(|e| {
+                        else {
+                            return;
+                        };
+                        joined_multi.unwrap_or_else(|e| {
                             Err(std::io::Error::other(format!(
                                 "Multi-agent worker panicked: {}",
                                 e
@@ -1183,23 +1235,29 @@ fn submit_prompt(
                         let root_c = root.clone();
                         let pod_c = pod_think_override.clone();
                         let hist_c = history_turns.clone();
-                        tokio::spawn(async move {
-                            execute_thought_loop_with_options(
-                                &task_c,
-                                &files_c,
-                                &cfg_c,
-                                &root_c,
-                                None,
-                                None,
-                                Some(on_phase),
-                                pod_c.as_deref(),
-                                Some(&hist_c),
-                                Some(cmd_cb),
-                            )
-                            .await
-                        })
+                        let Some(joined_think) = await_cancellable(
+                            tokio::spawn(async move {
+                                execute_thought_loop_with_options(
+                                    &task_c,
+                                    &files_c,
+                                    &cfg_c,
+                                    &root_c,
+                                    None,
+                                    None,
+                                    Some(on_phase),
+                                    pod_c.as_deref(),
+                                    Some(&hist_c),
+                                    Some(cmd_cb),
+                                )
+                                .await
+                            }),
+                            &mut cancel_rx,
+                        )
                         .await
-                        .unwrap_or_else(|e| {
+                        else {
+                            return;
+                        };
+                        joined_think.unwrap_or_else(|e| {
                             Err(std::io::Error::other(format!(
                                 "Thought loop worker panicked: {}",
                                 e
@@ -1334,9 +1392,13 @@ fn submit_prompt(
                 }
         }
 
-        state.write().is_reasoning = false;
-        state.write().thought_phase = None;
-        state.write().active_subagent_info = None;
+        if !*cancel_rx.borrow() {
+            let mut s = state.write();
+            s.active_inference_cancel = None;
+            s.is_reasoning = false;
+            s.thought_phase = None;
+            s.active_subagent_info = None;
+        }
     });
 }
 
@@ -1829,14 +1891,19 @@ pub fn PromptInput() -> Element {
                         }
                     }
 
-                    button {
-                        class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
-                        disabled: !has_project || is_busy || downloading_model.read().is_some() || prompt_input.draft.read().trim().is_empty() || is_overflow || state.read().voice_mode,
-                        onclick: move |_| submit_prompt(state, prompt_input),
-                        if is_busy {
-                            span { class: "w-3 h-3 border-2 border-black/30 border-t-black rounded-full animate-spin" }
-                            span { "Processing" }
-                        } else {
+                    if is_busy {
+                        button {
+                            class: "px-4 py-1.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95",
+                            title: "Stop execution",
+                            onclick: move |_| state.write().cancel_active_inference(),
+                            span { class: "w-2.5 h-2.5 bg-white rounded-[2px] shrink-0" }
+                            span { "Stop" }
+                        }
+                    } else {
+                        button {
+                            class: "px-4 py-1.5 bg-neutral-100 hover:bg-white text-black font-semibold rounded-lg text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed shadow-sm active:scale-95",
+                            disabled: !has_project || downloading_model.read().is_some() || prompt_input.draft.read().trim().is_empty() || is_overflow || state.read().voice_mode,
+                            onclick: move |_| submit_prompt(state, prompt_input),
                             span { "Send ↑" }
                         }
                     }

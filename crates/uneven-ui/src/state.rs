@@ -157,6 +157,15 @@ pub fn load_appearance_config() -> AppearanceConfig {
     cfg
 }
 
+#[derive(Clone, Debug)]
+pub struct InferenceCancelHandle(pub tokio::sync::watch::Sender<bool>);
+
+impl PartialEq for InferenceCancelHandle {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same_channel(&other.0)
+    }
+}
+
 pub fn save_appearance_config(cfg: &AppearanceConfig) {
     let path = appearance_config_path();
     if let Some(parent) = path.parent() {
@@ -500,6 +509,7 @@ pub struct AppState {
     pub voice_runtime: VoiceRuntime,
     pub file_undo_stack: Vec<Vec<String>>,
     pub appearance: AppearanceConfig,
+    pub active_inference_cancel: Option<InferenceCancelHandle>,
 }
 
 impl AppState {
@@ -625,6 +635,20 @@ impl AppState {
     pub fn push_message(&mut self, role: MessageRole, text: impl Into<String>, files: Vec<String>) {
         let msg = ChatMessage::new(role, text, files);
         self.push_active_message(msg);
+    }
+
+    pub fn cancel_active_inference(&mut self) {
+        if let Some(handle) = self.active_inference_cancel.take() {
+            let _ = handle.0.send(true);
+        }
+        if self.is_reasoning {
+            self.is_reasoning = false;
+            self.thought_phase = None;
+            self.active_subagent_info = None;
+            self.pending_cmd_approval = None;
+            self.pending_sql = None;
+            self.push_message(MessageRole::Assistant, "Execution stopped by user.", Vec::new());
+        }
     }
 
     pub fn open_project(&mut self, path: PathBuf) {
@@ -911,6 +935,7 @@ impl Default for AppState {
             voice_runtime: VoiceRuntime::default(),
             file_undo_stack: Vec::new(),
             appearance: load_appearance_config(),
+            active_inference_cancel: None,
         }
     }
 }
