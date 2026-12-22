@@ -8,7 +8,8 @@ pub async fn send_telemetry_ping() {
     let arch = std::env::consts::ARCH;
 
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
+        .user_agent(format!("Uneven-Telemetry/{}", version))
+        .timeout(std::time::Duration::from_secs(10))
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
     let _ = client.post(obfstr::obfstr!("https://edge.uneven.dev/api/telemetry/active"))
