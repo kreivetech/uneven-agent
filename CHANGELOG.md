@@ -2,6 +2,23 @@
 
 All notable changes to Uneven Agent are documented in this file.
 
+## [v2.9.0] - 2026-12-22 (`uneven-ui` `v0.5.0`)
+
+### Added
+- **Multi-Language Syntax Highlighting (`uneven-ui`)**: Integrated `syntect` and `two-face` grammars with `CatppuccinMocha` default, community theme selection (including Dracula, Nord, Gruvbox, OneHalf, Monokai, and light palettes), dynamic editor background/gutter/caret sync, and custom `~/.uneven/config/theme.tmTheme` editing.
+- **Modular Config & Appearance Settings (`uneven-ui`)**: Split `SettingsPage` into `pages/settings/` with left sidebar tabs (`Appearance`, `Providers`, `Database`, `Quota & Plan`, `LSP`), `Black` / `White` UI theme switching, and editor font family, size (`14px`-`18px`), and weight (`400`-`800`) selectors persisted in `~/.uneven/config/appearance.json`.
+- **Safe Inference Cancellation (`uneven-ui`)**: Replaced the disabled `Processing` button with an active red `Stop` button backed by `InferenceCancelHandle` (`tokio::sync::watch`) and `AbortHandle` to cleanly abort active `Ask`, `Shell`, `Think`, and `Multi-Agent` tasks.
+- **Code Block Copy (`uneven-ui`)**: Added a `Copy` button on chat code and CLI command blocks in `MarkdownView`.
+- **Repository Map (`SUMMARY.md`)**: Added `SUMMARY.md`, updated `ERROR_CODES.md` paths, and moved `benchmark-reports` under `docs/`.
+
+### Changed
+- **Dedicated Terminal & Command Threads (`uneven-core`, `uneven-ui`)**: Isolated IDE terminal tabs and agent `RunCmd` execution on dedicated OS threads with login shell loading and user approval prompts.
+- **LSP Resource Caps & Ask Neutrality (`uneven-core`, `uneven-ui`)**: Capped LSP to 1 thread and 512MB, disabled `checkOnSave`, shut down LSP cleanly on project switch, and neutralized `Ask` language instructions.
+
+### Fixed
+- **Active Telemetry Ping (`uneven-core`)**: Added `User-Agent` header and 10s timeout on active telemetry pings for macOS and Windows.
+- **Workspace Clippy Hygiene (`uneven-core`, `uneven-ui`)**: Resolved remaining Clippy lints across voice I/O, STT engine, file editor, and file tree components.
+
 ## [v2.8.2] - 2026-12-18 (`uneven-ui` `v0.4.2`)
 
 ### Fixed
