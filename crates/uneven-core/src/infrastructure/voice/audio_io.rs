@@ -259,9 +259,9 @@ pub fn spawn_mic_capture() -> Result<Child, UnevenError> {
                 return Ok(child);
             }
         }
-        return Err(UnevenError::VoiceError(
+        Err(UnevenError::VoiceError(
             "No microphone capture tool found (expected pw-record, parecord, or arecord)".to_string(),
-        ));
+        ))
     }
 
     #[cfg(target_os = "macos")]

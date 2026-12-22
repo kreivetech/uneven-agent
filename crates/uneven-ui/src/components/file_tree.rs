@@ -88,10 +88,10 @@ fn backup_dir_files_to_obsolete(
                     .unwrap_or(&path)
                     .to_string_lossy()
                     .replace('\\', "/");
-                if let Some(mgr) = snapshots {
-                    if let Ok(snap) = mgr.take(&rel, "ide_file_tree_delete") {
-                        snapshot_ids.push(snap.id);
-                    }
+                if let Some(mgr) = snapshots
+                    && let Ok(snap) = mgr.take(&rel, "ide_file_tree_delete")
+                {
+                    snapshot_ids.push(snap.id);
                 }
                 uneven_core::infrastructure::patch::backup_to_obsolete(root, &path, &rel);
             }
@@ -123,10 +123,10 @@ fn backup_and_delete_entry(
         backup_dir_files_to_obsolete(root, target, snap_mgr.as_ref(), &mut snapshot_ids);
         fs::remove_dir_all(target).map_err(|_| "Failed to delete folder.".to_string())?;
     } else {
-        if let Some(ref mgr) = snap_mgr {
-            if let Ok(snap) = mgr.take(&rel, "ide_file_tree_delete") {
-                snapshot_ids.push(snap.id);
-            }
+        if let Some(ref mgr) = snap_mgr
+            && let Ok(snap) = mgr.take(&rel, "ide_file_tree_delete")
+        {
+            snapshot_ids.push(snap.id);
         }
         uneven_core::infrastructure::patch::backup_to_obsolete(root, target, &rel);
         fs::remove_file(target).map_err(|_| "Failed to delete file.".to_string())?;
@@ -398,38 +398,38 @@ fn FileNode(entry: FileEntry, depth: usize, on_deleted: EventHandler<()>) -> Ele
                             onclick: move |e| {
                                 e.stop_propagation();
                                 let maybe_root = state.read().project_root.clone();
-                                if let Some(root) = maybe_root {
-                                    if let Ok(snapshot_ids) = backup_and_delete_entry(&root, &path_for_delete, entry.is_dir) {
-                                        let prefix = format!("{}/", rel_delete);
-                                        {
-                                            let mut ed = editor_state.write();
-                                            let indices: Vec<usize> = ed
-                                                .open_tabs
-                                                .iter()
-                                                .enumerate()
-                                                .filter(|(_, t)| {
-                                                    t.rel_path == rel_delete
-                                                        || (entry.is_dir && t.rel_path.starts_with(&prefix))
-                                                })
-                                                .map(|(i, _)| i)
-                                                .rev()
-                                                .collect();
-                                            for idx in indices {
-                                                ed.close_tab(idx);
-                                            }
+                                if let Some(root) = maybe_root
+                                    && let Ok(snapshot_ids) = backup_and_delete_entry(&root, &path_for_delete, entry.is_dir)
+                                {
+                                    let prefix = format!("{}/", rel_delete);
+                                    {
+                                        let mut ed = editor_state.write();
+                                        let indices: Vec<usize> = ed
+                                            .open_tabs
+                                            .iter()
+                                            .enumerate()
+                                            .filter(|(_, t)| {
+                                                t.rel_path == rel_delete
+                                                    || (entry.is_dir && t.rel_path.starts_with(&prefix))
+                                            })
+                                            .map(|(i, _)| i)
+                                            .rev()
+                                            .collect();
+                                        for idx in indices {
+                                            ed.close_tab(idx);
                                         }
-                                        {
-                                            let mut st = state.write();
-                                            st.attached_files.retain(|f| {
-                                                f != &rel_delete && !(entry.is_dir && f.starts_with(&prefix))
-                                            });
-                                            if !snapshot_ids.is_empty() {
-                                                st.file_undo_stack.push(snapshot_ids);
-                                            }
-                                        }
-                                        confirming_delete.set(false);
-                                        on_deleted.call(());
                                     }
+                                    {
+                                        let mut st = state.write();
+                                        st.attached_files.retain(|f| {
+                                            f != &rel_delete && !(entry.is_dir && f.starts_with(&prefix))
+                                        });
+                                        if !snapshot_ids.is_empty() {
+                                            st.file_undo_stack.push(snapshot_ids);
+                                        }
+                                    }
+                                    confirming_delete.set(false);
+                                    on_deleted.call(());
                                 }
                             },
                             "✓"

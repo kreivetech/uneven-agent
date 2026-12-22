@@ -89,17 +89,19 @@ impl VoiceSttEngine {
                 UnevenError::VoiceError("Failed to initialize Silero VAD".to_string())
             })?;
 
-            let mut asr_cfg = OfflineRecognizerConfig::default();
-            asr_cfg.model_config = OfflineModelConfig {
-                whisper: OfflineWhisperModelConfig {
-                    encoder: Some(paths.whisper_encoder.to_string_lossy().into_owned()),
-                    decoder: Some(paths.whisper_decoder.to_string_lossy().into_owned()),
-                    language: config.stt_language.clone(),
-                    task: Some("transcribe".to_string()),
+            let asr_cfg = OfflineRecognizerConfig {
+                model_config: OfflineModelConfig {
+                    whisper: OfflineWhisperModelConfig {
+                        encoder: Some(paths.whisper_encoder.to_string_lossy().into_owned()),
+                        decoder: Some(paths.whisper_decoder.to_string_lossy().into_owned()),
+                        language: config.stt_language.clone(),
+                        task: Some("transcribe".to_string()),
+                        ..Default::default()
+                    },
+                    tokens: Some(paths.whisper_tokens.to_string_lossy().into_owned()),
+                    num_threads: config.num_threads.max(1),
                     ..Default::default()
                 },
-                tokens: Some(paths.whisper_tokens.to_string_lossy().into_owned()),
-                num_threads: config.num_threads.max(1),
                 ..Default::default()
             };
             let recognizer = OfflineRecognizer::create(&asr_cfg).ok_or_else(|| {
@@ -141,8 +143,8 @@ impl VoiceSttEngine {
                 if stdout.read_exact(&mut buf).is_err() {
                     break;
                 }
-                for (i, chunk) in buf.chunks_exact(2).enumerate() {
-                    samples[i] = i16::from_le_bytes([chunk[0], chunk[1]]) as f32 / 32768.0;
+                for (i, chunk) in buf.as_chunks::<2>().0.iter().enumerate() {
+                    samples[i] = i16::from_le_bytes(*chunk) as f32 / 32768.0;
                 }
                 self.vad.accept_waveform(&samples);
 

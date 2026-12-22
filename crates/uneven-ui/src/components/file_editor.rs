@@ -102,10 +102,10 @@ fn save_tab_to_disk(
         .or_else(|| state.read().project_root.as_ref().map(|r| r.join(path_to_save)));
     match target_opt {
         Some(full_path) => {
-            if let Some(ref root) = state.read().project_root {
-                if let Ok(mgr) = uneven_core::infrastructure::snapshots::SnapshotManager::new(root) {
-                    let _ = mgr.take(&full_path.to_string_lossy(), "ide_editor_save");
-                }
+            if let Some(ref root) = state.read().project_root
+                && let Ok(mgr) = uneven_core::infrastructure::snapshots::SnapshotManager::new(root)
+            {
+                let _ = mgr.take(&full_path.to_string_lossy(), "ide_editor_save");
             }
             match std::fs::write(&full_path, content.read().as_str()) {
             Ok(_) => {
